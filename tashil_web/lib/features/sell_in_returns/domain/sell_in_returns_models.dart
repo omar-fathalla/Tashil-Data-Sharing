@@ -5,6 +5,7 @@ class SellInReturnsCell {
   final double returnsQty;
   final double netValueEgp;
   final double returnPctOfGross;
+  final double reversalsValueEgp;
 
   const SellInReturnsCell({
     this.grossValueEgp = 0,
@@ -12,6 +13,7 @@ class SellInReturnsCell {
     this.returnsQty = 0,
     this.netValueEgp = 0,
     this.returnPctOfGross = 0,
+    this.reversalsValueEgp = 0,
   });
 
   factory SellInReturnsCell.fromJson(Map<String, dynamic>? json) {
@@ -22,6 +24,7 @@ class SellInReturnsCell {
       returnsQty: (json['returns_qty'] as num?)?.toDouble() ?? 0,
       netValueEgp: (json['net_value_egp'] as num?)?.toDouble() ?? 0,
       returnPctOfGross: (json['return_pct_of_gross'] as num?)?.toDouble() ?? 0,
+      reversalsValueEgp: (json['reversals_value_egp'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -73,6 +76,7 @@ class SellInReturnsMonthPoint {
   final double returnsQty;
   final double netValueEgp;
   final double returnPctOfGross;
+  final double reversalsValueEgp;
 
   const SellInReturnsMonthPoint({
     required this.monthNum,
@@ -83,6 +87,7 @@ class SellInReturnsMonthPoint {
     this.returnsQty = 0,
     this.netValueEgp = 0,
     this.returnPctOfGross = 0,
+    this.reversalsValueEgp = 0,
   });
 
   factory SellInReturnsMonthPoint.fromJson(Map<String, dynamic> json) {
@@ -95,6 +100,7 @@ class SellInReturnsMonthPoint {
       returnsQty: (json['returns_qty'] as num?)?.toDouble() ?? 0,
       netValueEgp: (json['net_value_egp'] as num?)?.toDouble() ?? 0,
       returnPctOfGross: (json['return_pct_of_gross'] as num?)?.toDouble() ?? 0,
+      reversalsValueEgp: (json['reversals_value_egp'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -105,6 +111,7 @@ class SellInReturnsKpis {
   final double grossValueEgp;
   final double netValueEgp;
   final double returnPctOfGross;
+  final double reversalsValueEgp;
   final double? momChangePct;
   final String momDirection;
   final int focusMonth;
@@ -115,6 +122,7 @@ class SellInReturnsKpis {
     this.grossValueEgp = 0,
     this.netValueEgp = 0,
     this.returnPctOfGross = 0,
+    this.reversalsValueEgp = 0,
     this.momChangePct,
     this.momDirection = 'n/a',
     this.focusMonth = 0,
@@ -128,6 +136,7 @@ class SellInReturnsKpis {
       grossValueEgp: (json['gross_value_egp'] as num?)?.toDouble() ?? 0,
       netValueEgp: (json['net_value_egp'] as num?)?.toDouble() ?? 0,
       returnPctOfGross: (json['return_pct_of_gross'] as num?)?.toDouble() ?? 0,
+      reversalsValueEgp: (json['reversals_value_egp'] as num?)?.toDouble() ?? 0,
       momChangePct: (json['mom_change_pct'] as num?)?.toDouble(),
       momDirection: '${json['mom_direction'] ?? 'n/a'}',
       focusMonth: (json['focus_month'] as num?)?.toInt() ?? 0,

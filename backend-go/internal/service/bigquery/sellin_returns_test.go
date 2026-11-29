@@ -239,3 +239,178 @@ func TestAggregateSellInReturns_HighReturnPctNoAlertPayload(t *testing.T) {
 		t.Fatalf("threshold alerts omitted from payload, got %+v", rep.Alerts)
 	}
 }
+
+func avocadoRow(month int, val, qty float64, tx, loc string) domain.SellInRecord {
+	return domain.SellInRecord{
+		Year: 2026, MonthNum: month, CustomerName: "مخزن الافوجادو", CustomerBranchCode: "fat_auto_671c5cca",
+		ItemCode: "FG-AVO-1", ItemName: "صنف", NetValueEGP: val, NetQtyCases: qty, TransactionType: tx, LocationCode: loc,
+	}
+}
+
+const (
+	txSale   = "مسحوبات بيع (Sale)"
+	txReturn = "مرتجع (Return)"
+)
+
+func TestAggregateSellInReturns_AvocadoDuplicateInvoiceReversal(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(6, 985836.4, 100, txSale, "AL-SHIP DT"),
+		avocadoRow(6, 985836.4, 100, txSale, "AL-SHIP DT"),
+		avocadoRow(6, -985836.4, -100, txReturn, "AL-SHIP DT"),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	k := rep.KPIs
+	if k.ReturnsValueEGP != 0 || k.ReturnsQty != 0 {
+		t.Fatalf("reversal must not count as return: %+v", k)
+	}
+	if math.Abs(k.NetValueEGP-985836.4) > 0.01 {
+		t.Fatalf("net must stay one sale: %v", k.NetValueEGP)
+	}
+	if math.Abs(k.GrossValueEGP-985836.4) > 0.01 {
+		t.Fatalf("gross must be one sale (duplicate netted out): %v", k.GrossValueEGP)
+	}
+	if math.Abs(k.ReversalsValueEGP-985836.4) > 0.01 || math.Abs(k.ReversalsQty-100) > 0.01 {
+		t.Fatalf("reversal reported separately: %+v", k)
+	}
+	cell := rep.Branches[0].ByMonth["6"]
+	if cell.ReturnsValueEGP != 0 || math.Abs(cell.ReversalsValueEGP-985836.4) > 0.01 || math.Abs(cell.NetValueEGP-985836.4) > 0.01 {
+		t.Fatalf("cell: %+v", cell)
+	}
+	if rep.GrandTotal.ReversalsValueEGP != k.ReversalsValueEGP || rep.ColumnTotals["6"].ReversalsValueEGP != k.ReversalsValueEGP {
+		t.Fatalf("totals: %+v %+v", rep.GrandTotal, rep.ColumnTotals["6"])
+	}
+	if len(rep.Monthly) != 1 || rep.Monthly[0].ReversalsValueEGP != k.ReversalsValueEGP || rep.Monthly[0].ReturnsValueEGP != 0 {
+		t.Fatalf("monthly: %+v", rep.Monthly)
+	}
+	if len(rep.TopReturnedProducts) != 0 {
+		t.Fatalf("reversals must not appear as returned products: %+v", rep.TopReturnedProducts)
+	}
+}
+
+func TestAggregateSellInReturns_AvocadoRealDamageReturnStillCounts(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(6, 985836.4, 100, txSale, "AL-SHIP DT"),
+		avocadoRow(6, 985836.4, 100, txSale, "AL-SHIP DT"),
+		avocadoRow(6, -985836.4, -100, txReturn, "al-ship dt"),
+		avocadoRow(6, 7132.7, 7, txSale, "AL-FG"),
+		avocadoRow(6, -7132.7, -7, txReturn, "AL-DMG"),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	k := rep.KPIs
+	if math.Abs(k.ReturnsValueEGP-7132.7) > 0.01 || math.Abs(k.ReturnsQty-7) > 0.01 {
+		t.Fatalf("DMG return must count: %+v", k)
+	}
+	if math.Abs(k.ReversalsValueEGP-985836.4) > 0.01 {
+		t.Fatalf("reversals: %+v", k)
+	}
+	if math.Abs(k.NetValueEGP-985836.4) > 0.01 {
+		t.Fatalf("net: %v", k.NetValueEGP)
+	}
+	if math.Abs(k.GrossValueEGP-(985836.4+7132.7)) > 0.01 {
+		t.Fatalf("gross: %v", k.GrossValueEGP)
+	}
+}
+
+func TestAggregateSellInReturns_ShipDTReversalWithoutDuplicateSale(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(7, 575196.8, 50, txSale, "AL-SHIP DT"),
+		avocadoRow(7, -575196.8, -50, txReturn, "AL-SHIP DT"),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	k := rep.KPIs
+	if k.ReturnsValueEGP != 0 || k.GrossValueEGP != 0 || k.NetValueEGP != 0 || math.Abs(k.ReversalsValueEGP-575196.8) > 0.01 {
+		t.Fatalf("invoice and its cancellation must net out: %+v", k)
+	}
+}
+
+func TestAggregateSellInReturns_ValueMatchRuleOnLegacyRowsWithoutLocation(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(6, 1000, 10, txSale, ""),
+		avocadoRow(6, 1000, 10, txSale, ""),
+		avocadoRow(6, -1000, -10, txReturn, ""),
+		// Different value: a genuine return even though location is unknown.
+		avocadoRow(6, -250, -2, txReturn, ""),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	k := rep.KPIs
+	if math.Abs(k.ReturnsValueEGP-250) > 0.01 || math.Abs(k.ReturnsQty-2) > 0.01 {
+		t.Fatalf("only the non-matching credit note is a return: %+v", k)
+	}
+	if math.Abs(k.ReversalsValueEGP-1000) > 0.01 {
+		t.Fatalf("reversals: %+v", k)
+	}
+	if math.Abs(k.GrossValueEGP-1000) > 0.01 || math.Abs(k.NetValueEGP-750) > 0.01 {
+		t.Fatalf("gross/net: %+v", k)
+	}
+}
+
+func TestAggregateSellInReturns_ValueMatchNeedsDuplicatedSaleSameMonthAndBranch(t *testing.T) {
+	cases := map[string][]domain.SellInRecord{
+		"single sale": {
+			avocadoRow(6, 1000, 10, txSale, ""),
+			avocadoRow(6, -1000, -10, txReturn, ""),
+		},
+		"other month": {
+			avocadoRow(5, 1000, 10, txSale, ""),
+			avocadoRow(5, 1000, 10, txSale, ""),
+			avocadoRow(6, -1000, -10, txReturn, ""),
+		},
+		"other qty": {
+			avocadoRow(6, 1000, 10, txSale, ""),
+			avocadoRow(6, 1000, 10, txSale, ""),
+			avocadoRow(6, -1000, -9, txReturn, ""),
+		},
+	}
+	for name, recs := range cases {
+		rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+		if rep.KPIs.ReversalsValueEGP != 0 || math.Abs(rep.KPIs.ReturnsValueEGP-1000) > 0.01 {
+			t.Fatalf("%s: must stay a real return: %+v", name, rep.KPIs)
+		}
+	}
+	other := avocadoRow(6, 1000, 10, txSale, "")
+	other.CustomerBranchCode, other.CustomerName = "other", "فرع آخر"
+	rep := AggregateSellInReturns([]domain.SellInRecord{
+		avocadoRow(6, 1000, 10, txSale, ""), other, avocadoRow(6, -1000, -10, txReturn, ""),
+	}, SellInReturnsFilter{Year: 2026})
+	if rep.KPIs.ReversalsValueEGP != 0 || math.Abs(rep.KPIs.ReturnsValueEGP-1000) > 0.01 {
+		t.Fatalf("different branches are not duplicates: %+v", rep.KPIs)
+	}
+}
+
+func TestAggregateSellInReturns_ValueMatchKeepsOneCopyOfSale(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(6, 1000, 10, txSale, ""),
+		avocadoRow(6, 1000, 10, txSale, ""),
+		avocadoRow(6, -1000, -10, txReturn, ""),
+		avocadoRow(6, -1000, -10, txReturn, ""),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	if math.Abs(rep.KPIs.ReversalsValueEGP-1000) > 0.01 || math.Abs(rep.KPIs.ReturnsValueEGP-1000) > 0.01 {
+		t.Fatalf("second credit note stays a return: %+v", rep.KPIs)
+	}
+	if math.Abs(rep.KPIs.NetValueEGP) > 0.01 {
+		t.Fatalf("net unchanged: %v", rep.KPIs.NetValueEGP)
+	}
+}
+
+func TestAggregateSellInReturns_DMGReturnMatchingDuplicatedSaleStaysReturnWhenLocationKnown(t *testing.T) {
+	recs := []domain.SellInRecord{
+		avocadoRow(6, 1000, 10, txSale, "AL-FG"),
+		avocadoRow(6, 1000, 10, txSale, "AL-FG"),
+		avocadoRow(6, -1000, -10, txReturn, "AL-DMG"),
+	}
+	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026})
+	if rep.KPIs.ReversalsValueEGP != 0 || math.Abs(rep.KPIs.ReturnsValueEGP-1000) > 0.01 {
+		t.Fatalf("explicit DMG location is a real return: %+v", rep.KPIs)
+	}
+}
+
+func TestIsInvoiceReversalLocation(t *testing.T) {
+	for code, want := range map[string]bool{
+		"AL-SHIP DT": true, "al-ship dt": true, " ALX-SHIP  DT ": true, "AL-DMG": false, "AL-FG": false, "": false, "SHIP DT": false,
+	} {
+		if got := IsInvoiceReversalLocation(code); got != want {
+			t.Errorf("%q: got %v want %v", code, got, want)
+		}
+	}
+}

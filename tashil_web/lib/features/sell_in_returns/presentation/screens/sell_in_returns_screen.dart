@@ -403,7 +403,10 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
             ? CurrencyFormatter.formatCompactEGP(k.returnsValueEgp)
             : '—',
         subtitle: hasRows
-            ? 'مجموع قيم المرتجع (موجب للعرض)'
+            ? (k.reversalsValueEgp > 0
+                ? 'مجموع قيم المرتجع (موجب للعرض)\n'
+                    'إلغاء فواتير: ${CurrencyFormatter.formatCompactEGP(k.reversalsValueEgp)} (غير محتسبة)'
+                : 'مجموع قيم المرتجع (موجب للعرض)')
             : 'لا توجد مرتجعات ضمن الفلاتر الحالية',
         icon: Icons.undo_rounded,
         color: cs.primary,

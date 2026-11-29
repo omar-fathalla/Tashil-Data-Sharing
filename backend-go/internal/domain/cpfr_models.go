@@ -78,6 +78,12 @@ type SellInRecord struct {
 	TransactionType    string    `json:"transaction_type"`     // مسحوبات بيع (Sale) | مرتجع (Return) | صفري (Zero)
 	IngestedAt         time.Time `json:"ingested_at"`
 
+	// SOPNumber / LocationCode come from the GP SOP export (SOP Number, Location Code). Nullable in
+	// BigQuery and empty on rows ingested before these columns existed; used to classify invoice
+	// reversals (Location Code "*-SHIP DT") apart from real returns ("*-DMG" / "*-FG").
+	SOPNumber    string `json:"sop_number,omitempty"`
+	LocationCode string `json:"location_code,omitempty"`
+
 	// Canonical Product Master & Tax/Discount Enrichment (3-Way Linkage)
 	TotalUnitsSupplied       int     `json:"total_units_supplied"`         // NetQtyCases * UnitsPerCarton (الكمية بالقطعة)
 	OfficialUnitExclVATEGP   float64 `json:"official_unit_excl_vat_egp"`   // سعر القطعة الرسمي غير شامل الضريبة
