@@ -13625,6 +13625,16 @@ class SellInRecordItem {
   final String pricingWaveStatus;
   final String departmentAr;
 
+  /// Product Master name of a confirmed match; empty when the row has no confirmed Product Master item.
+  final String officialItemName;
+
+  /// `exact` / `suggested` / `unmatched` (empty for rows from older backends).
+  final String itemMatchStatus;
+
+  /// Unconfirmed fuzzy candidate; the row keeps its own code and is not priced from it.
+  final String suggestedItemCode;
+  final String suggestedItemName;
+
   const SellInRecordItem({
     required this.recordId,
     this.batchId = '',
@@ -13674,6 +13684,10 @@ class SellInRecordItem {
     this.priceVariancePct = 0.0,
     this.pricingWaveStatus = 'current_list',
     this.departmentAr = '',
+    this.officialItemName = '',
+    this.itemMatchStatus = '',
+    this.suggestedItemCode = '',
+    this.suggestedItemName = '',
   });
 
   factory SellInRecordItem.fromJson(Map<String, dynamic> json) {
@@ -13736,7 +13750,38 @@ class SellInRecordItem {
       priceVariancePct: (json['price_variance_pct'] as num?)?.toDouble() ?? 0.0,
       pricingWaveStatus: json['pricing_wave_status'] as String? ?? 'current_list',
       departmentAr: json['department_ar'] as String? ?? '',
+      officialItemName: json['official_item_name'] as String? ?? '',
+      itemMatchStatus: json['item_match_status'] as String? ?? '',
+      suggestedItemCode: json['suggested_item_code'] as String? ?? '',
+      suggestedItemName: json['suggested_item_name'] as String? ?? '',
     );
+  }
+
+  static String _nameKey(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// Product Master name is primary when it is known; the file's own name is the fallback.
+  String get displayItemName =>
+      officialItemName.trim().isNotEmpty ? officialItemName.trim() : itemName;
+
+  /// True when the file spelled the item differently from the official name (shown as secondary text).
+  bool get hasDistinctFileItemName =>
+      officialItemName.trim().isNotEmpty &&
+      itemName.trim().isNotEmpty &&
+      _nameKey(officialItemName) != _nameKey(itemName);
+
+  /// Tooltip for the item name: the file's raw name and, for an unconfirmed fuzzy candidate, that candidate.
+  String get itemNameTooltip {
+    final lines = <String>[displayItemName];
+    if (hasDistinctFileItemName) {
+      lines.add('الاسم في الملف: ${itemName.trim()}');
+    }
+    if (itemMatchStatus == 'suggested' && suggestedItemCode.isNotEmpty) {
+      final sn = suggestedItemName.trim();
+      lines.add(
+        'مطابقة مقترحة غير مؤكدة: $suggestedItemCode${sn.isEmpty ? '' : ' - $sn'}',
+      );
+    }
+    return lines.join('\n');
   }
 
   /// سعر الكرتونة المتوقع: list carton price × (1 − invoice%) × (1 − extra%) with this row's chain
