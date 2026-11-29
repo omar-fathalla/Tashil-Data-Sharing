@@ -128,3 +128,42 @@ func TestSellInTotalsSQLSumsAreNullSafe(t *testing.T) {
 		}
 	}
 }
+
+// Rows stored before sop_number / location_code existed (columns absent or NULL) still decode.
+func TestSellInRowReadsLegacyRowsWithoutSOPColumns(t *testing.T) {
+	now := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+	legacy := map[string]bigquery.Value{
+		"record_id": "sellin_tenant-adeco_1", "tenant_id": "tenant-adeco", "net_value_egp": 10.0,
+		"sop_number": nil, "location_code": nil, ColIngestedAt: now,
+	}
+	out, err := DecodeSellInRow(legacy)
+	if err != nil || out.SOPNumber != "" || out.LocationCode != "" || out.NetValueEGP != 10 {
+		t.Fatalf("legacy row: %+v err=%v", out, err)
+	}
+	delete(legacy, "sop_number")
+	delete(legacy, "location_code")
+	if out, err = DecodeSellInRow(legacy); err != nil || out.SOPNumber != "" {
+		t.Fatalf("absent columns: %+v err=%v", out, err)
+	}
+}
+
+func TestSellInSchemaAddsNullableSOPColumnsToExistingTable(t *testing.T) {
+	spec := SellInSpec()
+	have := bigquery.Schema{}
+	for _, f := range spec.Schema {
+		if f.Name != "sop_number" && f.Name != "location_code" {
+			have = append(have, f)
+		}
+	}
+	missing := MissingColumns(have, spec.Schema)
+	got := map[string]bool{}
+	for _, f := range missing {
+		got[f.Name] = true
+		if f.Required || f.Type != bigquery.StringFieldType {
+			t.Fatalf("%s must be a nullable STRING: %+v", f.Name, f)
+		}
+	}
+	if len(missing) != 2 || !got["sop_number"] || !got["location_code"] {
+		t.Fatalf("missing columns: %+v", missing)
+	}
+}

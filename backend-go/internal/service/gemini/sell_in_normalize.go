@@ -358,6 +358,8 @@ var gpSOPHeaderSpecs = []headerSpec{
 	{"statement", false, []string{"Statement Name"}},
 	{"salesman", false, []string{"SalesManNo", "salesman"}},
 	{"sop_type", false, []string{"SOP Type"}},
+	{"sop_number", false, []string{"SOP Number"}},
+	{"location", false, []string{"Location Code"}},
 	{"month", false, []string{"month", "الشهر"}},
 	{"week", false, []string{"week", "الاسبوع"}},
 }
@@ -513,6 +515,8 @@ func parseGPSOPExport(tenantID, filename string, rows [][]string, hdr int, chain
 			ExpectedQtyCases:     qty,
 			ExpectedValueEGP:     val,
 			TransactionType:      tx,
+			SOPNumber:            strings.TrimSpace(getCol(r, cols["sop_number"])),
+			LocationCode:         strings.TrimSpace(getCol(r, cols["location"])),
 			IngestedAt:           now,
 			SOPQtyConverted:      !(isPieceUOM(uom) && uom2 < 1),
 			SOPNeedsPackFallback: isPieceUOM(uom) && uom2 < 1,
