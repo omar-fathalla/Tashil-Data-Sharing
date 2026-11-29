@@ -67,23 +67,24 @@ func (c *Client) productMasterItemTokens(normTenant string, items []domain.Produ
 }
 
 type sellInMatch struct {
-	pm domain.ProductMasterItem
-	ok bool
+	pm   domain.ProductMasterItem
+	kind pmMatchKind
+	ok   bool
 }
 
 // sellInMatchMemo memoizes Product Master matches by their full input within one enrichment batch.
 // A nil memo performs every lookup.
 type sellInMatchMemo map[string]sellInMatch
 
-func (m sellInMatchMemo) lookup(c *Client, tenantID, itemCode, barcode, name, promo string, casePrice float64) (domain.ProductMasterItem, bool) {
+func (m sellInMatchMemo) lookup(c *Client, tenantID, itemCode, barcode, name, promo string, casePrice float64) (domain.ProductMasterItem, pmMatchKind, bool) {
 	if m == nil {
-		return c.lookupProductMasterWithPriceLocked(tenantID, itemCode, barcode, name, promo, casePrice)
+		return c.lookupProductMasterKindLocked(tenantID, itemCode, barcode, name, promo, casePrice, 0)
 	}
 	key := tenantID + "\x1f" + itemCode + "\x1f" + barcode + "\x1f" + name + "\x1f" + promo + "\x1f" + strconv.FormatFloat(casePrice, 'g', -1, 64)
 	if v, ok := m[key]; ok {
-		return v.pm, v.ok
+		return v.pm, v.kind, v.ok
 	}
-	pm, ok := c.lookupProductMasterWithPriceLocked(tenantID, itemCode, barcode, name, promo, casePrice)
-	m[key] = sellInMatch{pm: pm, ok: ok}
-	return pm, ok
+	pm, kind, ok := c.lookupProductMasterKindLocked(tenantID, itemCode, barcode, name, promo, casePrice, 0)
+	m[key] = sellInMatch{pm: pm, kind: kind, ok: ok}
+	return pm, kind, ok
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/tashil/data-sharing/backend/internal/domain"
 )
 
 func syntheticIn26Path(t *testing.T) string {
@@ -129,5 +131,37 @@ func TestRealIn26Acceptance(t *testing.T) {
 		if math.Abs(got.net-want.net) > 0.02 {
 			t.Fatalf("%s net: got %.2f want %.2f", want.label, got.net, want.net)
 		}
+	}
+}
+
+// GP SOP «Item Number» is the ERP item code: it must land in ItemCode (the matching key) and stay in
+// ItemGroup for compatibility. It used to land only in ItemGroup, so enrichment fell back to fuzzy matching.
+func TestGPSOPItemNumberMapsToItemCode(t *testing.T) {
+	raw, err := os.ReadFile(syntheticIn26Path(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, rep, err := ParseSellInPlanWorkbookWithReport("tenant-adeco", "in26_synthetic.xlsx", raw, "fathalla")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep == nil || rep.Layout != "gp_sop_export" {
+		t.Fatalf("layout: %+v", rep)
+	}
+	withCode := 0
+	for _, r := range recs {
+		if r.ItemGroup == "" {
+			continue
+		}
+		withCode++
+		if r.ItemCode != domain.NormalizeItemCode(r.ItemGroup) {
+			t.Fatalf("row %s: ItemCode %q must equal the Item Number %q", r.RecordID, r.ItemCode, r.ItemGroup)
+		}
+		if r.Barcode != "" {
+			t.Fatalf("row %s: the file has no barcode, got %q", r.RecordID, r.Barcode)
+		}
+	}
+	if withCode == 0 {
+		t.Fatal("fixture has no Item Number values")
 	}
 }

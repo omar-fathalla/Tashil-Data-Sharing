@@ -78,6 +78,9 @@ func collectFields(t reflect.Type, prefix []int, out *[]fieldInfo, seen map[stri
 			continue
 		}
 		name := jsonName(f)
+		if f.Tag.Get("bq") == "-" {
+			continue
+		}
 		if name == "" || isMetaName(name) || seen[name] {
 			continue
 		}
