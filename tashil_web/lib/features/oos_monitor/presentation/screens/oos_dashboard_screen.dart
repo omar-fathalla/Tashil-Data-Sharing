@@ -9,19 +9,18 @@ import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/theme/m3_palette.dart';
-import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_button_group.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_search_field.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
+import '../../../oos_chat/data/oos_chat_repository.dart';
+import '../../../oos_chat/presentation/oos_chat_workspace.dart';
 
 /// OOSDashboardScreen provides real-time alerting for out-of-stock items across retail chains,
 /// powered by Gemini AI Root-Cause Intelligence and Brand/Branch breakdown analytics.
@@ -37,18 +36,20 @@ class OOSDashboardScreen extends StatefulWidget {
   State<OOSDashboardScreen> createState() => _OOSDashboardScreenState();
 }
 
-class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefreshMixin<OOSDashboardScreen> {
+class _OOSDashboardScreenState extends State<OOSDashboardScreen>
+    with DataRefreshMixin<OOSDashboardScreen> {
   @override
   void onBackendDataChanged() {
     _loadAlerts();
   }
 
   bool isLoading = true;
+
   /// True after a successful executive-KPI fetch (never invent OSA% / 0).
   bool _hasExecutiveKpis = false;
+
   /// True after a successful OOS monitor fetch (never invent 0 ج.م loss).
   bool _hasMonitorReport = false;
-  OOSMonitorResponseModel? _monitorReport;
   List<OOSAlertModel> alerts = [];
   double osaRatePct = 0;
   double oosRatePct = 0;
@@ -61,8 +62,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
   final TextEditingController _searchController = TextEditingController();
 
   // UI States
-  bool _isAiCardExpanded = true;
   int _selectedViewMode = 0; // 0: Alert Cards, 1: Branch Matrix
+
+  late final OosChatRepository _chatRepository =
+      HttpOosChatRepository(widget.apiClient);
 
   late String _lastTenantId;
   String? _lastRole;
@@ -108,7 +111,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
       final kpis = results[1] as ExecutiveKPIsModel;
       if (mounted) {
         setState(() {
-          _monitorReport = report;
           alerts = report.alerts;
           osaRatePct = kpis.osaRatePct;
           oosRatePct = kpis.oosRatePct;
@@ -123,7 +125,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
         setState(() {
           _hasExecutiveKpis = false;
           _hasMonitorReport = false;
-          _monitorReport = null;
           alerts = [];
           isLoading = false;
         });
@@ -157,7 +158,9 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
   Map<String, String> get _branchDisplay {
     final names = <String>{
       for (final a in alerts)
-        if ((a.storeName.isNotEmpty ? a.storeName : a.storeId).trim().isNotEmpty)
+        if ((a.storeName.isNotEmpty ? a.storeName : a.storeId)
+            .trim()
+            .isNotEmpty)
           (a.storeName.isNotEmpty ? a.storeName : a.storeId).trim(),
     };
     return displayNamesWithoutSharedPrefix(names);
@@ -171,19 +174,27 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
   List<OOSAlertModel> get _filteredAlerts {
     return alerts.where((a) {
       if (_selectedBrand != 'الكل') {
-        final matchesBrand = a.brand.toLowerCase().contains(_selectedBrand.toLowerCase()) ||
-            _selectedBrand.toLowerCase().contains(a.brand.toLowerCase());
+        final matchesBrand =
+            a.brand.toLowerCase().contains(_selectedBrand.toLowerCase()) ||
+                _selectedBrand.toLowerCase().contains(a.brand.toLowerCase());
         if (!matchesBrand) return false;
       }
       if (_selectedBranch != 'الكل') {
         final bName = a.storeName.isNotEmpty ? a.storeName : a.storeId;
-        if (!bName.contains(_selectedBranch) && !_selectedBranch.contains(bName)) {
+        if (!bName.contains(_selectedBranch) &&
+            !_selectedBranch.contains(bName)) {
           return false;
         }
       }
       if (_selectedSeverity != 'الكل') {
-        if (_selectedSeverity == 'حرج جداً' && a.severity != 'critical') return false;
-        if (_selectedSeverity == 'أولوية مرتفعة' && a.severity != 'high' && a.severity != 'critical') return false;
+        if (_selectedSeverity == 'حرج جداً' && a.severity != 'critical') {
+          return false;
+        }
+        if (_selectedSeverity == 'أولوية مرتفعة' &&
+            a.severity != 'high' &&
+            a.severity != 'critical') {
+          return false;
+        }
       }
       if (_searchQuery.trim().isNotEmpty) {
         final match = ApiClient.matchesProductSearch(
@@ -204,8 +215,9 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
     if (_selectedBrand == 'الكل') return [];
     final set = <String>{};
     for (final a in alerts) {
-      final matchesBrand = a.brand.toLowerCase().contains(_selectedBrand.toLowerCase()) ||
-          _selectedBrand.toLowerCase().contains(a.brand.toLowerCase());
+      final matchesBrand =
+          a.brand.toLowerCase().contains(_selectedBrand.toLowerCase()) ||
+              _selectedBrand.toLowerCase().contains(a.brand.toLowerCase());
       if (matchesBrand) {
         final name = a.storeName.isNotEmpty ? a.storeName : a.storeId;
         if (name.isNotEmpty) set.add(name);
@@ -236,8 +248,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
     final isCompact = MediaQuery.sizeOf(context).width < 768.0;
 
     final filtered = _filteredAlerts;
-    final totalLostCost = filtered.fold<double>(0.0, (sum, a) => sum + a.estimatedLostDailyCost);
-    final criticalCount = filtered.where((a) => a.severity == 'critical').length;
+    final totalLostCost =
+        filtered.fold<double>(0.0, (sum, a) => sum + a.estimatedLostDailyCost);
+    final criticalCount =
+        filtered.where((a) => a.severity == 'critical').length;
 
     final impactedBranchesSet = <String>{};
     for (final a in filtered) {
@@ -257,7 +271,7 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               titleEn: 'OOS Monitor',
               subtitleAr: 'مراقب النواقص',
               description:
-                  'نظام المراقبة الاستباقية للنواقص ومحرك الذكاء الاصطناعي (Gemini Root-Cause AI)',
+                  'اسأل بياناتك بالعربي وتابع تنبيهات النواقص المباشرة',
               actions: M3ButtonGroup(
                 items: [
                   M3GroupItem(
@@ -266,18 +280,15 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                     kind: M3GroupItemKind.tonal,
                     onPressed: isLoading ? null : _loadAlerts,
                   ),
-                  M3GroupItem(
-                    label: 'إصدار أمر توريد طارئ',
-                    icon: Icons.flash_on_rounded,
-                    kind: M3GroupItemKind.tonal,
-                    onPressed: isLoading
-                        ? null
-                        : () {
-                            _showEmergencyPOModal(context);
-                          },
-                  ),
                 ],
               ),
+            ),
+
+            M3Spacing.gapMD,
+
+            OosChatWorkspace(
+              key: const ValueKey('oos_chat'),
+              repository: _chatRepository,
             ),
 
             M3Spacing.gapMD,
@@ -294,17 +305,11 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
 
             M3Spacing.gapMD,
 
-            // Gemini AI Root-Cause Diagnostic Card
-            _buildGeminiAICard(context),
-
-            M3Spacing.gapMD,
-
             // Brand Missing-in-Branches Dedicated Banner (User specific requirement)
             if (_selectedBrand != 'الكل')
               _buildBrandMissingBranchesBanner(context),
 
-            if (_selectedBrand != 'الكل')
-              M3Spacing.gapMD,
+            if (_selectedBrand != 'الكل') M3Spacing.gapMD,
 
             // Filters & View Mode Toolbar
             _buildFilterToolbar(context, isCompact),
@@ -450,307 +455,12 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               icon: Icons.calendar_month_rounded,
               color: colorScheme.onSurfaceVariant,
               valueKey: const ValueKey('kpi_value_Monthly Projected Loss'),
-              subtitleKey: const ValueKey('kpi_subtitle_Monthly Projected Loss'),
+              subtitleKey:
+                  const ValueKey('kpi_subtitle_Monthly Projected Loss'),
             ),
           ],
         );
       },
-    );
-  }
-
-  /// Gemini AI Root-Cause Diagnostic & Replenishment Advisor Card
-  Widget _buildGeminiAICard(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final ai = _monitorReport?.aiAnalysis;
-
-    final topBrand = ai?.topImpactedBrand.isNotEmpty == true ? ai!.topImpactedBrand : 'فيبا / فيفا ونيفيا';
-    final topBranch = ai?.topImpactedBranch.isNotEmpty == true ? ai!.topImpactedBranch : 'فتح الله - مدينة بدر';
-
-    final executiveSummary = ai?.executiveSummaryAr ??
-        'تم رصد انعدام متكرر في المخزون للأصناف الأساسية ذات الدوران السريع مثل $topBrand في فروع رئيسية تتصدرها $topBranch. يوصى بإصدار أمر توريد طارئ خلال 24 ساعة لتفادي اتساع فجوة الإيرادات المفقودة.';
-
-    final rootCauses = ai?.rootCausesAr.isNotEmpty == true
-        ? ai!.rootCausesAr
-        : [
-            'تأخر دورات التوريد وإعادة الطلب (Supply Lead-Time Lag) مقارنة بمعدلات السحب اليومي المرتفعة بالهايبر ماركت.',
-            'تركّز العجز في علامات تجارية أساسية عالية الدوران ($topBrand) مما يؤثر مباشرة على حصة الرف وحجم المبيعات.',
-            'اختناقات لوجستية وتفاوت في أولوية التوزيع الإقليمي بين الفروع المركزية والفروع الطرفية.',
-            'عدم انضباط الحد الأدنى لمخزون الأمان (Safety Stock Threshold) في نقاط البيع المذكورة.',
-          ];
-
-    final immediateActions = ai?.immediateActionsAr.isNotEmpty == true
-        ? ai!.immediateActionsAr
-        : [
-            'إصدار أمر توريد طارئ (Emergency Purchase Order) للأصناف التابعة لـ $topBrand خلال 24 ساعة.',
-            'إعادة موازنة المخزون (Inter-branch Stock Transfer) لصالح $topBranch من أقرب مستودع إقليمي.',
-            'رفع حد نقطة إعادة الطلب (ROP) بنسبة 20% لتجنب تكرار الانعدام خلال عطلات نهاية الأسبوع ومواسم الذروة.',
-            'تفعيل تنبيهات فورية للمشرفين الميدانيين لمتابعة ملء الأرفف فور استلام التوريدات.',
-          ];
-
-    return Card(
-      elevation: 0,
-      color: colorScheme.primaryContainer.withValues(alpha: 0.2),
-      shape: RoundedRectangleBorder(
-        borderRadius: M3Shape.radiusLg,
-        side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3), width: 1.2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // AI Header & Toggle
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10.0),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: M3Shape.radiusMd,
-                  ),
-                  child: Icon(Icons.auto_awesome_rounded, color: colorScheme.onPrimary, size: 22.0),
-                ),
-                M3Spacing.hGapSM,
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'مستشار الذكاء الاصطناعي (Gemini AI Root-Cause Advisor)',
-                              maxLines: 3,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8.0),
-                          M3ChipSurface(
-                            color: colorScheme.tertiaryContainer,
-                            child: Text(
-                              'Gemini 1.5 Pro',
-                              style: TextStyle(
-                                fontSize: M3FontSize.labelSmallPlus,
-                                fontWeight: FontWeight.w800,
-                                color: colorScheme.onTertiaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2.0),
-                      Text(
-                        'تشخيص الأسباب الجذرية لانعدام المخزون (OOS) وخطط التوريد التعويضي الفوري',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(_isAiCardExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded),
-                  onPressed: () {
-                    setState(() => _isAiCardExpanded = !_isAiCardExpanded);
-                  },
-                  tooltip: _isAiCardExpanded ? 'طي التحليل' : 'توسيع التحليل',
-                ),
-              ],
-            ),
-
-            if (_isAiCardExpanded) ...[
-              const SizedBox(height: 14.0),
-              const Divider(height: 1.0),
-              const SizedBox(height: 14.0),
-
-              // Executive AI Narrative
-              Container(
-                padding: const EdgeInsets.all(12.0),
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  borderRadius: M3Shape.radiusMd,
-                  border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lightbulb_outline_rounded, color: colorScheme.primary, size: 20.0),
-                    const SizedBox(width: 10.0),
-                    Expanded(
-                      child: Text(
-                        executiveSummary,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurface,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14.0),
-
-              // Root Causes vs Immediate Actions
-              LayoutBuilder(
-                builder: (context, boxConstraints) {
-                  final isTwoColumns = boxConstraints.maxWidth > 700.0;
-
-                  final rootCausesWidget = Container(
-                    padding: const EdgeInsets.all(12.0),
-                    decoration: BoxDecoration(
-                      color: colorScheme.errorContainer.withValues(alpha: 0.2),
-                      borderRadius: M3Shape.radiusMd,
-                      border: Border.all(color: colorScheme.error.withValues(alpha: 0.2)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded, color: colorScheme.error, size: 18.0),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              'الأسباب التشغيلية الجذرية (Root Causes)',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.error,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10.0),
-                        ...rootCauses.map(
-                          (rc) => Padding(
-                            padding: const EdgeInsets.only(bottom: 6.0),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
-                                Expanded(
-                                  child: Text(
-                                    rc,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-
-                  final immediateActionsWidget = Container(
-                    padding: const EdgeInsets.all(12.0),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(alpha: 0.3),
-                      borderRadius: M3Shape.radiusMd,
-                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.check_circle_outline_rounded, color: colorScheme.primary, size: 18.0),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              'الإجراءات الفورية المقترحة (Action Plan)',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10.0),
-                        ...immediateActions.map(
-                          (action) => Padding(
-                            padding: const EdgeInsets.only(bottom: 6.0),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 16,
-                                  color: M3StatusColors.of(context).success,
-                                ),
-                                const SizedBox(width: 6.0),
-                                Expanded(
-                                  child: Text(
-                                    action,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-
-                  if (isTwoColumns) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: rootCausesWidget),
-                        const SizedBox(width: 12.0),
-                        Expanded(child: immediateActionsWidget),
-                      ],
-                    );
-                  } else {
-                    return Column(
-                      children: [
-                        rootCausesWidget,
-                        const SizedBox(height: 10.0),
-                        immediateActionsWidget,
-                      ],
-                    );
-                  }
-                },
-              ),
-
-              const SizedBox(height: 12.0),
-
-              // AI Actions Footer — tonal only; solid stays in the confirm dialog.
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: M3ButtonGroup(
-                  items: [
-                    M3GroupItem(
-                      label: 'إعادة موازنة المخزون بين الفروع',
-                      icon: Icons.compare_arrows_rounded,
-                      kind: M3GroupItemKind.outlined,
-                      onPressed: () {
-                        M3Feedback.showInfo(
-                          context,
-                          'تم توجيه اقتراح إعادة التوازن اللوجستي للمخزون بين فروع فتح الله المركزية والطرفية',
-                        );
-                      },
-                    ),
-                    M3GroupItem(
-                      label: 'تفعيل خطة التوريد الطارئة',
-                      icon: Icons.flash_on_rounded,
-                      kind: M3GroupItemKind.tonal,
-                      onPressed: () => _showEmergencyPOModal(context),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
@@ -766,7 +476,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
       decoration: BoxDecoration(
         color: colorScheme.errorContainer.withValues(alpha: 0.35),
         borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.error.withValues(alpha: 0.4), width: 1.2),
+        border: Border.all(
+            color: colorScheme.error.withValues(alpha: 0.4), width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -779,7 +490,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                   color: colorScheme.error,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.storefront_rounded, color: colorScheme.onError, size: 20.0),
+                child: Icon(Icons.storefront_rounded,
+                    color: colorScheme.onError, size: 20.0),
               ),
               const SizedBox(width: 10.0),
               Expanded(
@@ -797,22 +509,13 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                     Text(
                       'منعدمة حالياً في ${branches.length} فروع • إجمالي الفاقد اليومي المقدر: ${CurrencyFormatter.formatEGP(lostCost)} يومياً',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onErrorContainer.withValues(alpha: 0.85),
+                        color: colorScheme.onErrorContainer
+                            .withValues(alpha: 0.85),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
-              ),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.local_shipping_rounded, size: 16.0),
-                label: Text('طلب توريد لـ $_selectedBrand'),
-                onPressed: () {
-                  M3Feedback.showSuccess(
-                    context,
-                    'تم إنشاء مسودة أمر توريد طارئ لماركة $_selectedBrand لكافة الفروع المتأثرة (${branches.length} فروع)',
-                  );
-                },
               ),
             ],
           ),
@@ -870,7 +573,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
       color: colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: M3Shape.radiusLg,
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
@@ -878,7 +582,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
           builder: (context, constraints) {
             final isNarrow = constraints.maxWidth < 1100.0;
 
-            const searchHint = 'بحث بالصنف أو الكرتونة أو الباركود أو اسم الفرع...';
+            const searchHint =
+                'بحث بالصنف أو الكرتونة أو الباركود أو اسم الفرع...';
             final searchField = M3SearchFieldWidth(
               hintText: searchHint,
               child: TextField(
@@ -886,7 +591,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                 onChanged: (val) => setState(() => _searchQuery = val),
                 decoration: InputDecoration(
                   hintText: searchHint,
-                  hintStyle: TextStyle(fontSize: M3FontSize.labelMediumPlus, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+                  hintStyle: TextStyle(
+                      fontSize: M3FontSize.labelMediumPlus,
+                      color:
+                          colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
                   prefixIcon: const Icon(Icons.search_rounded, size: 20.0),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
@@ -898,8 +606,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                         )
                       : null,
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-                  border: const OutlineInputBorder(borderRadius: M3Shape.radiusSm),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12.0, vertical: 10.0),
+                  border:
+                      const OutlineInputBorder(borderRadius: M3Shape.radiusSm),
                 ),
               ),
             );
@@ -911,8 +621,7 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               label: 'الماركة (Brand)',
               expand: true,
               fitOptions: true,
-              options: m3OptionsFromMenuItems<String>(
-                  _availableBrands.map((b) {
+              options: m3OptionsFromMenuItems<String>(_availableBrands.map((b) {
                 return DropdownMenuItem<String>(
                   value: b,
                   child: Text(
@@ -934,8 +643,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               label: 'الفرع (Branch)',
               expand: true,
               fitOptions: true,
-              options: m3OptionsFromMenuItems<String>(
-                  _availableBranches.map((b) {
+              options:
+                  m3OptionsFromMenuItems<String>(_availableBranches.map((b) {
                 return DropdownMenuItem<String>(
                   value: b,
                   child: Text(
@@ -986,7 +695,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               }),
             );
 
-            final resetButton = (_selectedBrand != 'الكل' || _selectedBranch != 'الكل' || _selectedSeverity != 'الكل' || _searchQuery.isNotEmpty)
+            final resetButton = (_selectedBrand != 'الكل' ||
+                    _selectedBranch != 'الكل' ||
+                    _selectedSeverity != 'الكل' ||
+                    _searchQuery.isNotEmpty)
                 ? IconButton(
                     icon: const Icon(Icons.filter_alt_off_rounded),
                     tooltip: 'إعادة تعيين الفلاتر',
@@ -1114,9 +826,12 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
               Text(b, maxLines: 3),
               const SizedBox(width: 8.0),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6.0, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: isSelected ? colorScheme.onPrimary : colorScheme.surfaceContainerHighest,
+                  color: isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.surfaceContainerHighest,
                   borderRadius: M3ChipStyle.radius,
                 ),
                 child: Text(
@@ -1124,7 +839,9 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                   style: TextStyle(
                     fontSize: M3FontSize.tinyPlus,
                     fontWeight: FontWeight.bold,
-                    color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1141,9 +858,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
   }
 
   /// Severity palette matching Errors summary/row strips (visible at wide shells).
-  (Color bg, Color fg) _severityColors(ColorScheme cs, bool critical) => critical
-      ? (cs.errorContainer, cs.onErrorContainer)
-      : (cs.tertiaryContainer, cs.onTertiaryContainer);
+  (Color bg, Color fg) _severityColors(ColorScheme cs, bool critical) =>
+      critical
+          ? (cs.errorContainer, cs.onErrorContainer)
+          : (cs.tertiaryContainer, cs.onTertiaryContainer);
 
   String _severityShort(bool critical) => critical ? 'حرج' : 'مرتفع';
 
@@ -1242,7 +960,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
   }
 
   /// View 1: Alert Cards List
-  Widget _buildAlertCardsList(BuildContext context, List<OOSAlertModel> list, bool isCompact) {
+  Widget _buildAlertCardsList(
+      BuildContext context, List<OOSAlertModel> list, bool isCompact) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -1350,16 +1069,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                       size: 20.0,
                     ),
                   );
-                  final poButton = OutlinedButton(
-                    onPressed: () {
-                      M3Feedback.showSuccess(
-                        context,
-                        'تم إنشاء طلب توريد سريع للصنف: ${alert.skuName} لفرع ${_displayBranch(alert.storeName)}',
-                      );
-                    },
-                    child: const Text('أمر توريد سريع'),
-                  );
-
                   if (isMobileCard) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1433,8 +1142,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                           daysLine,
                         ],
                       ),
-                      const SizedBox(width: 12.0),
-                      poButton,
                     ],
                   );
                 },
@@ -1456,8 +1163,10 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
       children: branchMap.entries.map((entry) {
         final branchName = entry.key;
         final branchAlerts = entry.value;
-        final branchTotalCost = branchAlerts.fold<double>(0.0, (s, a) => s + a.estimatedLostDailyCost);
-        final distinctBrands = branchAlerts.map((a) => a.brand).toSet().toList();
+        final branchTotalCost = branchAlerts.fold<double>(
+            0.0, (s, a) => s + a.estimatedLostDailyCost);
+        final distinctBrands =
+            branchAlerts.map((a) => a.brand).toSet().toList();
 
         // Card uses `surface` so the inner M3TableSurface
         // (`surfaceContainerLow`) reads as a clear tonal table plane —
@@ -1469,7 +1178,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
           color: colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: M3Shape.radiusLg,
-            side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+            side: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
@@ -1485,7 +1195,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                         color: colorScheme.tertiaryContainer,
                         borderRadius: M3Shape.radiusMd,
                       ),
-                      child: Icon(Icons.storefront_rounded, color: colorScheme.onTertiaryContainer, size: 20.0),
+                      child: Icon(Icons.storefront_rounded,
+                          color: colorScheme.onTertiaryContainer, size: 20.0),
                     ),
                     const SizedBox(width: 10.0),
                     Expanded(
@@ -1554,8 +1265,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                     final inner = availableWidth -
                         (2 * margin) -
                         ((flex.length - 1) * spacing);
-                    double colMax(int i) =>
-                        (inner * flex[i] / flexSum).clamp(48.0, double.infinity);
+                    double colMax(int i) => (inner * flex[i] / flexSum)
+                        .clamp(48.0, double.infinity);
                     Widget cellBox(int i, Widget child) => SizedBox(
                           width: colMax(i),
                           child: child,
@@ -1635,13 +1346,11 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                                         _buildSeverityStripCell(
                                           context,
                                           alertId: item.alertId,
-                                          critical:
-                                              item.severity == 'critical',
+                                          critical: item.severity == 'critical',
                                         ),
                                       )),
                                       DataCell(cellText(1, item.skuName,
-                                          key: const ValueKey(
-                                              'oos_sku_name'))),
+                                          key: const ValueKey('oos_sku_name'))),
                                       DataCell(cellText(2, item.brand)),
                                       DataCell(cellText(3,
                                           countDay(item.consecutiveDaysOOS))),
@@ -1659,22 +1368,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
                       ),
                     );
                   },
-                ),
-                const SizedBox(height: 8.0),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FilledButton.tonalIcon(
-                    icon: const Icon(Icons.send_rounded, size: 20.0),
-                    label: Text(
-                        'إصدار طلب توريد مجمع لـ ${_displayBranch(branchName)}',
-                        maxLines: 3),
-                    onPressed: () {
-                      M3Feedback.showSuccess(
-                        context,
-                        'تم إنشاء طلب توريد مجمع لـ ${countSku(branchAlerts.length)} في ${_displayBranch(branchName)}',
-                      );
-                    },
-                  ),
                 ),
               ],
             ),
@@ -1695,7 +1388,8 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle_outline_rounded, size: 64.0, color: colorScheme.primary),
+            Icon(Icons.check_circle_outline_rounded,
+                size: 64.0, color: colorScheme.primary),
             const SizedBox(height: 16.0),
             Text(
               'لا توجد نواقص مطابقة للفلاتر المحددة',
@@ -1726,109 +1420,6 @@ class _OOSDashboardScreenState extends State<OOSDashboardScreen> with DataRefres
           ],
         ),
       ),
-    );
-  }
-
-  /// Emergency PO Modal
-  void _showEmergencyPOModal(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final filtered = _filteredAlerts;
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.flash_on_rounded, color: colorScheme.primary),
-              const SizedBox(width: 8.0),
-              Expanded(
-                child: Text(
-                  rtlEnd('إصدار أمر توريد طارئ (${ltrIsolate('Emergency PO')})'),
-                ),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: 500.0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24.0),
-                    child: Center(
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else if (filtered.isEmpty)
-                  Text(
-                    'لا توجد أصناف منعدمة',
-                    style: theme.textTheme.bodyMedium,
-                  )
-                else ...[
-                  Text(
-                    rtlEnd(
-                      'سيتم إرسال أمر توريد استثنائي فوري يشمل ${ltrIsolate(CurrencyFormatter.formatUnits(filtered.length))} أصناف منعدمة في الفروع المتأثرة.',
-                    ),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 12.0),
-                  Container(
-                    padding: const EdgeInsets.all(12.0),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: M3Shape.radiusSm,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'إجمالي الفاقد اليومي المستهدف استعادته:',
-                          style: theme.textTheme.labelMedium,
-                        ),
-                        const SizedBox(height: 4.0),
-                        Text(
-                          CurrencyFormatter.formatEGP(
-                            filtered.fold<double>(
-                                0.0, (s, a) => s + a.estimatedLostDailyCost),
-                            isolate: true,
-                          ),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton.icon(
-              icon: const Icon(Icons.send_rounded, size: 16.0),
-              label: const Text('تأكيد وإرسال الأمر'),
-              onPressed: (isLoading || filtered.isEmpty)
-                  ? null
-                  : () {
-                      Navigator.pop(ctx);
-                      M3Feedback.showSuccess(
-                        context,
-                        'تم بنجاح إرسال أمر التوريد الطارئ إلى فرق الإمداد والتوزيع',
-                      );
-                    },
-            ),
-          ],
-        );
-      },
     );
   }
 }
