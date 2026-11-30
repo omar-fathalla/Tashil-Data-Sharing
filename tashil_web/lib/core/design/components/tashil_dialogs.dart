@@ -84,6 +84,7 @@ class TashilConfirmDialog extends StatelessWidget {
     this.cancelLabel = 'إلغاء',
     this.danger = false,
     this.onConfirm,
+    this.confirmKey,
   });
 
   final String title;
@@ -92,6 +93,7 @@ class TashilConfirmDialog extends StatelessWidget {
   final String cancelLabel;
   final bool danger;
   final VoidCallback? onConfirm;
+  final Key? confirmKey;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +110,7 @@ class TashilConfirmDialog extends StatelessWidget {
         ),
         if (danger)
           FilledButton.tonal(
+            key: confirmKey,
             style: FilledButton.styleFrom(
               backgroundColor: scheme.errorContainer,
               foregroundColor: scheme.onErrorContainer,
@@ -116,7 +119,10 @@ class TashilConfirmDialog extends StatelessWidget {
             child: Text(confirmLabel),
           )
         else
-          FilledButton(onPressed: confirm, child: Text(confirmLabel)),
+          FilledButton(
+              key: confirmKey,
+              onPressed: confirm,
+              child: Text(confirmLabel)),
       ],
     );
   }
@@ -131,6 +137,7 @@ Future<bool?> showTashilConfirmDialog(
   required String confirmLabel,
   String cancelLabel = 'إلغاء',
   bool danger = false,
+  Key? confirmKey,
 }) {
   return showTashilDialog<bool>(
     context: context,
@@ -140,6 +147,7 @@ Future<bool?> showTashilConfirmDialog(
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       danger: danger,
+      confirmKey: confirmKey,
       onConfirm: () => Navigator.of(ctx).pop(true),
     ),
   );
