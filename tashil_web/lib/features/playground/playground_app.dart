@@ -13,6 +13,7 @@ import 'tabs/motion_tab.dart';
 import 'tabs/overlays_tab.dart';
 import 'tabs/playground_widgets.dart' show hexOf;
 import 'tabs/spacing_shape_tab.dart';
+import 'tabs/tables_tab.dart';
 import 'tabs/typography_tab.dart';
 
 /// Visual reference for the design-system foundations (tokens, theme,
@@ -90,6 +91,7 @@ class _PlaygroundHome extends StatelessWidget {
     ('المكونات', ComponentsTab()),
     ('الحوارات والحالات', OverlaysTab()),
     ('المدخلات والكروت', InputsTab()),
+    ('الجداول', TablesTab()),
   ];
 
   @override
