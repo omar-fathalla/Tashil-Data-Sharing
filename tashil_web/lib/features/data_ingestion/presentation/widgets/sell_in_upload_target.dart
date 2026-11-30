@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/backend_http.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_dropdown.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Where a Sell-In file goes. TOP RULE: the chain is always chosen by the user (no default chain,
 /// no guess from the file). Year and month are optional: null means "read them from the file".
@@ -103,7 +103,7 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
             Text(
                 'اختار السلسلة اللي الملف ده تبعها. مفيش سلسلة بتتختار لوحدها.',
                 style: theme.textTheme.bodyMedium),
-            const SizedBox(height: M3Spacing.sm),
+            const SizedBox(height: TashilSpacing.lg),
             if (options.isEmpty)
               Text('مفيش سلاسل متسجلة. ضيف السلسلة من صفحة الأدمن الأول.',
                   style: theme.textTheme.bodySmall
@@ -119,7 +119,7 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
                 options: options,
                 onChanged: (v) => setState(() => _chain = v),
               ),
-            const SizedBox(height: M3Spacing.sm),
+            const SizedBox(height: TashilSpacing.lg),
             M3Dropdown<int>(
               value: _year,
               label: 'السنة',
@@ -132,7 +132,7 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
               ],
               onChanged: (v) => setState(() => _year = v),
             ),
-            const SizedBox(height: M3Spacing.sm),
+            const SizedBox(height: TashilSpacing.lg),
             M3Dropdown<int>(
               value: _month,
               label: 'الشهر',
@@ -145,7 +145,7 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
               ],
               onChanged: (v) => setState(() => _month = v),
             ),
-            const SizedBox(height: M3Spacing.xs),
+            const SizedBox(height: TashilSpacing.sm),
             Text(
               sellInPeriodHelpText,
               key: const ValueKey('sellInUploadPeriodHelp'),
@@ -262,7 +262,7 @@ Future<void> showUploadFailureDialog(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(fileName, style: theme.textTheme.titleSmall),
-              const SizedBox(height: M3Spacing.xs),
+              const SizedBox(height: TashilSpacing.sm),
               SelectableText(uploadFailureMessage(error),
                   style: theme.textTheme.bodyMedium),
             ],
@@ -305,16 +305,16 @@ Future<void> showQuarantineSavedDialog(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(fileName, style: theme.textTheme.titleSmall),
-                const SizedBox(height: M3Spacing.xs),
+                const SizedBox(height: TashilSpacing.sm),
                 Text(
                     'اتحسب: $validRows صف • ${CurrencyFormatter.formatCompactEGP(validValue)}',
                     style: theme.textTheme.bodyMedium),
-                const SizedBox(height: M3Spacing.xs),
+                const SizedBox(height: TashilSpacing.sm),
                 Text(
                     'الصفوف دي برّه كل الإجماليات لحد ما الأدمن يأكد اسم العميل:',
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                const SizedBox(height: M3Spacing.sm),
+                const SizedBox(height: TashilSpacing.lg),
                 Table(
                   columnWidths: const {
                     0: FlexColumnWidth(3),
@@ -327,13 +327,13 @@ Future<void> showQuarantineSavedDialog(
                       Text('العميل', style: theme.textTheme.labelMedium),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
-                            start: M3Spacing.sm),
+                            start: TashilSpacing.lg),
                         child:
                             Text('الصفوف', style: theme.textTheme.labelMedium),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
-                            start: M3Spacing.sm),
+                            start: TashilSpacing.lg),
                         child:
                             Text('القيمة', style: theme.textTheme.labelMedium),
                       ),
@@ -347,13 +347,13 @@ Future<void> showQuarantineSavedDialog(
                         ),
                         Padding(
                           padding: const EdgeInsetsDirectional.only(
-                              start: M3Spacing.sm),
+                              start: TashilSpacing.lg),
                           child: Text('${c.rows}',
                               style: theme.textTheme.bodyMedium),
                         ),
                         Padding(
                           padding: const EdgeInsetsDirectional.only(
-                              start: M3Spacing.sm),
+                              start: TashilSpacing.lg),
                           child: Text(
                               CurrencyFormatter.formatCompactEGP(c.value),
                               style: theme.textTheme.bodyMedium),

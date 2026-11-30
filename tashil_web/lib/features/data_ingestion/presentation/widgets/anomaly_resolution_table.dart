@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// AnomalyResolutionTable lists anomalies detected and resolved by Gemini 3.8 Flash.
 class AnomalyResolutionTable extends StatelessWidget {
@@ -38,12 +38,12 @@ class AnomalyResolutionTable extends StatelessWidget {
     if (anomalies.isEmpty) {
       return Card(
         child: Padding(
-          padding: M3Spacing.pMd,
+          padding: TashilInsets.allXl,
           child: Row(
             children: [
               Icon(Icons.check_circle_outline_rounded,
                   color: status.success, size: 20.0),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(
                 child: Text(
                   'لم يتم رصد أي شذوذ في البيانات؛ جميع السجلات مطابقة للمعايير القياسية بنسبة 100%.',
@@ -59,7 +59,7 @@ class AnomalyResolutionTable extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -67,7 +67,7 @@ class AnomalyResolutionTable extends StatelessWidget {
               children: [
                 Icon(Icons.rule_folder_rounded,
                     color: status.warning, size: 20.0),
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 Expanded(
                   child: Text(
                     'تقرير المعالجة الدلالية وكشف الشذوذ (Semantic Resolutions)',
@@ -77,7 +77,7 @@ class AnomalyResolutionTable extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 4.0),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               'سجل الحالات التي تم فحصها وتصحيحها تلقائياً بواسطة وكيل الذكاء الاصطناعي',
               maxLines: 3,
@@ -85,7 +85,7 @@ class AnomalyResolutionTable extends StatelessWidget {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -125,11 +125,11 @@ class AnomalyResolutionTable extends StatelessWidget {
                             shortLabel,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: badgeFg,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        const SizedBox(height: M3Spacing.xxs),
+                        const SizedBox(height: TashilSpacing.xs),
                         Text(
                           chipDesc,
                           maxLines: 2,
@@ -137,12 +137,12 @@ class AnomalyResolutionTable extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
-                    M3Spacing.gapSM,
+                    TashilGap.lg,
                     Expanded(
                       child: Text(
                         desc,

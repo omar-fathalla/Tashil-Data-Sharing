@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/m3_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// DropzoneFilePicker allows uploading Excel/CSV retail files via drag-and-drop or file picker
 /// and validates that a target retail chain is selected before accepting any file.
@@ -65,7 +65,7 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
 
     return Card(
       child: Padding(
-        padding: M3Spacing.pLg,
+        padding: TashilInsets.allXxl,
         child: Column(
           children: [
             // Upload Drag & Drop Container
@@ -93,7 +93,7 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
               child: Column(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
                     decoration: BoxDecoration(
                       color: widget.hasError
                           ? colorScheme.errorContainer
@@ -108,14 +108,14 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
                       color: widget.hasError ? colorScheme.onErrorContainer : colorScheme.primary,
                     ),
                   ),
-                  M3Spacing.gapMD,
+                  TashilGap.xl,
                   Text(
                     'اسحب وأفلت ملف إكسيل أو CSV هنا',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 4.0),
+                  const SizedBox(height: TashilSpacing.xs),
                   Text(
                     'يدعم ملفات الإكسيل متعددة التابات (Multi-Tab .xlsx / .xls) وملفات CSV لأي سلسلة تجزئة',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -123,7 +123,7 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  M3Spacing.gapMD,
+                  TashilGap.xl,
                   TestSemantics.button(
                     identifier: TestIds.uploadChooseFile,
                     label: 'Choose file',
@@ -157,9 +157,9 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
                             },
                     ),
                   ),
-                  const SizedBox(height: 12.0),
+                  const SizedBox(height: TashilSpacing.md),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+                    padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 6.0),
                     decoration: BoxDecoration(
                       color: colorScheme.secondaryContainer.withOpacity(0.5),
                       borderRadius: M3Shape.radiusSm,
@@ -174,7 +174,7 @@ class _DropzoneFilePickerState extends State<DropzoneFilePicker> {
                             'يقوم الذكاء الاصطناعي باستكشاف كافة التابات (Worksheets) واستنتاج الفروع والأصناف والأسعار تلقائياً',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),

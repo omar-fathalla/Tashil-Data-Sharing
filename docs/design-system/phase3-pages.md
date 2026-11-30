@@ -13,6 +13,7 @@
 | 7 | Product Master | PR 3-product-master |
 | 8 | CPFR | PR 3-cpfr |
 | 9 | Trade Marketing، Compare | PR 3-tm-compare |
+| 10 | Upload | PR 3-upload |
 
 ## Returns (pilot)
 
@@ -113,3 +114,13 @@
 ### مؤجل
 - حوارات Trade Marketing الأربعة (مصروف جديد، رفع Excel/CSV، محاكي ROI، وحوار الحملة): فيها نماذج ومحتوى مخصص، محتاجة `TashilDialog` يدعم `titleWidget` ومحتوى نموذج.
 - حوار اقتراحات المنافسين (`showDialog` بمحتوى كبير).
+
+## Upload
+
+- كل ملفات `data_ingestion`: مسافات وأوزان بالـ codemod، و`Card.outlined` + `Padding` في `upload_checks` بقى `TashilCard.outlined`.
+- حوار "حذف السلسلة من قائمة الشركة" بقى `showTashilConfirmDialog` (danger). الباقي لسه كما هو عن قصد: الصفحة بتتحكم في رفع بيانات حقيقية فبنقلل المخاطرة.
+- التغيير المرئي: الأوزان أخف شوية، وحوار الحذف بقى بشكل `TashilDialog`.
+
+### مؤجل
+- حوارات الرفع الحرجة (تأكيد الاعتماد والحفظ، حذف الشيت، تعديل سلسلة، تسجيل سلسلة، اختيار هدف Sell-In، تأكيدات `upload_checks`): كلها فيها عناوين بأيقونة/Row ومحتوى مخصص. محتاجة `TashilDialog` بدعم `titleWidget` + محتوى نموذج.
+- `preupload_fix_list` (`Card.outlined` بلون مخصص).

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/widgets/m3_feedback.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// What the admin typed in «تسجيل سلسلة».
 class RegisterChainInput {
@@ -121,7 +121,7 @@ class _RegisterChainDialogState extends State<RegisterChainDialog> {
             children: [
               Text('بيضيف السلسلة للقوايم بس. مفيش أي صف بيانات بيتغير.',
                   style: theme.textTheme.bodyMedium),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               TextField(
                 key: const ValueKey('register_chain_name'),
                 controller: _name,
@@ -130,7 +130,7 @@ class _RegisterChainDialogState extends State<RegisterChainDialog> {
                     labelText: 'اسم السلسلة', hintText: 'مثال: زهران'),
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               TextField(
                 key: const ValueKey('register_chain_code'),
                 controller: _code,
@@ -145,7 +145,7 @@ class _RegisterChainDialogState extends State<RegisterChainDialog> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               M3Dropdown<String>(
                 fitOptions: true,
                 key: const ValueKey('register_chain_type'),

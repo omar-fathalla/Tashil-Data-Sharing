@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// AiAnalysisProgressCard displays real-time ingestion execution stages
 /// and highlights Gemini 3.8 Flash semantic structured extraction.
@@ -163,15 +163,15 @@ class AiAnalysisProgressCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: M3Spacing.pLg,
+        padding: TashilInsets.allXxl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: M3Spacing.md,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.xl,
+              runSpacing: TashilSpacing.lg,
               children: [
                 // Constrained so long honest mapping_source labels wrap instead of overflowing.
                 ConstrainedBox(
@@ -180,7 +180,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8.0),
+                        padding: const EdgeInsets.all(TashilSpacing.sm),
                         decoration: BoxDecoration(
                           color: colorScheme.tertiary.withOpacity(0.12),
                           borderRadius: M3Shape.radiusSm,
@@ -191,7 +191,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                           size: 22.0,
                         ),
                       ),
-                      M3Spacing.gapSM,
+                      TashilGap.lg,
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,8 +218,8 @@ class AiAnalysisProgressCard extends StatelessWidget {
                 ),
                 if (result != null)
                   Wrap(
-                    spacing: 8.0,
-                    runSpacing: 4.0,
+                    spacing: TashilSpacing.sm,
+                    runSpacing: TashilSpacing.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (result!.isStaged)
@@ -246,12 +246,12 @@ class AiAnalysisProgressCard extends StatelessWidget {
               ],
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             if (result != null && humanApprovalBanner(result!) != null) ...[
               Container(
                 width: double.infinity,
-                padding: M3Spacing.pSm,
+                padding: TashilInsets.allLg,
                 decoration: BoxDecoration(
                   color: status.warningContainer.withOpacity(0.55),
                   borderRadius: M3Shape.radiusMd,
@@ -268,7 +268,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                         color: status.onWarningContainer,
                       ),
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       successMetricsLine(result!),
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -292,12 +292,12 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   ],
                 ),
               ),
-              M3Spacing.gapMD,
+              TashilGap.xl,
             ],
 
             if (isAnalyzing) ...[
               const LinearProgressIndicator(),
-              M3Spacing.gapMD,
+              TashilGap.xl,
               _buildStageItem(
                   '1. استخراج المجموعات الرئيسية والموردين المنافسين والباركود الكامل',
                   true,
@@ -321,14 +321,14 @@ class AiAnalysisProgressCard extends StatelessWidget {
             ] else if (result != null) ...[
               // Summary Metrics Row
               Container(
-                padding: M3Spacing.pSm,
+                padding: TashilInsets.allLg,
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
                   borderRadius: M3Shape.radiusMd,
                 ),
                 child: Wrap(
-                  spacing: M3Spacing.md,
-                  runSpacing: M3Spacing.sm,
+                  spacing: TashilSpacing.xl,
+                  runSpacing: TashilSpacing.lg,
                   alignment: WrapAlignment.spaceAround,
                   children: [
                     _buildStatCol('السلسلة المكتشفة',
@@ -358,9 +358,9 @@ class AiAnalysisProgressCard extends StatelessWidget {
               ),
               if (result!.detectedSheets.isNotEmpty ||
                   result!.sheetsProcessed.isNotEmpty) ...[
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 Container(
-                  padding: M3Spacing.pSm,
+                  padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
                     color: colorScheme.secondaryContainer.withOpacity(0.25),
                     borderRadius: M3Shape.radiusMd,
@@ -398,7 +398,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8.0),
+                      const SizedBox(height: TashilSpacing.sm),
                       Wrap(
                         spacing: 6.0,
                         runSpacing: 6.0,
@@ -438,11 +438,11 @@ class AiAnalysisProgressCard extends StatelessWidget {
                                       ? colorScheme.onSurfaceVariant
                                       : colorScheme.secondary,
                                 ),
-                                const SizedBox(width: 4.0),
+                                const SizedBox(width: TashilSpacing.xs),
                                 Text(
                                   sh.name + revenueBit,
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: isHidden
                                         ? colorScheme.onSurfaceVariant
                                         : colorScheme.onSurface,
@@ -458,10 +458,10 @@ class AiAnalysisProgressCard extends StatelessWidget {
                 ),
               ],
               if (totalsExplanationLabel(result!) != null) ...[
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 Container(
                   width: double.infinity,
-                  padding: M3Spacing.pSm,
+                  padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
                     color: result!.validationStatus == 'rejected'
                         ? colorScheme.errorContainer.withOpacity(0.35)
@@ -515,10 +515,10 @@ class AiAnalysisProgressCard extends StatelessWidget {
                 ),
               ],
               if (branchNormLabel(result!) != null) ...[
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 Container(
                   width: double.infinity,
-                  padding: M3Spacing.pSm,
+                  padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
                     color: colorScheme.secondaryContainer.withOpacity(0.28),
                     borderRadius: M3Shape.radiusMd,
@@ -562,9 +562,9 @@ class AiAnalysisProgressCard extends StatelessWidget {
               ],
               if (result!.discoveredBranches.isNotEmpty ||
                   result!.discoveredCategories.isNotEmpty) ...[
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 Container(
-                  padding: M3Spacing.pSm,
+                  padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer.withOpacity(0.22),
                     borderRadius: M3Shape.radiusMd,
@@ -590,7 +590,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8.0),
+                      const SizedBox(height: TashilSpacing.sm),
                       Wrap(
                         spacing: 6.0,
                         runSpacing: 6.0,
@@ -613,7 +613,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                               child: Text(
                                 name,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             );
@@ -621,7 +621,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                         }(),
                       ),
                       if (result!.discoveredCategories.isNotEmpty) ...[
-                        M3Spacing.gapSM,
+                        TashilGap.lg,
                         Row(
                           children: [
                             Icon(Icons.category_rounded,
@@ -638,7 +638,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8.0),
+                        const SizedBox(height: TashilSpacing.sm),
                         Wrap(
                           spacing: 6.0,
                           runSpacing: 6.0,
@@ -652,7 +652,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                                 cat,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colorScheme.onTertiaryContainer,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             );
@@ -692,19 +692,19 @@ class AiAnalysisProgressCard extends StatelessWidget {
             children: [
               if (icon != null) ...[
                 Icon(icon, size: 14.0, color: fg),
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
               ],
               Text(
                 shortLabel,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: fg,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: M3Spacing.xxs),
+        const SizedBox(height: TashilSpacing.xs),
         Text(
           description,
           maxLines: 2,
@@ -712,7 +712,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ],
@@ -738,7 +738,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                     ? status.warning
                     : Colors.grey),
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           Text(title,
               style: const TextStyle(fontSize: M3FontSize.bodySmall)),
         ],

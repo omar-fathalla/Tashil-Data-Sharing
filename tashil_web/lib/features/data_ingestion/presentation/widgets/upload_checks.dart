@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/upload_feedback.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_icons.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// What the user answered to an upload question: the parameter to resend and its value.
 class UploadConfirmAnswer {
@@ -48,7 +49,7 @@ Future<UploadConfirmAnswer?> askUploadConfirmation(
               children: [
                 Text(q.messageAr, style: theme.textTheme.bodyMedium),
                 if (q.breakdown.isNotEmpty) ...[
-                  const SizedBox(height: M3Spacing.sm),
+                  const SizedBox(height: TashilSpacing.lg),
                   for (final b in q.breakdown)
                     ListTile(
                       dense: true,
@@ -61,7 +62,7 @@ Future<UploadConfirmAnswer?> askUploadConfirmation(
                     ),
                 ],
                 if (q.kind == 'chain_required') ...[
-                  const SizedBox(height: M3Spacing.sm),
+                  const SizedBox(height: TashilSpacing.lg),
                   Text('اختار السلسلة من الفورم وارفع الملف تاني.', style: theme.textTheme.bodySmall),
                 ],
               ],
@@ -120,16 +121,12 @@ class UploadChecksPanel extends StatelessWidget {
     if (isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Card.outlined(
-      key: const Key('upload_checks_panel'),
-      child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
-        child: Column(
+    return TashilCard.outlined(key: const Key('upload_checks_panel'), padding: const EdgeInsets.all(TashilSpacing.lg), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
               Icon(AppIcons.warning, color: cs.tertiary),
-              const SizedBox(width: M3Spacing.xs),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(child: Text('ملاحظات على الملف', style: theme.textTheme.titleMedium)),
             ]),
             for (final w in warnings)
@@ -176,9 +173,7 @@ class UploadChecksPanel extends StatelessWidget {
                 ),
             ],
           ],
-        ),
-      ),
-    );
+        ));
   }
 }
 
