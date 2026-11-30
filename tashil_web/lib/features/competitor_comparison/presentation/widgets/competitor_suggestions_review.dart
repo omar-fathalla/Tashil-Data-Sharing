@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/m3_palette.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
 import 'package:tashil_web/core/widgets/app_icons.dart';
 import 'package:tashil_web/core/widgets/m3_dropdown.dart';
 import 'package:tashil_web/core/widgets/m3_feedback.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// One own-SKU card with its pending competitor suggestions (2–3 typically).
 class PendingSuggestionGroup {
@@ -420,7 +420,7 @@ class CompetitorSuggestionsReviewState
                   onChanged:
                       _busyBatch ? null : (v) => setState(() => _batchSize = v),
                 ),
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 FilledButton.tonalIcon(
                   key: const ValueKey('run-suggestions-batch'),
                   onPressed: _busyBatch ? null : _runBatch,
@@ -435,7 +435,7 @@ class CompetitorSuggestionsReviewState
                       ? 'جاري التشغيل…'
                       : 'تشغيل دفعة'),
                 ),
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 if (_generatingAll)
                   OutlinedButton.icon(
                     key: const ValueKey('stop-generate-all-suggestions'),
@@ -456,7 +456,7 @@ class CompetitorSuggestionsReviewState
             ],
           ),
           if (_generatingAll) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             Row(
               children: [
                 SizedBox(
@@ -467,7 +467,7 @@ class CompetitorSuggestionsReviewState
                     color: cs.primary,
                   ),
                 ),
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 Expanded(
                   child: Text(
                     _generateAllTotal > 0
@@ -476,14 +476,14 @@ class CompetitorSuggestionsReviewState
                     key: const ValueKey('generate-all-progress'),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
               ],
             ),
           ],
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Text(
             'هذه القائمة تعرض الاقتراحات المخزّنة بانتظار الموافقة فقط '
             '(لا تُنشأ تلقائياً لكل أصناف الشركة). '
@@ -494,18 +494,18 @@ class CompetitorSuggestionsReviewState
                 theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
           if (!_loading && groups.isNotEmpty) ...[
-            M3Spacing.gapXS,
+            TashilGap.sm,
             Text(
               '${countSku(groups.length)} · ${arabicCount(_items.length, one: 'اقتراح واحد', two: 'اقتراحان', few: 'اقتراحات', many: 'اقتراحًا', hundred: 'اقتراح')} بانتظار الموافقة',
               key: const ValueKey('pending-suggestions-count'),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
           if (_error != null) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             Text(
               _error!,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -513,10 +513,10 @@ class CompetitorSuggestionsReviewState
               ),
             ),
           ],
-          M3Spacing.gapMD,
+          TashilGap.xl,
           if (_loading)
             const Padding(
-              padding: EdgeInsets.all(24),
+              padding: EdgeInsets.all(TashilSpacing.xl),
               child: Center(child: CircularProgressIndicator()),
             )
           else if (groups.isEmpty)
@@ -533,7 +533,7 @@ class CompetitorSuggestionsReviewState
           else ...[
             for (final g in pageGroups) _buildGroupCard(g),
             if (pageCount > 1) ...[
-              M3Spacing.gapSM,
+              TashilGap.lg,
               _buildPager(
                   theme, cs, groups.length, pageCount, pageStart, pageEnd),
             ],
@@ -589,7 +589,7 @@ class CompetitorSuggestionsReviewState
 
     return Card(
       key: ValueKey('suggestion-group-${group.ownBarcode}'),
-      margin: const EdgeInsets.only(bottom: M3Spacing.s12),
+      margin: const EdgeInsets.only(bottom: TashilSpacing.md),
       elevation: 0,
       // Same outlined surface as the Compare / Sell-Out cards.
       color: cs.surfaceContainerLow,
@@ -598,7 +598,7 @@ class CompetitorSuggestionsReviewState
         side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -616,7 +616,7 @@ class CompetitorSuggestionsReviewState
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      M3Spacing.gapXXS,
+                      TashilGap.xs,
                       Text(
                         ownName,
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -656,10 +656,10 @@ class CompetitorSuggestionsReviewState
                   ),
               ],
             ),
-            const SizedBox(height: M3Spacing.s12),
+            const SizedBox(height: TashilSpacing.md),
             for (var i = 0; i < group.suggestions.length; i++) ...[
               _buildCompetitorRow(group.suggestions[i], groupBusy: groupBusy),
-              if (i < group.suggestions.length - 1) M3Spacing.gapXS,
+              if (i < group.suggestions.length - 1) TashilGap.sm,
             ],
           ],
         ),
@@ -679,7 +679,7 @@ class CompetitorSuggestionsReviewState
 
     return Container(
       key: ValueKey('suggestion-${s.id}'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(TashilSpacing.md),
       decoration: BoxDecoration(
         color: cs.surface,
         borderRadius: M3Shape.radiusMd,
@@ -739,9 +739,9 @@ class CompetitorSuggestionsReviewState
                 ),
             ],
           ),
-          M3Spacing.gapXS,
+          TashilGap.sm,
           Text(s.reasonAr, style: theme.textTheme.bodyMedium),
-          M3Spacing.gapXXS,
+          TashilGap.xs,
           Text(
             'الثقة: ${(s.confidence * 100).toStringAsFixed(0)}% · الترتيب: ${s.rank}',
             style: theme.textTheme.bodySmall?.copyWith(
@@ -749,7 +749,7 @@ class CompetitorSuggestionsReviewState
             ),
           ),
           if (widget.isOwner) ...[
-            M3Spacing.gapXS,
+            TashilGap.sm,
             // M3 connected action group: tonal approve + outlined reject on light surface.
             // Adeco green is accent only (selected/tonal), never a solid dark fill.
             Align(
@@ -768,7 +768,7 @@ class CompetitorSuggestionsReviewState
                       ),
                       child: const Text('موافقة'),
                     ),
-                    M3Spacing.gapXS,
+                    TashilGap.sm,
                     OutlinedButton(
                       onPressed: busy ? null : () => _reject(s),
                       style: OutlinedButton.styleFrom(

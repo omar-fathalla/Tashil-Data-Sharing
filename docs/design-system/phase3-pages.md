@@ -12,6 +12,7 @@
 | 6 | Sell-Out، Sell-In، Targets | PR 3-sell-out-in |
 | 7 | Product Master | PR 3-product-master |
 | 8 | CPFR | PR 3-cpfr |
+| 9 | Trade Marketing، Compare | PR 3-tm-compare |
 
 ## Returns (pilot)
 
@@ -101,3 +102,14 @@
 
 ### مؤجل
 - حوار "دليل البيانات المطلوبة" (`showDialog` + `AlertDialog`): عنوانه Row فيه أيقونة وعناصر LTR معزولة، و`TashilDialog.title` نص بس. محتاج دعم `titleWidget` قبل التحويل.
+
+## Trade Marketing و Compare
+
+- مسافات وأوزان بالـ codemod: `trade_marketing_roi_screen.dart`، و`competitor_comparison_screen.dart` وwidgets الاقتراحات (`competitor_suggestions_review`, `competitor_ai_picks_row`).
+- حوار حذف منتج منافس في Compare بقى `showTashilConfirmDialog` (danger).
+- التغيير المرئي: الأوزان أخف شوية؛ حوار الحذف بقى بشكل `TashilDialog` وزر التأكيد tonal-error بدل زر primary بأيقونة.
+- `FilterChip` تبديل المسار الزمني (`compare_timeline_toggle`) فضل زي ما هو: ده filter chip حقيقي (toggle مستقل).
+
+### مؤجل
+- حوارات Trade Marketing الأربعة (مصروف جديد، رفع Excel/CSV، محاكي ROI، وحوار الحملة): فيها نماذج ومحتوى مخصص، محتاجة `TashilDialog` يدعم `titleWidget` ومحتوى نموذج.
+- حوار اقتراحات المنافسين (`showDialog` بمحتوى كبير).

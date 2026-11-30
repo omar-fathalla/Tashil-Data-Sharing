@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/m3_palette.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Compact AI top-3 competitor cards shown under spotlight KPI metrics.
 /// Clicking a card selects it for head-to-head compare (no approve required).
@@ -35,25 +35,25 @@ class CompetitorAiPicksRow extends StatelessWidget {
         Row(
           children: [
             Icon(Icons.auto_awesome_rounded, size: 18, color: cs.primary),
-            M3Spacing.gapXS,
+            TashilGap.sm,
             Expanded(
               child: Text(
                 'اقتراحات الذكاء الاصطناعي (أعلى 3)',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ],
         ),
-        M3Spacing.gapXS,
+        TashilGap.sm,
         Text(
           'اضغط على بطاقة لفتح المقارنة وجهاً لوجه. التعيينات المعتمدة من المالك لها الأولوية.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
           ),
         ),
-        M3Spacing.gapSM,
+        TashilGap.lg,
         if (loading)
           const _AiPicksSkeleton()
         else if (picks.isEmpty)
@@ -85,7 +85,7 @@ class CompetitorAiPicksRow extends StatelessWidget {
                             onTap: () => onSelect(picks[i]),
                           ),
                         ),
-                        if (i < picks.length - 1) M3Spacing.gapSM,
+                        if (i < picks.length - 1) TashilGap.lg,
                       ],
                     ],
                   ),
@@ -99,7 +99,7 @@ class CompetitorAiPicksRow extends StatelessWidget {
                       isSelected: picks[i].barcode == selectedBarcode,
                       onTap: () => onSelect(picks[i]),
                     ),
-                    if (i < picks.length - 1) M3Spacing.gapSM,
+                    if (i < picks.length - 1) TashilGap.lg,
                   ],
                 ],
               );
@@ -137,7 +137,7 @@ class _AiPickCard extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(TashilSpacing.md),
           decoration: BoxDecoration(
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
@@ -158,7 +158,7 @@ class _AiPickCard extends StatelessWidget {
                       'اختيار AI',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: accent,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontSize: M3FontSize.labelSmallPlus,
                       ),
                     ),
@@ -173,11 +173,11 @@ class _AiPickCard extends StatelessWidget {
                   ),
                 ],
               ),
-              M3Spacing.gapXS,
+              TashilGap.sm,
               Text(
                 competitor.brand,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
@@ -189,11 +189,11 @@ class _AiPickCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              M3Spacing.gapXS,
+              TashilGap.sm,
               Text(
                 '${competitor.unitPrice.toStringAsFixed(1)} ج.م',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
@@ -224,9 +224,9 @@ class _AiPicksSkeleton extends StatelessWidget {
           return Row(
             children: [
               Expanded(child: box()),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(child: box()),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(child: box()),
             ],
           );
@@ -234,9 +234,9 @@ class _AiPicksSkeleton extends StatelessWidget {
         return Column(
           children: [
             box(),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             box(),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             box(),
           ],
         );

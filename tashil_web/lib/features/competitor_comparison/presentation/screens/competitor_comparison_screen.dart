@@ -29,6 +29,8 @@ import '../../../../core/widgets/m3_search_field.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// CompetitorComparisonScreen (Compare)
 /// Material Design 3 1-vs-1 Focused Competitive Intelligence Experience:
@@ -279,20 +281,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
   Future<void> _confirmDeleteCustomCompetitor(
       CompetitorSkuComparisonModel competitor) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('حذف منتج المنافس'),
-        content: Text('هل تريد حذف "${competitor.skuName}" من المقارنة؟'),
-        actions: [
-          M3Button.text(label: 'إلغاء', onPressed: () => Navigator.pop(ctx, false)),
-          M3Button.primary(
-            label: 'حذف',
-            icon: Icons.delete_outline_rounded,
-            onPressed: () => Navigator.pop(ctx, true),
-          ),
-        ],
-      ),
+    final ok = await showTashilConfirmDialog(
+      context,
+      title: 'حذف منتج المنافس',
+      message: 'هل تريد حذف "${competitor.skuName}" من المقارنة؟',
+      confirmLabel: 'حذف',
+      danger: true,
     );
     if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -460,7 +454,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         color: colorScheme.onPrimaryContainer,
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -468,7 +462,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           Text(
                             'إضافة صنف منافس مرصود بالسوق ($_selectedYear)',
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           Text(
@@ -498,7 +492,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             prefixIcon: Icon(Icons.inventory_2_rounded),
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         Row(
                           children: [
                             Expanded(
@@ -510,7 +504,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               child: TextField(
                                 controller: supplierCtrl,
@@ -522,7 +516,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         Row(
                           children: [
                             Expanded(
@@ -540,7 +534,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               child: TextField(
                                 controller: volumeCtrl,
@@ -556,13 +550,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text(
                             'هذا السعر خاضع لعرض ترويجي حالياً لدى المنافس (Promo Price)',
                             style: TextStyle(
-                                fontSize: M3FontSize.labelMediumPlus, fontWeight: FontWeight.w600),
+                                fontSize: M3FontSize.labelMediumPlus, fontWeight: FontWeight.w500),
                           ),
                           value: isPromo,
                           onChanged: (v) => setDialogState(() => isPromo = v),
@@ -676,7 +670,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final selectedGroup = _selectedGroup;
 
     return SingleChildScrollView(
-      padding: isCompactScreen ? M3Spacing.pSm : M3Spacing.pMd,
+      padding: isCompactScreen ? TashilInsets.allLg : TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: 1440.0,
         child: Column(
@@ -721,7 +715,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               ),
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             M3ResponsiveTabBar<int>(
               key: const ValueKey('compare_main_tabs'),
@@ -745,7 +739,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               onChanged: (next) => setState(() => _mainTab = next),
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             if (_mainTab == 1) ...[
               CompetitorSuggestionsReview(
@@ -816,19 +810,19 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 return M3EqualHeightGrid(
                   key: const ValueKey('compare_kpi_cards_row'),
                   columns: maxWidth >= 960 ? 4 : (maxWidth >= 580 ? 2 : 1),
-                  spacing: M3Spacing.sm,
-                  runSpacing: M3Spacing.sm,
+                  spacing: TashilSpacing.lg,
+                  runSpacing: TashilSpacing.lg,
                   children: cards,
                 );
               },
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             // 3. Temporal & Chain Filter Toolbar
             _buildFilterToolbar(context),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             // 4. Master-Detail Split Layout
             if (_isLoading)
@@ -854,7 +848,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             selectedGroup,
                           ),
                         ),
-                        M3Spacing.gapMD,
+                        TashilGap.xl,
                         // Left side in RTL: Focused 1-vs-1 Competitor Comparison & Monthly Trajectory
                         Expanded(
                           child: _buildCompetitorDetailPanel(
@@ -873,7 +867,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           selectedGroup,
                           isCompactList: true,
                         ),
-                        M3Spacing.gapMD,
+                        TashilGap.xl,
                         _buildCompetitorDetailPanel(
                           context,
                           selectedGroup,
@@ -974,7 +968,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
     return Container(
       key: const ValueKey('compare_filter_toolbar'),
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -1018,8 +1012,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     : null,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12.0,
-                  vertical: 8.0,
+                  horizontal: TashilSpacing.md,
+                  vertical: TashilSpacing.sm,
                 ),
                 constraints: const BoxConstraints(
                   maxHeight: M3ToolbarButton.height,
@@ -1038,12 +1032,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ),
           ),
 
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
 
           // Same 40dp M3Dropdown filters as Sell-Out / Trade Marketing.
           Wrap(
-            spacing: 12.0,
-            runSpacing: 12.0,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               M3Dropdown<int>(
@@ -1075,7 +1069,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     'لا توجد شهور بيانات لهذه السنة',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   )
                 else
@@ -1185,7 +1179,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.all(TashilSpacing.sm),
                   decoration: BoxDecoration(
                     color: colorScheme.primary,
                     borderRadius: M3Shape.radiusSm,
@@ -1204,7 +1198,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                       Text(
                         'صنفك الأساسي ($_selectedYear)',
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: colorScheme.onSurface,
                         ),
                       ),
@@ -1221,7 +1215,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10.0,
-                    vertical: 4.0,
+                    vertical: TashilSpacing.xs,
                   ),
                   decoration: BoxDecoration(
                     color: colorScheme.surface,
@@ -1230,7 +1224,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   child: Text(
                     countSku(totalCount),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: colorScheme.primary,
                     ),
                   ),
@@ -1254,7 +1248,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.all(TashilSpacing.md),
             child: Column(
               children: [
                 for (final group in pageGroups)
@@ -1291,7 +1285,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
     return Container(
       key: const ValueKey('own_sku_pagination_bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 6.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 6.0),
       decoration: BoxDecoration(
         color: colorScheme.surface.withValues(alpha: 0.85),
         borderRadius: M3Shape.radiusMd,
@@ -1305,7 +1299,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             key: const ValueKey('own_sku_page_indicator'),
             'صفحة ${safePage + 1} من $totalPages',
             style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: colorScheme.onSurface,
             ),
             textAlign: TextAlign.center,
@@ -1315,12 +1309,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             key: const ValueKey('own_sku_range_indicator'),
             '$startIndex–$endIndex من $totalCount',
             style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 4.0),
+          const SizedBox(height: TashilSpacing.xs),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1333,7 +1327,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     ? () => setState(() => _ownSkuPageIndex = safePage - 1)
                     : null,
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               IconButton(
                 key: const ValueKey('own_sku_pagination_next_btn'),
                 icon: const Icon(AppIcons.chevronEnd, size: 20.0),
@@ -1443,7 +1437,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                       children: [
                         Wrap(
                           spacing: 6.0,
-                          runSpacing: 4.0,
+                          runSpacing: TashilSpacing.xs,
                           children: [
                             M3ChipSurface(
                               color: isSelected
@@ -1480,7 +1474,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                       : '▼ ${CurrencyFormatter.formatSignedPct(momPct)} في $_selectedYear',
                                   style: TextStyle(
                                     fontSize: M3FontSize.labelSmallPlus,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     color: priceRose
                                         ? M3Palette.onWarningSurface
                                         : M3Palette.onInfoSurface,
@@ -1493,7 +1487,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         Text(
                           group.ownSkuName,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: isSelected
                                 ? M3Palette.onSuccessSurface
                                 : colorScheme.onSurface,
@@ -1502,14 +1496,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
                         '${group.ownUnitPrice.toStringAsFixed(1)} ج.م',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           color: _ownBrandGreen,
                         ),
                       ),
@@ -1539,7 +1533,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           child: Text(
                             badgeShort,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: badgeFg,
                               fontSize: M3FontSize.labelSmallPlus,
                             ),
@@ -1552,7 +1546,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
@@ -1572,7 +1566,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                               : colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(width: 4.0),
+                      const SizedBox(width: TashilSpacing.xs),
                       Icon(
                         AppIcons.chevronEnd,
                         size: 16.0,
@@ -1706,7 +1700,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
         // B. Interactive What-If Price Simulator (if toggled)
         if (_showWhatIfSimulator) ...[
-          M3Spacing.gapMD,
+          TashilGap.xl,
           _buildWhatIfPriceSimulatorCard(
             context,
             group: group,
@@ -1714,13 +1708,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           ),
         ],
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         if (adjustedCompetitors.isEmpty &&
             _aiPicks.isEmpty &&
             !_aiPicksLoading) ...[
           Container(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(TashilSpacing.lg),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surfaceContainerLow,
               borderRadius: M3Shape.radiusXl,
@@ -1739,7 +1733,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ),
           ),
           if (group.monthlyPrices.isNotEmpty) ...[
-            M3Spacing.gapMD,
+            TashilGap.xl,
             Container(
               height: 240.0,
               padding: const EdgeInsetsDirectional.fromSTEB(18.0, 24.0, 22.0, 14.0),
@@ -1780,7 +1774,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           ),
 
         if (selectedCompetitor != null) ...[
-          M3Spacing.gapMD,
+          TashilGap.xl,
 
           // D. Focused 1-vs-1 Monthly Trajectory Chart + Jan/Feb/Mar/Apr Comparison Cards
           // (Shows Default Own SKU vs. Selected Competitor ONLY — never cluttered!)
@@ -1835,7 +1829,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   size: 20.0,
                 ),
               ),
-              const SizedBox(width: 12.0),
+              const SizedBox(width: TashilSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1843,7 +1837,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     Text(
                       'اختر المنافس لعرض حركة أسعاره الشهرية أمام (${group.ownBrand} — ${group.packSizeLabel})',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 6.0),
@@ -1860,7 +1854,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ],
           ),
 
-          const SizedBox(height: 16.0),
+          const SizedBox(height: TashilSpacing.lg),
 
           // Responsive equal-height grid of competitor cards: wraps into
           // rows instead of squeezing every competitor into one row.
@@ -1874,8 +1868,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               return M3EqualHeightGrid(
                 key: const ValueKey('compare_competitor_grid'),
                 columns: columns,
-                spacing: M3Spacing.s12,
-                runSpacing: M3Spacing.s12,
+                spacing: TashilSpacing.md,
+                runSpacing: TashilSpacing.md,
                 children: [
                   for (final c in competitors)
                     _buildSingleBrandCompetitorTile(
@@ -1944,7 +1938,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         },
         child: AnimatedContainer(
           duration: M3Motion.short4,
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(TashilSpacing.lg),
           decoration: BoxDecoration(
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
@@ -1979,12 +1973,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                 shape: BoxShape.circle,
                               ),
                             ),
-                            const SizedBox(width: 8.0),
+                            const SizedBox(width: TashilSpacing.sm),
                             Flexible(
                               child: Text(
                                 competitor.brand,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w900,
+                                  fontWeight: FontWeight.w700,
                                   color: isSelected
                                       ? activeAccent
                                       : colorScheme.onSurface,
@@ -1996,7 +1990,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       M3ChipSurface(
                         color: isSelected
                             ? activeAccent
@@ -2004,7 +1998,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         child: Text(
                           competitor.packSizeLabel,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             color: isSelected
                                 ? Colors.white
                                 : colorScheme.onSurfaceVariant,
@@ -2020,12 +2014,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8.0),
+                  const SizedBox(height: TashilSpacing.sm),
                   Text(
                     competitor.skuName,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       height: 1.4,
                     ),
                     maxLines: 3,
@@ -2056,7 +2050,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           Text(
                             '${competitor.unitPrice.toStringAsFixed(1)} ج.م',
                             style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               color: colorScheme.onSurface,
                             ),
                           ),
@@ -2074,7 +2068,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           Text(
                             '${competitor.pricePerUnitVolume.toStringAsFixed(1)} ج/${competitor.volumeUnitLabel}',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -2102,12 +2096,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                 size: 16.0,
                                 color: statusFg,
                               ),
-                              M3Spacing.hGapXS,
+                              TashilGap.hSm,
                               Text(
                                 statusShort,
                                 style: TextStyle(
                                   fontSize: M3FontSize.labelSmallPlus,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: statusFg,
                                 ),
                               ),
@@ -2123,7 +2117,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -2167,7 +2161,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         selectedCompetitor.pricePerUnitVolume > effectiveOwnPricePerVol;
 
     return Container(
-      padding: const EdgeInsets.all(24.0),
+      padding: const EdgeInsets.all(TashilSpacing.xl),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusXl,
@@ -2181,21 +2175,21 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         children: [
           // Top Bar: 1-vs-1 Badges (Default Own SKU vs Selected Competitor) + 2025/2026 Toggle
           Wrap(
-            spacing: 12.0,
-            runSpacing: 12.0,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // Clean 2-Item Comparison Header Pills (No duplicate chips!)
               Wrap(
                 spacing: 10.0,
-                runSpacing: 8.0,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14.0,
-                      vertical: 8.0,
+                      vertical: TashilSpacing.sm,
                     ),
                     decoration: const BoxDecoration(
                       color: M3Palette.successSurface,
@@ -2214,11 +2208,11 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             shape: BoxShape.circle,
                           ),
                         ),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Text(
                           'صنفنا الأساسي: ${group.ownBrand} • ${group.packSizeLabel} (${effectiveOwnPrice.toStringAsFixed(1)} ج.م)',
                           style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             color: M3Palette.onSuccessSurface,
                           ),
                         ),
@@ -2228,14 +2222,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   Text(
                     'مقابل',
                     style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14.0,
-                      vertical: 8.0,
+                      vertical: TashilSpacing.sm,
                     ),
                     decoration: BoxDecoration(
                       color: compColor.withValues(alpha: 0.10),
@@ -2253,11 +2247,11 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             shape: BoxShape.circle,
                           ),
                         ),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Text(
                           'المنافس المختار: ${selectedCompetitor.brand} • ${selectedCompetitor.packSizeLabel} (${selectedCompetitor.unitPrice.toStringAsFixed(1)} ج.م)',
                           style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             color: compColor,
                           ),
                         ),
@@ -2291,7 +2285,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           ),
 
           // Generous vertical distance & line-height before the subtitle text as requested
-          const SizedBox(height: 16.0),
+          const SizedBox(height: TashilSpacing.lg),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4.0),
             child: Text(
@@ -2299,7 +2293,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 height: 1.8,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -2376,14 +2370,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 child: Text(
                   'مقارنة الشهور (${_showFullTwoYearTimeline ? "كل السنوات المتاحة" : "$_monthRangeLabel $_selectedYear"}) — ${group.ownBrand} مقابل ${selectedCompetitor.brand}:',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: colorScheme.onSurface,
                   ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Text(
                 'اضغط على أي شهر لتصفية المؤشرات به',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -2392,7 +2386,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               ),
             ],
           ),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
 
           LayoutBuilder(
             builder: (context, constraints) {
@@ -2433,7 +2427,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           ),
                         ),
                         if (i < ownSeries.length - 1)
-                          const SizedBox(width: 12.0),
+                          const SizedBox(width: TashilSpacing.md),
                       ],
                     ],
                   ),
@@ -2568,7 +2562,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     child: Text(
                       ownPoint.monthLabelAr,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
                       ),
                       maxLines: 3,
@@ -2598,7 +2592,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                           : 'متقارب',
                               style: TextStyle(
                                 fontSize: M3FontSize.labelSmallPlus,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: compHigher
                                     ? M3Palette.onSuccessSurface
                                     : compLower
@@ -2615,7 +2609,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ] else if (compHigher || compLower) ...[
@@ -2626,7 +2620,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
@@ -2637,7 +2631,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 ],
               ),
 
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               const Divider(height: 1.0),
               const SizedBox(height: 10.0),
 
@@ -2658,7 +2652,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           child: Text(
                             'صنفنا ($ownBrand)',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: M3Palette.onSuccessSurface,
                             ),
                             maxLines: 3,
@@ -2669,13 +2663,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           formatDelta(ownPoint),
                           style: TextStyle(
                             fontSize: M3FontSize.tinyPlus,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             color: deltaColor(ownPoint),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -2683,7 +2677,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           child: Text(
                             '${ownPoint.unitPrice.toStringAsFixed(2)} ج.م',
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               color: _ownBrandGreen,
                             ),
                             maxLines: 3,
@@ -2702,7 +2696,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 ),
               ),
 
-              const SizedBox(height: 8.0),
+              const SizedBox(height: TashilSpacing.sm),
 
               // Row 2: Selected Competitor in this month
               if (compPoint != null)
@@ -2724,7 +2718,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             child: Text(
                               'المنافس ($compBrand)',
                               style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: compColor,
                               ),
                               maxLines: 3,
@@ -2735,13 +2729,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             formatDelta(compPoint),
                             style: TextStyle(
                               fontSize: M3FontSize.tinyPlus,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               color: deltaColor(compPoint),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4.0),
+                      const SizedBox(height: TashilSpacing.xs),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -2749,7 +2743,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             child: Text(
                               '${compPoint.unitPrice.toStringAsFixed(2)} ج.م',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: colorScheme.onSurface,
                               ),
                               maxLines: 3,
@@ -2869,8 +2863,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: 12.0,
-            runSpacing: 12.0,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.start,
             children: [
@@ -2880,7 +2874,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
-                      spacing: 8.0,
+                      spacing: TashilSpacing.sm,
                       runSpacing: 6.0,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -2890,7 +2884,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                             'صنفنا الافتراضي ($_activePeriodLabelAr)',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: Colors.white,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -2918,7 +2912,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     Text(
                       group.ownSkuName,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
                       ),
                     ),
@@ -2926,8 +2920,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 ),
               ),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 children: [
                   _buildSpotlightMetricBox(
                     context,
@@ -2975,7 +2969,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ],
           ),
           if (_canRunSuggestions) ...[
-            const SizedBox(height: 16.0),
+            const SizedBox(height: TashilSpacing.lg),
             CompetitorAiPicksRow(
               loading: _aiPicksLoading,
               picks: _aiPicks,
@@ -2986,12 +2980,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               },
             ),
           ],
-          const SizedBox(height: 16.0),
+          const SizedBox(height: TashilSpacing.lg),
           const Divider(height: 1.0),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
           Wrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.start,
             children: [
               Padding(
@@ -2999,7 +2993,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 child: Text(
                   'الموقف التنافسي وحركة السعر:',
                   style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -3034,7 +3028,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               ),
             ],
           ),
-          M3Spacing.gapXS,
+          TashilGap.sm,
           // Short status chip above, full month-by-month detail underneath.
           Text(
             monthlyMovementSummary,
@@ -3043,7 +3037,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -3064,7 +3058,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
     return Container(
       key: key,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 10.0),
       decoration: BoxDecoration(
         color: isHighlighted ? _ownBrandGreen : colorScheme.surface,
         borderRadius: M3Shape.radiusLg,
@@ -3090,7 +3084,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           Text(
             value,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: isHighlighted
                   ? Colors.white
                   : colorScheme.onSurface,
@@ -3133,14 +3127,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 16.0, color: fgColor),
-              M3Spacing.hGapXS,
+              TashilGap.hSm,
               Text(
                 shortLabel,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: fgColor,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: M3FontSize.labelSmallPlus,
                 ),
               ),
@@ -3156,7 +3150,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               fontSize: M3FontSize.bodySmall,
             ),
           ),
@@ -3201,11 +3195,11 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               Row(
                 children: [
                   Icon(Icons.tune_rounded, color: colorScheme.primary),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Text(
                     'محاكي تعديل السعر التفاعلي (What-If Price Simulator)',
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -3220,7 +3214,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               ),
             ],
           ),
-          const SizedBox(height: 8.0),
+          const SizedBox(height: TashilSpacing.sm),
           Row(
             children: [
               Text(
@@ -3246,14 +3240,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ],
           ),
           Wrap(
-            spacing: 16.0,
-            runSpacing: 8.0,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             children: [
               Text(
                 'السعر التجريبي: ${currentVal.toStringAsFixed(1)} ج.م (${CurrencyFormatter.formatSignedPct(pctChange * 100)})',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: colorScheme.primary,
                 ),
               ),
@@ -3266,7 +3260,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               Text(
                 'الأثر على الإيرادات: ${revDiff >= 0 ? '+' : ''}${revDiff.toStringAsFixed(0)} ج.م',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: revDiff >= 0
                       ? M3Palette.onSuccessSurface
                       : M3Palette.onDangerSurface,
@@ -3295,14 +3289,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             size: 48.0,
             color: colorScheme.primary,
           ),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
           Text(
             'لا توجد أصناف مطابقة لبحثك حالياً',
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8.0),
+          const SizedBox(height: TashilSpacing.sm),
           M3Button.tonal(
             label: 'إعادة ضبط الفلاتر',
             icon: Icons.restart_alt_rounded,
@@ -3470,7 +3464,7 @@ class _MonthlyPriceTrajectoryPainter extends CustomPainter {
                 fontFamily: 'Cairo',
                 fontSize: M3FontSize.bodySmall,
                 fontWeight:
-                    isHighlightedMonth ? FontWeight.w900 : FontWeight.w800,
+                    isHighlightedMonth ? FontWeight.w700 : FontWeight.w700,
               )),
             ),
             textDirection: TextDirection.rtl,
@@ -3609,7 +3603,7 @@ class _MonthlyPriceTrajectoryPainter extends CustomPainter {
             color: ownColor,
             fontFamily: 'Cairo',
             fontSize: M3FontSize.labelSmall,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
           )),
         ),
         textDirection: TextDirection.rtl,
@@ -3635,7 +3629,7 @@ class _MonthlyPriceTrajectoryPainter extends CustomPainter {
             color: compColor,
             fontFamily: 'Cairo',
             fontSize: M3FontSize.tinyPlus,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
           )),
         ),
         textDirection: TextDirection.rtl,

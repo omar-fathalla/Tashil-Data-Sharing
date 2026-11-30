@@ -28,6 +28,7 @@ import '../../data/trade_marketing_repository.dart';
 import '../../domain/roi_lift.dart';
 import '../../domain/trade_marketing_models.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// TradeMarketingRoiScreen is a dedicated enterprise system for tracking
 /// Trade Marketing & Promotional Expenses (الفلورات، الدعاية، الإعلانات، الهدايا، الإيفنتات)
@@ -172,8 +173,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(filename, style: Theme.of(ctx).textTheme.bodySmall),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
+                  const SizedBox(height: TashilSpacing.md),
+                  Wrap(spacing: TashilSpacing.sm, runSpacing: TashilSpacing.sm, children: [
                     Chip(
                       key: const ValueKey('chip_upload_saved'),
                       avatar: Icon(Icons.check_rounded,
@@ -188,7 +189,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     ),
                   ]),
                   if (r.rejectedReasons.isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: TashilSpacing.md),
                     const Text('الصفوف المرفوضة وأسبابها:',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
@@ -480,7 +481,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         color: colorScheme.onPrimaryContainer,
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,7 +491,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                 ? 'إضافة مصروف تسويقي / حملة ترويجية جديدة'
                                 : 'تعديل المصروف التسويقي',
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           Text(
@@ -532,7 +533,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                 }),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               flex: 2,
                               child: M3Dropdown<int>(
@@ -556,7 +557,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                 }),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               flex: 1,
                               child: M3Dropdown<int>(
@@ -593,7 +594,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                               child: Row(
                                 children: [
                                   Icon(cat.icon, size: 18.0, color: cat.color),
-                                  const SizedBox(width: 8.0),
+                                  const SizedBox(width: TashilSpacing.sm),
                                   Expanded(
                                     child: Text(
                                       cat.labelAr,
@@ -632,7 +633,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               flex: 2,
                               child: TextField(
@@ -857,7 +858,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         color: colorScheme.onTertiaryContainer,
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -865,7 +866,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                           Text(
                             'محاكي العائد التسويقي الذكي',
                             style: theme.textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           Text(
                             'اختبر تأثير الميزانية التسويقية المقترحة على نمو المبيعات الشهري والسنوي',
@@ -878,7 +879,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                   ],
                 ),
                 insetPadding: const EdgeInsets.symmetric(
-                    horizontal: 16.0, vertical: 24.0),
+                    horizontal: TashilSpacing.lg, vertical: 24.0),
                 content: Builder(builder: (dialogMediaCtx) {
                   final maxW = MediaQuery.sizeOf(dialogMediaCtx).width - 32.0;
                   final dialogW =
@@ -916,7 +917,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                               }),
                             ),
                           ),
-                          const SizedBox(width: 12.0),
+                          const SizedBox(width: TashilSpacing.md),
                           Expanded(
                             child: M3Dropdown<int>(
                               value: simMonth,
@@ -961,7 +962,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                       ),
                       const SizedBox(height: 18.0),
                       Container(
-                        padding: const EdgeInsets.all(16.0),
+                        padding: const EdgeInsets.all(TashilSpacing.lg),
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHighest
                               .withOpacity(0.45),
@@ -974,10 +975,10 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                             Text(
                               'النتائج المتوقعة بناءً على حساسية المبيعات التاريخية لـ ${ltrIsolate(simChain)}:',
                               style: theme.textTheme.labelLarge
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             if (!projection.hasHistoricalRomi) ...[
-                              const SizedBox(height: 8.0),
+                              const SizedBox(height: TashilSpacing.sm),
                               Text(
                                 noCampaigns,
                                 key: const ValueKey('roi_sim_no_campaigns'),
@@ -987,12 +988,12 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 12.0),
+                            const SizedBox(height: TashilSpacing.md),
                             Text(
                               simLift.methodAr,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                             const SizedBox(height: 10.0),
@@ -1101,9 +1102,9 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
               overflow: TextOverflow.visible,
               style: const TextStyle(
                   fontSize: M3FontSize.labelMediumPlus,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w500)),
         ),
-        const SizedBox(width: 8.0),
+        const SizedBox(width: TashilSpacing.sm),
         Flexible(
           child: Text(
             value,
@@ -1113,7 +1114,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
             style: TextStyle(
               fontSize:
                   isBold ? M3FontSize.bodyMedium : M3FontSize.labelMediumPlus,
-              fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
+              fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
               color: valueColor,
             ),
           ),
@@ -1144,7 +1145,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                   child:
                       Icon(Icons.insights_rounded, color: summary.verdictColor),
                 ),
-                const SizedBox(width: 12.0),
+                const SizedBox(width: TashilSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1152,7 +1153,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                       Text(
                         'تحليل أثر الحملة التسويقية: ${summary.chainName} - ${summary.monthNameAr} ${summary.year}',
                         style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
                         '${summary.chainName} | ${summary.monthNameEn} ${summary.year} Campaign ROI Breakdown',
@@ -1175,8 +1176,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     M3EqualHeightGrid(
                       key: const ValueKey('tm_drill_cards'),
                       columns: 2,
-                      spacing: M3Spacing.s12,
-                      runSpacing: M3Spacing.s12,
+                      spacing: TashilSpacing.md,
+                      runSpacing: TashilSpacing.md,
                       children: [
                         _buildMiniDrillCard(
                           titleAr: 'إجمالي المصروفات بالشهر',
@@ -1248,7 +1249,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16.0),
+                    const SizedBox(height: TashilSpacing.lg),
                     Container(
                       padding: const EdgeInsets.all(14.0),
                       decoration: BoxDecoration(
@@ -1268,7 +1269,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                   ? 'التقييم التحليلي: ${summary.verdictAr} — الزيادة عن الأساس ${CurrencyFormatter.formatEGP(summary.incrementalLiftEgp!)} (ROMI ${summary.romiMultiple!.toStringAsFixed(2)}x). ${summary.baselineMethodAr}'
                                   : 'التقييم التحليلي: ${summary.verdictAr} — ${summary.lift.unavailableMessageAr ?? kRoiBaselineUnavailableAr}',
                               style: TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: summary.verdictColor,
                                 fontSize: M3FontSize.labelMediumPlus,
                               ),
@@ -1277,13 +1278,13 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16.0),
+                    const SizedBox(height: TashilSpacing.lg),
                     Text(
                       'بنود المصروفات المسجلة في هذا الشهر (${summary.expenses.length}):',
                       style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 8.0),
+                    const SizedBox(height: TashilSpacing.sm),
                     ...summary.expenses.map((exp) {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8.0),
@@ -1317,7 +1318,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                           trailing: Text(
                             CurrencyFormatter.formatEGP(exp.amountEgp),
                             style: TextStyle(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               fontSize: M3FontSize.bodyMedium,
                               color: colorScheme.primary,
                             ),
@@ -1360,7 +1361,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
         children: [
           Text(titleAr,
               style: const TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: M3FontSize.bodySmallPlus)),
           Text(titleEn,
               style: TextStyle(
@@ -1370,7 +1371,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
           Text(
             value,
             style: TextStyle(
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 fontSize: M3FontSize.titleMediumPlus,
                 color: color),
           ),
@@ -1378,7 +1379,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
           Text(sub,
               style: const TextStyle(
                   fontSize: M3FontSize.labelSmallPlus,
-                  fontWeight: FontWeight.w600)),
+                  fontWeight: FontWeight.w500)),
         ],
       ),
     );
@@ -1559,7 +1560,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
       backgroundColor: colorScheme.surface,
       body: M3ToolbarButtonTheme(
         child: SingleChildScrollView(
-          padding: isCompact ? M3Spacing.pSm : M3Spacing.pMd,
+          padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
           child: M3ContentBoundary(
             maxWidth: double.infinity,
             alignment: AlignmentDirectional.topStart,
@@ -1584,7 +1585,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     ),
                   ),
                 _buildHeaderAndTabs(theme, colorScheme),
-                M3Spacing.gapMD,
+                TashilGap.xl,
 
                 // 2. Four Symmetrical Full-Width Executive KPI Cards (Arabic on top, English below)
                 _buildSymmetricalKpiRow(
@@ -1602,11 +1603,11 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                   overallRomi: overallRomi,
                   spendRatioPct: spendRatioPct,
                 ),
-                M3Spacing.gapMD,
+                TashilGap.xl,
 
                 // 3. Symmetrical Filter & Action Toolbar (All English Action Buttons in MD3 Large)
                 _buildFilterAndActionToolbar(theme, colorScheme),
-                M3Spacing.gapMD,
+                TashilGap.xl,
 
                 // 4. Active Tab Content
                 if (_activeTab == 0)
@@ -1634,7 +1635,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
           description:
               'متابعة إيجار الفلورات، الدعاية، الإعلانات، الهدايا، والإيفنتات شهرياً وقياس أثرها الفعلي على نمو المبيعات (MoM & YoY)',
         ),
-        M3Spacing.gapSM,
+        TashilGap.lg,
         // 100% Responsive Full-Width MD3 Large Tab Bar (3 Symmetrical Tabs in English)
         M3ResponsiveTabBar<int>(
           textDirection: TextDirection.ltr,
@@ -1754,8 +1755,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
       return M3EqualHeightGrid(
         key: const ValueKey('tm_kpi_cards_row'),
         columns: w >= 960 ? 4 : (w >= 580 ? 2 : 1),
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.lg,
         children: cards,
       );
     });
@@ -1764,7 +1765,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
   Widget _buildFilterAndActionToolbar(
       ThemeData theme, ColorScheme colorScheme) {
     return Container(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -1774,8 +1775,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: 12.0,
-            runSpacing: 12.0,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
             children: [
@@ -1886,7 +1887,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                   Icon(Icons.search_rounded, size: 18.0),
                               isDense: true,
                               contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 12.0, vertical: 11.0),
+                                  horizontal: TashilSpacing.md, vertical: 11.0),
                               border: OutlineInputBorder(
                                   borderRadius: M3Shape.radiusMd),
                             ),
@@ -1978,7 +1979,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
     final text = M3WrapText(label,
         textAlign: align,
         style: TextStyle(
-            fontWeight: FontWeight.w800, color: selected ? cs.primary : null));
+            fontWeight: FontWeight.w700, color: selected ? cs.primary : null));
     if (sortKey == null || onSort == null) {
       return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth), child: text);
@@ -2015,7 +2016,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
       ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: M3Spacing.xs),
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -2050,7 +2051,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
           children: [
             if (icon != null) ...[
               Icon(icon, size: 16.0, color: color),
-              const SizedBox(width: M3Spacing.xxs),
+              const SizedBox(width: TashilSpacing.xs),
             ],
             Flexible(
               child: M3WrapText(
@@ -2058,7 +2059,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                 maxLines: 3,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: M3FontSize.labelSmallPlus,
                   color: color,
                 ),
@@ -2137,7 +2138,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
         borderRadius: M3Shape.radiusLg,
         border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.6)),
       ),
-      padding: const EdgeInsets.all(M3Spacing.sm),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2151,7 +2152,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     Text(
                       'مصفوفة المصروفات التسويقية ونمو المبيعات',
                       style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: M3Spacing.s2),
                     Text(
@@ -2162,7 +2163,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                   ],
                 ),
               ),
-              M3Spacing.hGapXS,
+              TashilGap.hSm,
               M3ChipSurface(
                 color: colorScheme.primaryContainer.withOpacity(0.6),
                 child: Text(
@@ -2174,7 +2175,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                       hundred: 'حملة شهرية'),
                   key: const ValueKey('tm_matrix_count'),
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: M3FontSize.bodySmall,
                     color: colorScheme.onPrimaryContainer,
                   ),
@@ -2182,10 +2183,10 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
               ),
             ],
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           if (summaries.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(32.0),
+              padding: EdgeInsets.all(TashilSpacing.xxl),
               child: Center(
                 child: Text(
                     'لا توجد مصروفات مطابقة للفلتر المحدد. اضغط «إضافة مصروف» لإضافة مصروف تسويقي جديد.'),
@@ -2201,8 +2202,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                 headingRowHeight: 64.0,
                 dataRowMinHeight: 64.0,
                 dataRowMaxHeight: double.infinity,
-                columnSpacing: M3Spacing.xs,
-                horizontalMargin: M3Spacing.xs,
+                columnSpacing: TashilSpacing.sm,
+                horizontalMargin: TashilSpacing.sm,
                 columns: [
                   col(0, 'الشهر'),
                   col(1, 'السلسلة', start: true, maxWidth: 104.0),
@@ -2230,7 +2231,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         _cell(_lines([
                           _txt('${s.monthNameAr} ${s.year}',
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: M3FontSize.bodyCompact)),
                           _txt('${s.monthNameEn} ${s.year}', style: small),
                         ])),
@@ -2243,13 +2244,13 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                             children: [
                               Icon(Icons.storefront_rounded,
                                   size: 18.0, color: colorScheme.primary),
-                              const SizedBox(width: M3Spacing.xxs),
+                              const SizedBox(width: TashilSpacing.xs),
                               Flexible(
                                 child: _lines([
                                   _txt(s.chainName,
                                       start: true,
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.w800)),
+                                          fontWeight: FontWeight.w700)),
                                   _txt(_itemsCount(s.activitiesCount),
                                       start: true, style: small),
                                 ], start: true),
@@ -2264,7 +2265,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                       DataCell(_cell(_lines([
                         _txt(_money(s.marketingSpendEgp),
                             style: const TextStyle(
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: M3Palette.violet,
                                 fontSize: M3FontSize.bodyCompact)),
                         _txt(
@@ -2273,11 +2274,11 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                       ]))),
                       DataCell(_cell(_txt(_money(s.previousMonthSalesEgp),
                           style:
-                              const TextStyle(fontWeight: FontWeight.w600)))),
+                              const TextStyle(fontWeight: FontWeight.w500)))),
                       DataCell(_cell(_lines([
                         _txt(_money(s.currentMonthSalesEgp),
                             style: TextStyle(
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: colorScheme.onSurface,
                                 fontSize: M3FontSize.bodyCompact)),
                         _txt(
@@ -2311,7 +2312,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                           : _lines([
                               _txt('—',
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.w800)),
+                                      fontWeight: FontWeight.w700)),
                               _txt('لا توجد بيانات للعام السابق', style: small),
                             ]))),
                       DataCell(_cell(Tooltip(
@@ -2324,7 +2325,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                                   ? '${s.romiMultiple!.toStringAsFixed(2)}x'
                                   : '—',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w900,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: M3FontSize.bodyMediumPlus,
                                   color: s.verdictColor)),
                           _txt(
@@ -2389,7 +2390,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
         borderRadius: M3Shape.radiusLg,
         border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.6)),
       ),
-      padding: const EdgeInsets.all(M3Spacing.sm),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2403,7 +2404,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     Text(
                       'سجل المصروفات الترويجية والحملات التفصيلي',
                       style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: M3Spacing.s2),
                     Text(
@@ -2414,7 +2415,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                   ],
                 ),
               ),
-              M3Spacing.hGapXS,
+              TashilGap.hSm,
               FilledButton.icon(
                 onPressed: () => _openAddOrEditExpenseDialog(),
                 icon: const Icon(Icons.add_rounded),
@@ -2422,7 +2423,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
               ),
             ],
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           TableScrollContainer(
             child: DataTable(
               key: const ValueKey('tm_ledger_table'),
@@ -2432,8 +2433,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
               headingRowHeight: 64.0,
               dataRowMinHeight: 58.0,
               dataRowMaxHeight: double.infinity,
-              columnSpacing: M3Spacing.xs,
-              horizontalMargin: M3Spacing.xs,
+              columnSpacing: TashilSpacing.sm,
+              horizontalMargin: TashilSpacing.sm,
               columns: [
                 col(0, 'الشهر', maxWidth: 80.0),
                 col(1, 'السلسلة', maxWidth: 100.0),
@@ -2450,7 +2451,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                     DataCell(_cell(
                         _txt('${item.monthNameAr} ${item.year}',
                             style:
-                                const TextStyle(fontWeight: FontWeight.w800)),
+                                const TextStyle(fontWeight: FontWeight.w700)),
                         maxWidth: 80.0)),
                     DataCell(_cell(
                         _txt(item.chainName,
@@ -2481,11 +2482,11 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                         _txt(item.vendorOrAgency,
                             style: const TextStyle(
                                 fontSize: M3FontSize.bodySmallPlus,
-                                fontWeight: FontWeight.w600)),
+                                fontWeight: FontWeight.w500)),
                         maxWidth: 104.0)),
                     DataCell(_cell(_txt(_money(item.amountEgp),
                         style: TextStyle(
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             fontSize: M3FontSize.bodyCompact,
                             color: colorScheme.primary)))),
                     DataCell(
@@ -2589,7 +2590,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
                 ),
               ],
             ),
-            M3Spacing.gapXS,
+            TashilGap.sm,
             Text(
               _money(catSpend),
               key: ValueKey('tm_cat_value_${cat.id}'),
@@ -2601,7 +2602,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
               '${sharePct.toStringAsFixed(1)}% من الإنفاق • ${tmActivitiesCount(catItems.length)}',
               style: M3SummaryKpiStyle.subtitleStyle(context),
             ),
-            M3Spacing.gapXS,
+            TashilGap.sm,
             ClipRRect(
               borderRadius: M3Shape.radiusFull,
               child: LinearProgressIndicator(
@@ -2617,7 +2618,7 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
     }).toList();
 
     return Container(
-      padding: const EdgeInsets.all(M3Spacing.sm),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -2629,22 +2630,22 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
           Text(
             'توزيع الميزانية التسويقية حسب نوع النشاط الترويجي',
             style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: M3Spacing.xxs),
+          const SizedBox(height: TashilSpacing.xs),
           Text(
             'حجم الإنفاق على تأجير الفلورات، شركات الدعاية والإيفنتات، الهدايا المجانية، والإعلانات',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           LayoutBuilder(builder: (context, c) {
             final w = c.maxWidth;
             return M3EqualHeightGrid(
               key: const ValueKey('tm_category_grid'),
               columns: w >= 900 ? 3 : (w >= 560 ? 2 : 1),
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: cards,
             );
           }),
