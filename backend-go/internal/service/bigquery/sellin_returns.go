@@ -26,6 +26,10 @@ type SellInReturnsCell struct {
 	ReturnsQty       float64 `json:"returns_qty"`       // positive display qty
 	NetValueEGP      float64 `json:"net_value_egp"`     // gross − returns (signed sum)
 	ReturnPctOfGross float64 `json:"return_pct_of_gross"`
+	// ReversalsValueEGP / ReversalsQty are invoice reversals (إلغاء فاتورة): credit notes that cancel a
+	// duplicated invoice. They are not returns and are excluded from returns and gross; net is unchanged.
+	ReversalsValueEGP float64 `json:"reversals_value_egp"`
+	ReversalsQty      float64 `json:"reversals_qty"`
 }
 
 // SellInReturnsBranchRow is one branch across dynamic months.
@@ -47,18 +51,23 @@ type SellInReturnsMonthPoint struct {
 	ReturnsQty       float64 `json:"returns_qty"`
 	NetValueEGP      float64 `json:"net_value_egp"`
 	ReturnPctOfGross float64 `json:"return_pct_of_gross"`
+
+	ReversalsValueEGP float64 `json:"reversals_value_egp"`
+	ReversalsQty      float64 `json:"reversals_qty"`
 }
 
 // SellInReturnsKPI is the top KPI strip.
 type SellInReturnsKPI struct {
-	ReturnsValueEGP  float64  `json:"returns_value_egp"`
-	ReturnsQty       float64  `json:"returns_qty"`
-	GrossValueEGP    float64  `json:"gross_value_egp"`
-	NetValueEGP      float64  `json:"net_value_egp"`
-	ReturnPctOfGross float64  `json:"return_pct_of_gross"`
-	MomChangePct     *float64 `json:"mom_change_pct"` // nil when prior month unavailable
-	MomDirection     string   `json:"mom_direction"`  // up | down | flat | n/a
-	FocusMonth       int      `json:"focus_month"`    // month used for MoM (0 if none)
+	ReturnsValueEGP   float64  `json:"returns_value_egp"`
+	ReturnsQty        float64  `json:"returns_qty"`
+	GrossValueEGP     float64  `json:"gross_value_egp"`
+	NetValueEGP       float64  `json:"net_value_egp"`
+	ReturnPctOfGross  float64  `json:"return_pct_of_gross"`
+	ReversalsValueEGP float64  `json:"reversals_value_egp"`
+	ReversalsQty      float64  `json:"reversals_qty"`
+	MomChangePct      *float64 `json:"mom_change_pct"` // nil when prior month unavailable
+	MomDirection      string   `json:"mom_direction"`  // up | down | flat | n/a
+	FocusMonth        int      `json:"focus_month"`    // month used for MoM (0 if none)
 }
 
 // SellInReturnsAdvisory warns when product×branch×month nets negative (kept, not hidden).
@@ -179,6 +188,8 @@ func finalizeCell(c *SellInReturnsCell) {
 	c.ReturnsValueEGP = round2(c.ReturnsValueEGP)
 	c.ReturnsQty = round2(c.ReturnsQty)
 	c.NetValueEGP = round2(c.NetValueEGP)
+	c.ReversalsValueEGP = round2(c.ReversalsValueEGP)
+	c.ReversalsQty = round2(c.ReversalsQty)
 	if c.GrossValueEGP > 0 {
 		c.ReturnPctOfGross = round2((c.ReturnsValueEGP / c.GrossValueEGP) * 100)
 	} else if c.ReturnsValueEGP > 0 {
@@ -186,11 +197,101 @@ func finalizeCell(c *SellInReturnsCell) {
 	}
 }
 
-func addToCell(c *SellInReturnsCell, r domain.SellInRecord) {
-	if IsSellInReturn(r) {
+// rowClass is how a Sell-In row is treated by the returns report.
+type rowClass uint8
+
+const (
+	classSale         rowClass = iota // counts toward gross
+	classReturn                       // real return (counts toward returns)
+	classReversal                     // credit note cancelling a duplicated invoice
+	classReversedSale                 // sale cancelled by a reversal (netted out of gross)
+)
+
+// IsInvoiceReversalLocation reports whether a GP Location Code marks an invoice-cancellation
+// credit note ("AL-SHIP DT" and the like) rather than goods coming back ("*-DMG" / "*-FG").
+func IsInvoiceReversalLocation(code string) bool {
+	norm := strings.ToUpper(strings.Join(strings.Fields(code), " "))
+	return strings.HasSuffix(norm, "-SHIP DT")
+}
+
+type reversalKey struct {
+	year, month int
+	branch      string
+	item        string
+	valueCents  int64
+	qtyCents    int64
+}
+
+func reversalKeyOf(r domain.SellInRecord) reversalKey {
+	return reversalKey{
+		year:       r.Year,
+		month:      r.MonthNum,
+		branch:     branchKeyOf(r),
+		item:       productKeyOf(r),
+		valueCents: int64(math.Round(math.Abs(r.NetValueEGP) * 100)),
+		qtyCents:   int64(math.Round(math.Abs(r.NetQtyCases) * 100)),
+	}
+}
+
+// classifySellInRows labels every row. Invoice reversals are:
+//   - return rows whose Location Code is "*-SHIP DT" (case-insensitive), or
+//   - for rows with no Location Code (legacy ingests), a return line that exactly cancels a sale that
+//     appears more than once (same customer/branch, item, month, absolute value and qty). At most
+//     (copies − 1) such credit lines per sale are reversals so one copy of the sale always remains.
+//
+// Each reversal nets out one matching sale copy from gross, so the duplicate sale and its reversal drop
+// out of both gross and returns while net sales (the signed sum) stays the same.
+func classifySellInRows(recs []domain.SellInRecord) []rowClass {
+	out := make([]rowClass, len(recs))
+	sales := map[reversalKey][]int{}
+	for i, r := range recs {
+		if IsSellInReturn(r) {
+			out[i] = classReturn
+			continue
+		}
+		if r.NetValueEGP > 0 {
+			k := reversalKeyOf(r)
+			sales[k] = append(sales[k], i)
+		}
+	}
+	taken := map[reversalKey]int{}
+	for i, r := range recs {
+		if out[i] != classReturn {
+			continue
+		}
+		loc := strings.TrimSpace(r.LocationCode)
+		k := reversalKeyOf(r)
+		copies := sales[k]
+		switch {
+		case loc != "" && IsInvoiceReversalLocation(loc):
+			out[i] = classReversal
+		case loc == "" && len(copies) > 1 && taken[k] < len(copies)-1:
+			out[i] = classReversal
+		default:
+			continue
+		}
+		if taken[k] < len(copies) {
+			out[copies[taken[k]]] = classReversedSale
+			taken[k]++
+		}
+	}
+	return out
+}
+
+func addToCell(c *SellInReturnsCell, r domain.SellInRecord, cls rowClass) {
+	switch cls {
+	case classReturn:
 		c.ReturnsValueEGP += math.Abs(r.NetValueEGP)
 		c.ReturnsQty += math.Abs(r.NetQtyCases)
 		c.NetValueEGP += r.NetValueEGP // typically negative
+		return
+	case classReversal:
+		c.ReversalsValueEGP += math.Abs(r.NetValueEGP)
+		c.ReversalsQty += math.Abs(r.NetQtyCases)
+		c.NetValueEGP += r.NetValueEGP
+		return
+	case classReversedSale:
+		c.NetValueEGP += r.NetValueEGP
 		return
 	}
 	if r.NetValueEGP > 0 {
@@ -299,7 +400,9 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 	}
 	productAgg := map[string]*prodAgg{}
 
-	for _, r := range dimFiltered {
+	classes := classifySellInRows(dimFiltered)
+	for idx, r := range dimFiltered {
+		cls := classes[idx]
 		if r.MonthNum < 1 || r.MonthNum > 12 {
 			continue
 		}
@@ -330,11 +433,14 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 			if g := productGroupOf(r); g != "" {
 				pa.group = g
 			}
-			if IsSellInReturn(r) {
+			switch cls {
+			case classReturn:
 				pa.returnsVal += math.Abs(r.NetValueEGP)
 				pa.returnsQty += math.Abs(r.NetQtyCases)
 				pa.netVal += r.NetValueEGP
-			} else {
+			case classReversal, classReversedSale:
+				pa.netVal += r.NetValueEGP
+			default:
 				if r.NetValueEGP > 0 {
 					pa.grossVal += r.NetValueEGP
 				}
@@ -357,18 +463,18 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 			branchRows[bk] = br
 		}
 		cell := br.ByMonth[fmt.Sprintf("%d", mk)]
-		addToCell(&cell, r)
+		addToCell(&cell, r, cls)
 		br.ByMonth[fmt.Sprintf("%d", mk)] = cell
 
 		if colTotals[mk] == nil {
 			colTotals[mk] = &SellInReturnsCell{}
 		}
-		addToCell(colTotals[mk], r)
+		addToCell(colTotals[mk], r, cls)
 
 		if monthlyCells[mk] == nil {
 			monthlyCells[mk] = &SellInReturnsCell{}
 		}
-		addToCell(monthlyCells[mk], r)
+		addToCell(monthlyCells[mk], r, cls)
 	}
 
 	// Period-scoped KPIs / matrix visibility when a month filter is set:
@@ -399,6 +505,8 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 			total.ReturnsValueEGP += cell.ReturnsValueEGP
 			total.ReturnsQty += cell.ReturnsQty
 			total.NetValueEGP += cell.NetValueEGP
+			total.ReversalsValueEGP += cell.ReversalsValueEGP
+			total.ReversalsQty += cell.ReversalsQty
 		}
 		if f.Month > 0 && len(filteredMonths) == 0 {
 			continue
@@ -411,6 +519,8 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 		grand.ReturnsValueEGP += total.ReturnsValueEGP
 		grand.ReturnsQty += total.ReturnsQty
 		grand.NetValueEGP += total.NetValueEGP
+		grand.ReversalsValueEGP += total.ReversalsValueEGP
+		grand.ReversalsQty += total.ReversalsQty
 	}
 	sort.Slice(outBranches, func(i, j int) bool {
 		if outBranches[i].Total.ReturnsValueEGP != outBranches[j].Total.ReturnsValueEGP {
@@ -449,16 +559,21 @@ func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter
 			ReturnsQty:       c.ReturnsQty,
 			NetValueEGP:      c.NetValueEGP,
 			ReturnPctOfGross: c.ReturnPctOfGross,
+
+			ReversalsValueEGP: c.ReversalsValueEGP,
+			ReversalsQty:      c.ReversalsQty,
 		})
 	}
 
 	kpis := SellInReturnsKPI{
-		ReturnsValueEGP:  grand.ReturnsValueEGP,
-		ReturnsQty:       grand.ReturnsQty,
-		GrossValueEGP:    grand.GrossValueEGP,
-		NetValueEGP:      grand.NetValueEGP,
-		ReturnPctOfGross: grand.ReturnPctOfGross,
-		MomDirection:     "n/a",
+		ReturnsValueEGP:   grand.ReturnsValueEGP,
+		ReturnsQty:        grand.ReturnsQty,
+		GrossValueEGP:     grand.GrossValueEGP,
+		NetValueEGP:       grand.NetValueEGP,
+		ReturnPctOfGross:  grand.ReturnPctOfGross,
+		ReversalsValueEGP: grand.ReversalsValueEGP,
+		ReversalsQty:      grand.ReversalsQty,
+		MomDirection:      "n/a",
 	}
 
 	focus := f.Month
