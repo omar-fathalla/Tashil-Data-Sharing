@@ -228,4 +228,12 @@ void main() {
     await t.pumpAndSettle();
     await saveOosShot(t, '$dir/saved-en-compact-sheet.png');
   });
+
+  testWidgets('large text compact ar', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 390, h: 1100);
+    await saveOosShot(t, '$dir/a11y-ar-compact-text-1.8.png');
+  });
 }
