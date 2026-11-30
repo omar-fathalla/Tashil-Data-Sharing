@@ -84,6 +84,7 @@ A dedicated keyless read-only service account is provisioned in project `tashil-
   - Secret Manager `roles/secretmanager.secretAccessor` on `GEMINI_API_KEY`
 
 Cloud Run configuration and IAM bindings are intentionally **not** modified automatically in PRs.
+The exact, prepared-but-not-applied command sequence (preflight, IAM grant, env vars, verification, rollback) is in [`OOS_CHAT_ACTIVATION.md`](OOS_CHAT_ACTIVATION.md).
 To activate `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` for `/api/v1/analytics/oos-chat/*` at deploy time (requires owner approval):
 
 1. **In-process keyless impersonation on `tashil-backend` (recommended while `maxScale=1` holds)**:
