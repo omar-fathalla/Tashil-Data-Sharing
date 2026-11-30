@@ -10,10 +10,11 @@ import 'package:tashil_web/core/widgets/m3_tonal_surface.dart';
 import 'package:tashil_web/core/theme/m3_status_colors.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import 'chain_share_pie.dart';
 import 'pareto_category_skus.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// ParetoCategorySection renders Competing Suppliers Market Share, Category Contribution bars,
 /// and every own-brand SKU in the selected category (share and cumulative %).
@@ -70,7 +71,7 @@ class _ParetoCategorySectionState extends State<ParetoCategorySection> {
             tenantMarketSharePct: widget.tenantMarketSharePct,
             competitorsCount: widget.competitorsCount,
           ),
-          M3Spacing.gapMD,
+          TashilGap.xl,
         ],
         LayoutBuilder(
           builder: (context, constraints) {
@@ -82,7 +83,7 @@ class _ParetoCategorySectionState extends State<ParetoCategorySection> {
                 key: const ValueKey('pareto_category_row'),
                 columns: 2,
                 flex: const [5, 7],
-                spacing: M3Spacing.md,
+                spacing: TashilSpacing.xl,
                 children: [
                   _CategoryContributionCard(
                     categories: widget.categories,
@@ -105,7 +106,7 @@ class _ParetoCategorySectionState extends State<ParetoCategorySection> {
                   selectedCategory: _selectedCategory,
                   onCategorySelected: _handleCategorySelect,
                 ),
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 _ParetoPowerSkusCard(
                   paretoSkus: widget.paretoSkus,
                   selectedCategory: _selectedCategory,
@@ -239,22 +240,22 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
     return Card.filled(
       key: const ValueKey('supplier_market_share_card'),
       child: Padding(
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.xs,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.sm,
               children: [
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(AppIcons.pieChart,
                         size: 20.0, color: colorScheme.onSurfaceVariant),
-                    M3Spacing.hGapXS,
+                    TashilGap.hSm,
                     Flexible(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,7 +278,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                 // stagger the three metric chips + suppliers FilterChip.
                 Wrap(
                   key: const ValueKey('pareto_market_share_header_chips'),
-                  spacing: 8.0,
+                  spacing: TashilSpacing.sm,
                   runSpacing: 6.0,
                   crossAxisAlignment: WrapCrossAlignment.start,
                   children: [
@@ -327,7 +328,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                 ),
               ],
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             ...displayedSuppliers.asMap().entries.map((entry) {
               final idx = entry.key;
               final sup = entry.value;
@@ -343,7 +344,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                   isTenant ? colorScheme.primary : colorScheme.secondary;
 
               return Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.s12),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.md),
                 child: M3TonalSurface(
                   color: isTenant
                       ? colorScheme.secondaryContainer
@@ -351,7 +352,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                   borderColor: isTenant ? null : colorScheme.outlineVariant,
                   borderWidth: isTenant ? 1.5 : 1.0,
                   borderRadius: M3Shape.radiusMd,
-                  padding: const EdgeInsets.all(M3Spacing.sm),
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -360,8 +361,8 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                           final isWide = constraints.maxWidth >= 720;
 
                           final supplierIdentity = Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
+                            spacing: TashilSpacing.sm,
+                            runSpacing: TashilSpacing.sm,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               // 1. Rank Chip
@@ -384,7 +385,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                         color: isTenant
                                             ? colorScheme.onPrimary
                                             : colorScheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   )),
@@ -417,7 +418,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                       style: theme.textTheme.labelSmall
                                           ?.copyWith(
                                         color: colorScheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                       maxLines: 3,
                                       overflow: TextOverflow.clip,
@@ -447,7 +448,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                           );
 
                           final financialChips = Wrap(
-                            spacing: 8.0,
+                            spacing: TashilSpacing.sm,
                             runSpacing: 6.0,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
@@ -469,7 +470,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                           ? colorScheme.onPrimary
                                           : colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Flexible(
                                       child: Text(
                                         '${sup.marketSharePct.toStringAsFixed(2)}%',
@@ -480,7 +481,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                           color: isTenant
                                               ? colorScheme.onPrimary
                                               : colorScheme.onSurface,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                     ),
@@ -505,7 +506,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                           ? colorScheme.primary
                                           : colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Flexible(
                                       child: Text(
                                         CurrencyFormatter.formatCompactEGP(
@@ -517,7 +518,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                           color: isTenant
                                               ? colorScheme.primary
                                               : colorScheme.onSurface,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                     ),
@@ -533,7 +534,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(child: supplierIdentity),
-                                const SizedBox(width: 16.0),
+                                const SizedBox(width: TashilSpacing.lg),
                                 financialChips,
                               ],
                             );
@@ -543,13 +544,13 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               supplierIdentity,
-                              const SizedBox(height: 8.0),
+                              const SizedBox(height: TashilSpacing.sm),
                               financialChips,
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: 12.0),
+                      const SizedBox(height: TashilSpacing.md),
                       // Progress Bar
                       ClipRRect(
                         borderRadius: M3Shape.radiusSm,
@@ -569,7 +570,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
             // Summary row for Remaining Competitors to make total equal 100% of the market
             if (hasOthers)
               Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.s12),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.md),
                 child: M3TonalSurface(
                   onTap: widget.supplierShares.length > 8
                       ? () => setState(() => _showAll = true)
@@ -577,7 +578,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                   color: colorScheme.surfaceContainer,
                   borderColor: colorScheme.outlineVariant,
                   borderRadius: M3Shape.radiusMd,
-                  padding: const EdgeInsets.all(M3Spacing.sm),
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -586,8 +587,8 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                           final isWide = constraints.maxWidth >= 720;
 
                           final otherIdentity = Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
+                            spacing: TashilSpacing.sm,
+                            runSpacing: TashilSpacing.sm,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               M3ChipSurface(
@@ -599,14 +600,14 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                   '\u2066+9\u2069',
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
                               Text(
                                 'موردون آخرون${remainingCount > 0 ? ' ($remainingCount)' : ''}',
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                   color: colorScheme.onSurface,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -622,13 +623,13 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                       size: 14.0,
                                       color: colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Text(
                                       'باقي السوق',
                                       style:
                                           theme.textTheme.labelSmall?.copyWith(
                                         color: colorScheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
@@ -639,14 +640,14 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                   'عرض الكل',
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                             ],
                           );
 
                           final otherFinancialChips = Wrap(
-                            spacing: 8.0,
+                            spacing: TashilSpacing.sm,
                             runSpacing: 6.0,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
@@ -661,13 +662,13 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                       size: 14.0,
                                       color: colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Text(
                                       '${remainingSharePct.toStringAsFixed(2)}%',
                                       style:
                                           theme.textTheme.labelMedium?.copyWith(
                                         color: colorScheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
@@ -684,14 +685,14 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                                       size: 14.0,
                                       color: colorScheme.onSurfaceVariant,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Text(
                                       CurrencyFormatter.formatCompactEGP(
                                           remainingRevenue),
                                       style:
                                           theme.textTheme.labelMedium?.copyWith(
                                         color: colorScheme.onSurface,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
@@ -706,7 +707,7 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(child: otherIdentity),
-                                const SizedBox(width: 16.0),
+                                const SizedBox(width: TashilSpacing.lg),
                                 otherFinancialChips,
                               ],
                             );
@@ -716,13 +717,13 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               otherIdentity,
-                              const SizedBox(height: 8.0),
+                              const SizedBox(height: TashilSpacing.sm),
                               otherFinancialChips,
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: 12.0),
+                      const SizedBox(height: TashilSpacing.md),
                       ClipRRect(
                         borderRadius: M3Shape.radiusSm,
                         child: LinearProgressIndicator(
@@ -799,18 +800,14 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
     final hasOtherCategories =
         !_showAll && (remainingCount > 0 || remainingSharePct > 0.1);
 
-    return Card.outlined(
-      key: const ValueKey('category_contribution_card'),
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(key: const ValueKey('category_contribution_card'), padding: TashilInsets.allXl, child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Icon(AppIcons.productMaster,
                     size: 20.0, color: colorScheme.onSurfaceVariant),
-                M3Spacing.hGapXS,
+                TashilGap.hSm,
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -848,20 +845,20 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                   ),
               ],
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             // Column guide: one tag per metric (was icon + text + chip).
             Padding(
               key: const ValueKey('category_metric_legend'),
-              padding: const EdgeInsets.only(bottom: M3Spacing.s12),
+              padding: const EdgeInsets.only(bottom: TashilSpacing.md),
               child: M3TonalSurface(
                 color: colorScheme.surfaceContainer,
                 borderColor: colorScheme.outlineVariant,
                 borderRadius: M3Shape.radiusSm,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: M3Spacing.s12, vertical: M3Spacing.xs),
+                    horizontal: TashilSpacing.md, vertical: TashilSpacing.sm),
                 child: const Wrap(
-                  spacing: 16.0,
-                  runSpacing: 8.0,
+                  spacing: TashilSpacing.lg,
+                  runSpacing: TashilSpacing.sm,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -883,7 +880,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                       widget.selectedCategory!.trim().toLowerCase();
 
               return Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.xs),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
                 child: M3TonalSurface(
                   onTap: () => widget.onCategorySelected(cat.category),
                   color: isSelected
@@ -892,7 +889,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                   borderColor: isSelected ? null : colorScheme.outlineVariant,
                   borderRadius: M3Shape.radiusSm,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: M3Spacing.xs, vertical: M3Spacing.xs),
+                      horizontal: TashilSpacing.sm, vertical: TashilSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -902,7 +899,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                           Expanded(
                             child: Wrap(
                               spacing: 6.0,
-                              runSpacing: 4.0,
+                              runSpacing: TashilSpacing.xs,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
@@ -910,7 +907,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                                   key: ValueKey(
                                       'pareto_category_name_${cat.category}'),
                                   style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: isSelected
                                         ? colorScheme.primary
                                         : colorScheme.onSurface,
@@ -941,7 +938,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -950,12 +947,12 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               Text(
                                 '${cat.sharePct.toStringAsFixed(1)}%',
                                 style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                   // Palette colour stays on the bar; text ≥ 4.5:1.
                                   color: colorScheme.onSurface,
                                 ),
                               ),
-                              const SizedBox(width: 4.0),
+                              const SizedBox(width: TashilSpacing.xs),
                               Text(
                                 '% من مبيعاتنا',
                                 style: theme.textTheme.labelSmall?.copyWith(
@@ -977,7 +974,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                           valueColor: AlwaysStoppedAnimation<Color>(barColor),
                         ),
                       ),
-                      const SizedBox(height: 4.0),
+                      const SizedBox(height: TashilSpacing.xs),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -993,7 +990,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               overflow: TextOverflow.clip,
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Text(
                             '${CurrencyFormatter.formatUnits(cat.totalUnits)} وحدة',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -1010,7 +1007,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
             // Summary row for other categories so that portfolio contributions sum to 100%
             if (hasOtherCategories)
               Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.xs),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
                 child: M3TonalSurface(
                   onTap: widget.categories.length > 10
                       ? () => setState(() => _showAll = true)
@@ -1020,7 +1017,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                   borderWidth: 1.0,
                   borderRadius: M3Shape.radiusSm,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: M3Spacing.xs, vertical: M3Spacing.xs),
+                      horizontal: TashilSpacing.sm, vertical: TashilSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1030,13 +1027,13 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                           Expanded(
                             child: Wrap(
                               spacing: 6.0,
-                              runSpacing: 4.0,
+                              runSpacing: TashilSpacing.xs,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   'فئات أخرى${remainingCount > 0 ? ' ($remainingCount)' : ''}',
                                   style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: colorScheme.onSurface,
                                   ),
                                   overflow: TextOverflow.ellipsis,
@@ -1056,13 +1053,13 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                                     'عرض الكل',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -1071,11 +1068,11 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               Text(
                                 '${remainingSharePct.toStringAsFixed(1)}%',
                                 style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                   color: colorScheme.secondary,
                                 ),
                               ),
-                              const SizedBox(width: 4.0),
+                              const SizedBox(width: TashilSpacing.xs),
                               Text(
                                 '% من مبيعاتنا',
                                 style: theme.textTheme.labelSmall?.copyWith(
@@ -1098,7 +1095,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               colorScheme.secondary),
                         ),
                       ),
-                      const SizedBox(height: 4.0),
+                      const SizedBox(height: TashilSpacing.xs),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1111,7 +1108,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Text(
                             '${CurrencyFormatter.formatUnits(remainingUnits)} وحدة',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -1125,9 +1122,7 @@ class _CategoryContributionCardState extends State<_CategoryContributionCard> {
                 ),
               ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -1158,19 +1153,13 @@ class _ParetoPowerSkusCard extends StatelessWidget {
           )
         : paretoSkus.take(30).toList();
 
-    return Card.outlined(
-      key: const ValueKey('pareto_80_20_card'),
-      child: Padding(
-        padding: M3Spacing.pMd,
-        // Last child (the SKU rows) gets any extra height from the equal-
-        // height row, so the card fills with rows instead of blank space.
-        child: M3FillColumn(
+    return TashilCard.outlined(key: const ValueKey('pareto_80_20_card'), padding: TashilInsets.allXl, child: M3FillColumn(
           children: [
             Row(
               children: [
                 Icon(AppIcons.insights,
                     size: 20.0, color: colorScheme.onSurfaceVariant),
-                M3Spacing.hGapXS,
+                TashilGap.hSm,
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1204,18 +1193,18 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                 ),
               ],
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             // Filter status banner
             if (isFiltered) ...[
               Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.s12),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.md),
                 child: M3TonalSurface(
                   color: colorScheme.surfaceContainerLowest,
                   borderColor: colorScheme.outlineVariant,
                   borderRadius: M3Shape.radiusSm,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: M3Spacing.s12, vertical: M3Spacing.xs),
+                      horizontal: TashilSpacing.md, vertical: TashilSpacing.sm),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1227,7 +1216,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                           Text(
                             '$selectedCategory · ${countSku(skusToDisplay.length)}',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1253,14 +1242,14 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                     children: [
                       Icon(AppIcons.units,
                           size: 36.0, color: colorScheme.outline),
-                      const SizedBox(height: 8.0),
+                      const SizedBox(height: TashilSpacing.sm),
                       Text(
                         'لا توجد أصناف في هذه الفئة',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 8.0),
+                      const SizedBox(height: TashilSpacing.sm),
                       FilledButton.tonal(
                         onPressed: onClearCategory,
                         child: const Text('عرض الكل'),
@@ -1280,7 +1269,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                       builder: (context, cardConstraints) {
                         final isCompact = cardConstraints.maxWidth < 460;
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: M3Spacing.xs),
+                          padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
                           child: M3TonalSurface(
                             // Tonal row strip (surfaceContainerLow) so rows stay
                             // visible at wide shells — Errors / Returns / Pricing.
@@ -1288,8 +1277,8 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                             borderColor: colorScheme.outlineVariant,
                             borderRadius: M3Shape.radiusSm,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: M3Spacing.sm,
-                              vertical: M3Spacing.xs,
+                              horizontal: TashilSpacing.lg,
+                              vertical: TashilSpacing.sm,
                             ),
                             width: double.infinity,
                             constraints: BoxConstraints(
@@ -1309,13 +1298,13 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                                   'pareto_sku_name'),
                                               style: theme.textTheme.bodyMedium
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                               ),
                                               maxLines: 3,
                                               overflow: TextOverflow.clip,
                                             ),
                                           ),
-                                          const SizedBox(width: 8.0),
+                                          const SizedBox(width: TashilSpacing.sm),
                                           M3ChipSurface(
                                             color: isClassA
                                                 ? colorScheme.secondaryContainer
@@ -1332,13 +1321,13 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                                         .onSecondaryContainer
                                                     : colorScheme
                                                         .onSurfaceVariant,
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                               ),
                                             ),
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 4.0),
+                                      const SizedBox(height: TashilSpacing.xs),
                                       Text(
                                         '${sku.category} • ${sku.itemCode.isNotEmpty ? "كود الصنف: ${sku.itemCode} • " : ""}الباركود: ${sku.barcode} • ${CurrencyFormatter.formatCompactEGP(sku.totalRevenue)}',
                                         key: const ValueKey('pareto_sku_meta'),
@@ -1354,7 +1343,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                         'الحصة ${sku.revenueSharePct.toStringAsFixed(1)}% • التراكمي ${sku.cumulativeSharePct.toStringAsFixed(1)}%',
                                         style: theme.textTheme.labelSmall
                                             ?.copyWith(
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w500,
                                           color: colorScheme.onSurface,
                                         ),
                                         maxLines: 3,
@@ -1380,7 +1369,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                                   'pareto_sku_name'),
                                               style: theme.textTheme.bodyMedium
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                               ),
                                               maxLines: 3,
                                               overflow: TextOverflow.clip,
@@ -1401,7 +1390,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 12.0),
+                                      const SizedBox(width: TashilSpacing.md),
                                       // 2. Share & Cumulative Share %
                                       ConstrainedBox(
                                         constraints: const BoxConstraints(
@@ -1416,7 +1405,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                               'الحصة ${sku.revenueSharePct.toStringAsFixed(1)}%',
                                               style: theme.textTheme.labelMedium
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                                 color: colorScheme.onSurface,
                                               ),
                                               maxLines: 1,
@@ -1434,7 +1423,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 12.0),
+                                      const SizedBox(width: TashilSpacing.md),
                                       // 3. Category Class Badge
                                       M3ChipSurface(
                                         color: isClassA
@@ -1449,7 +1438,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                                                 ? colorScheme
                                                     .onSecondaryContainer
                                                 : colorScheme.onSurfaceVariant,
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
                                       ),
@@ -1463,9 +1452,7 @@ class _ParetoPowerSkusCard extends StatelessWidget {
                 ],
               ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -1498,7 +1485,7 @@ class _ShortChipWithDesc extends StatelessWidget {
         description != null && description!.trim().isNotEmpty;
     final labelStyle = theme.textTheme.labelMedium?.copyWith(
       color: labelColor,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
     );
     final captionStyle = theme.textTheme.labelSmall?.copyWith(
       color: cs.onSurfaceVariant,
@@ -1522,7 +1509,7 @@ class _ShortChipWithDesc extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(icon, size: 15.0, color: labelColor),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     Flexible(
                       child: Text(
                         shortLabel,

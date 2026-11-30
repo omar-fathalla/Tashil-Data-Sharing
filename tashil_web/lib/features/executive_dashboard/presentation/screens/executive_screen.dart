@@ -4,9 +4,7 @@ import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/executive_dashboard_repository.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_segment_label.dart';
 import '../../../../core/widgets/m3_divided_controls.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_menu_filter.dart';
@@ -19,6 +17,8 @@ import '../widgets/market_share_section.dart';
 import '../../../cpfr_replenishment/domain/cpfr_models.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// ExecutiveScreen is the primary executive management overview.
 class ExecutiveScreen extends StatefulWidget {
@@ -348,30 +348,25 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
     return {selectedMonth};
   }
 
-  /// Single-line segment label with a min width (SegmentedButton ignores
-  /// ButtonStyle.minimumSize), so each period segment is ≥ 112dp.
-  static Widget _segLabel(String s, {double minWidth = 64.0}) =>
-      M3SegmentLabel(s, minWidth: minWidth);
-
   Widget _buildPeriodControls(BuildContext context) {
     // M3: equal single-line segments ≥ 112dp (width from _segLabel), 40dp,
     // 48dp tap target, secondaryContainer selection + check.
     return Wrap(
-      spacing: M3Spacing.xs,
-      runSpacing: M3Spacing.xs,
+      spacing: TashilSpacing.sm,
+      runSpacing: TashilSpacing.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SegmentedButton<String>(
+        TashilConnectedButtonGroup<String>(
           key: const ValueKey('executive_period_segmented'),
-          segments: [
-            ButtonSegment(value: 'monthly', label: _segLabel('شهري')),
-            ButtonSegment(value: 'quarterly', label: _segLabel('ربع سنوي')),
-            ButtonSegment(value: 'yearly', label: _segLabel('سنوي')),
+          shape: TashilConnectedShape.pill,
+          minSegmentWidth: 64.0,
+          segments: const [
+            TashilSegment(value: 'monthly', label: 'شهري'),
+            TashilSegment(value: 'quarterly', label: 'ربع سنوي'),
+            TashilSegment(value: 'yearly', label: 'سنوي'),
           ],
-          selected: {_periodMode},
-          showSelectedIcon: true,
-          onSelectionChanged: (sel) {
-            final mode = sel.first;
+          selected: _periodMode,
+          onChanged: (mode) {
             setState(() {
               _periodMode = mode;
               if (mode == 'yearly') selectedMonth = 0;
@@ -382,17 +377,18 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
           },
         ),
         if (_periodMode == 'quarterly') ...[
-          SegmentedButton<int>(
+          TashilConnectedButtonGroup<int>(
             key: const ValueKey('executive_quarter_segmented'),
+            shape: TashilConnectedShape.pill,
+            minSegmentWidth: 32.0,
+            showCheckmark: false,
             segments: [
               for (var q = 1; q <= 4; q++)
-                ButtonSegment(
-                    value: q, label: _segLabel('Q$q', minWidth: 32.0)),
+                TashilSegment(value: q, label: 'Q$q'),
             ],
-            selected: {_selectedQuarter},
-            showSelectedIcon: false,
-            onSelectionChanged: (sel) {
-              setState(() => _selectedQuarter = sel.first);
+            selected: _selectedQuarter,
+            onChanged: (q) {
+              setState(() => _selectedQuarter = q);
               _loadData();
             },
           ),
@@ -441,10 +437,10 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
               else
                 Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: M3Spacing.xxs),
+                      const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
                   child: CircleAvatar(radius: 5.0, backgroundColor: chainColor),
                 ),
-              const SizedBox(width: M3Spacing.s12),
+              const SizedBox(width: TashilSpacing.md),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -454,7 +450,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                       parts.ar,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: isSelected ? FontWeight.w600 : null,
+                        fontWeight: isSelected ? FontWeight.w500 : null,
                         color: colorScheme.onSurface,
                       ),
                     ),
@@ -543,7 +539,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
       _buildPeriodControls(context),
       const SizedBox(
         height: 24.0,
-        child: VerticalDivider(width: M3Spacing.xs * 2),
+        child: VerticalDivider(width: TashilSpacing.sm * 2),
       ),
       _buildMonthFilter(context),
       _buildYearFilter(context),
@@ -557,7 +553,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final (i, w) in children.indexed) ...[
-              if (i > 0) const SizedBox(width: M3Spacing.xs),
+              if (i > 0) const SizedBox(width: TashilSpacing.sm),
               w,
             ],
           ],
@@ -572,8 +568,8 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
       leading: children[0],
       trailing: Wrap(
         key: const ValueKey('executive_filter_group'),
-        spacing: M3Spacing.xs,
-        runSpacing: M3Spacing.xs,
+        spacing: TashilSpacing.sm,
+        runSpacing: TashilSpacing.sm,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: children.sublist(2),
       ),
@@ -606,7 +602,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
   Widget build(BuildContext context) {
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     return SingleChildScrollView(
-      padding: isCompact ? M3Spacing.pSm : M3Spacing.pMd,
+      padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: double.infinity,
         alignment: Alignment.topCenter,
@@ -626,7 +622,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
               actions: _buildHeaderControls(context, isCompact),
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             M3FadeThroughSwitcher(
               duration: M3Motion.medium2,
@@ -654,12 +650,12 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                                 kpis!.monthlySummary!.narrativeAr
                                     .trim()
                                     .isNotEmpty) ...[
-                              M3Spacing.gapMD,
+                              TashilGap.xl,
                               MonthlySummaryCard(
                                   summary: kpis!.monthlySummary!),
                             ],
 
-                            M3Spacing.gapMD,
+                            TashilGap.xl,
 
                             // Share per SKU / Category, then Sell In vs Sell Out.
                             MarketShareSection(
@@ -678,12 +674,12 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                                 sellInByChain: _sellInMonthly,
                               ),
 
-                              M3Spacing.gapMD,
+                              TashilGap.xl,
 
                               // Chain Market Share section directly below the trend chart
                               ChainSharePie(chainShares: kpis!.chainShares),
 
-                              M3Spacing.gapMD,
+                              TashilGap.xl,
 
                               // Category Contribution, Market Share vs Competitors & Pareto 80/20 Power SKUs
                               ParetoCategorySection(
@@ -717,7 +713,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                               Icon(AppIcons.error,
                                   size: 40.0,
                                   color: Theme.of(context).colorScheme.error),
-                              M3Spacing.gapSM,
+                              TashilGap.lg,
                               Text(
                                 loadError == null
                                     ? 'لا توجد بيانات لهذه الفترة'
@@ -725,7 +721,7 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                                 style: Theme.of(context).textTheme.titleMedium,
                                 textAlign: TextAlign.center,
                               ),
-                              M3Spacing.gapSM,
+                              TashilGap.lg,
                               FilledButton.tonalIcon(
                                 key: const ValueKey('exec_retry_button'),
                                 onPressed: () {

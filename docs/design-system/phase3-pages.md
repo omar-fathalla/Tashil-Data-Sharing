@@ -7,6 +7,7 @@
 | 1 | Returns (pilot) | PR 3-returns |
 | 2 | Errors + Product Match + Pending Customers + Sell-In Assist | PR 3-errors-group |
 | 3 | Store Matrix | PR 3-store-matrix |
+| 4 | Dashboard (executive) | PR 3-dashboard |
 
 ## Returns (pilot)
 
@@ -42,3 +43,13 @@
 ### مؤجل
 - كارتين الفلتر والجدول بيستخدموا `Card` بسطح tonal (`surfaceContainerLow`) ونص قطر `radiusLg`؛ `TashilCard.outlined` مختلفة (سطح وقطر مختلفين) فمش هنبدّل قبل قرار تصميمي على سطح الكروت.
 - `ReturnsTopProductsTable`-style: جدول الترتيب لسه مخصص (مش `TashilDataTable`).
+
+## Dashboard (executive)
+
+- `executive_screen.dart`: فلتر الفترة (شهري/ربع سنوي/سنوي) وفلتر الربع بقوا `TashilConnectedButtonGroup` بشكل `pill` بدل `SegmentedButton` (نفس الـ keys). قاعدة "كل segment ≥ 112dp ومتساوي" القديمة اتشالت لأن الـ segments بقت بعرض المحتوى (حد أدنى 64dp)؛ اختبارات `executive_m3_compliance_test` و`executive_header_real_font_test` اتحدّثت لده. `M3SegmentLabel` لسه موجود في `core/widgets` لحد ما نشيله مع الباقي.
+- `Card.outlined(child: Padding(...))` (7 مواضع في chain_share_pie وmarket_share_section وpareto وsellout_trend) بقى `TashilCard.outlined(padding: ...)` عن طريق `scripts/tashil_card_codemod.py`. تغيير مرئي بسيط: `TashilCard` بتقص المحتوى (`clip: antiAlias`).
+- مسافات وأوزان زي باقي الصفحات. `test/snapshots/executive*.txt` اتسجّلت من جديد (فرق الأوزان `w600→w500` بس).
+
+### مؤجل
+- `FilterChip` في `pareto_category_section` → `TashilFilterChipGroup`.
+- الكروت اللي ليها شكل خاص (`Card.filled`، `Card.outlined` بأرقام مختلفة) في `market_share_section` وsellout_trend (حالة الفراغ) وmonthly_summary_card.

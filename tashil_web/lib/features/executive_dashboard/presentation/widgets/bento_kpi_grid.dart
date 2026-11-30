@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Executive summary KPIs, using the shared Sell-Out card (138px, 1+1 lines).
 class BentoKpiGrid extends StatelessWidget {
@@ -94,8 +94,8 @@ class BentoKpiGrid extends StatelessWidget {
         return M3EqualHeightGrid(
           key: const ValueKey('exec_kpi_grid'),
           columns: columns,
-          spacing: M3Spacing.sm,
-          runSpacing: M3Spacing.sm,
+          spacing: TashilSpacing.lg,
+          runSpacing: TashilSpacing.lg,
           children: [
             M3SummaryKpiCard(
               key: const ValueKey('kpi_card_exec_sellout'),

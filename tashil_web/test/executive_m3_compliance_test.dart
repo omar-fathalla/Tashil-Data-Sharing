@@ -14,7 +14,6 @@ import 'package:tashil_web/core/theme/m3_status_colors.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/widgets/m3_feedback.dart';
 import 'package:tashil_web/core/widgets/kpi_card.dart';
-import 'package:tashil_web/core/widgets/m3_segment_label.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/core/widgets/m3_status_tag.dart';
 import 'package:tashil_web/core/widgets/m3_tonal_surface.dart';
@@ -265,7 +264,7 @@ void main() {
   // ---------------------------------------------------------------- v2 ----
   for (final size in const [Size(1440, 900), Size(1024, 768), Size(390, 844)]) {
     testWidgets(
-        'v2 header @${size.width.toInt()}: 40dp controls, single-line equal '
+        'v2 header @${size.width.toInt()}: 40dp controls, single-line '
         'segments, no overflow', (tester) async {
       await _pump(tester, size, rtl: true);
       expect(tester.takeException(), isNull);
@@ -282,24 +281,11 @@ void main() {
       // One line (labelLarge line height 20).
       expect(tester.getSize(find.text('ربع سنوي')).height,
           lessThanOrEqualTo(20.0 + 0.5));
-      final segs = find.descendant(
-          of: find.byKey(const ValueKey('executive_period_segmented')),
-          matching: find.byType(TextButton));
-      expect(segs, findsNWidgets(3));
-      final widths = [
-        for (final e in segs.evaluate()) (e.renderObject! as RenderBox).size.width
-      ];
-      for (final w in widths) {
-        expect(w, closeTo(widths.first, 0.5));
-        expect(w, greaterThanOrEqualTo(112.0));
-      }
-      // SegmentedButton ignores ButtonStyle.minimumSize; the width floor
-      // must come from the label (real-font check:
-      // executive_header_real_font_test.dart).
-      for (final l in tester.widgetList<M3SegmentLabel>(find.descendant(
-          of: find.byKey(const ValueKey('executive_period_segmented')),
-          matching: find.byType(M3SegmentLabel)))) {
-        expect(l.minWidth, greaterThanOrEqualTo(64.0));
+      for (final v in const ['monthly', 'quarterly', 'yearly']) {
+        final seg = find.byKey(ValueKey('tashil_segment_$v'));
+        expect(seg, findsOneWidget);
+        expect(tester.getSize(seg).width, greaterThanOrEqualTo(64.0),
+            reason: '$v@$size');
       }
       if (size.width >= 600) {
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

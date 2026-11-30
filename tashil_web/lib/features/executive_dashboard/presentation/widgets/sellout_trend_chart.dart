@@ -5,10 +5,11 @@ import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/core/widgets/m3_tonal_surface.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import 'chain_share_pie.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// SelloutTrendChart renders an interactive monthly time-series curve
 /// showing sell-out revenue trajectory and growth for each active retailer chain
@@ -293,17 +294,14 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
     }
     if (maxVal <= 0) maxVal = 1.0;
 
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(padding: TashilInsets.allXl, child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8.0,
-              runSpacing: 8.0,
+              spacing: TashilSpacing.sm,
+              runSpacing: TashilSpacing.sm,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,7 +339,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                         children: [
                           CircleAvatar(
                               radius: 4.5, backgroundColor: series.color),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Flexible(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,7 +349,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                                   parts.ar,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colorScheme.onSurface,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
@@ -361,7 +359,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                                     parts.en!,
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 1,
@@ -382,7 +380,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                 ),
               ],
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             // Chart Area with Financial Y-Axis on the left and Canvas on the right
             SizedBox(
               height: 240.0,
@@ -421,7 +419,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   // Canvas Chart
                   Expanded(
                     child: LayoutBuilder(
@@ -479,7 +477,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                 ],
               ),
             ),
-            const SizedBox(height: 8.0),
+            const SizedBox(height: TashilSpacing.sm),
             // Month labels row (X-Axis) aligned precisely under each month's points
             Row(
               children: [
@@ -513,7 +511,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                                             ? colorScheme.primary
                                             : colorScheme.onSurfaceVariant,
                                         fontWeight:
-                                            isHovered ? FontWeight.w600 : null,
+                                            isHovered ? FontWeight.w500 : null,
                                       ),
                                     ),
                                   ],
@@ -529,9 +527,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
               ],
             ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 
   /// Legend key showing the line style used for Sell-Out (solid) or Sell-In (dashed).
@@ -548,12 +544,12 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
             painter: _LineKeyPainter(
                 color: colorScheme.onSurfaceVariant, dashed: dashed),
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
               color: colorScheme.onSurface,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -605,7 +601,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
           key: const ValueKey('trend_hover_tooltip'),
           color: colorScheme.inverseSurface,
           borderRadius: M3Shape.radiusSm,
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+          padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
           constraints: const BoxConstraints(
             minWidth: tooltipMinW,
             maxWidth: tooltipMaxW,
@@ -618,7 +614,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                 item.monthLabel.isNotEmpty ? item.monthLabel : item.date,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colorScheme.onInverseSurface,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               if (hasDistinctDate)
@@ -677,7 +673,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                               parts.ar,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: onInv,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                               softWrap: true,
                             ),
@@ -694,7 +690,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                               valueLabel,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: onInv,
-                                fontWeight: val > 0 ? FontWeight.w600 : null,
+                                fontWeight: val > 0 ? FontWeight.w500 : null,
                               ),
                               softWrap: true,
                             ),
@@ -717,7 +713,7 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: onInv,
                                   fontWeight: sellIn != null
-                                      ? FontWeight.w600
+                                      ? FontWeight.w500
                                       : FontWeight.normal,
                                 ),
                                 softWrap: true,
@@ -736,14 +732,14 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
                   'الإجمالي',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colorScheme.onInverseSurface,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 Text(
                   CurrencyFormatter.formatEGP(item.revenue),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colorScheme.onInverseSurface,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 Text(
