@@ -40,11 +40,11 @@ class ReturnsTopProductsTable extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final headerStyle = theme.textTheme.labelLarge?.copyWith(
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w700,
       color: cs.onSurfaceVariant,
     );
     final bodyStyle =
-        theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
+        theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500);
 
     Widget head(String text, {TextAlign align = TextAlign.center, Key? key}) =>
         SizedBox(

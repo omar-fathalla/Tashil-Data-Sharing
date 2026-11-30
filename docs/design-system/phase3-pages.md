@@ -1,0 +1,22 @@
+# Phase 3: الصفحات واحدة واحدة
+
+حالة التنفيذ لكل PR في Phase 3 من [`adoption-plan.md`](adoption-plan.md). كل صفحة PR لوحدها، ولقطات قبل/بعد في وصف الـ PR. صفحة OOS (`/adeco/oos`) خارج النطاق.
+
+| الترتيب | الصفحة | الحالة |
+| --- | --- | --- |
+| 1 | Returns (pilot) | PR 3-returns |
+
+## Returns (pilot)
+
+- `SegmentedButton<bool>` (قيمة/نسبة) بقى `TashilConnectedButtonGroup` بشكل `pill` (قرار F1). أزرار الهيدر في `Wrap` بدل `Row` عشان تنزل سطر تاني بدل ما تعمل overflow على العروض الضيقة.
+- `Card.outlined` + `Padding` (4 مواضع) بقى `TashilCard.outlined(padding: ...)`، وحالة التحميل بقت `TashilLoadingState`.
+- المسافات: `M3Spacing.pMd/pSm/sm` وأرقام `4/12/16/24/48` الحرفية بقت `TashilSpacing` (xs 4، md 12، lg 16، xl 24، xxl 32). `6dp` بقت `sm` (8) و`48dp` بقت `xxl` (32) لأن القيمتين برا شبكة 4dp / مقياس الدليل.
+- الأوزان: `w800/w900` بقت `w700` و`w600` بقت `w500` (الحد الأقصى `w700`). ده تغيير مرئي بسيط في عناوين الكروت والجداول (أخف شوية).
+- ما اتغيرش: ألوان الـ heatmap (`M3StatusColors`)، `M3Dropdown`، `M3Button` (بتفوّض للثيم)، `CurrencyFormatter`.
+
+### الاختبارات
+`returns_m3_test` بيدوّر على `TashilConnectedButtonGroup<bool>` بدل `SegmentedButton<bool>`. باقي اختبارات الـ fit (1024 و1280 بالـ sidebar) عدّت من غير تعديل.
+
+### مؤجل
+- تقليص allowlist `m3_conventions_test` للصفحة (القواعد الجديدة لسه ما اتفعّلتش).
+- `ReturnsTopProductsTable` بيتحول لـ `TashilDataTable` مع باقي الجداول.

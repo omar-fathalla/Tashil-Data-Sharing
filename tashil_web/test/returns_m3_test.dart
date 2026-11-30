@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/data/available_years.dart';
@@ -689,7 +690,7 @@ void main() {
       reason: 'نسبة % wrapped to ${para.size.height}px',
     );
 
-    final toggle = find.byType(SegmentedButton<bool>);
+    final toggle = find.byType(TashilConnectedButtonGroup<bool>);
     expect(toggle, findsOneWidget);
     final h = tester.getSize(toggle).height;
     expect(
