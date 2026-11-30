@@ -19,6 +19,15 @@ High-throughput, low-latency multi-tenant backend service designed for Google Cl
 | `GET` | `/api/v1/analytics/executive-summary` | Bento Grid KPIs, chain shares, trend points | Yes (JWT) |
 | `GET` | `/api/v1/analytics/records` | Paginated virtualized table records | Yes (JWT) |
 | `GET` | `/api/v1/analytics/oos-monitor` | Out-of-Stock alert monitor | Yes (JWT) |
+| `POST` | `/api/v1/analytics/oos-chat/ask` | Grounded Arabic BigQuery report chat (11 parameterized tools, server-side Western-digit number injection) | Yes (JWT) |
+| `GET` | `/api/v1/analytics/oos-chat/tools` | Catalog of 11 allowlisted BigQuery tools & schema metadata | Yes (JWT) |
+| `GET` | `/api/v1/analytics/oos-chat/quota` | Caller's per-user daily question cap status | Yes (JWT) |
+| `GET` | `/api/v1/analytics/oos-chat/reports` | List private saved reports for authenticated user | Yes (JWT) |
+| `POST` | `/api/v1/analytics/oos-chat/reports` | Save report (`snapshot` or `rerun` mode) | Yes (JWT) |
+| `GET` | `/api/v1/analytics/oos-chat/reports/{id}` | Fetch saved report | Yes (JWT) |
+| `PATCH` | `/api/v1/analytics/oos-chat/reports/{id}` | Rename, pin/unpin, or switch `snapshot`/`rerun` mode | Yes (JWT) |
+| `DELETE` | `/api/v1/analytics/oos-chat/reports/{id}` | Delete saved report | Yes (JWT) |
+| `POST` | `/api/v1/analytics/oos-chat/reports/{id}/rerun` | Re-execute saved report question on fresh BigQuery data | Yes (JWT) |
 | `GET` | `/api/v1/stores` | Store catalog for tenant | Yes (JWT) |
 | `GET` | `/api/v1/tenants` | List available enterprise tenants | Yes (JWT) |
 | `GET` | `/api/v1/batches` | Recent ingestion batches | Yes (JWT) |
@@ -29,5 +38,16 @@ High-throughput, low-latency multi-tenant backend service designed for Google Cl
 - `BIGQUERY_DATASET`: Dataset name (default: `tashil_analytics`)
 - `GEMINI_API_KEY`: API key for Gemini 3.8 Flash
 - `GEMINI_MODEL`: Model name (default: `gemini-3.8-flash`)
+- `CHAT_GEMINI_MODEL`: Gemini model for OOS BigQuery data-chat (default: `gemini-3.8-flash`)
+- `CHAT_GEMINI_FALLBACK_MODEL`: Optional fallback Gemini model on 404/429/5xx (e.g., `gemini-3.5-flash`)
+- `CHAT_DAILY_QUESTION_CAP`: Per-user daily question cap in UTC (default: `50`)
+- `CHAT_BQ_ENABLED`: Enable dedicated read-only BigQuery client for chat tools (`true`/`false`)
+- `CHAT_BQ_PROJECT_ID`: GCP project for chat BigQuery jobs (default: `tashil-data-sharing`)
+- `CHAT_BQ_DATASET`: BigQuery dataset for chat tools (default: `tashil_analytics`)
+- `CHAT_BQ_LOCATION`: BigQuery dataset location (default: `europe-west1`)
+- `CHAT_SERVICE_ACCOUNT`: Provisioned keyless read-only SA (`tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com`)
+- `CHAT_BQ_IMPERSONATE_SA`: Optional keyless SA impersonation target (`tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com`, see `docs/DEPLOY.md` for owner-approved deploy switch)
+- `CHAT_BQ_MAX_BYTES_PER_QUERY`: BigQuery dry-run + `MaxBytesBilled` cap per tool query (default: `536870912` / 512 MiB)
+- `CHAT_BQ_QUERY_TIMEOUT_SEC`: Per-query timeout in seconds (default: `15`)
 - `JWT_SECRET`: Secret key for HMAC-SHA256 signature verification
 - `USE_MOCK_SERVICES`: Force mock services for local execution (`true`/`false`)
