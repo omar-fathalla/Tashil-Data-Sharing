@@ -6,7 +6,7 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 | --- | --- | --- |
 | 1a | `TashilConnectedButtonGroup` (بديل `SegmentedButton`)، `TashilButtonGroup` (standard)، `TashilFilterChipGroup`، `TashilStatusTag` | هذا الـ PR |
 | 1b | حوارات وأوراق (`showTashilDialog`، `TashilFormDialog`، `showTashilChoiceDialog`، bottom/side sheet)، حالات فاضي/خطأ/تحميل/skeleton، `TashilBanner` | PR 1b |
-| 1c | حقول (`TashilTextField`، `TashilSearch`، `DateField`)، كروت | لاحقًا |
+| 1c | حقول (`TashilTextField`، `TashilSearchField`، `TashilDateField`)، كروت (`TashilCard`) | PR 1c |
 | 1d | `TashilDataTable` وخلايا الأرقام و`MoneyText` | لاحقًا |
 
 ## PR 1a
@@ -31,3 +31,13 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 - **`TashilBanner`**: حالة مستمرة (success/warning/info/error) بألوان `TashilSemanticColors`، أيقونة افتراضية لكل tone، إجراء وإغلاق اختياريين، live region. `M3ErrorBanner` ما اتلمسش.
 
 **مفيش تغيير مرئي** في الصفحات الحالية (اختبارات M3 كلها عدّت من غير تعديل). لسه 92 استدعاء `showDialog`/`AlertDialog` في الصفحات، وبيتنقلوا مع كل صفحة في Phase 3.
+
+## PR 1c
+
+- **`TashilTextField`**: `TextFormField` Outlined بتسمية دايمًا. `required` بيضيف ` *` للتسمية. الخطأ بيحل محل النص المساعد ومعاه أيقونة (مش اللون بس). `readOnly` بيكتب "للقراءة فقط". متعدد السطور بحد أقصى 4. `suffixText` للعملة، و`normalizeDigits` بيحوّل الأرقام العربي لغربي وإنت بتكتب، و`semanticsIdentifier`. حقل كلمة السر دايمًا سطر واحد.
+- **`TashilFormColumn`** (فراغ 16dp وعرض أقصى 560dp) و**`TashilRequiredFieldsNote`**.
+- **`TashilSearchField`**: على `SearchBar`، pill بخلفية `surfaceContainerHigh` وارتفاع 48dp على الأقل، زرار مسح، `onSubmitted` على Enter (قارئ الباركود بيبعت Enter)، و`onDebouncedChanged` للبحث أثناء الكتابة.
+- **`TashilDateField`**: كتابة يوم/شهر/سنة (`dd/MM/yyyy`) بأرقام عربي أو غربي، مع زرار تقويم (`showDatePicker`)، ورفض التواريخ المستحيلة (31/02) وخارج النطاق برسالة واضحة.
+- **`TashilCard`**: `filled` / `outlined` / `elevated` بزوايا 12dp وحشو 16dp. مع `onTap` بتبقى زرار كامل (ink + semantics). `M3Card` بيفوّض له بنفس المقاسات القديمة.
+
+**مفيش تغيير مرئي** في الصفحات الحالية. `M3TextField` مالوش استخدامات فمش اتلمس. حقول `TextField`/`TextFormField` المباشرة في الصفحات بتتنقل في Phase 3.

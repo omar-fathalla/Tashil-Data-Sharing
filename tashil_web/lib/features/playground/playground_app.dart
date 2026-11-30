@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/m3_color_roles.dart';
 import 'tabs/color_tab.dart';
 import 'tabs/components_tab.dart';
+import 'tabs/inputs_tab.dart';
 import 'tabs/layout_tab.dart';
 import 'tabs/motion_tab.dart';
 import 'tabs/overlays_tab.dart';
@@ -88,6 +89,7 @@ class _PlaygroundHome extends StatelessWidget {
     ('التخطيط', LayoutTab()),
     ('المكونات', ComponentsTab()),
     ('الحوارات والحالات', OverlaysTab()),
+    ('المدخلات والكروت', InputsTab()),
   ];
 
   @override

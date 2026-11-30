@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import '../theme/m3_shape.dart';
+
+import '../design/components/tashil_card.dart';
 import '../theme/m3_spacing.dart';
 
 enum M3CardVariant { filled, outlined, elevated }
 
-/// M3 card with the three spec variants. Use instead of
-/// `Container(decoration: BoxDecoration(...boxShadow...))`.
+/// M3 card with the three spec variants. Kept for existing callers; renders a
+/// [TashilCard] (same 12dp corners and 16dp default padding as before).
 class M3Card extends StatelessWidget {
   const M3Card({
     super.key,
@@ -39,33 +40,15 @@ class M3Card extends StatelessWidget {
   final Clip clip;
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    Widget content = Padding(padding: padding, child: child);
-    if (onTap != null) {
-      content = InkWell(onTap: onTap, child: content);
-    }
-    switch (variant) {
-      case M3CardVariant.filled:
-        return Card.filled(
-          color: cs.surfaceContainerHighest,
-          shape: M3Shape.shapeMd,
-          clipBehavior: clip,
-          child: content,
-        );
-      case M3CardVariant.elevated:
-        return Card(
-          elevation: 1.0,
-          color: cs.surfaceContainerLow,
-          shape: M3Shape.shapeMd,
-          clipBehavior: clip,
-          child: content,
-        );
-      case M3CardVariant.outlined:
-        return Card.outlined(
-          clipBehavior: clip,
-          child: content,
-        );
-    }
-  }
+  Widget build(BuildContext context) => TashilCard(
+        variant: switch (variant) {
+          M3CardVariant.filled => TashilCardVariant.filled,
+          M3CardVariant.outlined => TashilCardVariant.outlined,
+          M3CardVariant.elevated => TashilCardVariant.elevated,
+        },
+        padding: padding,
+        onTap: onTap,
+        clip: clip,
+        child: child,
+      );
 }
