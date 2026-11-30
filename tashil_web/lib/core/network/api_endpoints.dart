@@ -56,6 +56,15 @@ class ApiEndpoints {
   static String get pricingCompliance => '$baseUrl/api/v1/analytics/pricing-compliance';
   static String get cpfrDashboard => '$baseUrl/api/v1/analytics/cpfr';
   static String get oosMonitor => '$baseUrl/api/v1/analytics/oos-monitor';
+  static String get oosChatAsk => '$baseUrl/api/v1/analytics/oos-chat/ask';
+  static String get oosChatTools => '$baseUrl/api/v1/analytics/oos-chat/tools';
+  static String get oosChatQuota => '$baseUrl/api/v1/analytics/oos-chat/quota';
+  static String get oosChatReports =>
+      '$baseUrl/api/v1/analytics/oos-chat/reports';
+  static String oosChatReport(String id) =>
+      '$baseUrl/api/v1/analytics/oos-chat/reports/${Uri.encodeComponent(id)}';
+  static String oosChatReportRerun(String id) =>
+      '$baseUrl/api/v1/analytics/oos-chat/reports/${Uri.encodeComponent(id)}/rerun';
   static String get analyticsAsk => '$baseUrl/api/v1/analytics/ask';
   static String get analyticsAskCapabilities => '$baseUrl/api/v1/analytics/ask/capabilities';
   static String get productMaster => '$baseUrl/api/v1/product-master';
