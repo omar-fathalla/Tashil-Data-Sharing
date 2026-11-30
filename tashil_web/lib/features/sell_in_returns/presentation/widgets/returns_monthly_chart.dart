@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 
@@ -19,13 +20,11 @@ class ReturnsMonthlyChart extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     if (points.isEmpty) {
-      return Card.outlined(
-        child: Padding(
-          padding: M3Spacing.pMd,
-          child: Text(
-            'لا توجد بيانات شهرية للمرتجعات',
-            style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
+      return TashilCard.outlined(
+        padding: const EdgeInsets.all(TashilSpacing.xl),
+        child: Text(
+          'لا توجد بيانات شهرية للمرتجعات',
+          style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
         ),
       );
     }
@@ -38,32 +37,31 @@ class ReturnsMonthlyChart extends StatelessWidget {
     });
     final scale = maxAbs <= 0 ? 1.0 : maxAbs;
 
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(
+      padding: const EdgeInsets.all(TashilSpacing.xl),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               'الإجمالي · المرتجع · الصافي شهرياً',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               'Gross · Returns · Net by month',
               style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             Wrap(
-              spacing: 12,
-              runSpacing: 6,
+              spacing: TashilSpacing.md,
+              runSpacing: TashilSpacing.sm,
               children: [
                 _legend(cs.primary, 'إجمالي (Gross)'),
                 _legend(cs.error, 'مرتجع (Returns)'),
                 _legend(cs.tertiary, 'صافي (Net)'),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: TashilSpacing.lg),
             SizedBox(
               height: 220,
               child: Row(
@@ -72,7 +70,7 @@ class ReturnsMonthlyChart extends StatelessWidget {
                   for (final p in points)
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -87,7 +85,7 @@ class ReturnsMonthlyChart extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: TashilSpacing.sm),
                             Text(
                               p.monthAr.isNotEmpty ? p.monthAr : '${p.monthNum}',
                               style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -109,7 +107,6 @@ class ReturnsMonthlyChart extends StatelessWidget {
               ),
             ),
           ],
-        ),
       ),
     );
   }

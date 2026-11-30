@@ -71,14 +71,14 @@ class ReturnsHeatmapMatrix extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
 
     final headerStyle = theme.textTheme.labelLarge?.copyWith(
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w700,
       color: cs.onSurfaceVariant,
     );
     final bodyStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
     );
     final boldStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontWeight: FontWeight.w900,
+      fontWeight: FontWeight.w700,
     );
 
     final display = branchDisplayNames.isNotEmpty

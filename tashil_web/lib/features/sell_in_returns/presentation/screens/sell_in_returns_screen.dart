@@ -4,7 +4,10 @@ import 'package:tashil_web/core/data/data_refresh_mixin.dart';
 import 'package:tashil_web/core/layout/m3_content_boundary.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/testing/test_semantics.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
@@ -139,19 +142,19 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: M3ContentBoundary(
-          padding: M3Spacing.pMd,
+          padding: const EdgeInsets.all(TashilSpacing.xl),
           child: RefreshIndicator(
             onRefresh: () => _load(force: true),
             child: ListView(
               children: [
                 _buildHeader(),
-                const SizedBox(height: 12),
+                const SizedBox(height: TashilSpacing.md),
                 _buildFilters(theme, cs),
-                const SizedBox(height: 16),
+                const SizedBox(height: TashilSpacing.lg),
                 if (_loading)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: CircularProgressIndicator()),
+                    padding: EdgeInsets.symmetric(vertical: TashilSpacing.xxl),
+                    child: TashilLoadingState(),
                   )
                 else if (_error != null)
                   M3ErrorState(
@@ -161,13 +164,13 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
                   )
                 else ...[
                   _buildKpis(theme, cs),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: TashilSpacing.lg),
                   ReturnsMonthlyChart(points: _report.monthly),
                   if (_report.topReturnedProducts.isNotEmpty) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: TashilSpacing.lg),
                     _buildTopProducts(theme, cs),
                   ],
-                  const SizedBox(height: 16),
+                  const SizedBox(height: TashilSpacing.lg),
                   _buildMatrixCard(theme, cs),
                 ],
               ],
@@ -258,8 +261,10 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
     return M3PageHeader(
       titleEn: 'Returns',
       subtitleAr: 'المرتجعات',
-      actions: Row(
-        mainAxisSize: MainAxisSize.min,
+      actions: Wrap(
+        spacing: TashilSpacing.md,
+        runSpacing: TashilSpacing.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           TestSemantics(
             identifier: 'returns-export-excel',
@@ -270,20 +275,22 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
               label: 'تصدير Excel',
             ),
           ),
-          const SizedBox(width: 12),
-          SegmentedButton<bool>(
+          TashilConnectedButtonGroup<bool>(
+            shape: TashilConnectedShape.pill,
             segments: const [
-              ButtonSegment(
-                  value: false,
-                  label: Text('قيمة'),
-                  icon: Icon(Icons.payments_rounded, size: 18)),
-              ButtonSegment(
-                  value: true,
-                  label: Text('نسبة\u00A0%', maxLines: 1, softWrap: false),
-                  icon: Icon(Icons.percent_rounded, size: 18)),
+              TashilSegment(
+                value: false,
+                label: 'قيمة',
+                icon: Icons.payments_rounded,
+              ),
+              TashilSegment(
+                value: true,
+                label: 'نسبة\u00A0%',
+                icon: Icons.percent_rounded,
+              ),
             ],
-            selected: {_showPct},
-            onSelectionChanged: (s) => setState(() => _showPct = s.first),
+            selected: _showPct,
+            onChanged: (v) => setState(() => _showPct = v),
           ),
         ],
       ),
@@ -297,12 +304,10 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
     final products = ['all', ..._report.filterOptions.products];
     final groups = ['all', ..._report.filterOptions.productGroups];
 
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pSm,
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
+    return TashilCard.outlined(
+      child: Wrap(
+          spacing: TashilSpacing.md,
+          runSpacing: TashilSpacing.md,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             M3Dropdown<int>(
@@ -376,7 +381,6 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
               },
             ),
           ],
-        ),
       ),
     );
   }
@@ -478,8 +482,8 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
         return M3EqualHeightGrid(
           key: const ValueKey('returns_kpi_cards_row'),
           columns: columns,
-          spacing: M3Spacing.sm,
-          runSpacing: M3Spacing.sm,
+          spacing: TashilSpacing.lg,
+          runSpacing: TashilSpacing.lg,
           children: cards,
         );
       },
@@ -487,27 +491,25 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
   }
 
   Widget _buildTopProducts(ThemeData theme, ColorScheme cs) {
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(
+      padding: const EdgeInsets.all(TashilSpacing.xl),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               'أعلى الأصناف المرتجعة',
               style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               'Top returned products · مرتّبة حسب قيمة المرتجع',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             ReturnsTopProductsTable(products: _report.topReturnedProducts),
           ],
-        ),
       ),
     );
   }
@@ -515,18 +517,17 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
   Widget _buildMatrixCard(ThemeData theme, ColorScheme cs) {
     final months = _report.months;
 
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(
+      padding: const EdgeInsets.all(TashilSpacing.xl),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               'مصفوفة المرتجعات · فرع × شهر',
               style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               _showPct
                   ? '${countBranches(_report.branches.length)} · عرض نسبة المرتجع من الإجمالي لكل خلية'
@@ -534,10 +535,10 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             if (months.isEmpty || _report.branches.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
+                padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xl),
                 child: Text(
                   'لا توجد مرتجعات ضمن الفلاتر الحالية',
                   style: theme.textTheme.bodyMedium
@@ -556,7 +557,6 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen>
                 branchDisplayNames: _branchDisplay,
               ),
           ],
-        ),
       ),
     );
   }
