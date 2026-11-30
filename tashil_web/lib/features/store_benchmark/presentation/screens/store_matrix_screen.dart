@@ -7,7 +7,6 @@ import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/store_benchmark_repository.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -23,6 +22,7 @@ import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Lowercases Latin search text and collapses hyphens/underscores to spaces.
 String normalizeStoreMatrixLatinQuery(String q) {
@@ -321,7 +321,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
 
     return M3ToolbarButtonTheme(
       child: SingleChildScrollView(
-        padding: isCompactScreen ? M3Spacing.pSm : M3Spacing.pMd,
+        padding: isCompactScreen ? TashilInsets.allLg : TashilInsets.allXl,
         child: M3ContentBoundary(
           maxWidth: 1440.0,
           child: Column(
@@ -342,7 +342,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                 ),
               ),
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Filter Toolbar (Temporal, Chain, Regional & Tier Selectors)
               Card(
@@ -356,15 +356,15 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                 ),
                 child: Padding(
                   padding: EdgeInsets.all(
-                    isCompactScreen ? M3Spacing.sm : M3Spacing.md,
+                    isCompactScreen ? TashilSpacing.lg : TashilSpacing.xl,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Row 1: Time & Chain Dimensions (Year, Month, Chain)
                       Wrap(
-                        spacing: M3Spacing.md,
-                        runSpacing: M3Spacing.sm,
+                        spacing: TashilSpacing.xl,
+                        runSpacing: TashilSpacing.lg,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           // Year Selector
@@ -509,7 +509,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                         ],
                       ),
 
-                      M3Spacing.gapSM,
+                      TashilGap.lg,
                       M3SearchFieldWidth(
                         hintText: 'ابحث باسم الفرع أو السلسلة أو المنطقة...',
                         child: TextField(
@@ -542,8 +542,8 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                               borderRadius: M3Shape.radiusMd,
                             ),
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12.0,
-                              vertical: 8.0,
+                              horizontal: TashilSpacing.md,
+                              vertical: TashilSpacing.sm,
                             ),
                             constraints: const BoxConstraints(
                               maxHeight: M3ToolbarButton.height,
@@ -556,8 +556,8 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
 
                       // Row 2: Regional & Tier Selectors (Both M3 Connected Segmented Button Groups)
                       Wrap(
-                        spacing: M3Spacing.sm,
-                        runSpacing: M3Spacing.sm,
+                        spacing: TashilSpacing.lg,
+                        runSpacing: TashilSpacing.lg,
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
@@ -569,10 +569,10 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                 'تصفية حسب المنطقة الجغرافية:',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(height: M3Spacing.xs),
+                              const SizedBox(height: TashilSpacing.sm),
                               LayoutBuilder(
                                 builder: (context, tabConstraints) {
                                   final maxW =
@@ -581,8 +581,8 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                           ? tabConstraints.maxWidth
                                           : 280.0;
                                   return Wrap(
-                                    spacing: M3Spacing.xs,
-                                    runSpacing: M3Spacing.xs,
+                                    spacing: TashilSpacing.sm,
+                                    runSpacing: TashilSpacing.sm,
                                     children: [
                                       for (final s in _regionSegments)
                                         _filterTab(
@@ -608,10 +608,10 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                 'فئة الفرع:',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(height: M3Spacing.xs),
+                              const SizedBox(height: TashilSpacing.sm),
                               LayoutBuilder(
                                 builder: (context, tabConstraints) {
                                   final maxW =
@@ -642,8 +642,8 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                     ),
                                   ];
                                   return Wrap(
-                                    spacing: M3Spacing.xs,
-                                    runSpacing: M3Spacing.xs,
+                                    spacing: TashilSpacing.sm,
+                                    runSpacing: TashilSpacing.sm,
                                     children: [
                                       for (final s in tiers)
                                         _filterTab(
@@ -667,7 +667,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                 ),
               ),
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Tier Summary KPI Cards — shared Sell-Out tokens
               LayoutBuilder(
@@ -679,8 +679,8 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                   return M3EqualHeightGrid(
                     key: const ValueKey('store_matrix_kpi_grid'),
                     columns: columns,
-                    spacing: M3Spacing.sm,
-                    runSpacing: M3Spacing.sm,
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.lg,
                     children: [
                       _buildTierKpiCard(
                         context,
@@ -714,7 +714,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                 },
               ),
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Comparative Store Ranking Table Card — same tonal surface
               // role as Sell-Out / Errors so rows are not bare white.
@@ -728,7 +728,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                   ),
                 ),
                 child: Padding(
-                  padding: EdgeInsets.all(isCompactScreen ? 12.0 : 16.0),
+                  padding: EdgeInsets.all(isCompactScreen ? TashilSpacing.md : TashilSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -747,7 +747,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                         color: colorScheme.primary,
                                         size: 24.0,
                                       ),
-                                      const SizedBox(width: M3Spacing.xs),
+                                      const SizedBox(width: TashilSpacing.sm),
                                       Expanded(
                                         child: M3SectionTitle(
                                           'جدول المقارنة المعيارية وترتيب الفروع (${countBranches(visible.length)})',
@@ -757,10 +757,10 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: M3Spacing.sm),
+                                const SizedBox(width: TashilSpacing.lg),
                                 Wrap(
-                                  spacing: 8.0,
-                                  runSpacing: 4.0,
+                                  spacing: TashilSpacing.sm,
+                                  runSpacing: TashilSpacing.xs,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: _buildTableMetaChips(context),
                                 ),
@@ -778,7 +778,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                     color: colorScheme.primary,
                                     size: 22.0,
                                   ),
-                                  const SizedBox(width: M3Spacing.xs),
+                                  const SizedBox(width: TashilSpacing.sm),
                                   Expanded(
                                     child: M3SectionTitle(
                                       'جدول المقارنة المعيارية وترتيب الفروع (${countBranches(visible.length)})',
@@ -787,10 +787,10 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: M3Spacing.xs),
+                              const SizedBox(height: TashilSpacing.sm),
                               Wrap(
-                                spacing: 8.0,
-                                runSpacing: 4.0,
+                                spacing: TashilSpacing.sm,
+                                runSpacing: TashilSpacing.xs,
                                 children: _buildTableMetaChips(context),
                               ),
                             ],
@@ -820,7 +820,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                             size: 48.0,
                                             color: colorScheme.onSurfaceVariant,
                                           ),
-                                          const SizedBox(height: 12.0),
+                                          const SizedBox(height: TashilSpacing.md),
                                           Text(
                                             'لا توجد فروع مطابقة لمعايير البحث الحالية',
                                             style: theme.textTheme.titleMedium
@@ -954,7 +954,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                                               height: 2.0,
                                                             ),
                                                             Wrap(
-                                                              spacing: 8.0,
+                                                              spacing: TashilSpacing.sm,
                                                               runSpacing: 2.0,
                                                               crossAxisAlignment:
                                                                   WrapCrossAlignment
@@ -1067,7 +1067,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                                   const Padding(
                                                     padding:
                                                         EdgeInsets.symmetric(
-                                                      vertical: 8.0,
+                                                      vertical: TashilSpacing.sm,
                                                     ),
                                                     child: Divider(height: 1.0),
                                                   ),
@@ -1077,7 +1077,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                                     crossAxisAlignment:
                                                         WrapCrossAlignment
                                                             .center,
-                                                    spacing: 12.0,
+                                                    spacing: TashilSpacing.md,
                                                     runSpacing: 6.0,
                                                     children: [
                                                       Column(
@@ -1161,7 +1161,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                                         );
                                       }
 
-                                      const spacing = M3Spacing.xs;
+                                      const spacing = TashilSpacing.sm;
                                       const nameFlex = 2.2;
                                       const otherFlex =
                                           0.45 + 1.0 + 0.9 + 1.0 + 0.9 + 1.0;
@@ -1413,7 +1413,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: colorScheme.primary,
               ),
             ),
@@ -1427,7 +1427,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -1487,7 +1487,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
               size: 13.0,
               color: colorScheme.primary,
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: TashilSpacing.xs),
             Flexible(
               child: Text(
                 _activePeriodLabel,
@@ -1554,7 +1554,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
             children: [
               if (!missing) ...[
                 Icon(Icons.trending_up_rounded, size: 14.0, color: fg),
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
               ],
               Text(
                 missing ? '—' : velocity.toStringAsFixed(1),
@@ -1625,7 +1625,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
         ),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: M3Spacing.xs),
+        padding: const EdgeInsetsDirectional.only(start: TashilSpacing.sm),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1713,7 +1713,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: M3ToolbarButton.iconSize),
-        const SizedBox(width: 8.0),
+        const SizedBox(width: TashilSpacing.sm),
         Flexible(
           child: Text(
             label,
@@ -1755,7 +1755,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14.0, color: colorScheme.primary),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: TashilSpacing.xs),
             Flexible(
               child: Text(
                 label,
@@ -1763,13 +1763,13 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
                 overflow: TextOverflow.visible,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: M3Spacing.xs),
+        const SizedBox(height: TashilSpacing.sm),
         M3Dropdown<T>(
           expand: isCompact,
           fitOptions: true,

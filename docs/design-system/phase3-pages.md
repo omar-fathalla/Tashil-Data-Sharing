@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 1 | Returns (pilot) | PR 3-returns |
 | 2 | Errors + Product Match + Pending Customers + Sell-In Assist | PR 3-errors-group |
+| 3 | Store Matrix | PR 3-store-matrix |
 
 ## Returns (pilot)
 
@@ -31,3 +32,13 @@
 
 ### مؤجل
 - `Card.outlined` + `Padding` في الصفحات دي لسه، وكذلك حقول البحث (`TextField` → `TashilSearchField`) وجدول Errors → `TashilDataTable`.
+
+## Store Matrix
+
+- `store_matrix_screen.dart`: كل `M3Spacing.*` بقى `TashilSpacing/TashilInsets/TashilGap` بالـ codemod، والأوزان `w800/w900` بقت `w700` و`w600` بقت `w500`. أرقام `12/16` الحرفية في حشو كارت الجدول بقت `TashilSpacing.md/lg`.
+- التغيير المرئي: عناوين الكروت والجدول أخف شوية (الحد الأقصى `w700`). الشكل والتخطيط زي ما هم.
+- فلاتر المنطقة والفئة (`M3SegmentedButtonGroup`/chips) كانت بتفوّض لـ Tashil من Phase 1، فمفيش تغيير فيها هنا.
+
+### مؤجل
+- كارتين الفلتر والجدول بيستخدموا `Card` بسطح tonal (`surfaceContainerLow`) ونص قطر `radiusLg`؛ `TashilCard.outlined` مختلفة (سطح وقطر مختلفين) فمش هنبدّل قبل قرار تصميمي على سطح الكروت.
+- `ReturnsTopProductsTable`-style: جدول الترتيب لسه مخصص (مش `TashilDataTable`).
