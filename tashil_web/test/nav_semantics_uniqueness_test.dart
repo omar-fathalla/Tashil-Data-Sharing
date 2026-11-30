@@ -188,34 +188,6 @@ void main() {
     }
   });
 
-  testWidgets('Drawer exposes exactly one interactive nav-sell-in',
-      (tester) async {
-    final handle = tester.ensureSemantics();
-    ignoreRenderFlexOverflows();
-    try {
-      tester.view.physicalSize = const Size(400, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(_shellApp(apiClient));
-      await tester.pumpAndSettle();
-
-      // Bottom bar owns Sell-Out before the drawer opens.
-      expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
-
-      final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
-      scaffoldState.openDrawer();
-      await tester.pumpAndSettle();
-
-      expect(find.byType(NavigationDrawer), findsOneWidget);
-      // Drawer adds Sell-In only (does not re-attach Sell-Out).
-      expect(countInteractiveTargets(tester, TestIds.navSellIn), 1);
-    } finally {
-      handle.dispose();
-    }
-  });
-
   testWidgets('Compact More sheet has exactly one interactive nav-sell-in',
       (tester) async {
     final handle = tester.ensureSemantics();

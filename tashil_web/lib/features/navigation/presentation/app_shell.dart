@@ -5,7 +5,8 @@ import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../core/storage/session_storage.dart';
 import '../app_page_route.dart';
 import '../nav_catalog.dart';
-import '../../../core/theme/m3_spacing.dart';
+import '../../../core/design/components/tashil_sheets.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/theme/m3_shape.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/layout/window_size_classes.dart';
@@ -32,7 +33,7 @@ import 'desktop_sidebar.dart';
 import 'narrow_sidebar.dart';
 import 'not_found_page.dart';
 
-/// AppShell hosts the adaptive navigation layout (Sidebar on Desktop, Rail on Medium, Drawer + 5-item Bar on Compact)
+/// AppShell hosts the adaptive navigation layout (Sidebar on Desktop, Rail on Medium, 5-item Bar + "More" sheet on Compact)
 /// and handles top-level routing and multi-tenant branding switches.
 class AppShell extends StatefulWidget {
   final ApiClient apiClient;
@@ -142,103 +143,103 @@ class _AppShellState extends State<AppShell> {
   void _openMobileModulesSheet() {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final user = widget.apiClient.currentUser;
 
-    showModalBottomSheet<void>(
+    showTashilBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: colorScheme.surfaceContainer,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
-      ),
-      builder: (sheetCtx) {
-        final maxHeight = MediaQuery.sizeOf(sheetCtx).height * 0.9;
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                      16.0, 4.0, 16.0, 16.0),
+      builder: (sheetCtx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const DataSharingLogo(size: 32.0, showShadow: false),
+                const SizedBox(width: TashilSpacing.md),
+                Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          const DataSharingLogo(size: 32.0, showShadow: false),
-                          const SizedBox(width: 10.0),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Tashil Sections',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  ApiClient.getEnglishDisplayNameForTenant(
-                                      widget.activeTenant),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12.0),
-                      const Divider(height: 1.0),
-                      const SizedBox(height: 8.0),
-                      ...navSectionChildren(
-                        itemBuilder: (dest) => _moduleSheetTile(
-                          sheetCtx,
-                          theme,
-                          colorScheme,
-                          dest,
+                      Text('Tashil Sections',
+                          style: theme.textTheme.titleMedium),
+                      Text(
+                        ApiClient.getEnglishDisplayNameForTenant(
+                            widget.activeTenant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _drawerDestination(AppNavItem dest) {
-    final navId = TestIds.navIdForIndex(dest.routeIndex);
-    const primaryCompactIndexes = {0, 1, 3, 5};
-    final attachNavId =
-        navId != null && !primaryCompactIndexes.contains(dest.routeIndex);
-    Widget labelChild = Text(
-      dest.labelEn,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    if (attachNavId) {
-      labelChild = TestSemantics.navTarget(
-        identifier: navId,
-        label: dest.shortLabel,
-        child: labelChild,
-      );
-    }
-    return NavigationDrawerDestination(
-      icon: Icon(dest.icon),
-      selectedIcon: Icon(dest.selectedIcon),
-      label: Flexible(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [labelChild],
+            const SizedBox(height: TashilSpacing.md),
+            const Divider(height: 1.0),
+            const SizedBox(height: TashilSpacing.sm),
+            ...navSectionChildren(
+              itemBuilder: (dest) =>
+                  _moduleSheetTile(sheetCtx, theme, colorScheme, dest),
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            const Divider(height: 1.0),
+            const SizedBox(height: TashilSpacing.sm),
+            ListTile(
+              dense: true,
+              shape: const RoundedRectangleBorder(
+                borderRadius: M3Shape.radiusMd,
+              ),
+              leading: const Icon(Icons.manage_accounts_rounded),
+              title: Text(
+                user?.fullName ?? user?.email ?? 'Profile',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(user?.role ?? 'User'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _openUserProfile();
+              },
+            ),
+            if (widget.onNavigateToAdmin != null && user?.isSuperAdmin == true)
+              ListTile(
+                dense: true,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: M3Shape.radiusMd,
+                ),
+                leading: const Icon(Icons.admin_panel_settings_rounded),
+                title: const Text('Admin Panel'),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  widget.onNavigateToAdmin!();
+                },
+              ),
+            if (widget.onLogout != null)
+              TestSemantics(
+                identifier: TestIds.logout,
+                label: 'Log Out',
+                button: true,
+                child: ListTile(
+                  dense: true,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: M3Shape.radiusMd,
+                  ),
+                  leading: Icon(
+                    Icons.logout_rounded,
+                    color: colorScheme.error,
+                  ),
+                  title: Text(
+                    'Log Out',
+                    style: TextStyle(color: colorScheme.error),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    widget.onLogout!();
+                  },
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -261,7 +262,7 @@ class _AppShellState extends State<AppShell> {
     Widget title = Text(
       dest.labelEn,
       style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         color: isSelected
             ? colorScheme.onSecondaryContainer
             : colorScheme.onSurface,
@@ -591,132 +592,12 @@ class _AppShellState extends State<AppShell> {
                       visualDensity: VisualDensity.compact,
                       onPressed: _openUserProfile,
                     ),
-                    Builder(
-                      builder: (ctx) => IconButton(
-                        icon: const Icon(Icons.menu_rounded),
-                        tooltip: 'Menu',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => Scaffold.of(ctx).openDrawer(),
-                      ),
-                    ),
                   ],
                 ),
               ],
             ),
           ),
         ),
-      ),
-      drawer: NavigationDrawer(
-        selectedIndex: AppNavCatalog.menuIndexForRoute(_selectedIndex),
-        onDestinationSelected: (pos) {
-          _selectPage(AppNavCatalog.menu[pos].routeIndex);
-          Navigator.pop(context);
-        },
-        children: [
-          Container(
-            padding:
-                const EdgeInsetsDirectional.fromSTEB(20.0, 20.0, 20.0, 16.0),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainer,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant.withOpacity(0.5),
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                const DataSharingLogo(size: 42.0),
-                const SizedBox(width: 12.0),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Tashil Data Sharing',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2.0),
-                      Text(
-                        ApiClient.getEnglishDisplayNameForTenant(
-                            widget.activeTenant),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          M3Spacing.gapXS,
-          // Compact drawer: bottom bar already owns Sell-Out — only attach
-          // ids for destinations missing there (notably Sell-In).
-          ...navSectionChildren(
-            labelPadding:
-                const EdgeInsetsDirectional.fromSTEB(16.0, 10.0, 16.0, 6.0),
-            itemBuilder: _drawerDestination,
-          ),
-          const Divider(height: 1.0),
-          Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  dense: true,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: M3Shape.radiusMd,
-                  ),
-                  leading: const Icon(Icons.manage_accounts_rounded),
-                  title: Text(
-                    user?.fullName ?? user?.email ?? 'Profile',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(user?.role ?? 'User'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _openUserProfile();
-                  },
-                ),
-                if (widget.onLogout != null)
-                  TestSemantics(
-                    identifier: TestIds.logout,
-                    label: 'Log Out',
-                    button: true,
-                    child: ListTile(
-                      dense: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: M3Shape.radiusMd,
-                      ),
-                      leading: Icon(
-                        Icons.logout_rounded,
-                        color: colorScheme.error,
-                      ),
-                      title: Text(
-                        'Log Out',
-                        style: TextStyle(
-                          color: colorScheme.error,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      onTap: () {
-                        Navigator.pop(context);
-                        widget.onLogout!();
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ),
       body: Directionality(
         textDirection: TextDirection.rtl,

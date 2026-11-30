@@ -48,7 +48,7 @@ Compact “More” sheet items for Sell-Out / Sell-In also carry `nav-sell-out` 
 | `login-email` | Login email field |
 | `login-password` | Login password field |
 | `login-submit` | Login button |
-| `logout` | Logout control (rail / drawer / profile) |
+| `logout` | Logout control (rail / compact "More" sheet / profile) |
 | `nav-sell-out` | Navigate to Sell-Out |
 | `nav-sell-in` | Navigate to Sell-In |
 | `nav-returns` | Navigate to المرتجعات (Returns) |

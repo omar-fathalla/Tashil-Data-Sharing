@@ -244,7 +244,8 @@ void main() {
     expect(find.text('الإدخالات'), findsOneWidget);
   });
 
-  testWidgets('drawer and More sheet use the same sections and omit Upload',
+  testWidgets(
+      'compact shell has no drawer; the More sheet has the sections and omits Upload',
       (tester) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -261,38 +262,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
-    scaffoldState.openDrawer();
-    await tester.pumpAndSettle();
-
-    final drawer = find.byType(NavigationDrawer);
-    expect(drawer, findsOneWidget);
-    expect(
-      find.descendant(of: drawer, matching: find.text('الرئيسية')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: drawer, matching: find.text('الإدخالات')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: drawer,
-        matching: find.byKey(const ValueKey('nav_section_divider_home')),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: drawer, matching: find.text('التسويق')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: drawer, matching: find.text('Smart Upload')),
-      findsNothing,
-    );
-
-    scaffoldState.closeDrawer();
-    await tester.pumpAndSettle();
+    expect(find.byType(NavigationDrawer), findsNothing);
+    expect(find.byIcon(Icons.menu_rounded), findsNothing);
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
@@ -300,6 +271,8 @@ void main() {
     expect(find.text('الإدخالات'), findsOneWidget);
     expect(find.text('النظام'), findsOneWidget);
     expect(find.text('Smart Upload'), findsNothing);
+    expect(
+        find.byKey(const ValueKey('nav_section_divider_home')), findsOneWidget);
     expect(find.text('Sell-In & Targets'), findsOneWidget);
   });
 }

@@ -205,7 +205,7 @@ void main() {
     });
 
     testWidgets(
-        'AppShell Compact Mobile (Drawer) navigates to new destinations',
+        'AppShell Compact Mobile (More sheet) navigates to new destinations',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -231,12 +231,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Open drawer using the scaffold's leading hamburger or drawer drag
-      final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
-      scaffoldState.openDrawer();
+      // There is no drawer: every other section lives in the More sheet.
+      expect(find.byType(NavigationDrawer), findsNothing);
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
 
-      // Verify drawer items exist
       expect(find.text('Store Matrix'), findsOneWidget);
       expect(find.text('Pricing & Promos'), findsOneWidget);
 
