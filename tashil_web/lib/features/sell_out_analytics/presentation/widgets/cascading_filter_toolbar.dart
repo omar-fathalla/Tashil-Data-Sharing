@@ -6,11 +6,11 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import 'barcode_scanner_dialog.dart';
 import 'sell_table_shared.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// CascadingFilterToolbar provides multi-dimensional cascading filter controls
 /// where selecting a chain filters the available stores, and category filters SKUs.
@@ -142,7 +142,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                 color: colorScheme.primary,
                                 size: 24.0,
                               ),
-                              const SizedBox(width: 8.0),
+                              const SizedBox(width: TashilSpacing.sm),
                               Text(
                                 'الفترة',
                                 style: theme.textTheme.titleMedium?.copyWith(
@@ -165,12 +165,12 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                         'اختيارات سريعة',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 8.0),
+                      const SizedBox(height: TashilSpacing.sm),
                       Wrap(
-                        spacing: 8.0,
+                        spacing: TashilSpacing.sm,
                         runSpacing: 6.0,
                         children: [
                           ActionChip(
@@ -214,7 +214,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16.0),
+                      const SizedBox(height: TashilSpacing.lg),
 
                       // Date Range Pickers (Start & End)
                       Row(
@@ -235,7 +235,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                 }
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 10.0),
                                 decoration: BoxDecoration(
                                   color: colorScheme.surfaceContainerHighest.withOpacity(0.4),
                                   borderRadius: M3Shape.radiusSm,
@@ -250,7 +250,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                         color: colorScheme.onSurfaceVariant,
                                       ),
                                     ),
-                                    const SizedBox(height: 4.0),
+                                    const SizedBox(height: TashilSpacing.xs),
                                     Text(
                                       tempStart != null ? _formatDate(tempStart!) : 'YYYY-MM-DD',
                                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -262,7 +262,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12.0),
+                          const SizedBox(width: TashilSpacing.md),
                           Expanded(
                             child: InkWell(
                               borderRadius: M3Shape.radiusSm,
@@ -279,7 +279,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                 }
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 10.0),
                                 decoration: BoxDecoration(
                                   color: colorScheme.surfaceContainerHighest.withOpacity(0.4),
                                   borderRadius: M3Shape.radiusSm,
@@ -294,7 +294,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                         color: colorScheme.onSurfaceVariant,
                                       ),
                                     ),
-                                    const SizedBox(height: 4.0),
+                                    const SizedBox(height: TashilSpacing.xs),
                                     Text(
                                       tempEnd != null ? _formatDate(tempEnd!) : 'YYYY-MM-DD',
                                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -314,8 +314,8 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8.0,
-                        runSpacing: 8.0,
+                        spacing: TashilSpacing.sm,
+                        runSpacing: TashilSpacing.sm,
                         children: [
                           TextButton.icon(
                             icon: const Icon(Icons.clear_all_rounded, size: 18.0),
@@ -332,7 +332,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                                 onPressed: () => Navigator.of(dialogCtx).pop(),
                                 child: const Text('إلغاء'),
                               ),
-                              const SizedBox(width: 8.0),
+                              const SizedBox(width: TashilSpacing.sm),
                               FilledButton(
                                 key: const ValueKey('apply_date_range_button'),
                                 onPressed: () {
@@ -472,7 +472,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
             textAlignVertical: TextAlignVertical.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               fontFamily: 'Cairo',
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: colorScheme.onSurface,
             ),
             onChanged: (val) {
@@ -657,7 +657,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                 size: M3ToolbarButton.iconSize,
                 color: hasDateRange ? colorScheme.primary : colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Text(
                   dateRangeLabel,
@@ -669,7 +669,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                 ),
               ),
               if (hasDateRange) ...[
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
                 InkWell(
                   onTap: () => onDateRangeChanged?.call(null),
                   borderRadius: M3Shape.radiusSm,
@@ -715,7 +715,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
         side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
       ),
       child: Padding(
-        padding: M3Spacing.pSm,
+        padding: TashilInsets.allLg,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isCompact = constraints.maxWidth < 600.0;
@@ -724,21 +724,21 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
               children: [
                 if (isCompact) ...[
                   buildSearchField(width: double.infinity),
-                  const SizedBox(height: 8.0),
+                  const SizedBox(height: TashilSpacing.sm),
                   Row(
                     children: [
                       Expanded(child: buildChainDropdown(expand: true)),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       Expanded(child: buildCategoryDropdown(expand: true)),
                     ],
                   ),
-                  const SizedBox(height: 8.0),
+                  const SizedBox(height: TashilSpacing.sm),
                   buildStoreDropdown(expand: true),
                 ] else ...[
                   // Primary Filter Controls Row (Search SKU + Cascading Hierarchy)
                   Wrap(
-                    spacing: M3Spacing.sm,
-                    runSpacing: M3Spacing.sm,
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.lg,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       buildSearchField(width: 220.0),
@@ -748,19 +748,19 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                     ],
                   ),
                 ],
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 // Scope & Actions Row: Date Range, Upload, Print PDF, and Export Excel
                 if (constraints.maxWidth < 750.0) ...[
                   Row(
                     children: [
                       Expanded(child: buildDateRangeButton(expand: false)),
                       if (widget.onUpload != null) ...[
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Expanded(child: buildUploadSellOutButton(expand: false)),
                       ],
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       Expanded(child: buildPrintPdfButton(expand: false)),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       Expanded(child: buildExportExcelButton(expand: false)),
                     ],
                   ),
@@ -770,7 +770,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                     children: [
                       if (widget.onYearChanged != null) ...[
                         buildYearSelectorPill(),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                       ],
                       // Flexible so a long active date-range label ellipsizes
                       // instead of overflowing the actions row.
@@ -780,13 +780,13 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
                           child: buildDateRangeButton(expand: false),
                         ),
                       ),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       if (widget.onUpload != null) ...[
                         buildUploadSellOutButton(expand: false),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                       ],
                       buildPrintPdfButton(expand: false),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       buildExportExcelButton(expand: false),
                     ],
                   ),

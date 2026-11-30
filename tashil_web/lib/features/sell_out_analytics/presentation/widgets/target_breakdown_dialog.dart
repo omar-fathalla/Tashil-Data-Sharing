@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/data/result.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -14,6 +13,7 @@ import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../data/target_breakdown_models.dart';
 import '../../data/target_repository.dart';
 import '../../domain/target_breakdown_export.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 const String _noSalesYet = 'لا توجد مبيعات بعد';
 
@@ -28,7 +28,7 @@ Future<void> showTargetBreakdownDialog(
     builder: (_) => Directionality(
       textDirection: TextDirection.rtl,
       child: Dialog(
-        insetPadding: const EdgeInsets.all(16.0),
+        insetPadding: const EdgeInsets.all(TashilSpacing.lg),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1280.0, maxHeight: 820.0),
@@ -141,7 +141,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
                   icon: const Icon(Icons.arrow_back_rounded),
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
                 Expanded(
                   child: Text(
                     title,
@@ -149,7 +149,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -186,9 +186,9 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.error_outline_rounded, color: cs.error, size: 40.0),
-              const SizedBox(height: 8.0),
+              const SizedBox(height: TashilSpacing.sm),
               Text(_error ?? 'تعذّر تحميل توزيع المستهدف.'),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               FilledButton.tonal(
                 key: const ValueKey('target_breakdown_retry'),
                 onPressed: () => _load(forceRefresh: true),
@@ -202,20 +202,20 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
     final m = _data!;
     final names = breakdownBranchDisplayNames(m);
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildCaption(context, m),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           _buildKpis(context, m),
-          M3Spacing.gapMD,
+          TashilGap.xl,
           if (!m.hasBranches)
             _buildNoBaseline(context, m)
           else
             _buildTable(context, m, names),
           if (m.unattributedActualEgp > 0) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             _note(
               context,
               'مبيعات فعلية بقيمة ${ltrIsolate(_egp(m.unattributedActualEgp, m))} غير منسوبة '
@@ -223,7 +223,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
             ),
           ],
           if (m.hasBranches) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             _note(
               context,
               'الكمية المستهدفة = القيمة المخصصة ÷ متوسط سعر الوحدة الصافي في فترة '
@@ -231,7 +231,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
             ),
           ],
           if (m.noHistory.isNotEmpty) ...[
-            M3Spacing.gapMD,
+            TashilGap.xl,
             _buildNoHistory(context, m, names),
           ],
         ],
@@ -257,7 +257,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
         : 'لا توجد مبيعات سابقة لتوزيع المستهدف عليها';
     return Container(
       key: const ValueKey('target_breakdown_caption'),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 10.0),
       decoration: BoxDecoration(
         color: cs.secondaryContainer.withOpacity(0.5),
         borderRadius: M3Shape.radiusMd,
@@ -265,7 +265,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
       child: Row(
         children: [
           Icon(Icons.info_outline_rounded, size: 18.0, color: cs.primary),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           Expanded(
             child: Text(
               caption,
@@ -292,8 +292,8 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
     return LayoutBuilder(
       builder: (context, c) => M3EqualHeightGrid(
         columns: M3KpiGridColumns.forWidth(c.maxWidth),
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.lg,
         children: [
           M3SummaryKpiCard(
             key: const ValueKey('target_breakdown_kpi_target'),
@@ -356,7 +356,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
           const SizedBox(height: 10.0),
           Text(
             'لا توجد مبيعات سابقة لهذه السلسلة لتوزيع المستهدف عليها',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6.0),
@@ -490,7 +490,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+                style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
         ],
@@ -527,7 +527,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
     final noSales = !m.hasActuals;
     return [
       _cell(context, 1, _figure(context, _pct(share), weight: weight)),
-      _cell(context, 2, _figure(context, _egp(target, m), weight: FontWeight.w800)),
+      _cell(context, 2, _figure(context, _egp(target, m), weight: FontWeight.w700)),
       _cell(context, 3, _figure(context, _units(units), weight: weight, dim: units == null)),
       _cell(context, 4, _figure(context, _cartons(cartons), weight: weight, dim: cartons == null)),
       _cell(
@@ -556,7 +556,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
         _figure(
           context,
           noSales || ach == null ? '—' : _pct(ach),
-          weight: FontWeight.w800,
+          weight: FontWeight.w700,
           color: _achColor(context, noSales ? null : ach),
           dim: noSales || ach == null,
         ),
@@ -618,11 +618,11 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
                     size: 20.0,
                     color: b.skus.isEmpty ? cs.outlineVariant : cs.primary,
                   ),
-                  const SizedBox(width: 4.0),
+                  const SizedBox(width: TashilSpacing.xs),
                   Flexible(
                     child: Tooltip(
                       message: b.branchName,
-                      child: _text(context, name, weight: FontWeight.w800),
+                      child: _text(context, name, weight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -699,7 +699,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
       ),
       child: Row(
         children: [
-          _cell(context, 0, _text(context, 'الإجمالي', weight: FontWeight.w800)),
+          _cell(context, 0, _text(context, 'الإجمالي', weight: FontWeight.w700)),
           ..._valueCells(
             context,
             m,
@@ -711,7 +711,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
             actualUnits: m.actualUnits,
             ach: m.achievementPct,
             gap: m.gapEgp,
-            weight: FontWeight.w800,
+            weight: FontWeight.w700,
           ),
         ],
       ),
@@ -737,7 +737,7 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
           key: const ValueKey('target_breakdown_no_history'),
           title: Text(
             'بدون مبيعات سابقة (${m.noHistory.length})',
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
             'لا تُخصَّص لها قيمة مستهدفة لأنه لا توجد لها مبيعات في فترة الأساس.',

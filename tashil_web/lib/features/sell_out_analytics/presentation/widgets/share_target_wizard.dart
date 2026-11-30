@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
 import 'package:tashil_web/core/theme/m3_status_colors.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/widgets/m3_dropdown.dart';
@@ -8,6 +7,7 @@ import 'package:tashil_web/core/widgets/m3_feedback.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 
 import '../../domain/share_target_plan.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// 3-step Sell-Out wizard: «مستهدف بالحصة السوقية».
 Future<bool> showShareTargetWizard({
@@ -260,7 +260,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               child: Text(
                 'مستهدف بالحصة السوقية',
                 style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -272,7 +272,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _StepHeader(step: _step),
-              const SizedBox(height: 12),
+              const SizedBox(height: TashilSpacing.md),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -345,14 +345,14 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           Text(
             'الخطوة 1: نوع المستهدف والإطار',
             style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           Text(
             'مستهدف بالحصة السوقية — الحصة الحالية من «مساهمة الفئات» (أدكو ÷ سوق الفئة) لنفس السلسلة فقط.',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: TashilSpacing.lg),
           M3Dropdown<String>(
             value: widget.chainOptions.any((c) => c.code == _chain)
                 ? _chain
@@ -375,7 +375,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               if (v != null) setState(() => _chain = v);
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           M3Dropdown<int>(
             value: _year,
             label: 'السنة المستهدفة *',
@@ -394,7 +394,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               if (v != null) setState(() => _year = v);
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           TextField(
             key: const ValueKey('share_market_growth'),
             controller: _growthCtrl,
@@ -409,7 +409,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               if (n != null) setState(() => _marketGrowthPct = n);
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('سَنْوَنة سنة الأساس (×12 ÷ الشهور المتاحة)'),
@@ -448,7 +448,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               child: Text(
                 'الخطوة 2: الحصة المستهدفة لكل فئة',
                 style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             Text(
@@ -456,10 +456,10 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               '${categories.length} فئة',
               style: theme.textTheme.labelLarge?.copyWith(
                 color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: TashilSpacing.sm),
             TextButton(
               onPressed: () => _applyDelta(5),
               child: const Text('+5 نقط للكل'),
@@ -470,9 +470,9 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           Text(
             'الفروع المشمولة',
             style: theme.textTheme.labelMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: TashilSpacing.xs),
           SizedBox(
             height: 40,
             child: ListView(
@@ -498,7 +498,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
         ],
         if (plan?.hasBelowCurrent == true)
           Padding(
@@ -518,7 +518,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               'حصة أكبر من 100% — لا يمكن المتابعة أو الحفظ.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.error,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -526,7 +526,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           child: ListView.separated(
             key: const ValueKey('share_category_list'),
             itemCount: categories.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            separatorBuilder: (_, __) => const SizedBox(height: TashilSpacing.sm),
             itemBuilder: (ctx, i) {
               final c = categories[i];
               final desired = _desired[c.category] ?? c.currentSharePct;
@@ -576,9 +576,9 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           Text(
             'الخطوة 3: مراجعة التوزيع ثم الحفظ',
             style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           Text(
             'الإجمالي: ${CurrencyFormatter.formatEGP(plan.totalTargetEgp)}'
             '  •  الزيادة: ${CurrencyFormatter.formatEGP(plan.totalUpliftEgp)}'
@@ -587,7 +587,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
             style: theme.textTheme.bodyMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           Text(
             key: const ValueKey('share_review_category_count'),
             'الحصص (${plan.categories.length} فئة)',
@@ -604,7 +604,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
                 style: theme.textTheme.bodySmall,
               ),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           Text('الفروع (عينة من أول فئة)', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           if (preview.cascades.isNotEmpty)
@@ -620,7 +620,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           if (preview.cascades.isNotEmpty &&
               preview.cascades.first.branches.isNotEmpty &&
               preview.cascades.first.branches.first.skus.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             Text('أصناف أول فرع', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
             for (final s
@@ -634,7 +634,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
               ),
           ],
           if (preview.cascades.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             Text('التوزيع الشهري (أول فئة)', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
             for (final m in preview.cascades.first.months)
@@ -649,7 +649,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
                   ),
                 ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           Text(
             'بعد الحفظ يظهر المستهدف في صفحة التفاصيل كتوزيع عادي (فروع / أصناف / شهور).',
             style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
@@ -670,7 +670,7 @@ class _StepHeader extends StatelessWidget {
     return Row(
       children: [
         for (var i = 0; i < labels.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
+          if (i > 0) const SizedBox(width: TashilSpacing.sm),
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -684,7 +684,7 @@ class _StepHeader extends StatelessWidget {
               child: Text(
                 '${i + 1}. ${labels[i]}',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
               ),
             ),
@@ -704,7 +704,7 @@ class _BottomBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(M3Spacing.sm),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHighest,
         borderRadius: M3Shape.radiusMd,
@@ -717,7 +717,7 @@ class _BottomBar extends StatelessWidget {
         style: Theme.of(context)
             .textTheme
             .labelLarge
-            ?.copyWith(fontWeight: FontWeight.w800),
+            ?.copyWith(fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -807,7 +807,7 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
       color: cs.surfaceContainerLowest,
       borderRadius: M3Shape.radiusMd,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(TashilSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -817,7 +817,7 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
                   child: Text(
                     widget.category,
                     style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
                 Text(
@@ -826,7 +826,7 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               'مبيعاتنا ${CurrencyFormatter.formatEGP(widget.ownEgp)}'
               ' من سوق ${CurrencyFormatter.formatEGP(widget.marketEgp)}',
@@ -850,7 +850,7 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: TashilSpacing.sm),
                 SizedBox(
                   // Was 72 — clipped multi-digit shares (39.0→"39.", 15→"5").
                   width: 112,
@@ -862,14 +862,14 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                     decoration: InputDecoration(
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 12,
+                        vertical: TashilSpacing.md,
                       ),
                       suffixText: '%',
                       errorText: widget.exceedsMarket ? '!' : null,

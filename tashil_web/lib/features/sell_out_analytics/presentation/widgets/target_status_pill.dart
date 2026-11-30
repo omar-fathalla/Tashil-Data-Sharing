@@ -69,7 +69,7 @@ class TargetStatusPill extends StatelessWidget {
       tip = null;
     }
     final labelStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: color,
           fontSize: compact ? 11 : null,
         );

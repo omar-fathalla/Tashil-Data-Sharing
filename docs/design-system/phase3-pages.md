@@ -9,6 +9,7 @@
 | 3 | Store Matrix | PR 3-store-matrix |
 | 4 | Dashboard (executive) | PR 3-dashboard |
 | 5 | Pricing | PR 3-pricing |
+| 6 | Sell-Out، Sell-In، Targets | PR 3-sell-out-in |
 
 ## Returns (pilot)
 
@@ -64,3 +65,18 @@
 - شبكة التصنيف (`FilterChip` متعدد الأسطر داخل `LayoutBuilder`) محتاجة نسخة Tashil تدعم label من 3 أسطر قبل ما تتبدّل؛ اختبارات الـ fit (`pricing_fit_1280_test`) بتحميها.
 - `showDialog(Dialog.fullscreen)` لكارتة الأصناف لسه raw؛ هيتحول لـ `showTashilFullScreenDialog` لو اتعمل.
 - كارتين الفلتر والجدول (`Card` بسطح خاص) زي Store Matrix.
+
+## Sell-Out و Sell-In و Targets
+
+- كل ملفات `sell_out_analytics` (شاشتي Sell-Out وSell-In، والـ widgets بتاعة المستهدفات: target detail/breakdown/share wizard/derived targets، الجداول، الـ waterfall): مسافات وأوزان بالـ codemod.
+- `ChoiceChip` اتشال بالكامل من الصفحات دي:
+  - `SellTableFilterChips` (فلتر الهامش/العروض المشترك بين الجدولين): `TashilConnectedButtonGroup` pill بأيقونات AppIcons. الـ keys بقت `tashil_segment_<value>` بدل `sell_filter_chip_<value>`.
+  - مطابقة الفترة / العام كاملًا في Sell-In: `TashilConnectedButtonGroup<bool>`.
+  - فلتر حالة نمو الفروع في Sell-Out (3 إلى 4 خيارات): `TashilConnectedButtonGroup<String>`.
+- `VirtualizedSkuTable`: `SegmentedButton` للترتيب بقى `TashilConnectedButtonGroup` (أيقونة السهم بتبدّل حسب اتجاه الترتيب زي ما كانت).
+- `test/snapshots/sell_*.txt` اتسجّلت من جديد؛ الفرق أوزان وأيقونات الـ segments الجديدة.
+
+### مؤجل
+- الكروت المخصصة (`Card` بسطح خاص) وجداول Sell-Out/Sell-In → `TashilDataTable` (الجداول virtualized وفيها sticky columns فمحتاجة PR لوحدها).
+- شارة `target_status_pill` → `TashilStatusTag`.
+- الحوارات في Targets (`showDialog`) → `showTashilDialog`.

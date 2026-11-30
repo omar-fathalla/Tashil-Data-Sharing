@@ -3,6 +3,7 @@ import 'package:tashil_web/core/theme/m3_palette.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/m3_shape.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Material Design 3 Barcode Camera Scanner Dialog
 /// Supports live camera viewfinder simulation, photo/image scan,
@@ -120,7 +121,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8.0),
+                        padding: const EdgeInsets.all(TashilSpacing.sm),
                         decoration: BoxDecoration(
                           color: colorScheme.primaryContainer,
                           borderRadius: M3Shape.radiusMd,
@@ -131,7 +132,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                           size: 24.0,
                         ),
                       ),
-                      const SizedBox(width: 12.0),
+                      const SizedBox(width: TashilSpacing.md),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +140,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                             Text(
                               'امسح الباركود',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: colorScheme.onSurface,
                               ),
                             ),
@@ -161,7 +162,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                     ],
                   ),
 
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: TashilSpacing.lg),
 
                 // Live Camera Viewfinder Simulation
                 ClipRRect(
@@ -227,7 +228,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 8.0, vertical: 4.0),
+                                    horizontal: TashilSpacing.sm, vertical: 4.0),
                                 decoration: BoxDecoration(
                                   color: Colors.black.withOpacity(0.6),
                                   borderRadius: M3Shape.radiusSm,
@@ -297,7 +298,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                           bottom: 12.0,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12.0, vertical: 5.0),
+                                horizontal: TashilSpacing.md, vertical: 5.0),
                             decoration: BoxDecoration(
                               color: Colors.black.withOpacity(0.7),
                               borderRadius: M3Shape.radiusMd,
@@ -314,7 +315,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                                     ? M3Palette.emerald
                                     : Colors.white,
                                 fontSize: M3FontSize.bodySmall,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
@@ -324,7 +325,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                   ),
                 ),
 
-                const SizedBox(height: 16.0),
+                const SizedBox(height: TashilSpacing.lg),
 
                 // Manual barcode entry
                 Row(
@@ -343,7 +344,7 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     FilledButton(
                       key: const ValueKey('scanner_manual_submit_button'),
                       onPressed: _isDetecting ? null : _submitManualBarcode,

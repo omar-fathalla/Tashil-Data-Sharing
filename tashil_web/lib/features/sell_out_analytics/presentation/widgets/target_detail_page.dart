@@ -4,7 +4,6 @@ import '../../../../core/data/result.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -20,6 +19,7 @@ import '../../data/target_repository.dart';
 import '../../domain/target_achievement_status.dart';
 import '../../domain/target_monthly_series.dart';
 import 'target_status_pill.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 enum TargetDetailTab { monthly, branches, skus }
 
@@ -221,11 +221,11 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(context, title),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           _buildKpis(context),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           _buildFilters(context),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           SizedBox(height: bodyHeight, child: _buildBody(context, cs)),
         ],
       ),
@@ -247,7 +247,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
             label: const Text('رجوع'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: TashilSpacing.sm),
         Expanded(
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -267,7 +267,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                 title,
                 key: const ValueKey('target_detail_crumb_current'),
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -335,8 +335,8 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
       builder: (context, c) => M3EqualHeightGrid(
         key: const ValueKey('target_detail_kpi_grid'),
         columns: M3KpiGridColumns.forWidth(c.maxWidth),
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.lg,
         children: [
           M3SummaryKpiCard(
             key: const ValueKey('target_detail_kpi_year'),
@@ -412,8 +412,8 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
     ];
 
     return Wrap(
-      spacing: M3Spacing.sm,
-      runSpacing: M3Spacing.xs,
+      spacing: TashilSpacing.lg,
+      runSpacing: TashilSpacing.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         M3SegmentedButtonGroup<TargetDetailTab>(
@@ -486,7 +486,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(_error!),
-            const SizedBox(height: 12),
+            const SizedBox(height: TashilSpacing.md),
             FilledButton(
               key: const ValueKey('target_detail_retry'),
               onPressed: () => _loadBreakdown(forceRefresh: true),
@@ -515,7 +515,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
           metric: _metric,
           monthPoints: _series.months,
         ),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         LayoutBuilder(
           builder: (context, c) {
             final cols = c.maxWidth >= 1100
@@ -524,12 +524,12 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                     ? 3
                     : 2;
             return Wrap(
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: [
                 for (final m in visibleMonths)
                   SizedBox(
-                    width: (c.maxWidth - (cols - 1) * M3Spacing.sm) / cols,
+                    width: (c.maxWidth - (cols - 1) * TashilSpacing.lg) / cols,
                     child: _MonthCard(
                       key: ValueKey('target_detail_month_card_${m.month}'),
                       point: m,
@@ -607,7 +607,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
             ),
           ),
         ),
-        const SizedBox(width: M3Spacing.sm),
+        const SizedBox(width: TashilSpacing.lg),
         Expanded(
           flex: 8,
           child: Container(
@@ -628,10 +628,10 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                       Text(
                         'أصناف · ${_displayBranch(selected.branchName)}',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                       ),
-                      M3Spacing.gapSM,
+                      TashilGap.lg,
                       Expanded(
                         child: _SkuTable(
                           skus: selected.skus,
@@ -705,7 +705,7 @@ class _MonthCard extends StatelessWidget {
         borderRadius: M3Shape.radiusMd,
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(TashilSpacing.md),
           decoration: BoxDecoration(
             borderRadius: M3Shape.radiusMd,
             border: Border.all(
@@ -721,14 +721,14 @@ class _MonthCard extends StatelessWidget {
                     child: Text(
                       point.labelAr,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                   TargetStatusPill(status: point.status, compact: true),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: TashilSpacing.sm),
               _kv(context, 'المستهدف', targetText),
               _kv(context, 'المحقق', actualText),
               _kv(
@@ -846,15 +846,15 @@ class _CumulativeChartState extends State<_CumulativeChart> {
       borderRadius: M3Shape.radiusMd,
       color: theme.colorScheme.surfaceContainerHighest,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8),
         child: DefaultTextStyle(
-          style: theme.textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w500),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(cum.labelAr, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
+              Text(cum.labelAr, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: TashilSpacing.xs),
               Text('المستهدف: ${ltrIsolate(_fmtValue(targetShow))}'),
               Text(
                 has
@@ -888,7 +888,7 @@ class _CumulativeChartState extends State<_CumulativeChart> {
     final targetColor = accents.indigo;
     final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
           color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         );
     final maxY = _chartMaxY(widget.points);
     final yTicks = <double>[maxY, maxY * 0.75, maxY * 0.5, maxY * 0.25, 0];
@@ -907,10 +907,10 @@ class _CumulativeChartState extends State<_CumulativeChart> {
           Text(
             'تراكمي: المستهدف مقابل المحقق',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -990,7 +990,7 @@ class _CumulativeChartState extends State<_CumulativeChart> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: TashilSpacing.xs),
                       Row(
                         key: const ValueKey('target_detail_chart_x_axis'),
                         children: [
@@ -1013,11 +1013,11 @@ class _CumulativeChartState extends State<_CumulativeChart> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: TashilSpacing.xs),
           Row(
             children: [
               _legend(context, targetColor, 'المستهدف', dashed: true),
-              const SizedBox(width: 12),
+              const SizedBox(width: TashilSpacing.md),
               _legend(context, actualColor, 'المحقق', dashed: false),
             ],
           ),
@@ -1281,7 +1281,7 @@ class _SkuTable extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 6),
             child: Row(
               children: [
                 Expanded(
@@ -1325,7 +1325,7 @@ class _SkuTable extends StatelessWidget {
                 final s = skus[i];
                 return Padding(
                   key: ValueKey('target_detail_sku_${s.skuKey}'),
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 8),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/data/result.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/excel_export_service.dart';
@@ -20,6 +19,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import '../../data/target_repository.dart';
 import '../../domain/sell_in_targets_export.dart';
 import '../../domain/target_table_format.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Sell-In targets tab: read-only, derived on the server from the Sell-Out
 /// targets (same product, branch, chain and period, 1:1 in pieces).
@@ -220,12 +220,12 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildDerivedBanner(context),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         _buildKpis(context, summary),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         _buildFilterBar(context),
         if (!_loading && !_failed) ..._buildNotices(context, summary),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         Container(
           key: const ValueKey('sellin_targets_table_section'),
           decoration: BoxDecoration(
@@ -245,7 +245,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                       : _buildTable(context, summary),
         ),
         if (!_loading && !_failed && _selectedTarget != null) ...[
-          M3Spacing.gapMD,
+          TashilGap.xl,
           _buildDetail(context, _selectedTarget!),
         ],
       ],
@@ -257,21 +257,21 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     final cs = theme.colorScheme;
     return Container(
       key: const ValueKey('sellin_derived_banner'),
-      padding: M3Spacing.pSm,
+      padding: TashilInsets.allLg,
       decoration: BoxDecoration(
         color: cs.primaryContainer.withOpacity(0.35),
         borderRadius: M3Shape.radiusLg,
         border: Border.all(color: cs.primary.withOpacity(0.25)),
       ),
       child: Wrap(
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.xs,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.sm,
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Wrap(
-            spacing: M3Spacing.xs,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Chip(
@@ -393,8 +393,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       builder: (context, c) => M3EqualHeightGrid(
         key: const ValueKey('sellin_kpi_grid'),
         columns: M3KpiGridColumns.forWidth(c.maxWidth),
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.lg,
         children: cards,
       ),
     );
@@ -405,21 +405,21 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     final brandOptions = _brandOptions;
     return Container(
       key: const ValueKey('sellin_filter_bar'),
-      padding: M3Spacing.pSm,
+      padding: TashilInsets.allLg,
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
         border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
       ),
       child: Wrap(
-        spacing: M3Spacing.sm,
-        runSpacing: M3Spacing.xs,
+        spacing: TashilSpacing.lg,
+        runSpacing: TashilSpacing.sm,
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               M3Dropdown<int>(
@@ -568,17 +568,17 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     if (notes.isEmpty) return const [];
     final theme = Theme.of(context);
     return [
-      M3Spacing.gapSM,
+      TashilGap.lg,
       for (final (key, text) in notes)
         Padding(
-          padding: const EdgeInsets.only(bottom: M3Spacing.xxs),
+          padding: const EdgeInsets.only(bottom: TashilSpacing.xs),
           child: Row(
             key: ValueKey(key),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.info_outline_rounded,
                   size: 16.0, color: theme.colorScheme.onSurfaceVariant),
-              const SizedBox(width: M3Spacing.xs),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Text(
                   text,
@@ -605,7 +605,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           const SizedBox(height: 14.0),
           Text('تعذّر تحميل مستهدفات Sell-In.',
               style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800)),
+                  ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 14.0),
           FilledButton.icon(
             onPressed: () => _load(forceRefresh: true),
@@ -637,10 +637,10 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                 ? 'لا توجد مستهدفات للعلامات التجارية المختارة.'
                 : 'لا يوجد مستهدف Sell-Out لهذه الفترة بعد.',
             style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 8.0),
+          const SizedBox(height: TashilSpacing.sm),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680.0),
             child: Text(
@@ -732,13 +732,13 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         showCheckboxColumn: false,
         headingRowColor:
             WidgetStatePropertyAll(cs.surfaceContainerHigh.withOpacity(0.5)),
-        columnSpacing: M3Spacing.xxs,
-        horizontalMargin: M3Spacing.xxs,
+        columnSpacing: TashilSpacing.xs,
+        horizontalMargin: TashilSpacing.xs,
         headingRowHeight: 48,
         dataRowMinHeight: 40,
         dataRowMaxHeight: 56,
         headingTextStyle: theme.textTheme.labelMedium
-            ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+            ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w500),
         dataTextStyle:
             theme.textTheme.bodyMedium?.copyWith(color: cs.onSurface),
         columns: [
@@ -816,7 +816,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           cell(_line(_colMax, 0, item.chainDisplayName,
               tooltip: item.chainDisplayName,
               key: ValueKey('sellin_chain_${item.id}'),
-              style: const TextStyle(fontWeight: FontWeight.w800))),
+              style: const TextStyle(fontWeight: FontWeight.w700))),
           cell(_line(_colMax, 1,
               item.excludedFromTotals ? '$periodLabel ⊘' : periodLabel,
               key: ValueKey('sellin_period_${item.id}'),
@@ -831,7 +831,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               key: ValueKey('sellin_target_pieces_${item.id}'),
               tooltip:
                   '${CurrencyFormatter.formatNumber(item.targetUnits.round())} قطعة',
-              style: const TextStyle(fontWeight: FontWeight.w800))),
+              style: const TextStyle(fontWeight: FontWeight.w700))),
           cell(_line(
               _colMax,
               4,
@@ -847,7 +847,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                   tooltip:
                       '${CurrencyFormatter.formatNumber(item.actualUnits.round())} قطعة',
                   style: TextStyle(
-                      fontWeight: FontWeight.w800, color: cs.primary))),
+                      fontWeight: FontWeight.w700, color: cs.primary))),
           cell(noSales
               ? dash(6)
               : _line(_colMax, 6, TargetTableFormat.signedCount(varUnits),
@@ -913,14 +913,14 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                 child: Row(
                   children: [
                     Icon(Icons.layers_rounded, color: cs.primary, size: 24.0),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     const Flexible(
                         child: M3SectionTitle(
                             'مستهدف Sell-In (محسوب من Sell-Out)')),
                   ],
                 ),
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Text(
                   'اضغط على صف لعرض الفروع والأصناف. الجدول للقراءة فقط.',
@@ -961,7 +961,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
 
     return Container(
       key: const ValueKey('sellin_targets_detail'),
-      padding: M3Spacing.pSm,
+      padding: TashilInsets.allLg,
       decoration: BoxDecoration(
         color: M3TableSurface.color(cs),
         borderRadius: M3Shape.radiusLg,
@@ -973,12 +973,12 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           Row(
             children: [
               Icon(Icons.account_tree_rounded, color: cs.primary, size: 22.0),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Text(
                   'توزيع المستهدف: ${t.chainDisplayName} • $period',
                   style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w900, color: cs.primary),
+                      fontWeight: FontWeight.w700, color: cs.primary),
                 ),
               ),
               IconButton(
@@ -991,16 +991,16 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               ),
             ],
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('الفروع ($branchCount)',
                   style: theme.textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w800)),
+                      ?.copyWith(fontWeight: FontWeight.w700)),
               if (t.branches.isNotEmpty)
                 OutlinedButton.icon(
                   key: const ValueKey('sellin_branches_export_all'),
@@ -1014,7 +1014,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           ),
           if (t.branches.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: M3Spacing.xxs),
+              padding: const EdgeInsets.only(top: TashilSpacing.xs),
               child: Text(
                 hasUnassigned
                     ? 'اضغط على فرع لعرض أصنافه. مسحوبات Sell-In التي لا تحمل فرعاً محدداً '
@@ -1025,18 +1025,18 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
             ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           if (t.branches.isEmpty)
             Text('لا توجد فروع.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant))
           else
             _buildBranchAccordion(context, t),
-          M3Spacing.gapMD,
+          TashilGap.xl,
           Text('الأصناف (${skus.length})',
               style: theme.textTheme.labelLarge
-                  ?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: M3Spacing.xs),
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: TashilSpacing.sm),
           if (skuRows.isEmpty)
             Text('لا توجد أصناف.',
                 style: theme.textTheme.bodySmall
@@ -1124,7 +1124,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               flex: _branchCaps[i].round(),
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: M3Spacing.xxs / 2),
+                    const EdgeInsets.symmetric(horizontal: TashilSpacing.xs / 2),
                 child: Center(child: w),
               ),
             ),
@@ -1137,7 +1137,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final headingStyle = theme.textTheme.labelMedium
-        ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600);
+        ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w500);
     return ClipRRect(
       key: const ValueKey('sellin_branches_table'),
       borderRadius: M3Shape.radiusMd,
@@ -1146,7 +1146,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         children: [
           Container(
             constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xxs),
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
             color: cs.surfaceContainerHigh.withOpacity(0.5),
             child: _branchCells([
               for (final h in _branchHeaders)
@@ -1214,7 +1214,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                           fontWeight: FontWeight.w700,
                           fontStyle: FontStyle.italic,
                           color: cs.onSurfaceVariant)
-                      : const TextStyle(fontWeight: FontWeight.w800),
+                      : const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
@@ -1231,7 +1231,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           key: ValueKey('sellin_branch_actual_${b.branchCode}'),
           tip: actualTip,
           style: has
-              ? TextStyle(fontWeight: FontWeight.w800, color: cs.primary)
+              ? TextStyle(fontWeight: FontWeight.w700, color: cs.primary)
               : TextStyle(color: cs.onSurfaceVariant)),
       c(4,
           has && hasTarget
@@ -1288,7 +1288,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44.0),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: M3Spacing.xxs, vertical: M3Spacing.xxs),
+                    horizontal: TashilSpacing.xs, vertical: TashilSpacing.xs),
                 child: _branchCells(cells),
               ),
             ),
@@ -1310,20 +1310,20 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     return Container(
       key: ValueKey('sellin_branch_skus_${b.branchCode}'),
       padding: const EdgeInsetsDirectional.fromSTEB(
-          M3Spacing.sm, M3Spacing.xs, M3Spacing.sm, M3Spacing.sm),
+          TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, TashilSpacing.lg),
       color: cs.primaryContainer.withOpacity(0.12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('أصناف ${b.branchName} (${skus.length})',
                   style: theme.textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w800)),
+                      ?.copyWith(fontWeight: FontWeight.w700)),
               OutlinedButton.icon(
                 key: ValueKey('sellin_branch_export_${b.branchCode}'),
                 onPressed:
@@ -1335,7 +1335,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               ),
             ],
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           if (skus.isEmpty)
             Text('لا توجد أصناف لهذا الفرع.',
                 style: theme.textTheme.bodySmall
@@ -1408,7 +1408,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
                     if (code.isNotEmpty)
                       Text(code,
                           maxLines: 1,
