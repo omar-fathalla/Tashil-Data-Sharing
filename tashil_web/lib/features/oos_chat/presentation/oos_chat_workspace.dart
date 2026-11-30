@@ -99,7 +99,11 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
           child: LayoutBuilder(builder: (context, c) {
             final bp = TashilLayout.fromConstraints(c).size;
             final wide = bp >= TashilBreakpoint.expanded;
-            final height = wide ? 720.0 : 600.0;
+            // Larger system text needs proportionally more room; the page
+            // scrolls, so a taller card is better than clipped controls.
+            final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final height =
+                (wide ? 720.0 : 600.0) * (textScale > 1 ? textScale * 0.9 : 1);
             final actions =
                 OosSavedActions(controller: _controller, context: context);
             return DecoratedBox(
@@ -342,6 +346,19 @@ class _Header extends StatelessWidget {
             : (q.limit > 0 && q.remaining <= 5)
                 ? OosToneColors.forTone(context, TashilTone.warning)
                 : null;
+    final stackToggle = MediaQuery.textScalerOf(context).scale(14) / 14 > 1.3;
+    final toggle = Tooltip(
+      message: t.languageToggleTooltip,
+      child: TextButton.icon(
+        key: const ValueKey('oos_language_toggle'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, TashilSizes.minPointer),
+        ),
+        onPressed: onToggleLanguage,
+        icon: const Icon(Icons.translate_rounded, size: TashilSizes.iconDense),
+        label: Text(t.languageToggle),
+      ),
+    );
     return Padding(
       padding: TashilSpacing.allLg,
       child: Column(
@@ -379,35 +396,30 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: TashilSpacing.sm),
-              Tooltip(
-                message: t.languageToggleTooltip,
-                child: TextButton.icon(
-                  key: const ValueKey('oos_language_toggle'),
-                  onPressed: onToggleLanguage,
-                  icon: const Icon(Icons.translate_rounded,
-                      size: TashilSizes.iconDense),
-                  label: Text(t.languageToggle),
-                ),
-              ),
+              if (!stackToggle) ...[
+                const SizedBox(width: TashilSpacing.sm),
+                toggle,
+              ],
             ],
           ),
-          if (showQuota) ...[
+          if (showQuota || stackToggle) ...[
             const SizedBox(height: TashilSpacing.md),
             Wrap(
               spacing: TashilSpacing.md,
               runSpacing: TashilSpacing.sm,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Semantics(
-                  label: t.quotaLabel,
-                  child: OosTag(
-                    key: const ValueKey('oos_quota_chip'),
-                    label: t.quotaChip(q.remaining, q.limit),
-                    icon: Icons.bolt_rounded,
-                    colors: tone,
+                if (stackToggle) toggle,
+                if (showQuota)
+                  Semantics(
+                    label: t.quotaLabel,
+                    child: OosTag(
+                      key: const ValueKey('oos_quota_chip'),
+                      label: t.quotaChip(q.remaining, q.limit),
+                      icon: Icons.bolt_rounded,
+                      colors: tone,
+                    ),
                   ),
-                ),
                 if (onShowSaved != null)
                   TestSemantics.button(
                     identifier: TestIds.oosChatSavedToggle,
