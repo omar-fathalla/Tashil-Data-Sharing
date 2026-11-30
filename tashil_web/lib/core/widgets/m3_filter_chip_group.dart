@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/m3_spacing.dart';
+
+import '../design/components/tashil_filter_chip_group.dart';
 
 /// One option of an [M3FilterChipGroup].
 class M3ChipOption<T> {
@@ -9,8 +10,9 @@ class M3ChipOption<T> {
   final IconData? icon;
 }
 
-/// M3 multi-select filter chips (use [M3SegmentedButtonGroup] for 2–5
-/// mutually exclusive options instead).
+/// Filter chips (use [M3SegmentedButtonGroup] for 2–5 mutually exclusive
+/// options instead). Kept for existing callers; renders a
+/// [TashilFilterChipGroup].
 class M3FilterChipGroup<T> extends StatelessWidget {
   const M3FilterChipGroup({
     super.key,
@@ -24,34 +26,19 @@ class M3FilterChipGroup<T> extends StatelessWidget {
   final Set<T> selected;
   final ValueChanged<Set<T>> onChanged;
 
-  /// When true behaves like M3 choice chips (exactly one selected).
+  /// When true exactly one chip is selected (the old choice-chip behaviour).
   final bool singleSelect;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: M3Spacing.xs,
-      runSpacing: M3Spacing.xs,
-      children: [
+    return TashilFilterChipGroup<T>(
+      options: [
         for (final o in options)
-          FilterChip(
-            label: Text(o.label),
-            avatar: o.icon == null || selected.contains(o.value)
-                ? null
-                : Icon(o.icon, size: 18.0),
-            selected: selected.contains(o.value),
-            showCheckmark: true,
-            onSelected: (on) {
-              if (singleSelect) {
-                onChanged({o.value});
-                return;
-              }
-              final next = Set<T>.of(selected);
-              on ? next.add(o.value) : next.remove(o.value);
-              onChanged(next);
-            },
-          ),
+          TashilChipOption<T>(o.value, o.label, icon: o.icon),
       ],
+      selected: selected,
+      onChanged: onChanged,
+      singleSelect: singleSelect,
     );
   }
 }
