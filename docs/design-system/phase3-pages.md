@@ -11,6 +11,7 @@
 | 5 | Pricing | PR 3-pricing |
 | 6 | Sell-Out، Sell-In، Targets | PR 3-sell-out-in |
 | 7 | Product Master | PR 3-product-master |
+| 8 | CPFR | PR 3-cpfr |
 
 ## Returns (pilot)
 
@@ -92,3 +93,11 @@
 - حوارات النماذج (إضافة/تعديل صنف، عرض الفروقات) لسه `showDialog` لأنها فيها حقول؛ هتتحول لما `TashilDialog` يدعم محتوى نموذج بالكامل.
 - فلاتر القائمة (`_PmFilterMenuChip`) نمط menu-chip خاص بالصفحة.
 - جدول الكارتة (`pm_catalog_table`) → `TashilDataTable`.
+
+## CPFR
+
+- `cpfr_dashboard_screen.dart`: مسافات وأوزان بالـ codemod. الصفحة أصلًا بتستخدم مكونات Phase 1 (`M3SegmentedButtonGroup` → `TashilConnectedButtonGroup`، `M3Card`، `M3DataTable`)، فمفيش تغييرات مكونات.
+- التغيير المرئي: أوزان العناوين وأرقام الـ KPI أخف شوية (الحد الأقصى `w700`).
+
+### مؤجل
+- حوار "دليل البيانات المطلوبة" (`showDialog` + `AlertDialog`): عنوانه Row فيه أيقونة وعناصر LTR معزولة، و`TashilDialog.title` نص بس. محتاج دعم `titleWidget` قبل التحويل.
