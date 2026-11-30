@@ -24,7 +24,7 @@ void main() {
       expect(report.aiAnalysis!.immediateActionsAr, isNotEmpty);
     });
 
-    testWidgets('OOSDashboardScreen renders Gemini AI Advisor, Executive KPIs, and Alert cards', (WidgetTester tester) async {
+    testWidgets('OOSDashboardScreen renders the data chat, Executive KPIs and no static AI panel or dead PO buttons', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1440, 1100);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -43,17 +43,19 @@ void main() {
       // Check Header (titleEn / subtitleAr — Errors / Returns symmetry)
       expect(find.text('مراقب النواقص'), findsOneWidget);
       expect(find.text('OOS Monitor'), findsOneWidget);
-      expect(find.text('نظام المراقبة الاستباقية للنواقص ومحرك الذكاء الاصطناعي (Gemini Root-Cause AI)'), findsOneWidget);
+      expect(find.text('اسأل بياناتك بالعربي وتابع تنبيهات النواقص المباشرة'), findsOneWidget);
 
       // Check OSA% KPI Card
       expect(find.byKey(const ValueKey('osa_summary_card')), findsOneWidget);
       expect(find.text('نسبة التوافر OSA%'), findsOneWidget);
 
-      // Check Gemini AI Card
-      expect(find.text('مستشار الذكاء الاصطناعي (Gemini AI Root-Cause Advisor)'), findsOneWidget);
-      expect(find.text('Gemini 1.5 Pro'), findsOneWidget);
-      expect(find.text('الأسباب التشغيلية الجذرية (Root Causes)'), findsOneWidget);
-      expect(find.text('الإجراءات الفورية المقترحة (Action Plan)'), findsOneWidget);
+      // The chat replaces the old static Gemini advisor card.
+      expect(find.byKey(const ValueKey('oos_chat_workspace')), findsOneWidget);
+      expect(find.text('اسأل بياناتك'), findsOneWidget);
+      expect(find.text('مستشار الذكاء الاصطناعي (Gemini AI Root-Cause Advisor)'), findsNothing);
+      expect(find.text('الأسباب التشغيلية الجذرية (Root Causes)'), findsNothing);
+      expect(find.text('إصدار أمر توريد طارئ'), findsNothing);
+      expect(find.text('تفعيل خطة التوريد الطارئة'), findsNothing);
     });
 
     testWidgets('Filtering by Brand displays dedicated Brand Missing-in-Branches Banner', (WidgetTester tester) async {
@@ -108,8 +110,9 @@ void main() {
       await tester.tap(matrixSegment);
       await tester.pumpAndSettle();
 
-      // Should show branch group buttons
-      expect(find.textContaining('طلب توريد'), findsWidgets);
+      // Branch groups render; the old fake bulk-PO buttons are gone.
+      expect(find.textContaining('طلب توريد'), findsNothing);
+      expect(find.textContaining('أمر توريد'), findsNothing);
     });
   });
 }
