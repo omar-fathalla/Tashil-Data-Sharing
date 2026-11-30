@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../main.dart';
 import '../widgets/forgot_password_dialog.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// TenantLoginScreen provides unified Material Design 3 login experience
 /// matching the Tashil ecosystem design system (Tashil / Data Sharing).
@@ -184,8 +185,8 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
       filled: true,
       fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
+        horizontal: TashilSpacing.lg,
+        vertical: TashilSpacing.lg,
       ),
       hintText: hintText,
       hintStyle: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -247,7 +248,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const SizedBox(height: 24),
+                          const SizedBox(height: TashilSpacing.xl),
 
                           // ---- Top Bar: Tashil Title (Left) & Language Toggle (Right) ----
                           FadeTransition(
@@ -263,7 +264,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                     isArabic ? 'تسهيل' : 'Tashil',
                                     style: TextStyle(
                                       fontSize: M3FontSize.headlineMedium,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       color: colorScheme.primary,
                                       letterSpacing: 0.6,
                                     ),
@@ -278,8 +279,8 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                       child: Container(
                                         padding:
                                             const EdgeInsetsDirectional.symmetric(
-                                              horizontal: 16,
-                                              vertical: 8,
+                                              horizontal: TashilSpacing.lg,
+                                              vertical: TashilSpacing.sm,
                                             ),
                                         decoration: BoxDecoration(
                                           color: colorScheme.primaryContainer,
@@ -298,7 +299,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                               isArabic ? 'English' : 'العربية',
                                               style: TextStyle(
                                                 fontSize: M3FontSize.bodyMedium,
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                                 color: colorScheme.onSurface,
                                               ),
                                             ),
@@ -313,7 +314,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                           ),
 
                           const Spacer(flex: 1),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: TashilSpacing.xl),
 
                           // ---- Center Hero Logo (D) ----
                           FadeTransition(
@@ -334,7 +335,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: M3FontSize.displayHero,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       height: 1.0,
                                       color: colorScheme.onPrimary,
                                     ),
@@ -379,7 +380,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                         color: colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: TashilSpacing.md),
                                     Text(
                                       isArabic
                                           ? 'مرحباً بعودتك، يرجى إدخال بياناتك'
@@ -395,7 +396,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                             ),
                           ),
 
-                          const SizedBox(height: 24),
+                          const SizedBox(height: TashilSpacing.xl),
 
                           // ---- Login Form ----
                           SlideTransition(
@@ -452,7 +453,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                         ),
                                       ),
 
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: TashilSpacing.lg),
 
                                       // Password field — same as email: do not
                                       // exclude child semantics on web.
@@ -516,7 +517,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                         ),
                                       ),
 
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: TashilSpacing.lg),
 
                                       // Remember Me & Forgot Password Row
                                       Row(
@@ -545,7 +546,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                                   ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(width: TashilSpacing.sm),
                                               GestureDetector(
                                                 onTap: () {
                                                   setState(() {
@@ -572,8 +573,8 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                                   VisualDensity.compact,
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 4,
+                                                    horizontal: TashilSpacing.sm,
+                                                    vertical: TashilSpacing.xs,
                                                   ),
                                             ),
                                             child: Text(
@@ -582,7 +583,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                                   : 'Forgot Password?',
                                               style: TextStyle(
                                                 fontSize: M3FontSize.bodyMedium,
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w500,
                                                 color: colorScheme.primary,
                                               ),
                                             ),
@@ -612,7 +613,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                               ),
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                vertical: 12,
+                                                vertical: TashilSpacing.md,
                                               ),
                                               backgroundColor:
                                                   colorScheme.primary,
@@ -661,7 +662,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                             ),
                           ),
 
-                          const SizedBox(height: 24),
+                          const SizedBox(height: TashilSpacing.xl),
                           const Spacer(flex: 1),
 
                           // ---- Contact Section ----
@@ -676,7 +677,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: M3FontSize.bodyMediumLarge,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: colorScheme.onSurface,
                                   ),
                                 ),
@@ -691,10 +692,10 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                     color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: TashilSpacing.md),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
+                                    horizontal: TashilSpacing.lg,
                                     vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
@@ -715,7 +716,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                         color: colorScheme.primary,
                                         size: 20,
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: TashilSpacing.sm),
                                       Text(
                                         '01211857725',
                                         style: TextStyle(
@@ -730,7 +731,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                                   ),
                                 ),
                                 if (widget.onNavigateToAdmin != null) ...[
-                                  const SizedBox(height: 12),
+                                  const SizedBox(height: TashilSpacing.md),
                                   TextButton.icon(
                                     icon: const Icon(
                                       Icons.admin_panel_settings_rounded,
@@ -749,7 +750,7 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
                             ),
                           ),
 
-                          const SizedBox(height: 24),
+                          const SizedBox(height: TashilSpacing.xl),
                         ],
                       ),
                     ),

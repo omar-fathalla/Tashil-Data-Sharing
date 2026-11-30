@@ -3,10 +3,10 @@ import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../super_admin/presentation/widgets/audit_logs_panel.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// UserProfileDialog displays account info in English (LTR), allows editing
 /// Full Name & Email Address, changing password, viewing security audit logs,
@@ -336,7 +336,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                 avatarInitial,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: colorScheme.onPrimary,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -348,7 +348,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   Text(
                     displayName,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: colorScheme.onSurface,
                     ),
                     maxLines: 1,
@@ -359,14 +359,14 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                     companyNameEn,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 6.0),
               decoration: BoxDecoration(
                 color: colorScheme.primaryContainer,
                 borderRadius: M3Shape.radiusLg,
@@ -390,7 +390,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
               children: [
                 // Account Details Card (M3 surfaceContainerLow)
                 Container(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerLow,
                     borderRadius: M3Shape.radiusLg,
@@ -420,7 +420,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   ),
                 ),
 
-                const SizedBox(height: 16.0),
+                const SizedBox(height: TashilSpacing.lg),
 
                 // Connected M3 Action Button Group (Edit Profile | Password | Audit Logs)
                 Align(
@@ -472,9 +472,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
                 // Inline Edit Profile Form (Full Name & Email)
                 if (_isEditingProfile) ...[
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: TashilSpacing.lg),
                   Container(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerLow,
                       borderRadius: M3Shape.radiusLg,
@@ -488,11 +488,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                         Text(
                           'Edit Profile Details',
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: colorScheme.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           key: const ValueKey('profile_full_name_input'),
                           controller: _nameController,
@@ -503,7 +503,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             border: OutlineInputBorder(),
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           key: const ValueKey('profile_email_input'),
                           controller: _emailController,
@@ -544,9 +544,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
                 // Inline Change Password Form
                 if (_isChangingPassword) ...[
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: TashilSpacing.lg),
                   Container(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerLow,
                       borderRadius: M3Shape.radiusLg,
@@ -560,11 +560,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                         Text(
                           'Update Password',
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: colorScheme.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           controller: _oldPasswordController,
                           obscureText: true,
@@ -574,7 +574,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             border: OutlineInputBorder(),
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           controller: _newPasswordController,
                           obscureText: true,
@@ -584,7 +584,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             border: OutlineInputBorder(),
                           ),
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           controller: _confirmPasswordController,
                           obscureText: true,
@@ -629,11 +629,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                 Text(
                   'RBAC Role Switcher',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 4.0),
+                const SizedBox(height: TashilSpacing.xs),
                 Text(
                   'Select a role to preview access permissions and NDA chain isolation in real time:',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -761,10 +761,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           label,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(width: M3Spacing.sm),
+        const SizedBox(width: TashilSpacing.lg),
         Flexible(
           child: Text(
             value,

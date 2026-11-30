@@ -7,6 +7,7 @@ import 'package:tashil_web/core/network/backend_http.dart';
 
 import '../../../../core/config/app_version.dart';
 import '../../../../core/network/api_endpoints.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Release name of the current web build.
 const String kReleaseName = 'ميكول';
@@ -65,21 +66,21 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
     ];
     return M3Card.outlined(
       key: const ValueKey('system-version-card'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Icon(AppIcons.info, color: cs.primary),
-            const SizedBox(width: 8),
+            const SizedBox(width: TashilSpacing.sm),
             Text('System version',
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold)),
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           Wrap(
-            spacing: 24,
-            runSpacing: 8,
+            spacing: TashilSpacing.xl,
+            runSpacing: TashilSpacing.sm,
             children: [
               for (final r in rows)
                 Column(
@@ -91,7 +92,7 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
                             ?.copyWith(color: cs.onSurfaceVariant)),
                     SelectableText(r.value,
                         style: theme.textTheme.bodyMedium
-                            ?.copyWith(fontWeight: FontWeight.w600)),
+                            ?.copyWith(fontWeight: FontWeight.w500)),
                   ],
                 ),
             ],
