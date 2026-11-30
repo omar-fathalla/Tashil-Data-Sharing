@@ -216,3 +216,12 @@ class OosSectionTitle extends StatelessWidget {
     );
   }
 }
+
+/// `yyyy-MM-dd HH:mm` in local time. Avoids intl, whose locale data the app
+/// never initializes.
+String oosFormatStamp(DateTime d) {
+  final local = d.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)} '
+      '${two(local.hour)}:${two(local.minute)}';
+}

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/features/oos_chat/data/oos_chat_models.dart';
 import 'package:tashil_web/features/oos_chat/data/oos_chat_repository.dart';
@@ -43,6 +45,38 @@ void main() {
       width: w,
       height: h,
     );
+  }
+
+  Future<void> openOverlay(WidgetTester t, FakeOosChatRepository repo, double w,
+      {double h = 860}) async {
+    t.view.physicalSize = Size(w, h);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) => RepaintBoundary(
+        key: const ValueKey('oos_shot_root'),
+        child: child,
+      ),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(w < 600 ? 8 : 24),
+            child: OosChatWorkspace(repository: repo),
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
   }
 
   Future<void> ask(WidgetTester t, String q) async {
@@ -119,4 +153,79 @@ void main() {
       await saveOosShot(t, '$dir/chat-ar-$tag-disabled.png');
     });
   }
+
+  final saved = [
+    OosSavedReport.fromJson(savedJson(
+        id: 'a',
+        title: 'نواقص العلامات الشهرية',
+        mode: 'rerun',
+        updatedAt: '2026-11-25T09:00:00Z')),
+    OosSavedReport.fromJson(savedJson(
+        id: 'b',
+        title: 'ملخص التوافر للفروع',
+        updatedAt: '2026-11-20T09:00:00Z')),
+    OosSavedReport.fromJson(savedJson(
+        id: 'c',
+        title: 'تقرير الإدارة الأسبوعي',
+        pinned: true,
+        mode: 'rerun',
+        updatedAt: '2026-11-01T09:00:00Z')),
+  ];
+
+  testWidgets('saved panel expanded ar', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 1280);
+    await t.tap(find.byKey(const ValueKey('oos_saved_open_c')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-ar-expanded-panel.png');
+    await t.tap(find.byKey(const ValueKey('oos_saved_menu_a')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-ar-expanded-menu.png');
+  });
+
+  testWidgets('saved panel expanded en', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await open(t, repo, 1280);
+    await t.tap(find.byKey(const ValueKey('oos_language_toggle')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-en-expanded-panel.png');
+  });
+
+  testWidgets('save dialog expanded ar', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 1280);
+    await ask(t, 'ما أكثر العلامات نقصًا هذا الشهر؟');
+    await t.tap(find.byKey(const ValueKey('oos_save_1')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-ar-expanded-save-dialog.png');
+  });
+
+  testWidgets('delete confirm expanded ar', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 1280);
+    await t.tap(find.byKey(const ValueKey('oos_saved_menu_b')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('oos_saved_delete_b')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-ar-expanded-delete-confirm.png');
+  });
+
+  testWidgets('saved sheet compact ar', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 390);
+    await saveOosShot(t, '$dir/saved-ar-compact-toggle.png');
+    await t.tap(find.byKey(const ValueKey('oos_saved_toggle')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-ar-compact-sheet.png');
+  });
+
+  testWidgets('saved sheet compact en', (t) async {
+    final repo = FakeOosChatRepository(saved: saved);
+    await openOverlay(t, repo, 390);
+    await t.tap(find.byKey(const ValueKey('oos_language_toggle')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('oos_saved_toggle')));
+    await t.pumpAndSettle();
+    await saveOosShot(t, '$dir/saved-en-compact-sheet.png');
+  });
 }

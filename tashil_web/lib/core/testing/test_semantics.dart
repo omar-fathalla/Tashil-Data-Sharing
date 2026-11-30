@@ -60,6 +60,7 @@ class TestIds {
   static const oosChatInput = 'oos-chat-input';
   static const oosChatSend = 'oos-chat-send';
   static const oosChatSavedToggle = 'oos-chat-saved-toggle';
+  static const oosChatSave = 'oos-chat-save';
 
   static const snackbarError = 'snackbar-error';
   static const snackbarSuccess = 'snackbar-success';
