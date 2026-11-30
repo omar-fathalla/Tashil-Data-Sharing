@@ -24,6 +24,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../sell_out_analytics/presentation/utils/monthly_status_text.dart';
 import '../../domain/cpfr_models.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Missing-metric honesty (Sell-Out / TM): never paint fake +0.0% / 0.00.
 const String _kMissingDash = '—';
@@ -563,7 +564,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                   'دليل البيانات المطلوبة لمحرك ${ltrIsolate('CPFR')} (${ltrIsolate('Sell-\u2060In')} & ${ltrIsolate('Sell-\u2060Out')})',
                 ),
                 style: const TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: M3FontSize.titleMediumPlus,
                 ),
               ),
@@ -583,7 +584,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: TashilSpacing.md),
                 _buildGuideSectionCard(
                   theme: theme,
                   colorScheme: colorScheme,
@@ -598,7 +599,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     '• التنبؤ وهيكل المبيعات: المتوقع بنهاية الشهر بالكرتونة والقيمة (Expected EXP)، نوع الحركة (عادي / عرض / مرتجع)، واسم المندوب ومسؤول السلسلة.',
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: TashilSpacing.md),
                 _buildGuideSectionCard(
                   theme: theme,
                   colorScheme: colorScheme,
@@ -611,7 +612,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     '• الكمية المباعة فعلياً للمستهلك (Sell-Out Units) وصافي قيمة مبيعات الكاشير بالجنيه (Sell-Out Revenue EGP).',
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: TashilSpacing.md),
                 _buildGuideSectionCard(
                   theme: theme,
                   colorScheme: colorScheme,
@@ -675,19 +676,19 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           Row(
             children: [
               Icon(icon, size: 18, color: colorScheme.primary),
-              const SizedBox(width: 8),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Text(
                   title,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: colorScheme.primary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           for (final item in items)
             Padding(
               padding: const EdgeInsets.only(bottom: 4.0),
@@ -767,18 +768,18 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
     final isCompact = MediaQuery.sizeOf(context).width < 600.0;
 
     return SingleChildScrollView(
-      padding: isCompact ? M3Spacing.pSm : M3Spacing.pMd,
+      padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: 1440.0,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(),
-            const SizedBox(height: M3Spacing.md),
+            const SizedBox(height: TashilSpacing.xl),
             _buildSellInIngestionAndTemplateCard(theme, colorScheme),
-            const SizedBox(height: M3Spacing.md),
+            const SizedBox(height: TashilSpacing.xl),
             _buildTopControlBar(theme, colorScheme),
-            const SizedBox(height: M3Spacing.lg),
+            const SizedBox(height: TashilSpacing.xxl),
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 80.0),
@@ -788,7 +789,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
               _buildErrorCard(theme, colorScheme)
             else if (_data != null) ...[
               _buildTabSelector(),
-              const SizedBox(height: M3Spacing.lg),
+              const SizedBox(height: TashilSpacing.xxl),
               if (_activeTab == 0)
                 _buildReconciliationTab(theme, colorScheme, _data!),
               if (_activeTab == 1)
@@ -857,7 +858,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             : 'CPFR_MultiChain_Sell_In_Reconciliation.xlsx');
 
     return Container(
-      padding: const EdgeInsets.all(M3Spacing.md),
+      padding: const EdgeInsets.all(TashilSpacing.xl),
       decoration: BoxDecoration(
         color: colorScheme.primaryContainer.withOpacity(0.22),
         borderRadius: M3Shape.radiusLg,
@@ -867,8 +868,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: M3Spacing.md,
-            runSpacing: M3Spacing.sm,
+            spacing: TashilSpacing.xl,
+            runSpacing: TashilSpacing.lg,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -887,19 +888,19 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                       size: 22.0,
                     ),
                   ),
-                  const SizedBox(width: 12.0),
+                  const SizedBox(width: TashilSpacing.md),
                   Text(
                     'بوابة رفع بيانات التوريد Sell-In',
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: colorScheme.onSurface,
                     ),
                   ),
                 ],
               ),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   // Target chain selector for Sell-In upload
@@ -950,7 +951,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
               ),
             ],
           ),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
           // Independent standalone row for the Sell-In Upload Action Button
           Row(
             children: [
@@ -961,7 +962,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                 onPressed:
                     _isUploadingSellIn ? null : _pickAndUploadSellInFile,
               ),
-              const SizedBox(width: 12.0),
+              const SizedBox(width: TashilSpacing.md),
               Flexible(
                 child: Text(
                   'اختر ملف التوريد الخاص بالسلسلة المحددة لمطابقته الفورية مع مبيعات الكاشير وحساب الفجوة المخزنية',
@@ -976,7 +977,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           ),
           const SizedBox(height: 10.0),
           Wrap(
-            spacing: 16.0,
+            spacing: TashilSpacing.lg,
             runSpacing: 6.0,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1004,7 +1005,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                   'عرض جدول مواصفات الحقول والمعادلات بالكامل',
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: colorScheme.primary,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     decoration: TextDecoration.underline,
                   ),
                 ),
@@ -1012,12 +1013,12 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ],
           ),
           if (_showDataGuideBanner) ...[
-            const SizedBox(height: M3Spacing.sm),
+            const SizedBox(height: TashilSpacing.lg),
             const Divider(),
-            const SizedBox(height: M3Spacing.xs),
+            const SizedBox(height: TashilSpacing.sm),
             Wrap(
-              spacing: M3Spacing.md,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.xl,
+              runSpacing: TashilSpacing.lg,
               children: [
                 _buildCompactSpecChip(
                   theme,
@@ -1053,7 +1054,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
   ) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 440.0),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
       decoration: BoxDecoration(
         color: colorScheme.surface.withOpacity(0.85),
         borderRadius: M3Shape.radiusSm,
@@ -1065,7 +1066,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           Text(
             title,
             style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: colorScheme.primary,
             ),
           ),
@@ -1084,8 +1085,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
   Widget _buildTopControlBar(ThemeData theme, ColorScheme colorScheme) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: M3Spacing.md,
-        vertical: M3Spacing.sm,
+        horizontal: TashilSpacing.xl,
+        vertical: TashilSpacing.lg,
       ),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
@@ -1093,8 +1094,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
         border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.5)),
       ),
       child: Wrap(
-        spacing: M3Spacing.md,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.xl,
+        runSpacing: TashilSpacing.lg,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           // 1. Multi-Chain Filter (سلسلة التجزئة)
@@ -1141,7 +1142,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             }),
           ),
 
-          const SizedBox(width: M3Spacing.sm),
+          const SizedBox(width: TashilSpacing.lg),
 
           // 2. Product Sector Filter (القطاع السلعي) — M3Dropdown like Sell-Out / TM
           Row(
@@ -1185,7 +1186,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             }),
           ),
 
-          const SizedBox(width: M3Spacing.sm),
+          const SizedBox(width: TashilSpacing.lg),
 
           // 3. Region Filter (الإقليم)
           Text(
@@ -1289,8 +1290,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
         return M3EqualHeightGrid(
           key: const ValueKey('kpi_cards_row'),
           columns: columns,
-          spacing: M3Spacing.sm,
-          runSpacing: M3Spacing.sm,
+          spacing: TashilSpacing.lg,
+          runSpacing: TashilSpacing.lg,
           children: cards,
         );
       },
@@ -1392,11 +1393,11 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             color: colorScheme.secondary,
           ),
         ]),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // YTD Multi-Chain Summary Strip
         Container(
-          padding: const EdgeInsets.all(M3Spacing.md),
+          padding: const EdgeInsets.all(TashilSpacing.xl),
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -1406,7 +1407,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           ),
           child: Wrap(
             spacing: M3Spacing.xl,
-            runSpacing: M3Spacing.sm,
+            runSpacing: TashilSpacing.lg,
             alignment: WrapAlignment.spaceAround,
             children: [
               _buildMiniStat(
@@ -1437,7 +1438,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ],
           ),
         ),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // Monthly Reconciliation DataTable
         Card(
@@ -1450,7 +1451,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(M3Spacing.lg),
+            padding: const EdgeInsets.all(TashilSpacing.xxl),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1460,10 +1461,10 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     Text(
                       'جدول مطابقة التوريد الشهري مع البيع الفعلي (Sell-In vs. Sell-Out Reconciliation) — $chainLabel',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       'يوضح مطابقة كميات وقيم التوريد (Sell-In) بالكرتونة والعملة والوزن بالطن مقابل المبيعات الفعلية للكاشير (Sell-Out) والفجوة المخزنية ومعدل الدوران والمتوقع (EXP)',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -1474,7 +1475,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: M3Spacing.md),
+                const SizedBox(height: TashilSpacing.xl),
                 TableScrollContainer(
                   key: const ValueKey('cpfr_reconciliation_table'),
                   showSwipeHint: true,
@@ -1588,7 +1589,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                                 ),
                                 secondary:
                                     '${CurrencyFormatter.formatNumber(m.closingStockCases.round())} كرتونة',
-                                primaryWeight: FontWeight.w800,
+                                primaryWeight: FontWeight.w700,
                                 primaryColor: colorScheme.primary,
                               ),
                               110,
@@ -1619,8 +1620,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                                     ),
                                     fontSize: M3FontSize.labelSmall,
                                     weight: isOct
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
                                     color: isOct
                                         ? colorScheme.primary
                                         : colorScheme.onSurfaceVariant,
@@ -1656,15 +1657,15 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
       children: [
         // Interactive Replenishment Parameters Bar (Lead Time & Safety Stock)
         Container(
-          padding: const EdgeInsets.all(M3Spacing.md),
+          padding: const EdgeInsets.all(TashilSpacing.xl),
           decoration: BoxDecoration(
             color: colorScheme.primaryContainer.withOpacity(0.35),
             borderRadius: M3Shape.radiusLg,
             border: Border.all(color: colorScheme.primary.withOpacity(0.3)),
           ),
           child: Wrap(
-            spacing: M3Spacing.lg,
-            runSpacing: M3Spacing.sm,
+            spacing: TashilSpacing.xxl,
+            runSpacing: TashilSpacing.lg,
             crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
             children: [
@@ -1672,11 +1673,11 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.tune_rounded, color: colorScheme.primary),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: TashilSpacing.sm),
                   Text(
                     'خيارات بيع الأرصدة ومعاملات أوامر التوريد التلقائية:',
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -1771,7 +1772,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ],
           ),
         ),
-        const SizedBox(height: M3Spacing.md),
+        const SizedBox(height: TashilSpacing.xl),
 
         // KPI Summary Cards for Estimated Stock & Suggested PO
         _buildResponsiveCardGrid([
@@ -1820,7 +1821,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             color: colorScheme.tertiary,
           ),
         ]),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // SKU x Region Inventory & Suggested PO Table
         Card(
@@ -1835,14 +1836,14 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           child: Padding(
             padding: EdgeInsets.all(
               MediaQuery.sizeOf(context).width < 600.0
-                  ? M3Spacing.md
-                  : M3Spacing.lg,
+                  ? TashilSpacing.xl
+                  : TashilSpacing.xxl,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 12.0,
+                  spacing: TashilSpacing.md,
                   runSpacing: 10.0,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -1855,10 +1856,10 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                           Text(
                             'خيارات بيع الأرصدة وأوامر التوريد المقترحة لكل صنف وإقليم (Suggested Replenishment Orders)',
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: TashilSpacing.xs),
                           Text(
                             'المعادلة: الرصيد التقديري = التوريد الفعلي - المبيعات الفعلية - المرتجعات | أمر التوريد = (مهلة التوريد $_leadTimeDays أيام + حد الأمان $_safetyStockDays أيام) × السحب اليومي - الرصيد التقديري',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -1875,7 +1876,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: M3Spacing.md),
+                const SizedBox(height: TashilSpacing.xl),
                 TableScrollContainer(
                   key: const ValueKey('cpfr_po_table'),
                   showSwipeHint: true,
@@ -1977,7 +1978,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                                     '${item.dailyRunRateCases.toStringAsFixed(1)} ك/يوم · ${item.daysOfInventory.toStringAsFixed(0)} يوم',
                                 tertiary:
                                     'توريد ${item.sellInCases.toStringAsFixed(0)} · بيع ${item.sellOutEstCases.toStringAsFixed(0)}',
-                                primaryWeight: FontWeight.w800,
+                                primaryWeight: FontWeight.w700,
                               ),
                               130,
                             ),
@@ -2003,7 +2004,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                                 secondary: CurrencyFormatter.formatEGP(
                                   item.suggestedPoValueEgp,
                                 ),
-                                primaryWeight: FontWeight.w800,
+                                primaryWeight: FontWeight.w700,
                                 primaryColor: item.suggestedPoCases > 0
                                     ? colorScheme.primary
                                     : colorScheme.onSurfaceVariant,
@@ -2097,7 +2098,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             color: colorScheme.error,
           ),
         ]),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // Brand-Level Forecast & Sector Table
         Card(
@@ -2110,17 +2111,17 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(M3Spacing.lg),
+            padding: const EdgeInsets.all(TashilSpacing.xxl),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'محرك التنبؤ وتحليل العلامات التجارية (Brand Performance & EXP Forecast)',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: M3Spacing.md),
+                const SizedBox(height: TashilSpacing.xl),
                 TableScrollContainer(
                   key: const ValueKey('cpfr_forecast_table'),
                   showSwipeHint: true,
@@ -2174,7 +2175,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                               _cellText(
                                 b.brand,
                                 key: const ValueKey('cpfr_forecast_brand'),
-                                weight: FontWeight.w800,
+                                weight: FontWeight.w700,
                               ),
                               240,
                             ),
@@ -2321,7 +2322,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
       children: [
         // Organizational Hierarchy Banner
         Container(
-          padding: const EdgeInsets.all(M3Spacing.lg),
+          padding: const EdgeInsets.all(TashilSpacing.xxl),
           decoration: BoxDecoration(
             color: colorScheme.secondaryContainer.withOpacity(0.45),
             borderRadius: M3Shape.radiusLg,
@@ -2331,7 +2332,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           ),
           child: Wrap(
             spacing: M3Spacing.xl,
-            runSpacing: M3Spacing.md,
+            runSpacing: TashilSpacing.xl,
             alignment: WrapAlignment.spaceAround,
             children: [
               _buildMiniStat(
@@ -2357,7 +2358,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ],
           ),
         ),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // Regional Summary Cards
         _buildResponsiveCardGrid(
@@ -2375,7 +2376,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             );
           }).toList(),
         ),
-        const SizedBox(height: M3Spacing.lg),
+        const SizedBox(height: TashilSpacing.xxl),
 
         // Field Sales Reps Scorecard Table
         Card(
@@ -2388,17 +2389,17 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(M3Spacing.lg),
+            padding: const EdgeInsets.all(TashilSpacing.xxl),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'لوحة تقييم أداء فريق المبيعات الميداني وهيكل الحسابات عبر السلاسل والأقاليم',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: M3Spacing.md),
+                const SizedBox(height: TashilSpacing.xl),
                 TableScrollContainer(
                   key: const ValueKey('cpfr_rep_table'),
                   showSwipeHint: true,
@@ -2445,7 +2446,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
                               _cellText(
                                 rep.salesRep,
                                 key: const ValueKey('cpfr_rep_name'),
-                                weight: FontWeight.w800,
+                                weight: FontWeight.w700,
                               ),
                               240,
                             ),
@@ -2523,7 +2524,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
           _cellText(
             secondary,
             fontSize: M3FontSize.labelSmall,
-            weight: FontWeight.w600,
+            weight: FontWeight.w500,
             color: secondaryColor ??
                 Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -2590,7 +2591,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             color: color.withValues(alpha: 0.12),
             borderColor: color.withValues(alpha: 0.35),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: M3Spacing.xxs),
+              padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs),
               child: Text(
                 t.short,
                 maxLines: 3,
@@ -2604,7 +2605,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             ),
           ),
           if (t.description.isNotEmpty) ...[
-            const SizedBox(height: M3Spacing.xxs),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               t.description,
               maxLines: 3,
@@ -2651,14 +2652,14 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 4.0),
+        const SizedBox(height: TashilSpacing.xs),
         Text(
           value,
           textAlign: TextAlign.center,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -2667,7 +2668,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
 
   Widget _buildErrorCard(ThemeData theme, ColorScheme colorScheme) {
     return Container(
-      padding: const EdgeInsets.all(M3Spacing.lg),
+      padding: const EdgeInsets.all(TashilSpacing.xxl),
       decoration: BoxDecoration(
         color: colorScheme.errorContainer.withOpacity(0.3),
         borderRadius: M3Shape.radiusLg,
@@ -2675,12 +2676,12 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen>
       child: Column(
         children: [
           Icon(Icons.error_outline_rounded, color: colorScheme.error, size: 36),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           Text(
             _error ?? 'حدث خطأ غير متوقع',
             style: theme.textTheme.bodyMedium,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
           M3Button.primary(
             label: 'إعادة المحاولة',
             icon: Icons.refresh_rounded,
