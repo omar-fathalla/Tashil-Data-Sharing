@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/config/app_version.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/testing/test_semantics.dart';
 import '../../../core/theme/m3_motion.dart';
@@ -8,8 +9,12 @@ import '../nav_catalog.dart';
 import 'tenant_profile_card.dart';
 
 /// DesktopSidebar provides a permanent Material Design 3 Navigation Drawer
-/// with an RTL layout (width: 250dp) designed for executive management portals.
+/// with an RTL layout (extended rail, 240dp from 1200dp windows) designed for
+/// executive management portals.
 class DesktopSidebar extends StatelessWidget {
+  /// Extended rail width (guide 4.8).
+  static const double width = TashilSizes.navRailExtended;
+
   /// Live rows are 52dp. Variant C chips plus a divider between every section
   /// overflow a 1280×800 sidebar at that height (the list would scroll).
   /// 36dp is the reviewed mockup row and keeps every destination on screen.
@@ -61,7 +66,7 @@ class DesktopSidebar extends StatelessWidget {
         end: BorderSide(color: colorScheme.outlineVariant, width: 1.0),
       ),
       child: SizedBox(
-        width: 250.0,
+        width: width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

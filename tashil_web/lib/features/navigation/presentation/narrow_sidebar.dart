@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/design/tokens.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/testing/test_semantics.dart';
 import '../../../core/theme/m3_shape.dart';
@@ -7,13 +8,13 @@ import '../../../core/theme/m3_typography.dart';
 import '../nav_catalog.dart';
 import 'tenant_logo_slot.dart';
 
-/// Icon rail used below the desktop breakpoint (600–839dp).
+/// Collapsed icon rail (96dp) for 600–1199dp windows.
 ///
 /// Section titles from the wide sidebar become thin dividers here. The
 /// tenant mark, account actions, and logout stay where the old
 /// [NavigationRail] put them.
 class NarrowSidebar extends StatelessWidget {
-  static const double width = 80.0;
+  static const double width = TashilSizes.navRailCollapsed;
 
   final int? selectedRouteIndex;
   final ValueChanged<int> onDestinationSelected;
@@ -43,6 +44,9 @@ class NarrowSidebar extends StatelessWidget {
 
     return Material(
       color: colorScheme.surfaceContainer,
+      shape: BorderDirectional(
+        end: BorderSide(color: colorScheme.outlineVariant, width: 1.0),
+      ),
       child: SizedBox(
         width: width,
         child: Column(
