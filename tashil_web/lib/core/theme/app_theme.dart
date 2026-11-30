@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../design/semantic_colors.dart';
+import '../design/tokens.dart';
+import '../design/typography.dart';
 import 'm3_color_roles.dart';
 import 'm3_motion.dart';
 import 'm3_shape.dart';
@@ -16,26 +19,44 @@ class AppTheme {
   /// Builds light ThemeData derived programmatically from a single seed color.
   /// M3 default tonal-spot variant: calm neutrals; primary reserved for the
   /// main action, the selected destination and focus. Brand #35A211 stays the seed.
-  static ThemeData light({Color seedColor = TenantBrandSeeds.brandGreen}) {
+  ///
+  /// [contrast] feeds `ColorScheme.fromSeed(contrastLevel:)`; [arabicLineHeight]
+  /// switches the type scale to the guide's Arabic line heights (+7%). Both
+  /// default to the pre-design-system look.
+  static ThemeData light({
+    Color seedColor = TenantBrandSeeds.brandGreen,
+    TashilContrast contrast = TashilContrast.standard,
+    bool arabicLineHeight = false,
+  }) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: Brightness.light,
+      contrastLevel: contrast.level,
       dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     );
-    return _buildTheme(colorScheme);
+    return _buildTheme(colorScheme, contrast, arabicLineHeight);
   }
 
   /// Builds dark ThemeData derived programmatically from a single seed color.
-  static ThemeData dark({Color seedColor = TenantBrandSeeds.brandGreen}) {
+  static ThemeData dark({
+    Color seedColor = TenantBrandSeeds.brandGreen,
+    TashilContrast contrast = TashilContrast.standard,
+    bool arabicLineHeight = false,
+  }) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: Brightness.dark,
+      contrastLevel: contrast.level,
       dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     );
-    return _buildTheme(colorScheme);
+    return _buildTheme(colorScheme, contrast, arabicLineHeight);
   }
 
-  static ThemeData _buildTheme(ColorScheme colorScheme) {
+  static ThemeData _buildTheme(
+    ColorScheme colorScheme,
+    TashilContrast contrast,
+    bool arabicLineHeight,
+  ) {
     // Generate Cairo Arabic typography hierarchy
     TextTheme baseTextTheme;
     try {
@@ -45,48 +66,15 @@ class AppTheme {
       baseTextTheme = const TextTheme();
     }
 
-    // Official M3 type scale (size/weight). Cairo font + line-height only tuned.
-    TextStyle? t(TextStyle? base, double size, FontWeight w, Color c,
-            {double? ls, double? h}) =>
-        base?.copyWith(
-          fontSize: size,
-          fontWeight: w,
-          color: c,
-          letterSpacing: ls,
-          height: h,
-        );
+    // Tashil type scale (guide 4.3). Arabic line height stays off here so
+    // existing pages keep their current heights; pages opt in as they migrate.
+    final textTheme = TashilType.textTheme(
+      base: baseTextTheme,
+      colorScheme: colorScheme,
+      arabicLineHeight: arabicLineHeight,
+    );
     final onS = colorScheme.onSurface;
     final onSV = colorScheme.onSurfaceVariant;
-    final textTheme = baseTextTheme.copyWith(
-      displayLarge: t(baseTextTheme.displayLarge, 57.0, FontWeight.w400, onS, h: 64 / 57),
-      displayMedium: t(baseTextTheme.displayMedium, 45.0, FontWeight.w400, onS, h: 52 / 45),
-      displaySmall: t(baseTextTheme.displaySmall, 36.0, FontWeight.w400, onS, h: 44 / 36),
-      headlineLarge: t(baseTextTheme.headlineLarge, 32.0, FontWeight.w400, onS, h: 40 / 32),
-      headlineMedium: t(baseTextTheme.headlineMedium, 28.0, FontWeight.w400, onS, h: 36 / 28),
-      headlineSmall: t(baseTextTheme.headlineSmall, 24.0, FontWeight.w400, onS, h: 32 / 24),
-      titleLarge: t(baseTextTheme.titleLarge, 22.0, FontWeight.w400, onS, h: 28 / 22),
-      titleMedium: t(baseTextTheme.titleMedium, 16.0, FontWeight.w500, onS, h: 24 / 16),
-      titleSmall: t(baseTextTheme.titleSmall, 14.0, FontWeight.w500, onSV, h: 20 / 14),
-      bodyLarge: t(baseTextTheme.bodyLarge, 16.0, FontWeight.w400, onS, h: 24 / 16),
-      bodyMedium: t(baseTextTheme.bodyMedium, 14.0, FontWeight.w400, onSV, h: 20 / 14),
-      bodySmall: t(baseTextTheme.bodySmall, 12.0, FontWeight.w400, onSV, h: 16 / 12),
-      labelLarge: baseTextTheme.labelLarge?.copyWith(
-        fontSize: 14.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.1,
-        height: 20 / 14,
-      ),
-      labelMedium: baseTextTheme.labelMedium?.copyWith(
-        fontSize: 12.0,
-        fontWeight: FontWeight.w500,
-        height: 16 / 12,
-      ),
-      labelSmall: baseTextTheme.labelSmall?.copyWith(
-        fontSize: 11.0,
-        fontWeight: FontWeight.w500,
-        height: 16 / 11,
-      ),
-    );
 
     // Visible 3dp focus ring (secondary ≈ 6:1 on surface) shared by the button
     // family, segmented buttons and tappable surfaces.
@@ -414,6 +402,10 @@ class AppTheme {
 
       extensions: <ThemeExtension<dynamic>>[
         M3StatusColors.fromScheme(colorScheme),
+        TashilSemanticColors.generate(
+          brightness: colorScheme.brightness,
+          contrast: contrast,
+        ),
       ],
 
       // M3 Icon Button Theme

@@ -25,6 +25,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Static Cairo instances (OFL). google_fonts finds `Cairo-<Weight>.ttf` here
+    # before it tries the network, so the app does not fetch fonts at runtime.
+    - assets/fonts/cairo/
   fonts:
     - family: NotoSansSymbols2
       fonts:
