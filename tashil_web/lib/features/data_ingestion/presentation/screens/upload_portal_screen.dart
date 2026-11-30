@@ -7,7 +7,6 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/arabic_plural.dart';
@@ -33,6 +32,8 @@ import '../widgets/sell_in_upload_target.dart';
 import '../widgets/upload_checks.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// UploadPortalScreen serves as the entry point for uploading retail files
 /// and managing the retail-chain-organized Excel/CSV archive.
@@ -337,7 +338,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           title: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(TashilSpacing.sm),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer,
                   borderRadius: M3Shape.radiusSm,
@@ -450,38 +451,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   }
 
   Future<void> _handleDeleteCompanyChain(RetailChainModel chain) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final colorScheme = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.delete_outline_rounded, color: colorScheme.error),
-              const SizedBox(width: 8.0),
-              const Expanded(child: Text('حذف السلسلة من قائمة الشركة')),
-            ],
-          ),
-          content: Text(
-            'هل تريد حذف سلسلة "${chain.displayName}" من قائمة سلاسل الشركة؟',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              icon: const Icon(Icons.delete_forever_rounded, size: 18.0),
-              label: const Text('حذف السلسلة'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showTashilConfirmDialog(
+      context,
+      title: 'حذف السلسلة من قائمة الشركة',
+      message: 'هل تريد حذف سلسلة "${chain.displayName}" من قائمة سلاسل الشركة؟',
+      confirmLabel: 'حذف السلسلة',
+      danger: true,
     );
 
     if (confirmed != true) return;
@@ -785,7 +760,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               children: [
                 if (hasMismatch) ...[
                   Container(
-                    padding: const EdgeInsets.all(12.0),
+                    padding: const EdgeInsets.all(TashilSpacing.md),
                     margin: const EdgeInsets.only(bottom: 16.0),
                     decoration: BoxDecoration(
                       color: Colors.amber.withOpacity(0.15),
@@ -798,13 +773,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                       children: [
                         Icon(Icons.warning_amber_rounded,
                             color: Colors.amber.shade900, size: 22.0),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Expanded(
                           child: Text(
                             'تنبيه تعارض: محتوى الملف يتبع لسلسلة "${result!.suggestedChainName ?? result!.discoveredRetailer}" بينما السلسلة المحددة هي "$chainDisplayName". هل تود تأكيد الحفظ تحت "$chainDisplayName"؟',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: Colors.amber.shade900,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -816,9 +791,9 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   'سيتم إدراج معاملات المبيعات نهائياً في Google BigQuery ومزامنة الفروع المكتشفة في Firestore.',
                   style: theme.textTheme.bodyMedium,
                 ),
-                const SizedBox(height: 16.0),
+                const SizedBox(height: TashilSpacing.lg),
                 Container(
-                  padding: const EdgeInsets.all(12.0),
+                  padding: const EdgeInsets.all(TashilSpacing.md),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerHighest.withOpacity(0.4),
                     borderRadius: M3Shape.radiusSm,
@@ -1004,7 +979,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 fontSize: M3FontSize.labelMediumPlus,
               ),
             ),
-            const SizedBox(height: 12.0),
+            const SizedBox(height: TashilSpacing.md),
             Container(
               padding: const EdgeInsets.all(10.0),
               decoration: BoxDecoration(
@@ -1016,14 +991,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 children: [
                   Icon(Icons.warning_amber_rounded,
                       size: 20.0, color: Colors.red.shade800),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Text(
                       'عند حذف جميع الشيتات المرفوعة، سيتم تصفير كافة أرقام المبيعات والتحليلات بالكامل.',
                       style: TextStyle(
                         fontSize: M3FontSize.bodySmall,
                         color: Colors.red.shade900,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -1101,7 +1076,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         Text(label,
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-        const SizedBox(width: 8.0),
+        const SizedBox(width: TashilSpacing.sm),
         Flexible(
           child: Text(
             value,
@@ -1121,7 +1096,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final canUpload = widget.apiClient.currentUser?.canUploadFiles ?? true;
 
     return SingleChildScrollView(
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: 1440.0,
         child: Column(
@@ -1159,12 +1134,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             if (!canUpload) ...[
               Container(
                 key: const ValueKey('rbac_upload_restricted_banner'),
-                padding: M3Spacing.pSm,
+                padding: TashilInsets.allLg,
                 decoration: BoxDecoration(
                   color: colorScheme.errorContainer.withOpacity(0.55),
                   borderRadius: M3Shape.radiusMd,
@@ -1174,20 +1149,20 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   children: [
                     Icon(Icons.lock_person_rounded,
                         color: colorScheme.error, size: 20.0),
-                    M3Spacing.hGapXS,
+                    TashilGap.hSm,
                     Expanded(
                       child: Text(
                         'تنبيه الصلاحيات (RBAC): رفع ملفات المبيعات متاح فقط لمدير الشركة أو مسؤول حساب السلسلة',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onErrorContainer,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
             ],
 
             // Organization & Retail Chain Context Selection Bar
@@ -1196,7 +1171,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             // Red Warning Banner when attempting upload without selecting a retail chain
             if (_showChainRequiredError) ...[
               _buildMissingChainRedAlertBanner(theme),
-              M3Spacing.gapMD,
+              TashilGap.xl,
             ],
 
             // File Picker Dropzone
@@ -1208,14 +1183,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ),
 
             if (_preuploadReport != null) ...[
-              M3Spacing.gapMD,
+              TashilGap.xl,
               PreuploadFixListPanel(
                 report: _preuploadReport!,
                 onDismiss: () => setState(() => _preuploadReport = null),
               ),
             ],
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             // Staging & Commit Status Transitions (M3 Fade Through)
             M3FadeThroughSwitcher(
@@ -1228,19 +1203,19 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                       children: [
                         if (result!.isStaged) ...[
                           _buildStagingReviewBanner(colorScheme, theme),
-                          M3Spacing.gapMD,
+                          TashilGap.xl,
                         ],
                         if (result!.chainMismatchDetected) ...[
                           _buildChainMismatchCard(colorScheme, theme),
-                          M3Spacing.gapMD,
+                          TashilGap.xl,
                         ],
                         if (result!.isStaged) ...[
                           _buildCommitActionBar(colorScheme, theme),
-                          M3Spacing.gapMD,
+                          TashilGap.xl,
                         ],
                         if (result!.isCommitted) ...[
                           _buildCommittedSuccessBanner(colorScheme, theme),
-                          M3Spacing.gapMD,
+                          TashilGap.xl,
                         ],
                       ],
                     ),
@@ -1253,7 +1228,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ),
 
             if (result != null) ...[
-              M3Spacing.gapMD,
+              TashilGap.xl,
               // Anomaly Resolution Table
               UploadChecksPanel(
                 warnings: result!.uploadWarnings,
@@ -1263,7 +1238,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               AnomalyResolutionTable(anomalies: result!.anomalies),
             ],
 
-            M3Spacing.gapLG,
+            TashilGap.xxl,
 
             // Persistent Retail Chain Excel Archive & Download System
             _buildExcelArchiveSection(colorScheme, theme),
@@ -1277,7 +1252,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final colorScheme = theme.colorScheme;
     return Container(
       key: const ValueKey('missing_chain_error_banner'),
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       decoration: BoxDecoration(
         color: colorScheme.errorContainer.withOpacity(0.45),
         borderRadius: M3Shape.radiusLg,
@@ -1298,7 +1273,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               size: 24.0,
             ),
           ),
-          M3Spacing.hGapMD,
+          TashilGap.hXl,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1310,12 +1285,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 4.0),
+                const SizedBox(height: TashilSpacing.xs),
                 Text(
                   'يرجى تحديد السلسلة (مثل: أسواق فتح الله، جملة ماركت، كارفور مصر...) من قائمة "سلسلة التجزئة المستهدفة" أعلاه ثم إعادة المحاولة.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
@@ -1334,7 +1309,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final periodLabel = _describeTargetPeriod();
 
     return Container(
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       margin: const EdgeInsets.only(bottom: 16.0),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
@@ -1352,7 +1327,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(TashilSpacing.sm),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer,
                   borderRadius: M3Shape.radiusSm,
@@ -1363,7 +1338,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   size: 20.0,
                 ),
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1385,13 +1360,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ],
           ),
           if (_isLoadingContext) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             const LinearProgressIndicator(minHeight: 2.0),
           ],
-          M3Spacing.gapMD,
+          TashilGap.xl,
           _buildCompanyChainsEntryBox(colorScheme, theme),
           if (widget.apiClient.currentUser?.canManageChains == true) ...[
-            M3Spacing.gapSM,
+            TashilGap.lg,
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: RegisterChainButton(
@@ -1401,7 +1376,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ),
           ],
-          M3Spacing.gapMD,
+          TashilGap.xl,
           LayoutBuilder(
             builder: (context, constraints) {
               // Under 600px the fields stack and the labels are short Arabic (no clipped English).
@@ -1469,9 +1444,9 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     chainDropdown,
-                    M3Spacing.gapXS,
+                    TashilGap.sm,
                     yearDropdown,
-                    M3Spacing.gapXS,
+                    TashilGap.sm,
                     monthDropdown,
                   ],
                 );
@@ -1480,16 +1455,16 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 return Row(
                   children: [
                     Expanded(flex: 4, child: chainDropdown),
-                    const SizedBox(width: M3Spacing.xs),
+                    const SizedBox(width: TashilSpacing.sm),
                     Expanded(flex: 3, child: yearDropdown),
-                    const SizedBox(width: M3Spacing.xs),
+                    const SizedBox(width: TashilSpacing.sm),
                     Expanded(flex: 3, child: monthDropdown),
                   ],
                 );
               }
               return Wrap(
-                spacing: M3Spacing.xs,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   chainDropdown,
@@ -1499,12 +1474,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               );
             },
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           // AI Context Badge
           Container(
             key: const ValueKey('ai_ingestion_context_status_bar'),
             padding:
-                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
             decoration: BoxDecoration(
               color: hasSelectedChain
                   ? colorScheme.secondaryContainer.withOpacity(0.4)
@@ -1533,7 +1508,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           ? colorScheme.error
                           : colorScheme.tertiary),
                 ),
-                M3Spacing.hGapXS,
+                TashilGap.hSm,
                 Expanded(
                   child: Text(
                     hasSelectedChain
@@ -1545,7 +1520,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           : (_showChainRequiredError
                               ? colorScheme.onErrorContainer
                               : colorScheme.onTertiaryContainer),
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -1560,7 +1535,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   Widget _buildStagingReviewBanner(ColorScheme colorScheme, ThemeData theme) {
     return Container(
       key: const ValueKey('staging_review_banner'),
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -1581,13 +1556,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               size: 26.0,
             ),
           ),
-          M3Spacing.hGapMD,
+          TashilGap.hXl,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 8.0,
+                  spacing: TashilSpacing.sm,
                   runSpacing: 6.0,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -1600,7 +1575,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8.0, vertical: 2.0),
+                          horizontal: TashilSpacing.sm, vertical: 2.0),
                       decoration: BoxDecoration(
                         color: colorScheme.tertiaryContainer.withOpacity(0.55),
                         borderRadius: M3Shape.radiusSm,
@@ -1617,7 +1592,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 4.0),
+                const SizedBox(height: TashilSpacing.xs),
                 Text(
                   'قام الذكاء الاصطناعي باستخراج وتحليل كافة تابات الإكسيل والفروع والأصناف. البيانات معروضة أدناه للمراجعة فقط، ولن يتم اعتمادها أو التأثير على أي تقارير حتى تضغط زر "اعتماد البيانات".',
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -1641,7 +1616,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
 
     return Container(
       key: const ValueKey('chain_mismatch_alert_card'),
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       decoration: BoxDecoration(
         color: colorScheme.tertiaryContainer.withOpacity(0.35),
         borderRadius: M3Shape.radiusLg,
@@ -1654,7 +1629,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(TashilSpacing.sm),
                 decoration: BoxDecoration(
                   color: colorScheme.tertiary,
                   borderRadius: M3Shape.radiusSm,
@@ -1665,7 +1640,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   size: 24.0,
                 ),
               ),
-              M3Spacing.hGapMD,
+              TashilGap.hXl,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1677,16 +1652,16 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                         color: colorScheme.onTertiaryContainer,
                       ),
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       'محتوى الملف وأسماء الفروع والتابات تشير إلى سلسلة "$suggestedName"، بينما السلسلة المحددة حالياً للاستيعاب هي "$currentChainName".',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onTertiaryContainer,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       'لتفادي خلط البيانات بين السلاسل، يمكنك تصحيح السلسلة تلقائياً بضغطة واحدة:',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -1698,7 +1673,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ],
           ),
-          M3Spacing.gapMD,
+          TashilGap.xl,
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: M3Button.primary(
@@ -1715,7 +1690,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   Widget _buildCommitActionBar(ColorScheme colorScheme, ThemeData theme) {
     return Container(
       key: const ValueKey('commit_action_toolbar'),
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -1725,15 +1700,15 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: M3Spacing.md,
-        runSpacing: M3Spacing.sm,
+        spacing: TashilSpacing.xl,
+        runSpacing: TashilSpacing.lg,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.verified_rounded,
                   color: colorScheme.primary, size: 24.0),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1787,7 +1762,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         _getChainDisplayName(_selectedChain ?? result!.retailerDetected);
     return Container(
       key: const ValueKey('committed_success_banner'),
-      padding: M3Spacing.pMd,
+      padding: TashilInsets.allXl,
       decoration: BoxDecoration(
         color: colorScheme.secondaryContainer.withOpacity(0.45),
         borderRadius: M3Shape.radiusLg,
@@ -1807,7 +1782,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               size: 24.0,
             ),
           ),
-          M3Spacing.hGapMD,
+          TashilGap.hXl,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1890,7 +1865,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
 
     return Container(
       key: const ValueKey('company_chains_management_box'),
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -1903,7 +1878,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(TashilSpacing.sm),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer,
                   borderRadius: M3Shape.radiusSm,
@@ -1928,10 +1903,10 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           if (isCompact) ...[
             inputField,
-            const SizedBox(height: 8.0),
+            const SizedBox(height: TashilSpacing.sm),
             SizedBox(width: double.infinity, child: addBtn),
           ] else
             Row(
@@ -1960,7 +1935,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           width: 1.0,
         ),
       ),
-      padding: const EdgeInsets.all(4.0),
+      padding: const EdgeInsets.all(TashilSpacing.xs),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -2022,7 +1997,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   color:
                       isSelected ? colorScheme.onPrimary : colorScheme.primary,
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 Text(
                   labelWithCount,
                   style: theme.textTheme.labelMedium?.copyWith(
@@ -2032,14 +2007,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                         : colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 // Edit bilingual name action
                 InkWell(
                   key: ValueKey('edit_company_chain_${c.code}'),
                   onTap: () => _showEditCompanyChainDialog(c),
                   borderRadius: M3Shape.radiusMd,
                   child: Padding(
-                    padding: const EdgeInsets.all(4.0),
+                    padding: const EdgeInsets.all(TashilSpacing.xs),
                     child: Icon(
                       Icons.edit_rounded,
                       size: 14.0,
@@ -2049,14 +2024,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     ),
                   ),
                 ),
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
                 // Delete chain action
                 InkWell(
                   key: ValueKey('delete_company_chain_${c.code}'),
                   onTap: () => _handleDeleteCompanyChain(c),
                   borderRadius: M3Shape.radiusMd,
                   child: Padding(
-                    padding: const EdgeInsets.all(4.0),
+                    padding: const EdgeInsets.all(TashilSpacing.xs),
                     child: Icon(
                       Icons.close_rounded,
                       size: 15.0,
@@ -2113,7 +2088,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             borderRadius: M3Shape.radiusMd,
           ),
           contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+              const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
           constraints: const BoxConstraints(maxHeight: M3ToolbarButton.height),
         ),
         onChanged: (v) {
@@ -2160,7 +2135,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
 
     return Container(
       key: const ValueKey('excel_upload_archive_section'),
-      padding: isCompact ? M3Spacing.pMd : M3Spacing.pLg,
+      padding: isCompact ? TashilInsets.allXl : TashilInsets.allXxl,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -2172,14 +2147,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: M3Spacing.xs,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(M3Spacing.xs),
+                    padding: const EdgeInsets.all(TashilSpacing.sm),
                     decoration: BoxDecoration(
                       color: colorScheme.primaryContainer,
                       borderRadius: M3Shape.radiusMd,
@@ -2190,7 +2165,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                       size: 20.0,
                     ),
                   ),
-                  const SizedBox(width: M3Spacing.xs),
+                  const SizedBox(width: TashilSpacing.sm),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2199,7 +2174,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           'أرشيف شيتات الإكسيل المرفوعة حسب السلاسل',
                           maxLines: 3,
                         ),
-                        const SizedBox(height: M3Spacing.xxs),
+                        const SizedBox(height: TashilSpacing.xs),
                         Text(
                           'يتم حفظ وأرشفة كافة شيتات الإكسيل وملفات CSV المرفوعة بنظام السلاسل لتتمكن من استرجاعها وتحميلها في أي وقت',
                           maxLines: 3,
@@ -2213,8 +2188,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 ],
               ),
               Wrap(
-                spacing: M3Spacing.xs,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   M3ChipSurface(
@@ -2223,7 +2198,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                       countSheets(totalAllChains),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: colorScheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -2236,7 +2211,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ],
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth >= 960
@@ -2245,8 +2220,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               return M3EqualHeightGrid(
                 key: const ValueKey('kpi_cards_row'),
                 columns: columns,
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.sm,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.lg,
                 children: [
                   M3SummaryKpiCard(
                     key: const ValueKey('kpi_card_Files'),
@@ -2298,7 +2273,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               );
             },
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           LayoutBuilder(
             builder: (context, tabConstraints) {
               final tabMax = tabConstraints.maxWidth.isFinite
@@ -2306,8 +2281,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   : MediaQuery.sizeOf(context).width;
               return Wrap(
                 key: const ValueKey('archive_chain_tabs'),
-                spacing: M3Spacing.xs,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 children: [
                   _archiveChainTab(
                     value: 'all',
@@ -2330,16 +2305,16 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               );
             },
           ),
-          M3Spacing.gapXS,
+          TashilGap.sm,
           M3FlexWrap(
-            spacing: M3Spacing.xs,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
             children: [
               M3FlexWrapFill(child: searchBox),
               yearDropdown,
             ],
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           if (_isLoadingArchive)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24.0),
@@ -2348,7 +2323,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           else if (_archiveLoadFailed)
             Padding(
               key: const Key('archive_load_failed'),
-              padding: const EdgeInsets.all(24.0),
+              padding: const EdgeInsets.all(TashilSpacing.xl),
               child: M3ErrorState(
                 title: 'مقدرناش نحمّل الأرشيف',
                 message:
@@ -2359,7 +2334,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           else if (_archivedFiles.isEmpty)
             Container(
               padding:
-                  const EdgeInsets.symmetric(vertical: 32.0, horizontal: 16.0),
+                  const EdgeInsets.symmetric(vertical: TashilSpacing.xxl, horizontal: 16.0),
               decoration: BoxDecoration(
                 color: M3TableSurface.color(colorScheme),
                 borderRadius: M3Shape.radiusLg,
@@ -2373,7 +2348,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     size: 48.0,
                     color: colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 12.0),
+                  const SizedBox(height: TashilSpacing.md),
                   Text(
                     'لا توجد ملفات إكسيل مؤرشفة مطابقة للفلتر المحدد حالياً',
                     maxLines: 3,
@@ -2414,8 +2389,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     pinnedEnd: _buildArchiveActionsColumn(context),
                     child: DataTable(
                       key: const ValueKey('upload_archive_files_table'),
-                      columnSpacing: M3Spacing.xs,
-                      horizontalMargin: M3Spacing.xs,
+                      columnSpacing: TashilSpacing.sm,
+                      horizontalMargin: TashilSpacing.sm,
                       headingRowHeight: _archiveHeadingHeight,
                       dataRowMinHeight: _archiveRowHeight,
                       dataRowMaxHeight: _archiveRowHeight,
@@ -2477,8 +2452,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     return Container(
       key: ValueKey('archive_file_card_${file.id}'),
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: M3Spacing.xs),
-      padding: M3Spacing.pSm,
+      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      padding: TashilInsets.allLg,
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: M3Shape.radiusLg,
@@ -2492,7 +2467,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             children: [
               Icon(Icons.description_rounded,
                   color: colorScheme.primary, size: 20.0),
-              const SizedBox(width: M3Spacing.xs),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2504,7 +2479,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.start,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                     Text(
@@ -2519,10 +2494,10 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ],
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           Wrap(
-            spacing: M3Spacing.xs,
-            runSpacing: M3Spacing.xxs,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.xs,
             children: [
               M3ChipSurface(
                 color: colorScheme.surfaceContainerHigh,
@@ -2533,7 +2508,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -2544,7 +2519,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   style: theme.textTheme.bodySmall),
             ],
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: _archiveActions(file),
@@ -2579,7 +2554,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     color: colorScheme.primary,
                     size: 20.0,
                   ),
-                  const SizedBox(width: M3Spacing.xs),
+                  const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -2592,7 +2567,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.start,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                         Text(
@@ -2625,7 +2600,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -2649,7 +2624,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           theme,
           key: ValueKey('file_revenue_${file.id}'),
           value: UploadPortalScreen.archiveRevenueLabel(file),
-          weight: FontWeight.w800,
+          weight: FontWeight.w700,
           color: colorScheme.primary,
         )),
         DataCell(
@@ -2668,7 +2643,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                       fontWeight: line == 'آخر استيراد'
-                          ? FontWeight.w600
+                          ? FontWeight.w500
                           : FontWeight.w500,
                     ),
                   ),
@@ -2684,7 +2659,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     ThemeData theme, {
     Key? key,
     required String? value,
-    FontWeight weight = FontWeight.w600,
+    FontWeight weight = FontWeight.w500,
     Color? color,
   }) {
     if (value == null) {
@@ -2698,7 +2673,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               maxLines: 1,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             Text(
@@ -2708,7 +2683,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -2728,7 +2703,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     String text,
     ThemeData theme, {
     Key? key,
-    FontWeight weight = FontWeight.w600,
+    FontWeight weight = FontWeight.w500,
     Color? color,
   }) {
     return Text(
@@ -2761,7 +2736,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             Container(
               height: _archiveHeadingHeight,
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xs),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
               color: colorScheme.surfaceContainerHigh.withOpacity(0.5),
               child: Text(
                 'الإجراءات',
@@ -2773,7 +2748,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               Container(
                 height: _archiveRowHeight,
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xs),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
                 decoration: BoxDecoration(border: Border(top: divider)),
                 child: _archiveActions(file),
               ),
@@ -2818,7 +2793,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: M3ToolbarButton.iconSize),
-        const SizedBox(width: 8.0),
+        const SizedBox(width: TashilSpacing.sm),
         Flexible(
           child: Text(
             label,
@@ -2860,7 +2835,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   static double _archiveFileNameMaxWidth(double tableAreaWidth) {
     const otherFlexSum = 0.95 + 0.7 + 0.5 + 0.65 + 0.75 + 1.35;
     const nameFlex = 1.9;
-    const spacing = M3Spacing.xs;
+    const spacing = TashilSpacing.sm;
     const columns = 7;
     final tableWidth = (tableAreaWidth - _archiveActionsWidthEstimate)
         .clamp(0.0, double.infinity);

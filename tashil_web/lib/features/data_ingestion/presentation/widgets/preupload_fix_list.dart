@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/preupload_check.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/app_icons.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 export '../../../../core/network/preupload_check.dart';
 
@@ -25,14 +25,14 @@ class PreuploadFixListPanel extends StatelessWidget {
       key: const Key('preupload_fix_list_panel'),
       color: cs.errorContainer.withOpacity(0.35),
       child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Icon(AppIcons.warning, color: cs.error),
-                const SizedBox(width: M3Spacing.xs),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Text(
                     'صلّح الملف قبل الرفع — مفيش حاجة اتحفظت',
@@ -52,7 +52,7 @@ class PreuploadFixListPanel extends StatelessWidget {
               'فحص أولي لـ «${report.filename}»: ${report.blockingCount} مشكلة لازم تتصلح. الرفع متوقف لحد ما الملف يتصلح.',
               style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: M3Spacing.xs),
+            const SizedBox(height: TashilSpacing.sm),
             for (final fix in report.fixes)
               ListTile(
                 key: Key('preupload_fix_${fix.code}'),
