@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../data/product_match_repository.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// "مراجعة مطابقة الأصناف": uncertain / unmatched Sell-In items vs Product Master.
 /// Phase B: prioritized by business impact + bulk approve for eligible suggestions.
@@ -139,7 +140,7 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('سيتم اعتماد ${ids.length} صنفاً باستخدام باركود كارتة الأصناف المقترح فقط. لن يتم اختراع باركود.'),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               TextField(
                 key: const Key('bulk_approve_match_reason'),
                 controller: reasonCtl,
@@ -208,17 +209,17 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text('الاسم في الملف: ${item.skuName.isEmpty ? '—' : item.skuName}'),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       Text('باركود الملف: ${item.barcode.isEmpty ? '—' : item.barcode}'),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       Text(
                         'لن يتم اختراع باركود. يُستخدم باركود الملف أو باركود كارتة الأصناف فقط.',
                         style: Theme.of(ctx).textTheme.bodySmall,
                       ),
-                      const SizedBox(height: M3Spacing.sm),
+                      const SizedBox(height: TashilSpacing.lg),
                       if (item.candidates.isNotEmpty) ...[
                         Text('المرشحون', style: Theme.of(ctx).textTheme.titleSmall),
-                        const SizedBox(height: M3Spacing.xs),
+                        const SizedBox(height: TashilSpacing.sm),
                         for (final c in item.candidates)
                           RadioListTile<String>(
                             key: ValueKey('cand_${c.itemCode}'),
@@ -234,7 +235,7 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
                           ),
                       ] else
                         Text('كود مقترح: ${chosenCode.isEmpty ? '—' : chosenCode}'),
-                      const SizedBox(height: M3Spacing.sm),
+                      const SizedBox(height: TashilSpacing.lg),
                       TextField(
                         key: const Key('approve_match_reason'),
                         controller: reasonCtl,
@@ -307,32 +308,33 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(M3Spacing.md),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
             children: [
               Text(
                 'مرتّبة حسب الأولوية (القيمة وعدد الصفوف أولاً). الأصناف غير المؤكدة ذات اقتراح باركود من الكارتة يمكن اعتمادها جماعياً. لا يتم اختراع باركودات.',
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               _MetricsStrip(metrics: _metrics),
-              const SizedBox(height: M3Spacing.sm),
-              SegmentedButton<String>(
+              const SizedBox(height: TashilSpacing.lg),
+              TashilConnectedButtonGroup<String>(
                 key: const Key('product_match_status_filter'),
+                shape: TashilConnectedShape.pill,
                 segments: [
                   for (final e in _statusLabels.entries)
-                    ButtonSegment(value: e.key, label: Text(e.value)),
+                    TashilSegment(value: e.key, label: e.value),
                 ],
-                selected: {_status},
-                onSelectionChanged: (s) {
+                selected: _status,
+                onChanged: (v) {
                   setState(() {
-                    _status = s.first;
+                    _status = v;
                     _selected.clear();
                   });
                   _load();
                 },
               ),
               if (_status == 'pending' && !_loading && _error == null && _items.isNotEmpty) ...[
-                const SizedBox(height: M3Spacing.sm),
+                const SizedBox(height: TashilSpacing.lg),
                 _BulkToolbar(
                   eligibleCount: eligibleCount,
                   selectedCount: _selected.length,
@@ -342,28 +344,28 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
                   onBulkApprove: _selected.isEmpty || _bulkBusy ? null : _bulkApprove,
                 ),
               ],
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               if (_loading)
                 const Padding(
-                  padding: EdgeInsets.all(M3Spacing.lg),
+                  padding: EdgeInsets.all(TashilSpacing.xxl),
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (_error != null)
                 Card(
                   color: cs.errorContainer,
                   child: Padding(
-                    padding: const EdgeInsets.all(M3Spacing.sm),
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
                     child: Text(_error!, style: TextStyle(color: cs.onErrorContainer)),
                   ),
                 )
               else if (_items.isEmpty)
                 Padding(
                   key: const ValueKey('product_match_empty'),
-                  padding: const EdgeInsets.all(M3Spacing.lg),
+                  padding: const EdgeInsets.all(TashilSpacing.xxl),
                   child: Column(
                     children: [
                       Icon(AppIcons.empty, size: 48, color: cs.outline),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       Text('لا توجد عناصر في هذه الحالة', style: theme.textTheme.titleMedium),
                     ],
                   ),
@@ -411,14 +413,14 @@ class _BulkToolbar extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       key: const Key('product_match_bulk_toolbar'),
-      padding: const EdgeInsets.all(M3Spacing.sm),
+      padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: M3Shape.radiusMd,
       ),
       child: Wrap(
-        spacing: M3Spacing.xs,
-        runSpacing: M3Spacing.xs,
+        spacing: TashilSpacing.sm,
+        runSpacing: TashilSpacing.sm,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
@@ -483,9 +485,9 @@ class _ReviewCard extends StatelessWidget {
     };
     return Card(
       key: ValueKey('pm_review_${item.id}'),
-      margin: const EdgeInsets.only(bottom: M3Spacing.sm),
+      margin: const EdgeInsets.only(bottom: TashilSpacing.lg),
       child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -509,7 +511,7 @@ class _ReviewCard extends StatelessWidget {
                   label: Text(item.priorityLabelAr),
                   side: BorderSide(color: priorityColor.withOpacity(0.4)),
                 ),
-                const SizedBox(width: M3Spacing.xs),
+                const SizedBox(width: TashilSpacing.sm),
                 Chip(
                   key: ValueKey('pm_decision_${item.id}'),
                   label: Text(decisionLabel),
@@ -518,7 +520,7 @@ class _ReviewCard extends StatelessWidget {
             ),
             if (index == 0)
               Padding(
-                padding: const EdgeInsets.only(bottom: M3Spacing.xs),
+                padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
                 child: Text(
                   'الأعلى أولوية في القائمة',
                   key: const Key('pm_top_priority_hint'),
@@ -535,7 +537,7 @@ class _ReviewCard extends StatelessWidget {
               Text('الصفوف: ${item.rows} • القيمة: ${CurrencyFormatter.formatCompactEGP(item.value)}'),
             if (item.bulkApproveEligible)
               Padding(
-                padding: const EdgeInsets.only(top: M3Spacing.xs),
+                padding: const EdgeInsets.only(top: TashilSpacing.sm),
                 child: Text(
                   'مؤهل للاعتماد الجماعي',
                   key: ValueKey('pm_bulk_eligible_${item.id}'),
@@ -543,7 +545,7 @@ class _ReviewCard extends StatelessWidget {
                 ),
               ),
             if (status == 'pending') ...[
-              const SizedBox(height: M3Spacing.xs),
+              const SizedBox(height: TashilSpacing.sm),
               Row(
                 children: [
                   FilledButton(
@@ -551,7 +553,7 @@ class _ReviewCard extends StatelessWidget {
                     onPressed: busy ? null : onApprove,
                     child: const Text('اعتماد'),
                   ),
-                  const SizedBox(width: M3Spacing.xs),
+                  const SizedBox(width: TashilSpacing.sm),
                   OutlinedButton(
                     key: ValueKey('pm_reject_${item.id}'),
                     onPressed: busy ? null : onReject,
@@ -584,12 +586,12 @@ class _MetricsStrip extends StatelessWidget {
     ];
     return Wrap(
       key: const Key('product_match_metrics'),
-      spacing: M3Spacing.xs,
-      runSpacing: M3Spacing.xs,
+      spacing: TashilSpacing.sm,
+      runSpacing: TashilSpacing.sm,
       children: [
         for (final t in tiles)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8),
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
               borderRadius: M3Shape.radiusMd,
@@ -598,7 +600,7 @@ class _MetricsStrip extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(t.$1, style: theme.textTheme.labelSmall),
-                Text(t.$2, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(t.$2, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ],
             ),
           ),

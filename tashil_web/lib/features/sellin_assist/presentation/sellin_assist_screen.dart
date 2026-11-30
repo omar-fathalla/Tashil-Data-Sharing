@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/m3_shape.dart';
-import '../../../core/theme/m3_spacing.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/m3_feedback.dart';
 import '../data/sellin_assist_repository.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// Arabic approval UI for Sell-In Gemini assist:
 /// layout suggestions + SELLIN_CUSTOMER_CHAIN_MAP customer→chain proposals.
@@ -86,7 +87,7 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
               const Text(
                 'الصق أسماء العملاء (سطر لكل اسم). الاقتراحات للتأكيد فقط ومش هتتضاف لـ SELLIN_CUSTOMER_CHAIN_MAP غير بعد موافقتك.',
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               TextField(
                 key: const Key('sellin_assist_customers_field'),
                 controller: ctl,
@@ -180,30 +181,30 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(M3Spacing.md),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
             children: [
               Text(
                 'اقتراحات تخطيط الملف وربط اسم العميل بالسلسلة (SELLIN_CUSTOMER_CHAIN_MAP). '
                 'الاقتراحات للتأكيد فقط ومش بتتطبق على الإنتاج غير بعد موافقتك.',
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: M3Spacing.xs),
+              const SizedBox(height: TashilSpacing.sm),
               Material(
                 key: const Key('sellin_assist_ram_note'),
                 color: cs.secondaryContainer.withOpacity(0.45),
                 borderRadius: M3Shape.radiusSm,
                 child: const Padding(
-                  padding: EdgeInsets.all(M3Spacing.sm),
+                  padding: EdgeInsets.all(TashilSpacing.lg),
                   child: Text(
                     'ملاحظة: القرارات والمؤشرات في ذاكرة السيرفر فقط (RAM) — بتضيع لو السيرفر اتعمل له restart ومش متشاركة بين النسخ. مفيش حفظ durable لسه.',
                   ),
                 ),
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               Wrap(
                 key: const Key('sellin_assist_metrics'),
-                spacing: M3Spacing.xs,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 children: [
                   Chip(label: Text('معلق: ${_metrics.pending}')),
                   Chip(label: Text('معتمد: ${_metrics.approved}')),
@@ -216,7 +217,7 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
                 ],
               ),
               if (_metrics.approvedFragments.isNotEmpty) ...[
-                const SizedBox(height: M3Spacing.xs),
+                const SizedBox(height: TashilSpacing.sm),
                 Text(
                   'مقاطع معتمدة لنسخها لـ SELLIN_CUSTOMER_CHAIN_MAP (يدوياً):',
                   style: theme.textTheme.bodySmall,
@@ -233,24 +234,25 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
                     },
                   ),
               ],
-              const SizedBox(height: M3Spacing.sm),
-              SegmentedButton<String>(
+              const SizedBox(height: TashilSpacing.lg),
+              TashilConnectedButtonGroup<String>(
                 key: const Key('sellin_assist_status_filter'),
+                shape: TashilConnectedShape.pill,
                 segments: [
                   for (final s in _statusLabels.entries)
-                    ButtonSegment(value: s.key, label: Text(s.value)),
+                    TashilSegment(value: s.key, label: s.value),
                 ],
-                selected: {_status},
-                onSelectionChanged: (v) {
-                  setState(() => _status = v.first);
+                selected: _status,
+                onChanged: (v) {
+                  setState(() => _status = v);
                   _load();
                 },
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               if (_loading)
                 const Center(
                   child: Padding(
-                    padding: EdgeInsets.all(M3Spacing.md),
+                    padding: EdgeInsets.all(TashilSpacing.xl),
                     child: CircularProgressIndicator(),
                   ),
                 )
@@ -282,14 +284,14 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
     return Card.outlined(
       key: Key('sellin_assist_${s.id}'),
       child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Icon(s.isLayout ? AppIcons.tableChart : AppIcons.link),
-                const SizedBox(width: M3Spacing.xs),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
                 Chip(label: Text(_statusLabels[s.status] ?? s.status)),
               ],
@@ -310,10 +312,10 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
                 'أمثلة: ${s.sampleCustomers.take(3).join('، ')}',
                 style: theme.textTheme.bodySmall,
               ),
-            const SizedBox(height: M3Spacing.xs),
+            const SizedBox(height: TashilSpacing.sm),
             if (s.status == 'pending')
               Wrap(
-                spacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
                 children: [
                   FilledButton(
                     key: Key('sellin_assist_approve_${s.id}'),

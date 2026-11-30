@@ -164,4 +164,31 @@ void main() {
       expect(onPrimary(TashilContrast.high), greaterThanOrEqualTo(7));
     });
   });
+
+  group('TashilInsets and TashilGap match the legacy M3Spacing values', () {
+    test('insets', () {
+      expect(TashilInsets.allSm, M3Spacing.pXs);
+      expect(TashilInsets.allLg, M3Spacing.pSm);
+      expect(TashilInsets.allXl, M3Spacing.pMd);
+      expect(TashilInsets.allXxl, M3Spacing.pLg);
+      expect(TashilInsets.hLg, M3Spacing.pHSm);
+      expect(TashilInsets.hXl, M3Spacing.pHMd);
+      expect(TashilInsets.hXxl, M3Spacing.pHLg);
+      expect(TashilInsets.vLg, M3Spacing.pVSm);
+      expect(TashilInsets.vXl, M3Spacing.pVMd);
+    });
+
+    test('gaps', () {
+      bool same(SizedBox a, SizedBox b) =>
+          a.width == b.width && a.height == b.height;
+      expect(same(TashilGap.xs, M3Spacing.gapXXS), isTrue);
+      expect(same(TashilGap.sm, M3Spacing.gapXS), isTrue);
+      expect(same(TashilGap.lg, M3Spacing.gapSM), isTrue);
+      expect(same(TashilGap.xl, M3Spacing.gapMD), isTrue);
+      expect(same(TashilGap.xxl, M3Spacing.gapLG), isTrue);
+      expect(same(TashilGap.hSm, M3Spacing.hGapXS), isTrue);
+      expect(same(TashilGap.hLg, M3Spacing.hGapSM), isTrue);
+      expect(same(TashilGap.hXl, M3Spacing.hGapMD), isTrue);
+    });
+  });
 }

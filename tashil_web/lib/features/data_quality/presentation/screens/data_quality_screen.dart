@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -29,6 +28,7 @@ import '../../../customer_registry/presentation/pending_customers_screen.dart';
 import '../../../product_match/presentation/screens/product_match_review_screen.dart';
 import '../../../sellin_assist/presentation/sellin_assist_screen.dart';
 import '../../data/data_quality_repository.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 String _d(DateTime? t) => t == null
     ? ''
@@ -212,7 +212,7 @@ class _DataQualityScreenState extends State<DataQualityScreen>
         child: RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: M3Spacing.pMd,
+            padding: TashilInsets.allXl,
             children: [
               _Header(
                 apiClient: widget.apiClient,
@@ -220,7 +220,7 @@ class _DataQualityScreenState extends State<DataQualityScreen>
                 onRefresh: _load,
                 onExport: _export,
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               if (_error != null)
                 M3ErrorState(
                   title: 'تعذر تحميل الأخطاء',
@@ -228,7 +228,7 @@ class _DataQualityScreenState extends State<DataQualityScreen>
                   onRetry: _load,
                 ),
               _SummaryRow(summary: _summary),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               _Filters(
                 summary: _summary,
                 filter: _filter,
@@ -237,14 +237,14 @@ class _DataQualityScreenState extends State<DataQualityScreen>
                 onSearch: (v) => setState(() => _searchQuery = v),
                 onChanged: _setFilter,
               ),
-              const SizedBox(height: M3Spacing.s12),
+              const SizedBox(height: TashilSpacing.md),
               if (_loading)
                 const Padding(
-                    padding: EdgeInsets.all(32.0),
+                    padding: EdgeInsets.all(TashilSpacing.xxl),
                     child: Center(child: CircularProgressIndicator()))
               else if (visible.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(32.0),
+                  padding: const EdgeInsets.all(TashilSpacing.xxl),
                   child: Center(
                     child: Text(
                       'لا توجد أخطاء مطابقة للفلاتر',
@@ -376,8 +376,8 @@ class _SummaryRow extends StatelessWidget {
             return M3EqualHeightGrid(
               key: const ValueKey('dq_kpi_grid'),
               columns: columns,
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: [
                 M3SummaryKpiCard(
                   key: const ValueKey('dq_cleanliness_card'),
@@ -436,14 +436,14 @@ class _SummaryRow extends StatelessWidget {
           },
         ),
         if (summary.types.where((t) => t.total > 0).isNotEmpty) ...[
-          M3Spacing.gapSM,
+          TashilGap.lg,
           // Same tonal strip geometry as filter toolbars / other pages —
           // chips must not float bare under the KPI row.
           M3TonalSurface(
             key: const ValueKey('dq_type_summary_strip'),
             color: cs.surfaceContainerLow,
             borderRadius: M3Shape.radiusMd,
-            padding: const EdgeInsets.all(M3Spacing.s12),
+            padding: const EdgeInsets.all(TashilSpacing.md),
             child: _TypeChips(
               types: summary.types.where((t) => t.total > 0).toList(),
             ),
@@ -463,8 +463,8 @@ class _TypeChips extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Wrap(
-      spacing: M3Spacing.sm,
-      runSpacing: M3Spacing.sm,
+      spacing: TashilSpacing.lg,
+      runSpacing: TashilSpacing.lg,
       crossAxisAlignment: WrapCrossAlignment.start,
       children: [
         for (final t in types)
@@ -497,7 +497,7 @@ class _TypeChips extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: M3Spacing.xxs),
+                const SizedBox(height: TashilSpacing.xs),
                 Text(
                   t.typeLabel,
                   key: ValueKey('dq_type_desc_${t.type}'),
@@ -633,17 +633,17 @@ class _Filters extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               searchField,
-              const SizedBox(height: M3Spacing.xs),
+              const SizedBox(height: TashilSpacing.sm),
               Wrap(
-                  spacing: M3Spacing.xs,
-                  runSpacing: M3Spacing.xs,
+                  spacing: TashilSpacing.sm,
+                  runSpacing: TashilSpacing.sm,
                   children: dropdowns),
             ],
           );
         }
         return Wrap(
-          spacing: M3Spacing.xs,
-          runSpacing: M3Spacing.xs,
+          spacing: TashilSpacing.sm,
+          runSpacing: TashilSpacing.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [searchField, ...dropdowns],
         );
@@ -703,8 +703,8 @@ class _IssuesTable extends StatelessWidget {
     final cs = theme.colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        const spacing = M3Spacing.xxs;
-        const margin = M3Spacing.xxs;
+        const spacing = TashilSpacing.xs;
+        const margin = TashilSpacing.xs;
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
@@ -778,8 +778,8 @@ class _IssuesTable extends StatelessWidget {
             i,
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: M3Spacing.xxs,
-                vertical: M3Spacing.xs,
+                horizontal: TashilSpacing.xs,
+                vertical: TashilSpacing.sm,
               ),
               child: DecoratedBox(
                 key: ValueKey('dq_row_type_strip_${issue.id}'),
@@ -807,7 +807,7 @@ class _IssuesTable extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: M3Spacing.xxs),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       issue.typeLabel,
                       maxLines: 3,
@@ -1063,7 +1063,7 @@ class _StatusDialogState extends State<_StatusDialog> {
                   overflow: TextOverflow.clip,
                 ),
                 if (widget.issue.itemName.isNotEmpty) ...[
-                  const SizedBox(height: M3Spacing.xs),
+                  const SizedBox(height: TashilSpacing.sm),
                   Text(
                     widget.issue.itemName,
                     maxLines: 3,
@@ -1071,7 +1071,7 @@ class _StatusDialogState extends State<_StatusDialog> {
                     overflow: TextOverflow.clip,
                   ),
                 ],
-                M3Spacing.gapSM,
+                TashilGap.lg,
                 M3Dropdown<String>(
                   key: const ValueKey('dq_status_select'),
                   label: 'الحالة الجديدة',
@@ -1085,7 +1085,7 @@ class _StatusDialogState extends State<_StatusDialog> {
                   ],
                   onChanged: (v) => setState(() => _status = v),
                 ),
-                const SizedBox(height: M3Spacing.s12),
+                const SizedBox(height: TashilSpacing.md),
                 TextField(
                   key: const ValueKey('dq_status_reason'),
                   controller: _reason,

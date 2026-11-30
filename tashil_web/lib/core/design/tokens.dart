@@ -60,6 +60,62 @@ abstract final class TashilSpacing {
   static double pageMarginForWidth(double width) => width < 600.0 ? lg : xl;
 }
 
+/// Const symmetric insets on the [TashilSpacing] grid, usable in const
+/// contexts. `all*` pads every side, `h*` / `v*` pad one axis. These are
+/// symmetric, so they are direction-safe; use `EdgeInsetsDirectional` for
+/// one-sided padding.
+abstract final class TashilInsets {
+  static const EdgeInsets allXs = EdgeInsets.all(TashilSpacing.xs);
+  static const EdgeInsets allSm = EdgeInsets.all(TashilSpacing.sm);
+  static const EdgeInsets allMd = EdgeInsets.all(TashilSpacing.md);
+  static const EdgeInsets allLg = EdgeInsets.all(TashilSpacing.lg);
+  static const EdgeInsets allXl = EdgeInsets.all(TashilSpacing.xl);
+  static const EdgeInsets allXxl = EdgeInsets.all(TashilSpacing.xxl);
+
+  static const EdgeInsets hSm =
+      EdgeInsets.symmetric(horizontal: TashilSpacing.sm);
+  static const EdgeInsets hMd =
+      EdgeInsets.symmetric(horizontal: TashilSpacing.md);
+  static const EdgeInsets hLg =
+      EdgeInsets.symmetric(horizontal: TashilSpacing.lg);
+  static const EdgeInsets hXl =
+      EdgeInsets.symmetric(horizontal: TashilSpacing.xl);
+  static const EdgeInsets hXxl =
+      EdgeInsets.symmetric(horizontal: TashilSpacing.xxl);
+
+  static const EdgeInsets vSm =
+      EdgeInsets.symmetric(vertical: TashilSpacing.sm);
+  static const EdgeInsets vMd =
+      EdgeInsets.symmetric(vertical: TashilSpacing.md);
+  static const EdgeInsets vLg =
+      EdgeInsets.symmetric(vertical: TashilSpacing.lg);
+  static const EdgeInsets vXl =
+      EdgeInsets.symmetric(vertical: TashilSpacing.xl);
+}
+
+/// Const gaps on the [TashilSpacing] grid. `xs`..`xxl` are square (they work
+/// in a `Row` and a `Column`); `h*` are horizontal only.
+abstract final class TashilGap {
+  static const SizedBox xs =
+      SizedBox(width: TashilSpacing.xs, height: TashilSpacing.xs);
+  static const SizedBox sm =
+      SizedBox(width: TashilSpacing.sm, height: TashilSpacing.sm);
+  static const SizedBox md =
+      SizedBox(width: TashilSpacing.md, height: TashilSpacing.md);
+  static const SizedBox lg =
+      SizedBox(width: TashilSpacing.lg, height: TashilSpacing.lg);
+  static const SizedBox xl =
+      SizedBox(width: TashilSpacing.xl, height: TashilSpacing.xl);
+  static const SizedBox xxl =
+      SizedBox(width: TashilSpacing.xxl, height: TashilSpacing.xxl);
+
+  static const SizedBox hXs = SizedBox(width: TashilSpacing.xs);
+  static const SizedBox hSm = SizedBox(width: TashilSpacing.sm);
+  static const SizedBox hMd = SizedBox(width: TashilSpacing.md);
+  static const SizedBox hLg = SizedBox(width: TashilSpacing.lg);
+  static const SizedBox hXl = SizedBox(width: TashilSpacing.xl);
+}
+
 /// Divider insets (guide 4.4).
 abstract final class TashilDividerInset {
   /// Full inset on both sides.
