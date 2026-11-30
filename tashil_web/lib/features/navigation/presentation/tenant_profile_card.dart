@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/m3_shape.dart';
-import '../../../core/theme/m3_spacing.dart';
 import 'tenant_logo_slot.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Sidebar tenant brand: one logo slot plus the English tenant name.
 ///
@@ -64,7 +64,7 @@ class TenantProfileCard extends StatelessWidget {
                   logoImage: logoImage,
                   radius: 20.0,
                 ),
-                M3Spacing.hGapSM,
+                TashilGap.hLg,
                 Expanded(
                   child: Text(
                     displayName,

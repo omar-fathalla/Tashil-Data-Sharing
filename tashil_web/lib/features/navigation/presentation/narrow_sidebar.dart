@@ -52,7 +52,7 @@ class NarrowSidebar extends StatelessWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 8.0, bottom: 12.0),
+              padding: const EdgeInsets.only(top: TashilSpacing.sm, bottom: 12.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -72,7 +72,7 @@ class NarrowSidebar extends StatelessWidget {
                   const SizedBox(height: 6.0),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8.0,
+                      horizontal: TashilSpacing.sm,
                       vertical: 2.0,
                     ),
                     constraints: const BoxConstraints(maxWidth: 72.0),
@@ -89,7 +89,7 @@ class NarrowSidebar extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: M3FontSize.microPlus,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: colorScheme.onPrimaryContainer,
                       ),
                     ),
@@ -192,7 +192,7 @@ class _NarrowDestination extends StatelessWidget {
         onTap: onTap,
         borderRadius: const BorderRadius.all(Radius.circular(16.0)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 2.0),
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs, horizontal: 2.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

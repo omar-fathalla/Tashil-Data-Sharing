@@ -4,7 +4,6 @@ import '../../../core/design/tokens.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/testing/test_semantics.dart';
 import '../../../core/theme/m3_motion.dart';
-import '../../../core/theme/m3_spacing.dart';
 import '../nav_catalog.dart';
 import 'tenant_profile_card.dart';
 
@@ -108,7 +107,7 @@ class DesktopSidebar extends StatelessWidget {
             if (isSuperAdmin && onNavigateToAdmin != null)
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                    const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 4.0),
                 child: OutlinedButton.icon(
                   key: const ValueKey('sidebar_super_admin_button'),
                   onPressed: onNavigateToAdmin,
@@ -126,7 +125,7 @@ class DesktopSidebar extends StatelessWidget {
                   ),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12.0, vertical: 10.0),
+                        horizontal: TashilSpacing.md, vertical: 10.0),
                     side: BorderSide(color: colorScheme.outline),
                   ),
                 ),
@@ -157,13 +156,13 @@ class DesktopSidebar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4.0),
+                  const SizedBox(height: TashilSpacing.xs),
                   ValueListenableBuilder<String>(
                     valueListenable: AppVersion.listenable,
                     builder: (context, versionLabel, _) {
@@ -239,7 +238,7 @@ class _SidebarDestination extends StatelessWidget {
                       : colorScheme.onSurfaceVariant,
                 ),
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(
                 child: Text(
                   item.sidebarLabel,

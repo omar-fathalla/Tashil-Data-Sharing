@@ -15,6 +15,8 @@
 | 9 | Trade Marketing، Compare | PR 3-tm-compare |
 | 10 | Upload | PR 3-upload |
 | 11 | Auth، Super Admin، User profile dialog | PR 3-auth-admin |
+| 12 | Navigation (sidebar, rail, profile card, 404) | PR 3-remaining |
+| 13 | Arabic Q&A | مؤجل: قرار منتج (توصيل أو حذف) |
 
 ## Returns (pilot)
 
@@ -136,3 +138,20 @@
 - حقول الدخول (`TextField`) → `TashilTextField` (محتاجة تحقق من الـ autofill وكتابة كلمة السر).
 - `UserProfileDialog` و`ForgotPasswordDialog` → `TashilDialog` (محتاجين `titleWidget` + محتوى نموذج).
 - `system_version_card` (`Card.outlined` بحدود مخصصة).
+
+## Navigation widgets (بقايا)
+
+- `desktop_sidebar`, `narrow_sidebar`, `tenant_profile_card`, `app_shell`, `not_found_page`: آخر استخدامات `M3Spacing.*` وأوزان `w800/w600` اتبدّلت بالـ codemod. التغيير المرئي: عناوين الأقسام والاسم في الـ sidebar أخف شوية.
+- بعد الـ PR ده مفيش `M3Spacing.*` ولا `w800/w900` في `lib/features` غير OOS (خارج النطاق) والـ playground، ما عدا `M3Spacing.s2` (2dp) و`M3Spacing.xl`: قيم برا شبكة 4dp بتتحط في PR تنظيف لو قررنا نغيّرها.
+
+## Arabic Q&A
+
+`ArabicQaScreen` مش موصّلة بأي route (اختبارات بس). الخطة بتقول إنها قرار منتج (توصيل أو حذف)، فمتحوّلتش. لو اتوصّلت: `TashilSearchField` وشرايح بدل `ActionChip`.
+
+## ملخص ما تبقى بعد Phase 3
+
+- **جداول**: Returns top-products، Store Matrix، Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
+- **حوارات**: نماذج Upload وTrade Marketing وCompare ومساعد الحوارات (`titleWidget` + محتوى نموذج في `TashilDialog`).
+- **كروت** ذات السطح الخاص (`surfaceContainerLow` + `radiusLg`): قرار تصميمي على سطح الكروت قبل التحويل لـ `TashilCard`.
+- **حقول**: `TextField` في الصفحات (login وبحث) → `TashilTextField` / `TashilSearchField`.
+- تفعيل قواعد `m3_conventions_test` الجديدة وتقليص الـ allowlist.
