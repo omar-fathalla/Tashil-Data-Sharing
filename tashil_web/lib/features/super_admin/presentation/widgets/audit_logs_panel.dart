@@ -7,6 +7,7 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_segmented_button_group.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 class AuditLogsPanel extends StatefulWidget {
   final ApiClient apiClient;
@@ -28,14 +29,14 @@ class AuditLogsPanel extends StatefulWidget {
     return showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(24),
+        insetPadding: const EdgeInsets.all(TashilSpacing.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 780),
           child: Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
                   child: AuditLogsPanel(apiClient: apiClient),
                 ),
               ),
@@ -160,7 +161,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
         : (startRecord + pageLogs.length - 1).clamp(0, filtered.length);
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(TashilSpacing.xl),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLowest,
         borderRadius: M3Shape.radiusLg,
@@ -171,8 +172,8 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
         children: [
           // Unified M3 Header: Left English Title + Right Arabic Subtitle + Action Group
           Wrap(
-            spacing: 16,
-            runSpacing: 12,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -185,7 +186,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(TashilSpacing.sm),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
                             borderRadius: M3Shape.radiusSm,
@@ -200,7 +201,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                         Text(
                           widget.title,
                           style: tt.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: cs.onSurface,
                           ),
                         ),
@@ -212,7 +213,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                     widget.subtitle,
                     style: tt.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -232,7 +233,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                     child: Text(
                       '${filtered.length} Records • 25 / Page',
                       style: tt.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: cs.onSecondaryContainer,
                       ),
                     ),
@@ -252,12 +253,12 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: TashilSpacing.lg),
 
           // Filter Chips & Search Bar Row
           Wrap(
-            spacing: 12,
-            runSpacing: 12,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -307,7 +308,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                         : null,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: TashilSpacing.md,
                       vertical: 10,
                     ),
                     filled: true,
@@ -321,7 +322,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: TashilSpacing.lg),
 
           if (_isLoading)
             const M3LoadingState(message: 'جاري تحميل سجلات التدقيق...')
@@ -357,7 +358,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                   children: [
                     // Structured M3 Audit Table Header
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
                       decoration: BoxDecoration(
                         color: cs.surfaceContainerHigh,
                         borderRadius: const BorderRadius.vertical(
@@ -374,7 +375,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                             child: Text(
                               '#',
                               style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
@@ -384,7 +385,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                             child: Text(
                               'نوع العملية / الحالة',
                               style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
@@ -394,7 +395,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                             child: Text(
                               'التفاصيل والمورد (Resource)',
                               style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
@@ -404,7 +405,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                             child: Text(
                               'المستخدم والشركة',
                               style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
@@ -415,7 +416,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                               'التوقيت / IP',
                               textAlign: TextAlign.end,
                               style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
@@ -465,11 +466,11 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: TashilSpacing.lg),
 
             // M3 Pagination Footer Bar (25 per page)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerLow,
                 borderRadius: M3Shape.radiusMd,
@@ -478,7 +479,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                 ),
               ),
               child: Wrap(
-                spacing: 12,
+                spacing: TashilSpacing.md,
                 runSpacing: 10,
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -491,7 +492,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                         size: 16,
                         color: cs.primary,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: TashilSpacing.sm),
                       Text(
                         'عرض السجلات $startRecord إلى $endRecord من إجمالي ${filtered.length} سجل (صفحة $safePage من $totalPages)',
                         style: tt.labelMedium?.copyWith(
@@ -577,14 +578,14 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                 child: Text(
                   '#$rowNumber',
                   style: tt.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: cs.onSurfaceVariant,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TashilSpacing.sm),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
                 decoration: BoxDecoration(
                   color: badge.$3,
                   borderRadius: M3Shape.radiusSm,
@@ -593,12 +594,12 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(badge.$2, size: 13, color: badge.$4),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: TashilSpacing.xs),
                     Text(
                       badge.$1,
                       style: tt.labelSmall?.copyWith(
                         color: badge.$4,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontSize: M3FontSize.tinyPlus,
                       ),
                     ),
@@ -616,7 +617,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                   entry.status.toUpperCase(),
                   style: tt.labelSmall?.copyWith(
                     fontSize: M3FontSize.microPlus,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: isSuccess
                         ? cs.onSecondaryContainer
                         : cs.onErrorContainer,
@@ -680,7 +681,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: TashilSpacing.sm),
           Directionality(
             textDirection: TextDirection.ltr,
             child: Row(
@@ -722,7 +723,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
       color: rowNumber.isEven
           ? cs.surfaceContainerLowest
           : cs.surfaceContainerLow.withValues(alpha: 0.45),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -730,7 +731,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
           SizedBox(
             width: 48,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
                 borderRadius: M3Shape.radiusSm,
@@ -739,7 +740,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                 '#$rowNumber',
                 textAlign: TextAlign.center,
                 style: tt.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: cs.onSurfaceVariant,
                 ),
               ),
@@ -751,13 +752,13 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
             flex: 2,
             child: Wrap(
               spacing: 6,
-              runSpacing: 4,
+              runSpacing: TashilSpacing.xs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                    horizontal: TashilSpacing.sm,
+                    vertical: TashilSpacing.xs,
                   ),
                   decoration: BoxDecoration(
                     color: badge.$3,
@@ -767,7 +768,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(badge.$2, size: 13, color: badge.$4),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: TashilSpacing.xs),
                       Flexible(
                         child: Text(
                           badge.$1,
@@ -775,7 +776,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                           overflow: TextOverflow.ellipsis,
                           style: tt.labelSmall?.copyWith(
                             color: badge.$4,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             fontSize: M3FontSize.tinyPlus,
                           ),
                         ),
@@ -798,7 +799,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                     entry.status.toUpperCase(),
                     style: tt.labelSmall?.copyWith(
                       fontSize: M3FontSize.microPlus,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: isSuccess
                           ? cs.onSecondaryContainer
                           : cs.onErrorContainer,
@@ -824,7 +825,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                       color: cs.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: TashilSpacing.xs),
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Container(
@@ -856,7 +857,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
             flex: 3,
             child: Wrap(
               spacing: 6,
-              runSpacing: 4,
+              runSpacing: TashilSpacing.xs,
               children: [
                 _buildMetaChip(
                   cs,
@@ -930,7 +931,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 12, color: cs.onSurfaceVariant),
-          const SizedBox(width: 4),
+          const SizedBox(width: TashilSpacing.xs),
           Flexible(
             child: Text(
               text,

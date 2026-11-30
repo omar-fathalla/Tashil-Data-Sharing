@@ -5,6 +5,7 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/zero_trust_digest.dart';
 import '../../../../core/widgets/m3_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 class SuperAdminLoginScreen extends StatefulWidget {
   final ApiClient apiClient;
@@ -151,7 +152,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
         ),
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: Card(
@@ -164,7 +165,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(TashilSpacing.xxl),
                   child: Form(
                     key: _formKey,
                     child: Column(
@@ -178,7 +179,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                             Flexible(
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: TashilSpacing.md,
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
@@ -204,7 +205,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                                         'Zero-Trust Gate',
                                         style: tt.labelSmall?.copyWith(
                                           color: cs.onSecondaryContainer,
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -238,7 +239,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                             child: Text(
                               'Super Admin Security Gate',
                               style: tt.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurface,
                                 letterSpacing: -0.3,
                               ),
@@ -254,12 +255,12 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                               'بوابة التحكم المركزي المشفرة لإدارة الشركات وسلاسل التجزئة وسجلات التدقيق',
                               style: tt.bodyMedium?.copyWith(
                                 color: cs.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: TashilSpacing.xl),
 
                         if (_errorMsg != null) ...[
                           Container(
@@ -326,7 +327,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: TashilSpacing.lg),
 
                         // Password Input (LTR)
                         Directionality(
@@ -365,7 +366,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: TashilSpacing.xl),
 
                         // Connected M3 Action Button Group
                         SizedBox(
@@ -395,8 +396,8 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
 
                         // Security Protection Notice Chips
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                          spacing: TashilSpacing.sm,
+                          runSpacing: TashilSpacing.sm,
                           alignment: WrapAlignment.center,
                           children: [
                             _buildSecurityBadgeChip(

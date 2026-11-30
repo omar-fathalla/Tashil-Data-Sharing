@@ -7,13 +7,13 @@ import 'package:flutter/services.dart';
 import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_color_roles.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/data_sharing_logo.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../widgets/audit_logs_panel.dart';
 import '../widgets/system_version_card.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// SuperAdminScreen provides enterprise multi-tenant provisioning, full CRUD
 /// management for companies and retail chains, and 25-row paginated audit logs.
@@ -133,7 +133,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         title: Row(
           children: [
             Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
-            const SizedBox(width: 8.0),
+            const SizedBox(width: TashilSpacing.sm),
             const Text('تأكيد حذف الشركة وإيقاف البوابة'),
           ],
         ),
@@ -209,7 +209,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       backgroundColor: cs.surface,
       body: M3ContentBoundary(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(TashilSpacing.xl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -247,11 +247,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
               // 1. Metric / Security Summary Hero Cards
               _buildStatsRow(cs, theme),
-              const SizedBox(height: 24),
+              const SizedBox(height: TashilSpacing.xl),
 
               // 2. Registered Companies (Tenants) Management Card
               _buildTenantsSectionCard(cs, theme),
-              const SizedBox(height: 24),
+              const SizedBox(height: TashilSpacing.xl),
 
               // 3. Paginated (25/Page) Enterprise Security Audit Logs Panel
               Container(
@@ -325,7 +325,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               for (int i = 0; i < cards.length; i++) ...[
                 Expanded(child: cards[i]),
-                if (i < cards.length - 1) const SizedBox(width: 16),
+                if (i < cards.length - 1) const SizedBox(width: TashilSpacing.lg),
               ],
             ],
           );
@@ -333,8 +333,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
         final isPhone = constraints.maxWidth < 460;
         return Wrap(
-          spacing: 12,
-          runSpacing: 12,
+          spacing: TashilSpacing.md,
+          runSpacing: TashilSpacing.md,
           children: cards
               .map(
                 (c) => SizedBox(
@@ -383,10 +383,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 ),
                 child: Icon(icon, color: accentColor, size: 22),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHigh,
                     borderRadius: M3Shape.radiusSm,
@@ -412,25 +412,25 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               titleEn,
               style: tt.labelSmall?.copyWith(
                 color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: TashilSpacing.xs),
           Text(
             value,
             style: tt.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: cs.onSurface,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: TashilSpacing.xs),
           Text(
             titleAr,
             style: tt.bodySmall?.copyWith(
               color: cs.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -453,7 +453,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final filtered = _filteredTenants;
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(TashilSpacing.xl),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLowest,
         borderRadius: M3Shape.radiusLg,
@@ -464,8 +464,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         children: [
           // Section Header (Left English Title + Right Arabic Subtitle + Search + Action Group)
           Wrap(
-            spacing: 16,
-            runSpacing: 12,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -478,7 +478,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(TashilSpacing.sm),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
                             borderRadius: M3Shape.radiusSm,
@@ -493,7 +493,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         Text(
                           'Registered Companies & Portals',
                           style: tt.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: cs.onSurface,
                           ),
                         ),
@@ -505,13 +505,13 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     'إدارة الشركات المسجلة — كل شركة تدير سلاسل التجزئة الخاصة بها بشكل مستقل من داخل صفحة الرفع (Upload)',
                     style: tt.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
               Wrap(
-                spacing: 12,
+                spacing: TashilSpacing.md,
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -535,7 +535,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             : null,
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: TashilSpacing.md,
                           vertical: 10,
                         ),
                         filled: true,
@@ -573,7 +573,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              separatorBuilder: (_, __) => const SizedBox(height: TashilSpacing.md),
               itemBuilder: (context, index) {
                 return _buildTenantCardItem(filtered[index], cs, theme);
               },
@@ -604,7 +604,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 16,
+            spacing: TashilSpacing.lg,
             runSpacing: 14,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -627,7 +627,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           : 'T',
                       style: tt.titleMedium?.copyWith(
                         color: Colors.white,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -637,14 +637,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Wrap(
-                          spacing: 8,
+                          spacing: TashilSpacing.sm,
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               tenant.displayName,
                               style: tt.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurface,
                               ),
                             ),
@@ -666,9 +666,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: TashilSpacing.sm),
                         Wrap(
-                          spacing: 8,
+                          spacing: TashilSpacing.sm,
                           runSpacing: 6,
                           children: [
                             _buildChip(
@@ -756,11 +756,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: TashilSpacing.md),
 
           // Dedicated Portal URL Bar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8),
             decoration: BoxDecoration(
               color: cs.surfaceContainerLowest,
               borderRadius: M3Shape.radiusSm,
@@ -773,7 +773,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               child: Row(
                 children: [
                   Icon(Icons.link_rounded, size: 16, color: cs.primary),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: TashilSpacing.sm),
                   Text(
                     'Dedicated Portal URL:',
                     style: tt.labelSmall?.copyWith(
@@ -781,7 +781,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: SelectableText(
                       effectiveUrl,
@@ -833,7 +833,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     required Color fgColor,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: M3Shape.radiusSm,
@@ -945,7 +945,7 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 580.0),
         child: Padding(
-          padding: M3Spacing.pLg,
+          padding: TashilInsets.allXxl,
           child: SingleChildScrollView(
             child: Form(
               key: _formKey,
@@ -967,7 +967,7 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                           size: 24.0,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: TashilSpacing.md),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -975,7 +975,7 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                             Text(
                               'تعديل بيانات الشركة (${widget.tenant.slug})',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
@@ -1027,22 +1027,23 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                         ? 'يرجى إدخال بريد إلكتروني صالح'
                         : null,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: TashilSpacing.lg),
                   Text(
                     'لون الهوية البصرية (M3 Brand Seed):',
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: TashilSpacing.sm),
                   Wrap(
-                    spacing: 8.0,
-                    runSpacing: 8.0,
+                    spacing: TashilSpacing.sm,
+                    runSpacing: TashilSpacing.sm,
                     children: _presetColors.map((p) {
                       final c = TenantBrandSeeds.parseHexColor(p['hex']!)!;
                       final isSelected =
                           _selectedHex.toUpperCase() == p['hex']!.toUpperCase();
-                      return ChoiceChip(
+                      return FilterChip(
+                showCheckmark: false,
                         label: Text(p['name']!),
                         selected: isSelected,
                         avatar: CircleAvatar(backgroundColor: c, radius: 8.0),
@@ -1052,9 +1053,9 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: TashilSpacing.lg),
                   Container(
-                    padding: const EdgeInsets.all(12.0),
+                    padding: const EdgeInsets.all(TashilSpacing.md),
                     decoration: BoxDecoration(
                       color: cs.secondaryContainer.withValues(alpha: 0.35),
                       borderRadius: M3Shape.radiusSm,
@@ -1069,20 +1070,20 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                           size: 18.0,
                           color: cs.primary,
                         ),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Expanded(
                           child: Text(
                             'تتم إدارة وإدخال سلاسل التجزئة بشكل مستقل من قِبل الشركة نفسها داخل صفحة الرفع (Upload).',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: cs.onSurface,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: TashilSpacing.xl),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Directionality(
@@ -1231,7 +1232,7 @@ class _TenantProvisionWizardDialogState
           maxHeight: size.height * 0.88,
         ),
         child: Padding(
-          padding: M3Spacing.pLg,
+          padding: TashilInsets.allXxl,
           child: SingleChildScrollView(
             child: _createdResult != null
                 ? _buildSuccessSummaryCard(theme, colorScheme, currentSeed)
@@ -1271,7 +1272,7 @@ class _TenantProvisionWizardDialogState
                   size: 24.0,
                 ),
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1297,7 +1298,7 @@ class _TenantProvisionWizardDialogState
               ),
             ],
           ),
-          M3Spacing.gapMD,
+          TashilGap.xl,
           TextFormField(
             controller: _nameController,
             decoration: const InputDecoration(
@@ -1310,7 +1311,7 @@ class _TenantProvisionWizardDialogState
             validator: (v) =>
                 (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم الشركة' : null,
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           TextFormField(
             controller: _slugController,
             decoration: const InputDecoration(
@@ -1323,10 +1324,10 @@ class _TenantProvisionWizardDialogState
             validator: (v) =>
                 (v == null || v.trim().isEmpty) ? 'يرجى إدخال المعرف' : null,
           ),
-          M3Spacing.gapXS,
+          TashilGap.sm,
           Container(
             padding:
-                const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
               borderRadius: M3Shape.radiusSm,
@@ -1334,7 +1335,7 @@ class _TenantProvisionWizardDialogState
             child: Row(
               children: [
                 Icon(Icons.link_rounded, size: 16.0, color: currentSeed),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Text(
                     previewUrl,
@@ -1352,19 +1353,20 @@ class _TenantProvisionWizardDialogState
               ],
             ),
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Text(
             'لون الهوية والعلامة التجارية (M3 Brand Seed):',
             style: theme.textTheme.labelMedium,
           ),
-          M3Spacing.gapXS,
+          TashilGap.sm,
           Wrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
             children: _presetColors.map((p) {
               final c = TenantBrandSeeds.parseHexColor(p['hex']!)!;
               final isSelected = _selectedHex == p['hex'];
-              return ChoiceChip(
+              return FilterChip(
+                showCheckmark: false,
                 label: Text(p['name']!),
                 selected: isSelected,
                 avatar: CircleAvatar(backgroundColor: c, radius: 8.0),
@@ -1374,9 +1376,9 @@ class _TenantProvisionWizardDialogState
               );
             }).toList(),
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Container(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.all(TashilSpacing.md),
             decoration: BoxDecoration(
               color: colorScheme.secondaryContainer.withValues(alpha: 0.35),
               borderRadius: M3Shape.radiusSm,
@@ -1391,20 +1393,20 @@ class _TenantProvisionWizardDialogState
                   size: 18.0,
                   color: colorScheme.primary,
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Text(
                     'يقوم مسؤول الشركة بإدخال وإدارة سلاسل التجزئة الخاصة بشركته مباشرة من داخل صفحة الرفع (Upload).',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           TextFormField(
             controller: _emailController,
             decoration: const InputDecoration(
@@ -1417,7 +1419,7 @@ class _TenantProvisionWizardDialogState
                 ? 'يرجى إدخال بريد إلكتروني صالح'
                 : null,
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           TextFormField(
             controller: _passwordController,
             decoration: InputDecoration(
@@ -1436,7 +1438,7 @@ class _TenantProvisionWizardDialogState
               border: const OutlineInputBorder(),
             ),
           ),
-          M3Spacing.gapLG,
+          TashilGap.xxl,
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Directionality(
@@ -1476,7 +1478,7 @@ class _TenantProvisionWizardDialogState
       children: [
         Center(
           child: Container(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(TashilSpacing.lg),
             decoration: BoxDecoration(
               color: Colors.green.withValues(alpha: 0.12),
               shape: BoxShape.circle,
@@ -1488,7 +1490,7 @@ class _TenantProvisionWizardDialogState
             ),
           ),
         ),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         Center(
           child: Text(
             'تم تجهيز بوابة ${res.tenant.displayName} بنجاح!',
@@ -1506,9 +1508,9 @@ class _TenantProvisionWizardDialogState
             ),
           ),
         ),
-        M3Spacing.gapMD,
+        TashilGap.xl,
         Container(
-          padding: M3Spacing.pMd,
+          padding: TashilInsets.allXl,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusMd,
@@ -1545,7 +1547,7 @@ class _TenantProvisionWizardDialogState
             ],
           ),
         ),
-        M3Spacing.gapLG,
+        TashilGap.xxl,
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: M3ActionButtonGroup(
@@ -1642,7 +1644,7 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
       title: Row(
         children: [
           Icon(Icons.lock_reset_rounded, color: colorScheme.error),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Expanded(
             child: Text(
               'إعادة تعيين كلمة المرور: ${widget.tenant.displayName}',
@@ -1662,10 +1664,10 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
               'سيتم توليد كلمة مرور جديدة صالحة للاستخدام الفوري لمسؤول الحساب (${widget.tenant.adminEmail}):',
               style: theme.textTheme.bodyMedium,
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             if (_newPassword != null) ...[
               Container(
-                padding: M3Spacing.pMd,
+                padding: TashilInsets.allXl,
                 decoration: BoxDecoration(
                   color: Colors.green.withValues(alpha: 0.1),
                   borderRadius: M3Shape.radiusSm,
@@ -1702,7 +1704,7 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
                   ],
                 ),
               ),
-              M3Spacing.gapSM,
+              TashilGap.lg,
             ],
           ],
         ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/m3_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Contact-admin note for password recovery.
 ///
@@ -36,7 +36,7 @@ class ForgotPasswordDialog extends StatelessWidget {
       title: Row(
         children: [
           Icon(Icons.lock_reset_rounded, color: colorScheme.primary),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Expanded(
             child: Text(
               isArabic ? 'استعادة كلمة المرور' : 'Password recovery',

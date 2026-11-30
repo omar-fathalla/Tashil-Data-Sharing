@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/widgets/m3_button.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// TenantSecurityGuard enforces strict Zero Cross-Tenant Leakage.
 /// If an authenticated user from 'adeco' attempts to access 'unilever' data,
@@ -47,7 +47,7 @@ class TenantSecurityGuard extends StatelessWidget {
         backgroundColor: colorScheme.surface,
         body: Center(
           child: Padding(
-            padding: M3Spacing.pLg,
+            padding: TashilInsets.allXxl,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500.0),
               child: Card(
@@ -58,12 +58,12 @@ class TenantSecurityGuard extends StatelessWidget {
                   side: BorderSide(color: colorScheme.error),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(32.0),
+                  padding: const EdgeInsets.all(TashilSpacing.xxl),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(16.0),
+                        padding: const EdgeInsets.all(TashilSpacing.lg),
                         decoration: BoxDecoration(
                           color: colorScheme.error.withOpacity(0.15),
                           shape: BoxShape.circle,
@@ -74,7 +74,7 @@ class TenantSecurityGuard extends StatelessWidget {
                           color: colorScheme.error,
                         ),
                       ),
-                      M3Spacing.gapMD,
+                      TashilGap.xl,
                       Text(
                         'حاجز أمني صارم (RLS Breach Detected)',
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -83,13 +83,13 @@ class TenantSecurityGuard extends StatelessWidget {
                         ),
                         textAlign: TextAlign.center,
                       ),
-                      M3Spacing.gapSM,
+                      TashilGap.lg,
                       Text(
                         'أنت مسجل حالياً كمسؤول بشركة ($userTenant) ولا تملك صلاحية الوصول إلى بوابة شركة ($portalTenant).',
                         style: theme.textTheme.bodyMedium,
                         textAlign: TextAlign.center,
                       ),
-                      M3Spacing.gapSM,
+                      TashilGap.lg,
                       Text(
                         'لحماية خصوصية شركاء التجزئة وسرية بيانات المبيعات، يتم حظر هذا الطلب فوراً وفق معايير الأمان المعتمدة.',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -97,7 +97,7 @@ class TenantSecurityGuard extends StatelessWidget {
                         ),
                         textAlign: TextAlign.center,
                       ),
-                      M3Spacing.gapLG,
+                      TashilGap.xxl,
                       M3Button.primary(
                         label: 'العودة إلى بوابة شركتك ($userTenant)',
                         icon: Icons.security_rounded,

@@ -14,6 +14,7 @@
 | 8 | CPFR | PR 3-cpfr |
 | 9 | Trade Marketing، Compare | PR 3-tm-compare |
 | 10 | Upload | PR 3-upload |
+| 11 | Auth، Super Admin، User profile dialog | PR 3-auth-admin |
 
 ## Returns (pilot)
 
@@ -124,3 +125,14 @@
 ### مؤجل
 - حوارات الرفع الحرجة (تأكيد الاعتماد والحفظ، حذف الشيت، تعديل سلسلة، تسجيل سلسلة، اختيار هدف Sell-In، تأكيدات `upload_checks`): كلها فيها عناوين بأيقونة/Row ومحتوى مخصص. محتاجة `TashilDialog` بدعم `titleWidget` + محتوى نموذج.
 - `preupload_fix_list` (`Card.outlined` بلون مخصص).
+
+## Auth و Super Admin و User profile
+
+- ملفات `auth` (دخول الشركة، دخول السوبر أدمن، نسيت كلمة المرور، ملف المستخدم، security guard) و`super_admin` (الشاشة، سجل التدقيق، بطاقة النسخة): مسافات وأوزان بالـ codemod.
+- `ChoiceChip` (اختيار لون الهوية، موضعين في Super Admin) بقى `FilterChip(showCheckmark: false)`، زي ما `TashilFilterChipGroup` بيبنيه. الأفاتار لونه swatch فمش بنستخدم المجموعة الجاهزة (أيقونة بس).
+- التغيير المرئي: أوزان الخط أخف شوية؛ شرائح لون الهوية بتتبدّل شكلها من choice chip لـ filter chip بدون علامة اختيار.
+
+### مؤجل
+- حقول الدخول (`TextField`) → `TashilTextField` (محتاجة تحقق من الـ autofill وكتابة كلمة السر).
+- `UserProfileDialog` و`ForgotPasswordDialog` → `TashilDialog` (محتاجين `titleWidget` + محتوى نموذج).
+- `system_version_card` (`Card.outlined` بحدود مخصصة).
