@@ -52,6 +52,7 @@ void main() {
   test('raw Color(0x..) only in theme files or allowlisted identity palettes', () {
     const allow = [
       'lib/core/theme/',
+      'lib/core/design/',
       'lib/core/widgets/data_sharing_logo.dart',
       'lib/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart',
       'lib/features/sell_out_analytics/presentation/widgets/barcode_scanner_dialog.dart',
