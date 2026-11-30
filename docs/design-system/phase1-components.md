@@ -5,7 +5,7 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 | PR | المحتوى | الحالة |
 | --- | --- | --- |
 | 1a | `TashilConnectedButtonGroup` (بديل `SegmentedButton`)، `TashilButtonGroup` (standard)، `TashilFilterChipGroup`، `TashilStatusTag` | هذا الـ PR |
-| 1b | حوارات وأوراق (`showTashilDialog`، `FormDialog`)، حالات فاضي/خطأ/تحميل، banner | لاحقًا |
+| 1b | حوارات وأوراق (`showTashilDialog`، `TashilFormDialog`، `showTashilChoiceDialog`، bottom/side sheet)، حالات فاضي/خطأ/تحميل/skeleton، `TashilBanner` | PR 1b |
 | 1c | حقول (`TashilTextField`، `TashilSearch`، `DateField`)، كروت | لاحقًا |
 | 1d | `TashilDataTable` وخلايا الأرقام و`MoneyText` | لاحقًا |
 
@@ -21,3 +21,13 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 1. الدليل بيقول زوايا داخلية 8dp لكن قرار F1 بيقول pill. التطبيق على `pill`، والدليل متاح في Playground.
 2. شكل `SegmentedButton` القديم كان بيتمدد لعرض الحاوية كلها (مثلاً فلتر Pricing)، والجديد بياخد عرض محتواه.
 3. `ChoiceChip` و`SegmentedButton` المباشرين في الصفحات لسه موجودين وبيتنقلوا في Phase 3 صفحة صفحة (OOS مستثناة).
+
+## PR 1b
+
+- **`showTashilDialog` / `TashilDialog`**: نقطة دخول واحدة، عرض أقصى 560dp، Esc والـ barrier بيقفلوا (`barrierDismissible: false` أثناء الحفظ). الجسم بيعمل scroll لو طويل.
+- **`showTashilConfirmDialog`** (زرار التأكيد بيسمّي الفعل، و`danger` بيستخدم errorContainer)، **`showTashilChoiceDialog<T>`** (اختيار واحد من قايمة قصيرة، بدل `RadioListTile` المهمل)، **`TashilFormDialog`** (فورم + حفظ غير متزامن: الأزرار بتتعطل، spinner، الـ Esc متقفل، `formKey` للتحقق، `onSubmit` يرجّع true للإغلاق).
+- **`showTashilBottomSheet`** (عرض أقصى 640dp، drag handle، safe area، لوحة المفاتيح) و**`showTashilSideSheet`** (من حافة النهاية، 360dp، حركة emphasized، fade لو reduced motion، وعلى compact بيبقى bottom sheet).
+- **`TashilEmptyState` / `TashilErrorState` / `TashilLoadingState` / `TashilSkeleton`**: نفس شكل `M3*` بالظبط (أيقونة 48dp وفراغات من `TashilSpacing`) مع إضافة `liveRegion` للخطأ والتحميل. `M3EmptyState` و`M3ErrorState` و`M3LoadingState` و`M3SkeletonBox` و`M3ConfirmDialog` بيفوّضوا للجديد.
+- **`TashilBanner`**: حالة مستمرة (success/warning/info/error) بألوان `TashilSemanticColors`، أيقونة افتراضية لكل tone، إجراء وإغلاق اختياريين، live region. `M3ErrorBanner` ما اتلمسش.
+
+**مفيش تغيير مرئي** في الصفحات الحالية (اختبارات M3 كلها عدّت من غير تعديل). لسه 92 استدعاء `showDialog`/`AlertDialog` في الصفحات، وبيتنقلوا مع كل صفحة في Phase 3.

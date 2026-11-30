@@ -45,10 +45,12 @@ void main() {
         await tester.pumpAndSettle();
 
         final tabs = tester.widgetList<Tab>(find.byType(Tab)).length;
-        expect(tabs, 6);
+        expect(tabs, 7);
         for (var i = 0; i < tabs; i++) {
           await tester.tap(find.byType(Tab).at(i));
-          await tester.pumpAndSettle();
+          // Not pumpAndSettle: the loading-state sample spins forever.
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.pump(const Duration(milliseconds: 600));
           expect(tester.takeException(), isNull, reason: 'tab $i');
         }
       });

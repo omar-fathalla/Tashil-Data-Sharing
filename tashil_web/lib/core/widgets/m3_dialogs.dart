@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../design/components/tashil_dialogs.dart';
+
 /// Shared confirm dialog: cancel [TextButton] + confirm filled or danger tonal.
+/// Kept for existing callers; renders a [TashilConfirmDialog].
 class M3ConfirmDialog extends StatelessWidget {
   const M3ConfirmDialog({
     super.key,
@@ -27,46 +30,23 @@ class M3ConfirmDialog extends StatelessWidget {
     String cancelLabel = 'إلغاء',
     bool danger = false,
   }) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => M3ConfirmDialog(
+    return showTashilConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      danger: danger,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => TashilConfirmDialog(
         title: title,
         message: message,
         confirmLabel: confirmLabel,
         cancelLabel: cancelLabel,
         danger: danger,
-        onConfirm: () => Navigator.of(ctx).pop(true),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return AlertDialog(
-      title: Text(title, style: theme.textTheme.headlineSmall),
-      content: Text(message, style: theme.textTheme.bodyMedium),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelLabel),
-        ),
-        if (danger)
-          FilledButton.tonal(
-            style: FilledButton.styleFrom(
-              backgroundColor: cs.errorContainer,
-              foregroundColor: cs.onErrorContainer,
-            ),
-            onPressed: onConfirm ?? () => Navigator.of(context).pop(true),
-            child: Text(confirmLabel),
-          )
-        else
-          FilledButton(
-            onPressed: onConfirm ?? () => Navigator.of(context).pop(true),
-            child: Text(confirmLabel),
-          ),
-      ],
-    );
-  }
+        onConfirm: onConfirm,
+      );
 }
