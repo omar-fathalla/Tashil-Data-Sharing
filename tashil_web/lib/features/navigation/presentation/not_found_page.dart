@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/m3_spacing.dart';
 import '../../../core/widgets/m3_button.dart';
 import '../../../core/widgets/m3_states.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// In-shell page for an unknown `/{tenant}/{slug}` path. The sidebar
 /// stays visible; [onBackToDashboard] returns to the Dashboard route.
@@ -28,7 +28,7 @@ class NotFoundPage extends StatelessWidget {
           message:
               'الرابط اللي فتحته مش موجود في النظام. تقدر ترجع للوحة القيادة وتختار الصفحة من القائمة.',
           action: Padding(
-            padding: const EdgeInsets.only(top: M3Spacing.xs),
+            padding: const EdgeInsets.only(top: TashilSpacing.sm),
             child: M3Button(
               key: const ValueKey('not_found_back_to_dashboard'),
               label: 'الرجوع للوحة القيادة',

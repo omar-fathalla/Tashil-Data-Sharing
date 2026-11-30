@@ -525,7 +525,7 @@ class _AppShellState extends State<AppShell> {
               children: [
                 // Left: Logo + Tashil Data Sharing + Company Adeco in English only
                 const DataSharingLogo(size: 32.0, showShadow: false),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -536,7 +536,7 @@ class _AppShellState extends State<AppShell> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -547,7 +547,7 @@ class _AppShellState extends State<AppShell> {
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: M3FontSize.labelSmall,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
