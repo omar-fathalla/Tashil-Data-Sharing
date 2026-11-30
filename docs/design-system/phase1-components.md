@@ -7,7 +7,7 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 | 1a | `TashilConnectedButtonGroup` (بديل `SegmentedButton`)، `TashilButtonGroup` (standard)، `TashilFilterChipGroup`، `TashilStatusTag` | هذا الـ PR |
 | 1b | حوارات وأوراق (`showTashilDialog`، `TashilFormDialog`، `showTashilChoiceDialog`، bottom/side sheet)، حالات فاضي/خطأ/تحميل/skeleton، `TashilBanner` | PR 1b |
 | 1c | حقول (`TashilTextField`، `TashilSearchField`، `TashilDateField`)، كروت (`TashilCard`) | PR 1c |
-| 1d | `TashilDataTable` وخلايا الأرقام و`MoneyText` | لاحقًا |
+| 1d | `TashilDataTable` وخلايا الأرقام و`TashilMoneyText` | PR 1d |
 
 ## PR 1a
 
@@ -41,3 +41,11 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 - **`TashilCard`**: `filled` / `outlined` / `elevated` بزوايا 12dp وحشو 16dp. مع `onTap` بتبقى زرار كامل (ink + semantics). `M3Card` بيفوّض له بنفس المقاسات القديمة.
 
 **مفيش تغيير مرئي** في الصفحات الحالية. `M3TextField` مالوش استخدامات فمش اتلمس. حقول `TextField`/`TextFormField` المباشرة في الصفحات بتتنقل في Phase 3.
+
+## PR 1d
+
+- **`TashilDataTable`** (C-24، للتقارير بس): `DataTable` بنفس الثيم داخل سطح outlined بزوايا 12dp وscroll أفقي (`TableScrollContainer`)، كثافة `comfortable` (48dp) أو `compact` (36 إلى 40dp، 40dp للهيدر). `emptyState` و`isLoading` اختياريين؛ من غيرهم الجدول الفاضي بيعرض الهيدر زي ما كان، فمفيش تغيير مرئي. `semanticsLabel` بيجمّع الجدول. `M3DataTable` بيفوّض له بنفس الأبعاد.
+- **`TashilTableCells`**: `column` و`text` و`number` (أرقام جدولية، سطر واحد) و`money` و`status` (`TashilStatusTag`)، عشان كل الأعمدة تتفق على المحاذاة والأرقام. الافتراضي لسه **توسيط** (قاعدة الاتساق القديمة في Sell-Out/TM)، والمحاذاة تتغيّر بـ `align`. الدليل بيقول أرقام الأعمدة لليمين؛ ده قرار للمراجعة قبل Phase 3.
+- **`TashilMoneyText`**: مبلغ EGP بأرقام جدولية على سطر واحد، العلامة السالبة بتفضل على يسار الأرقام في RTL (نفس `CurrencyFormatter`)، `fromPiastres` للقيم من الـ API، `negativeIsError` بيلوّن الخسارة، و`display: compact` للـ KPI.
+
+**مفيش تغيير مرئي** في الصفحات الحالية. الجداول المباشرة بـ `DataTable` (Sell-Out وPricing وData Quality وغيرها) و`AtomicNumericText` بيتنقلوا في Phase 3 صفحة صفحة. لسه مأجّل: قواعد نص `M3Feedback` (وزن w600 في السناك بار) هتتعالج مع شريط الإشعارات.

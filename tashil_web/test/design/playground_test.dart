@@ -45,7 +45,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final tabs = tester.widgetList<Tab>(find.byType(Tab)).length;
-        expect(tabs, 8);
+        expect(tabs, 9);
         for (var i = 0; i < tabs; i++) {
           await tester.tap(find.byType(Tab).at(i));
           // Not pumpAndSettle: the loading-state sample spins forever.

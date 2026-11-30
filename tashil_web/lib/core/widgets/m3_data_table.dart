@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../theme/m3_shape.dart';
-import 'table_scroll_container.dart';
 
-/// Shared M3 data table: a themed [DataTable] (see `dataTableTheme`) inside an
-/// outlined container with horizontal scrolling via [TableScrollContainer].
+import '../design/components/tashil_data_table.dart';
+
+/// Shared M3 data table. Kept for existing callers; renders a
+/// [TashilDataTable] with the same container, scrolling and row heights.
 class M3DataTable extends StatelessWidget {
   const M3DataTable({
     super.key,
@@ -29,28 +29,17 @@ class M3DataTable extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final table = DataTable(
-      columns: columns,
-      rows: rows,
-      sortColumnIndex: sortColumnIndex,
-      sortAscending: sortAscending,
-      showCheckboxColumn: showCheckboxColumn,
-      dataRowMinHeight: compact ? 36.0 : null,
-      dataRowMaxHeight: compact ? 40.0 : null,
-      headingRowHeight: compact ? 40.0 : null,
-    );
-    return TableScrollContainer(
-      title: title,
-      subtitle: subtitle,
-      trailing: trailing,
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: M3Shape.radiusMd,
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: table,
-    );
-  }
+  Widget build(BuildContext context) => TashilDataTable(
+        columns: columns,
+        rows: rows,
+        title: title,
+        subtitle: subtitle,
+        trailing: trailing,
+        sortColumnIndex: sortColumnIndex,
+        sortAscending: sortAscending,
+        showCheckboxColumn: showCheckboxColumn,
+        density: compact
+            ? TashilTableDensity.compact
+            : TashilTableDensity.comfortable,
+      );
 }
