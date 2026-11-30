@@ -9,7 +9,7 @@ import '../../../core/design/components/tashil_sheets.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/theme/m3_shape.dart';
 import 'package:flutter/services.dart';
-import '../../../../core/layout/window_size_classes.dart';
+import '../../../../core/design/layout.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_motion.dart';
@@ -308,7 +308,6 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final layout = M3Layout.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     // Shell direction is derived from the locale (see shellTextDirectionFor).
@@ -397,12 +396,17 @@ class _AppShellState extends State<AppShell> {
       ),
     );
 
-    // 1. Desktop Experience (Expanded, Large, Extra Large >= 840dp)
-    if (layout.isDesktop) {
-      // Stack (not Row): sidebar is painted/hit-tested above clipped content
-      // so page overflow or web flt-semantics from Pricing (etc.) cannot
-      // swallow the Compare row. Fade-through outgoing pages stay IgnorePointer.
-      const sidebarWidth = 250.0;
+    // Rail (>= 600dp): collapsed 96dp below 840dp, extended 240dp from 840dp
+    // (guide 4.8 allows the extended rail on expanded windows, and the 13
+    // destinations plus section labels only fit a 800dp-high window there). Stack (not Row): the rail is painted and hit-tested
+    // above clipped content, so page overflow or web flt-semantics from
+    // Pricing (etc.) cannot swallow the Compare row. Fade-through outgoing
+    // pages stay IgnorePointer.
+    final navMode =
+        TashilLayout.of(context).navigationMode(allowExtended: true);
+    if (navMode != TashilNavigationMode.bottomBar) {
+      final extended = navMode == TashilNavigationMode.railExtended;
+      final railWidth = extended ? DesktopSidebar.width : NarrowSidebar.width;
       return Scaffold(
         body: Directionality(
           textDirection: shellDirection,
@@ -411,7 +415,7 @@ class _AppShellState extends State<AppShell> {
             children: [
               Positioned(
                 left: 0,
-                right: sidebarWidth,
+                right: railWidth,
                 top: 0,
                 bottom: 0,
                 child: Directionality(
@@ -431,69 +435,44 @@ class _AppShellState extends State<AppShell> {
                 right: 0,
                 top: 0,
                 bottom: 0,
-                width: sidebarWidth,
+                width: railWidth,
                 // Opaque web flt-semantics strip (same pattern as dialogs /
                 // bottom sheets): when automation forces ensureSemantics(),
-                // Pricing chips near Compare's Y must not steal sidebar hits.
+                // Pricing chips near Compare's Y must not steal rail hits.
                 child: Semantics(
                   container: true,
                   explicitChildNodes: true,
                   hitTestBehavior: SemanticsHitTestBehavior.opaque,
-                  child: DesktopSidebar(
-                    selectedIndex: _navHighlightIndex ?? -1,
-                    onDestinationSelected: (index) => _selectPage(index),
-                    activeTenant: widget.activeTenant,
-                    currentUser: widget.apiClient.currentUser,
-                    tenantLogoUrl:
-                        widget.apiClient.currentTenantProfile?.logoUrl,
-                    onTenantChanged: widget.onTenantChanged,
-                    onOpenProfile: _openUserProfile,
-                    onNavigateToAdmin: widget.onNavigateToAdmin,
-                    isSuperAdmin:
-                        widget.apiClient.currentUser?.isSuperAdmin == true,
-                  ),
+                  child: extended
+                      ? DesktopSidebar(
+                          selectedIndex: _navHighlightIndex ?? -1,
+                          onDestinationSelected: (index) => _selectPage(index),
+                          activeTenant: widget.activeTenant,
+                          currentUser: widget.apiClient.currentUser,
+                          tenantLogoUrl:
+                              widget.apiClient.currentTenantProfile?.logoUrl,
+                          onTenantChanged: widget.onTenantChanged,
+                          onOpenProfile: _openUserProfile,
+                          onNavigateToAdmin: widget.onNavigateToAdmin,
+                          isSuperAdmin:
+                              widget.apiClient.currentUser?.isSuperAdmin ==
+                                  true,
+                        )
+                      : NarrowSidebar(
+                          selectedRouteIndex: _navHighlightIndex,
+                          onDestinationSelected: _selectPage,
+                          activeTenant: widget.activeTenant,
+                          tenantLogoUrl:
+                              widget.apiClient.currentTenantProfile?.logoUrl,
+                          onOpenProfile: _openUserProfile,
+                          onNavigateToAdmin: widget.onNavigateToAdmin,
+                          onLogout: widget.onLogout,
+                          isSuperAdmin:
+                              widget.apiClient.currentUser?.isSuperAdmin ==
+                                  true,
+                        ),
                 ),
               ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // 2. Medium (600–839dp) — narrow sidebar. Section headers are dividers.
-    if (layout.isMedium) {
-      final rail = NarrowSidebar(
-        selectedRouteIndex: _navHighlightIndex,
-        onDestinationSelected: _selectPage,
-        activeTenant: widget.activeTenant,
-        tenantLogoUrl: widget.apiClient.currentTenantProfile?.logoUrl,
-        onOpenProfile: _openUserProfile,
-        onNavigateToAdmin: widget.onNavigateToAdmin,
-        onLogout: widget.onLogout,
-        isSuperAdmin: widget.apiClient.currentUser?.isSuperAdmin == true,
-      );
-      return Scaffold(
-        body: Directionality(
-          textDirection: shellDirection,
-          child: Row(
-            textDirection: TextDirection.ltr,
-            children: [
-              Expanded(
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: ColoredBox(
-                    color: colorScheme.surface,
-                    child: ClipRect(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: currentScreen,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const VerticalDivider(thickness: 1, width: 1),
-              rail,
             ],
           ),
         ),
