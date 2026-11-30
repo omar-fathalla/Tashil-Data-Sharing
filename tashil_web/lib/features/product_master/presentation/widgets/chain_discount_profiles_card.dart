@@ -9,6 +9,8 @@ import '../../data/chain_discount_repository.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../../core/widgets/m3_wrap_text.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// «آخر تحديث» cell: calendar date only (`yyyy-MM-dd`), never email or time.
 String formatChainDiscountUpdatedAt(DateTime? at) {
@@ -101,7 +103,7 @@ class ChainDiscountProfilesCard extends StatelessWidget {
           Row(
             children: [
               Icon(AppIcons.discount, color: cs.primary),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,7 +137,7 @@ class ChainDiscountProfilesCard extends StatelessWidget {
                   style: theme.textTheme.labelMedium
                       ?.copyWith(color: cs.onSurfaceVariant)),
             ),
-          const SizedBox(height: 12.0),
+          const SizedBox(height: TashilSpacing.md),
           if (loading || saving) const LinearProgressIndicator(),
           if (error != null && !loading)
             Padding(
@@ -394,22 +396,14 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
   }
 
   Future<void> _confirmDelete() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('حذف إعدادات السلسلة'),
-        content: Text(
-            'سيتم حذف إعدادات «${widget.existing!.chain}» والعودة للافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-              key: const ValueKey('chain_discount_confirm_delete_btn'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حذف')),
-        ],
-      ),
+    final ok = await showTashilConfirmDialog(
+      context,
+      title: 'حذف إعدادات السلسلة',
+      message:
+          'سيتم حذف إعدادات «${widget.existing!.chain}» والعودة للافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).',
+      confirmLabel: 'حذف',
+      danger: true,
+      confirmKey: const ValueKey('chain_discount_confirm_delete_btn'),
     );
     if (ok == true && mounted && !_closing) {
       _closing = true;
@@ -436,7 +430,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LinearProgressIndicator(),
-          SizedBox(height: 8.0),
+          SizedBox(height: TashilSpacing.sm),
           Text('جاري تحميل السلاسل…'),
         ],
       );
@@ -548,7 +542,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _chainPicker(theme),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               TextField(
                 key: const ValueKey('chain_discount_vat_field'),
                 controller: _vat,
@@ -558,7 +552,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
                 decoration: const InputDecoration(
                     labelText: 'الضريبة %', border: OutlineInputBorder()),
               ),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               TextField(
                 key: const ValueKey('chain_discount_invoice_field'),
                 controller: _inv,
@@ -568,7 +562,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
                 decoration: const InputDecoration(
                     labelText: 'خصم الفاتورة %', border: OutlineInputBorder()),
               ),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               TextField(
                 key: const ValueKey('chain_discount_additional_field'),
                 controller: _add,

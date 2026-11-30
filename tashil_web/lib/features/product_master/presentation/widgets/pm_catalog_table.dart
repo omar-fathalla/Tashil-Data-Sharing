@@ -10,6 +10,7 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Catalog columns in reading order (RTL: first = rightmost).
 enum PmCatalogColumn {
@@ -276,7 +277,7 @@ class PmCatalogTable {
               children: [
                 Icon(Icons.search_off_rounded,
                     size: 48, color: cs.onSurfaceVariant),
-                const SizedBox(height: 12),
+                const SizedBox(height: TashilSpacing.md),
                 Text('لا توجد أصناف مطابقة لمعايير البحث الحالية',
                     style: Theme.of(context).textTheme.titleMedium),
               ],
@@ -513,7 +514,7 @@ class _Row extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: cs.onSurface,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         );

@@ -10,6 +10,7 @@
 | 4 | Dashboard (executive) | PR 3-dashboard |
 | 5 | Pricing | PR 3-pricing |
 | 6 | Sell-Out، Sell-In، Targets | PR 3-sell-out-in |
+| 7 | Product Master | PR 3-product-master |
 
 ## Returns (pilot)
 
@@ -80,3 +81,14 @@
 - الكروت المخصصة (`Card` بسطح خاص) وجداول Sell-Out/Sell-In → `TashilDataTable` (الجداول virtualized وفيها sticky columns فمحتاجة PR لوحدها).
 - شارة `target_status_pill` → `TashilStatusTag`.
 - الحوارات في Targets (`showDialog`) → `showTashilDialog`.
+
+## Product Master
+
+- مسافات وأوزان بالـ codemod في `product_master_screen.dart` و`pm_catalog_table.dart` و`chain_discount_profiles_card.dart`.
+- حوارا التأكيد (حذف شيت الأسعار، حذف إعدادات السلسلة) بقوا `showTashilConfirmDialog` (نمط danger). أضفنا `confirmKey` اختياري لـ `TashilConfirmDialog` عشان الاختبارات تلاقي زر التأكيد بنفس المفتاح (`chain_discount_confirm_delete_btn`).
+- التغيير المرئي: حوار حذف الشيت بقى بشكل `TashilDialog` (من غير أيقونة الحذف الكبيرة) وزر التأكيد tonal-error.
+
+### مؤجل
+- حوارات النماذج (إضافة/تعديل صنف، عرض الفروقات) لسه `showDialog` لأنها فيها حقول؛ هتتحول لما `TashilDialog` يدعم محتوى نموذج بالكامل.
+- فلاتر القائمة (`_PmFilterMenuChip`) نمط menu-chip خاص بالصفحة.
+- جدول الكارتة (`pm_catalog_table`) → `TashilDataTable`.

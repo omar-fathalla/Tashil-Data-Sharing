@@ -28,6 +28,8 @@ import '../../../../core/widgets/m3_search_field.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
 import '../../../../core/widgets/m3_wrap_text.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// Adeco Canonical Product Master & Official Price List Screen (`كارتة الأصناف والأسعار`).
 /// Provides:
@@ -377,39 +379,13 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
 
   Future<void> _handleDeleteProductMasterSheet(
       ArchivedExcelFileModel file) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          icon: Icon(
-            Icons.delete_forever_rounded,
-            color: Theme.of(ctx).colorScheme.error,
-            size: 36,
-          ),
-          title: const Text(
-            'حذف شيت الأسعار وإلغاء تأثيراته',
-            style: TextStyle(fontWeight: FontWeight.w900),
-          ),
-          content: Text(
-            'هل أنت متأكد من حذف الملف ${quotedLtr(file.fileName)}؟\nسيتم إزالة جميع تحديثات الأسعار والأصناف التي تمت من خلال هذا الشيت والرجوع تلقائياً إلى النسخة السابقة.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: const Text('تأكيد الحذف واسترجاع الأسعار'),
-            ),
-          ],
-        ),
-      ),
+    final confirmed = await showTashilConfirmDialog(
+      context,
+      title: 'حذف شيت الأسعار وإلغاء تأثيراته',
+      message:
+          'هل أنت متأكد من حذف الملف ${quotedLtr(file.fileName)}؟\nسيتم إزالة جميع تحديثات الأسعار والأصناف التي تمت من خلال هذا الشيت والرجوع تلقائياً إلى النسخة السابقة.',
+      confirmLabel: 'تأكيد الحذف واسترجاع الأسعار',
+      danger: true,
     );
     if (confirmed != true || !mounted) return;
 
@@ -470,7 +446,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
             title: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.all(TashilSpacing.sm),
                   decoration: BoxDecoration(
                     color: M3Palette.teal.withValues(alpha: 0.14),
                     borderRadius: M3Shape.radiusSm,
@@ -489,7 +465,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                       const Text(
                         'ملخص مقارنة الشيت الجديد (AI Price Diff Summary)',
                         style: TextStyle(
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           fontSize: M3FontSize.bodyMediumLargePlus,
                         ),
                       ),
@@ -545,14 +521,14 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                     ],
                   ),
                   if (diff != null && diff.topChangedItems.isNotEmpty) ...[
-                    const SizedBox(height: 16.0),
+                    const SizedBox(height: TashilSpacing.lg),
                     Text(
                       'أبرز التغيرات السعرية المكتشفة:',
                       style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 8.0),
+                    const SizedBox(height: TashilSpacing.sm),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 210),
                       child: SingleChildScrollView(
@@ -570,7 +546,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10.0,
-                                  vertical: 8.0,
+                                  vertical: TashilSpacing.sm,
                                 ),
                                 decoration: BoxDecoration(
                                   color: cs.surfaceContainerLow,
@@ -587,7 +563,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                                       size: 16,
                                       color: badgeColor,
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     Expanded(
                                       child: M3WrapText(
                                         '[${item.itemCode}] ${item.officialName}',
@@ -598,12 +574,12 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8.0),
+                                    const SizedBox(width: TashilSpacing.sm),
                                     if (item.direction == 'new')
                                       Text(
                                         'صنف جديد (${_currFmt.format(item.newUnitPriceIncl)} ج.م)',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w700,
                                           fontSize: M3FontSize.labelSmallPlus,
                                           color: badgeColor,
                                         ),
@@ -612,7 +588,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                                       Text(
                                         '${_currFmt.format(item.oldUnitPriceIncl)} ← ${_currFmt.format(item.newUnitPriceIncl)} ج.م (${CurrencyFormatter.formatSignedPct(item.diffPct)})',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w700,
                                           fontSize: M3FontSize.labelSmallPlus,
                                           color: badgeColor,
                                         ),
@@ -664,7 +640,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
   }) {
     return Container(
       width: 125,
-      padding: const EdgeInsets.all(12.0),
+      padding: const EdgeInsets.all(TashilSpacing.md),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: M3Shape.radiusMd,
@@ -678,7 +654,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
           Text(
             _intFmt.format(count),
             style: TextStyle(
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               fontSize: M3FontSize.titleMediumPlus,
               color: color,
             ),
@@ -766,7 +742,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildPageHeader(),
-              const SizedBox(height: 16.0),
+              const SizedBox(height: TashilSpacing.lg),
               M3ErrorBanner(
                 title: 'تعذّر تحميل كارتة الأصناف والأسعار',
                 message: 'حاول مرة أخرى بعد قليل، أو ارفع شيت أسعار محدّث.',
@@ -805,7 +781,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildPageHeader(),
-                    const SizedBox(height: 16.0),
+                    const SizedBox(height: TashilSpacing.lg),
                     _buildTabBar(theme, cs, filtered.length),
                   ],
                 ),
@@ -980,7 +956,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                   child: _buildCatalogToolbar(
                       theme, cs, summary, filtered, tableWidth, visible),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 16.0)),
+                const SliverToBoxAdapter(child: SizedBox(height: TashilSpacing.lg)),
                 DecoratedSliver(
                   key: const ValueKey('pm_catalog_tonal_surface'),
                   decoration: BoxDecoration(
@@ -1070,7 +1046,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
               ),
             ),
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           Expanded(
             child: SingleChildScrollView(
               key: const ValueKey('pm_catalog_filter_chips'),
@@ -1078,25 +1054,25 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
               child: Row(
                 children: [
                   for (var i = 0; i < chips.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8.0),
+                    if (i > 0) const SizedBox(width: TashilSpacing.sm),
                     chips[i],
                   ],
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           _buildColumnsMenu(tableWidth, visible),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           IconButton(
             key: const ValueKey('product_master_export_csv_btn'),
             icon: const Icon(Icons.download_rounded),
             tooltip: 'تصدير CSV',
             onPressed: filtered.isEmpty ? null : _exportFilteredCatalogToCsv,
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           _buildCatalogOverflowMenu(summary),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           FilledButton.icon(
             key: const ValueKey('product_master_add_sku_btn'),
             onPressed: () => _openNewSkuCard(summary),
@@ -1367,7 +1343,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                   style: theme.textTheme.titleMedium,
                 ),
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               FilledButton.icon(
                 key: const ValueKey('product_master_upload_btn'),
                 onPressed: _isUploading ? null : _handleUploadMasterWorkbook,
@@ -1383,17 +1359,17 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
             ],
           ),
         ),
-        const SizedBox(height: 8.0),
+        const SizedBox(height: TashilSpacing.sm),
         Text(
           'ارفع شيت Excel (.xlsx / .csv): يقرأ النظام أكواد الأصناف والباركودات وسعة الكرتونة والأسعار ويحدّث كل الشاشات فوراً. حذف شيت يلغي تحديثاته ويسترجع الأسعار السابقة.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 16.0),
+        const SizedBox(height: TashilSpacing.lg),
         if (_archivedMasterFiles.isEmpty)
           Container(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
             decoration: BoxDecoration(
               color: cs.surfaceContainerLow,
               borderRadius: M3Shape.radiusMd,
@@ -1401,7 +1377,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
             child: Row(
               children: [
                 Icon(Icons.check_circle_rounded, color: cs.primary),
-                const SizedBox(width: 12.0),
+                const SizedBox(width: TashilSpacing.md),
                 Expanded(
                   child: Text(
                     'النسخة المعتمدة الحالية: ${summary.sourceFilename} (${summary.sheetDateLabel}) • إجمالي ${summary.totalSkus} صنف مفعل بالنظام.',
@@ -1425,7 +1401,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                 title: M3WrapText(
                   file.fileName,
                   maxLines: 3,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: M3WrapText(
                   '${countSku(file.rowsIngested)} • تاريخ الرفع: ${AppDateFormat.tryFormat(file.uploadedAt)}',
@@ -1438,7 +1414,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                       '${(file.fileSizeBytes / 1024).toStringAsFixed(1)} KB',
                       style: theme.textTheme.labelMedium,
                     ),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     IconButton(
                       key: ValueKey('archive_tab_delete_sheet_${file.id}'),
                       icon: const Icon(
@@ -1592,7 +1568,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                   const Text(
                     'بطاقة تعريف الصنف الرسمية',
                     style: TextStyle(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         fontSize: M3FontSize.bodyLarge),
                   ),
                   Text(
@@ -1615,7 +1591,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
               children: [
                 // Official Factory Pricing & Chain Pull Status Summary Card
                 Container(
-                  padding: const EdgeInsets.all(12.0),
+                  padding: const EdgeInsets.all(TashilSpacing.md),
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
                     borderRadius: M3Shape.radiusMd,
@@ -1627,27 +1603,27 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Wrap(
-                        spacing: 12.0,
+                        spacing: TashilSpacing.md,
                         runSpacing: 6.0,
                         children: [
                           Text(
                             'القسم: ${i.departmentAr.isNotEmpty ? i.departmentAr : i.itemCodePrefix}',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: cs.primary,
                             ),
                           ),
                           Text(
                             '• صافي تكلفة الوحدة: ${i.netUnitInvoiceCost.toStringAsFixed(2)} ج.م',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: M3Palette.teal,
                             ),
                           ),
                           Text(
                             '• صافي تكلفة الكرتونة: ${i.netCartonInvoiceCost.toStringAsFixed(2)} ج.م',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           Text(
@@ -1655,7 +1631,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                                 ? '• حالة السحب: نشط بالسلاسل (${i.totalPosUnitsSold} وحدة / ${i.totalPosCartonsSold.toStringAsFixed(1)} كرتونة)'
                                 : '• حالة السحب: غير مسحوب بالسلاسل (فرصة توزيع)',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: i.isActiveInChains
                                   ? M3Palette.info
                                   : M3Palette.warning,
@@ -1678,7 +1654,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: TextField(
                         controller: _barcodeCtrl,
@@ -1690,7 +1666,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: TashilSpacing.md),
                 TextField(
                   controller: _nameCtrl,
                   decoration: const InputDecoration(
@@ -1709,7 +1685,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 12.0),
+                const SizedBox(height: TashilSpacing.md),
                 Row(
                   children: [
                     Expanded(
@@ -1721,7 +1697,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: TextField(
                         controller: _packagingCtrl,
@@ -1733,7 +1709,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: TashilSpacing.md),
                 Row(
                   children: [
                     Expanded(
@@ -1746,7 +1722,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: TextField(
                         controller: _unitPriceInclVatCtrl,
@@ -1757,7 +1733,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    const SizedBox(width: TashilSpacing.md),
                     Expanded(
                       child: TextField(
                         controller: _discountPctCtrl,
@@ -1770,7 +1746,7 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: TashilSpacing.md),
                 M3Dropdown<String>(
                   value: _itemType,
                   label: 'نوع الصنف',
@@ -1862,7 +1838,7 @@ class _PmFilterMenuChip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: TashilSpacing.xs),
             const Icon(Icons.arrow_drop_down_rounded, size: 18.0),
           ],
         ),
