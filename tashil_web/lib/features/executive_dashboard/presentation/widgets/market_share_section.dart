@@ -11,13 +11,14 @@ import 'package:flutter/rendering.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../cpfr_replenishment/domain/cpfr_models.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// Market Share + Sell In vs Sell Out overview, shown above the existing
 /// Executive Dashboard sections.
@@ -81,7 +82,7 @@ class MarketShareSection extends StatelessWidget {
             wide
                 ? _EqualHeightRow(
                     key: key,
-                    spacing: M3Spacing.md,
+                    spacing: TashilSpacing.xl,
                     textDirection: Directionality.of(context),
                     flex: flex,
                     children: [a, b],
@@ -89,7 +90,7 @@ class MarketShareSection extends StatelessWidget {
                 : Column(
                     key: key,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [a, M3Spacing.gapMD, b],
+                    children: [a, TashilGap.xl, b],
                   );
         return Column(
           key: const ValueKey('market_share_section'),
@@ -98,14 +99,14 @@ class MarketShareSection extends StatelessWidget {
             // Row A: share by SKU (start) + stock by SKU (end).
             row(sku, stock, const ValueKey('exec_row_a'), flex: rowAFlex),
             if (months.isNotEmpty) ...[
-              M3Spacing.gapMD,
+              TashilGap.xl,
               _SellInOutTiles(months: months, year: year),
             ],
-            M3Spacing.gapMD,
+            TashilGap.xl,
             // Row B: share by category (start) + monthly Sell-In vs Sell-Out (end).
             row(cat, bars, const ValueKey('exec_row_b')),
             // Standard 24dp section gap before the trend chart (was 32).
-            M3Spacing.gapMD,
+            TashilGap.xl,
           ],
         );
       },
@@ -247,11 +248,11 @@ class _CardHeader extends StatelessWidget {
         Row(
           children: [
             Icon(icon, size: 20.0, color: cs.onSurfaceVariant),
-            M3Spacing.gapXS,
+            TashilGap.sm,
             Flexible(
               child: M3SectionTitle(title, overflow: TextOverflow.ellipsis),
             ),
-            M3Spacing.gapXS,
+            TashilGap.sm,
             // Neutral count tag (not an error-red badge).
             M3StatusTag(
               key: badgeKey,
@@ -262,7 +263,7 @@ class _CardHeader extends StatelessWidget {
             ),
           ],
         ),
-        M3Spacing.gapXXS,
+        TashilGap.xs,
         Text(
           subtitle,
           style: theme.textTheme.bodySmall?.copyWith(
@@ -283,7 +284,7 @@ class _EmptyNote extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       key: keyName == null ? null : ValueKey<String>(keyName!),
-      padding: M3Spacing.pLg,
+      padding: TashilInsets.allXxl,
       child: Column(
         children: [
           Icon(
@@ -291,7 +292,7 @@ class _EmptyNote extends StatelessWidget {
             size: 32.0,
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          M3Spacing.gapSM,
+          TashilGap.lg,
           Text(
             text,
             textAlign: TextAlign.center,
@@ -312,8 +313,8 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Wrap(
-      spacing: 12.0,
-      runSpacing: 4.0,
+      spacing: TashilSpacing.md,
+      runSpacing: TashilSpacing.xs,
       children: [
         for (final (c, l) in items)
           Row(
@@ -326,7 +327,7 @@ class _Legend extends StatelessWidget {
                 height: 10.0,
                 child: const SizedBox.shrink(),
               ),
-              M3Spacing.gapXXS,
+              TashilGap.xs,
               Text(l, style: theme.textTheme.labelSmall),
             ],
           ),
@@ -372,11 +373,7 @@ class _SkuShareCard extends StatelessWidget {
       ));
       if (rows.length == 6) break;
     }
-    return Card.outlined(
-      key: const ValueKey('share_per_sku_card'),
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: _FillColumn(
+    return TashilCard.outlined(key: const ValueKey('share_per_sku_card'), padding: TashilInsets.allXl, child: _FillColumn(
           textDirection: Directionality.of(context),
           children: [
             _CardHeader(
@@ -387,13 +384,13 @@ class _SkuShareCard extends StatelessWidget {
               countLabel: countSku,
               badgeKey: const ValueKey('share_per_sku_badge'),
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             _Legend([
               (cs.primary, 'هذا الصنف'),
               (cs.tertiaryContainer, 'أصنافنا الأخرى'),
               (cs.surfaceContainerHighest, 'المنافسون'),
             ]),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             if (rows.isEmpty)
               const _EmptyNote(
                 'لا توجد بيانات حصة للأصناف في هذه الفترة',
@@ -433,9 +430,7 @@ class _SkuShareCard extends StatelessWidget {
                 ],
               ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -545,7 +540,7 @@ class _SkuShareStackedBar extends StatelessWidget {
         return Row(
           children: [
             Expanded(child: fill),
-            const SizedBox(width: 4),
+            const SizedBox(width: TashilSpacing.xs),
             SizedBox(
               width: calloutSlot - 4,
               child: FittedBox(
@@ -555,7 +550,7 @@ class _SkuShareStackedBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var i = 0; i < callouts.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
+                      if (i > 0) const SizedBox(width: TashilSpacing.xs),
                       callouts[i],
                     ],
                   ],
@@ -583,11 +578,7 @@ class _CategoryShareCard extends StatelessWidget {
         .toList()
       ..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
     final top = cats.take(4).toList();
-    return Card.outlined(
-      key: const ValueKey('share_per_category_card'),
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: _FillColumn(
+    return TashilCard.outlined(key: const ValueKey('share_per_category_card'), padding: TashilInsets.allXl, child: _FillColumn(
           textDirection: Directionality.of(context),
           children: [
             _CardHeader(
@@ -598,7 +589,7 @@ class _CategoryShareCard extends StatelessWidget {
               unit: 'فئات',
               badgeKey: const ValueKey('share_per_category_badge'),
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             if (top.isEmpty)
               const _EmptyNote(
                 'لا توجد بيانات للفئات في هذه الفترة',
@@ -606,15 +597,13 @@ class _CategoryShareCard extends StatelessWidget {
               )
             else
               _GrowingGrid(
-                spacing: 12.0,
+                spacing: TashilSpacing.md,
                 twoColumnMinWidth: 420.0,
                 textDirection: Directionality.of(context),
                 children: [for (final cat in top) _CategoryTile(cat: cat)],
               ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -653,7 +642,7 @@ class _CategoryTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 4.0),
+              const SizedBox(width: TashilSpacing.xs),
               Expanded(
                 child: Text(
                   c.name,
@@ -671,7 +660,7 @@ class _CategoryTile extends StatelessWidget {
     return Card.filled(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -681,10 +670,10 @@ class _CategoryTile extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.clip,
               style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
-            M3Spacing.gapXXS,
+            TashilGap.xs,
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -697,7 +686,7 @@ class _CategoryTile extends StatelessWidget {
                     label: _pct(ours),
                   ),
                 ),
-                const SizedBox(width: 16.0),
+                const SizedBox(width: TashilSpacing.lg),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -710,17 +699,17 @@ class _CategoryTile extends StatelessWidget {
                             color: cat.tenantRank == 1
                                 ? acc.tealDeep
                                 : cs.onSurface,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                      M3Spacing.gapXXS,
+                      TashilGap.xs,
                       _CompetitorBar(cat: cat, ours: ours),
                     ],
                   ),
                 ),
               ],
             ),
-            M3Spacing.gapXXS,
+            TashilGap.xs,
             ...competitors,
           ],
         ),
@@ -794,7 +783,7 @@ class _SellInOutTiles extends StatelessWidget {
             color: cs.onSurfaceVariant,
           ),
         ),
-        M3Spacing.gapSM,
+        TashilGap.lg,
         LayoutBuilder(
           builder: (context, c) {
             // Same 960/580 breakpoints as Sell-Out / the Dashboard KPI row.
@@ -802,8 +791,8 @@ class _SellInOutTiles extends StatelessWidget {
             return M3EqualHeightGrid(
               key: const ValueKey('exec_sellinout_kpi_grid'),
               columns: columns,
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: tiles,
             );
           },
@@ -864,7 +853,7 @@ class _StockCard extends StatelessWidget {
     final top = rows.take(8).toList();
     final label = theme.textTheme.labelSmall?.copyWith(
       color: cs.onSurfaceVariant,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
     );
     final cell = theme.textTheme.bodySmall?.copyWith(
       color: cs.onSurface,
@@ -873,7 +862,7 @@ class _StockCard extends StatelessWidget {
     // F2: numeric cells and their headings share one alignment (centred,
     // the owner's table rule) and the same 4dp horizontal padding, so each
     // heading sits exactly over its numbers at any column width.
-    const numPad = EdgeInsets.symmetric(horizontal: M3Spacing.xxs);
+    const numPad = EdgeInsets.symmetric(horizontal: TashilSpacing.xs);
     Widget num(String v) => Padding(
           padding: numPad,
           child: Text(
@@ -888,7 +877,7 @@ class _StockCard extends StatelessWidget {
       key: const ValueKey('stock_per_sku_table'),
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -900,7 +889,7 @@ class _StockCard extends StatelessWidget {
               countLabel: countSku,
               badgeKey: const ValueKey('stock_per_sku_badge'),
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             if (loading && cpfr == null)
               const LinearProgressIndicator(year2023: false)
             else if (cpfr == null && error != null)
@@ -929,8 +918,8 @@ class _StockCard extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: M3Spacing.xs,
-                  vertical: M3Spacing.xs,
+                  horizontal: TashilSpacing.sm,
+                  vertical: TashilSpacing.sm,
                 ),
                 child: Table(
                   columnWidths: const {
@@ -961,9 +950,9 @@ class _StockCard extends StatelessWidget {
                           // (including الصنف), wrap ≤3.
                           Padding(
                             padding: const EdgeInsets.only(
-                              left: M3Spacing.xxs,
-                              right: M3Spacing.xxs,
-                              bottom: M3Spacing.xs,
+                              left: TashilSpacing.xs,
+                              right: TashilSpacing.xs,
+                              bottom: TashilSpacing.sm,
                             ),
                             child: Text(
                               h,
@@ -985,7 +974,7 @@ class _StockCard extends StatelessWidget {
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              vertical: M3Spacing.xs,
+                              vertical: TashilSpacing.sm,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
@@ -1112,11 +1101,11 @@ class _StatusChip extends StatelessWidget {
               textAlign: TextAlign.center,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: fg,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const SizedBox(height: M3Spacing.xxs),
+          const SizedBox(height: TashilSpacing.xs),
         ],
         Text(
           description,
@@ -1139,7 +1128,7 @@ class _StatusChip extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: M3Spacing.xs),
+        padding: const EdgeInsetsDirectional.only(start: TashilSpacing.sm),
         child: column,
       ),
     );
@@ -1181,12 +1170,12 @@ class _MonthlyBarsCard extends StatelessWidget {
       key: const ValueKey('sell_in_vs_out_chart'),
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
-            M3Spacing.gapSM,
+            TashilGap.lg,
             if (loading)
               const LinearProgressIndicator(year2023: false)
             else if (months.isEmpty)
@@ -1199,7 +1188,7 @@ class _MonthlyBarsCard extends StatelessWidget {
             else ...[
               // Sell-Out is the hero series; Sell-In is the neutral reference.
               _Legend([(cs.primary, 'Sell-Out'), (cs.outline, 'Sell-In')]),
-              M3Spacing.gapMD,
+              TashilGap.xl,
               _plotArea(
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -1227,7 +1216,7 @@ class _MonthlyBarsCard extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              M3Spacing.gapXXS,
+                              TashilGap.xs,
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(

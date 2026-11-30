@@ -8,8 +8,9 @@ import 'package:tashil_web/core/widgets/m3_status_tag.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// ChainSharePie renders market share distribution across retailer chains.
 class ChainSharePie extends StatelessWidget {
@@ -124,10 +125,7 @@ class ChainSharePie extends StatelessWidget {
     String labelOf(ChainShareItem item) =>
         displayNames[item.displayName] ?? item.displayName;
 
-    return Card.outlined(
-      child: Padding(
-        padding: M3Spacing.pMd,
-        child: Column(
+    return TashilCard.outlined(padding: TashilInsets.allXl, child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -140,7 +138,7 @@ class ChainSharePie extends StatelessWidget {
                     children: [M3SectionTitle('حصة كل سلسلة من المبيعات')],
                   ),
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 M3StatusTag(
                   label: countActiveChains(chainShares.length),
                   icon: AppIcons.filterList,
@@ -153,14 +151,14 @@ class ChainSharePie extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 4.0),
+            const SizedBox(height: TashilSpacing.xs),
             Text(
               'توزيع Sell-Out (قيمة ووحدات) حسب السلسلة',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             // Stacked Bar Representation
             if (chainShares.isNotEmpty)
               ClipRRect(
@@ -185,7 +183,7 @@ class ChainSharePie extends StatelessWidget {
                   ),
                 ),
               ),
-            M3Spacing.gapMD,
+            TashilGap.xl,
             // Detailed Chain Breakdown List
             ListView.separated(
               shrinkWrap: true,
@@ -206,7 +204,7 @@ class ChainSharePie extends StatelessWidget {
                 return Row(
                   children: [
                     CircleAvatar(radius: 6.0, backgroundColor: color),
-                    M3Spacing.gapSM,
+                    TashilGap.lg,
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,7 +212,7 @@ class ChainSharePie extends StatelessWidget {
                           Text(
                             parts.ar,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           if (parts.en != null) ...[
@@ -242,7 +240,7 @@ class ChainSharePie extends StatelessWidget {
                         Text(
                           CurrencyFormatter.formatCompactEGP(item.totalRevenue),
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         const SizedBox(height: 2.0),
@@ -263,7 +261,7 @@ class ChainSharePie extends StatelessWidget {
                                 overflow: TextOverflow.clip,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colorScheme.onSurface,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
@@ -285,8 +283,6 @@ class ChainSharePie extends StatelessWidget {
               },
             ),
           ],
-        ),
-      ),
-    );
+        ));
   }
 }

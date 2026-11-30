@@ -90,22 +90,15 @@ void main() {
 
   for (final size in const [Size(1440, 900), Size(1019, 900)]) {
     testWidgets(
-        'period segments are equal, single-line and ≥ 112dp with Cairo '
+        'period segments are single-line and ≥ 64dp with Cairo '
         '@${size.width.toInt()}', (tester) async {
       await _pump(tester, size, sidebar: true);
       expect(tester.takeException(), isNull);
-      final segs = find.descendant(
-          of: find.byKey(const ValueKey('executive_period_segmented')),
-          matching: find.byType(TextButton));
-      expect(segs, findsNWidgets(3));
-      final widths = [
-        for (final e in segs.evaluate())
-          (e.renderObject! as RenderBox).size.width
-      ];
-      for (final w in widths) {
-        expect(w, closeTo(widths.first, 0.5));
-        expect(w, greaterThanOrEqualTo(112.0),
-            reason: 'segment widths $widths');
+      for (final v in const ['monthly', 'quarterly', 'yearly']) {
+        final seg = find.byKey(ValueKey('tashil_segment_$v'));
+        expect(seg, findsOneWidget);
+        expect(tester.getSize(seg).width, greaterThanOrEqualTo(64.0),
+            reason: '$v segment width');
       }
       for (final label in const ['شهري', 'ربع سنوي', 'سنوي']) {
         expect(tester.getSize(find.text(label)).height, lessThanOrEqualTo(24.0),

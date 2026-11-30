@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/core/widgets/m3_card.dart';
 import 'package:tashil_web/core/network/api_client.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
 import 'package:tashil_web/core/widgets/app_icons.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Phase C: shows the grounded Arabic monthly narrative from executive KPIs.
 /// CI re-run after Mac test-flutter cancellation (gate treats cancelled as fail).
@@ -30,14 +30,14 @@ class MonthlySummaryCard extends StatelessWidget {
       label: 'الملخص الشهري',
       child: M3Card.outlined(
         key: const ValueKey('executive_monthly_summary'),
-        padding: M3Spacing.pMd,
+        padding: TashilInsets.allXl,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Icon(AppIcons.insights, size: 20, color: cs.onSurfaceVariant),
-                const SizedBox(width: 8),
+                const SizedBox(width: TashilSpacing.sm),
                 const Expanded(
                   child: M3SectionTitle('الملخص الشهري التلقائي'),
                 ),
@@ -49,14 +49,14 @@ class MonthlySummaryCard extends StatelessWidget {
                 ),
               ],
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             Text(
               summary.narrativeAr,
               textDirection: TextDirection.rtl,
               style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
             ),
             if (!summary.grounded) ...[
-              M3Spacing.gapSM,
+              TashilGap.lg,
               Text(
                 'تنبيه: النص غير موثّق بالكامل مقابل أرقام اللوحة.',
                 style: theme.textTheme.labelSmall?.copyWith(color: cs.error),
