@@ -5,6 +5,7 @@
 | الترتيب | الصفحة | الحالة |
 | --- | --- | --- |
 | 1 | Returns (pilot) | PR 3-returns |
+| 2 | Errors + Product Match + Pending Customers + Sell-In Assist | PR 3-errors-group |
 
 ## Returns (pilot)
 
@@ -20,3 +21,13 @@
 ### مؤجل
 - تقليص allowlist `m3_conventions_test` للصفحة (القواعد الجديدة لسه ما اتفعّلتش).
 - `ReturnsTopProductsTable` بيتحول لـ `TashilDataTable` مع باقي الجداول.
+
+## Errors + Product Match + Pending Customers + Sell-In Assist
+
+- أدوات جديدة في `tokens.dart`: `TashilInsets` و`TashilGap` (const) بنفس قيم `M3Spacing` القديمة، عشان الـ codemod يبدّل من غير ما يتغير اللي على الشاشة. `TashilGap.hSm/hLg/hXl` هم `hGapXS/SM/MD` القديمة (8/16/24).
+- `scripts/tashil_spacing_codemod.py`: بيبدّل `M3Spacing.*` لـ `TashilSpacing/TashilInsets/TashilGap`، وبـ `--weights` بينزّل `w800/w900` لـ `w700` و`w600` لـ `w500`. بيتشغّل على ملفات الصفحة بس (من غير `dart format` على الملف كله).
+- فلتر الحالة في Product Match وPending Customers وSell-In Assist: `SegmentedButton<String>` بقى `TashilConnectedButtonGroup<String>` بشكل `pill` (قرار F1). الـ keys (`product_match_status_filter` ... إلخ) زي ما هي.
+- صفحة Errors: المسافات والأوزان بس، من غير تغيير مرئي (لقطة قبل/بعد متطابقة بكسل ببكسل).
+
+### مؤجل
+- `Card.outlined` + `Padding` في الصفحات دي لسه، وكذلك حقول البحث (`TextField` → `TashilSearchField`) وجدول Errors → `TashilDataTable`.

@@ -6,11 +6,12 @@ import '../../../core/data/available_years.dart';
 import '../../../core/network/backend_http.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../../core/theme/m3_spacing.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/m3_feedback.dart';
 import '../data/customer_registry_repository.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// "عملاء محتاجين تأكيد": Sell-In customer names held out of all totals until an admin decides.
 /// Rule: a customer's rows are never attributed to another customer by guessing. Suggestions are shown
@@ -102,7 +103,7 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text('الصفوف هتدخل الإجماليات فوراً باسمه هو بس، ومش هتتدمج مع أي عميل تاني.'),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               TextField(
                 key: const Key('approve_chain_field'),
                 controller: chainCtl,
@@ -204,12 +205,12 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
               final Widget listChild;
               if (targets.isEmpty) {
                 listChild = const Padding(
-                  padding: EdgeInsets.symmetric(vertical: M3Spacing.md),
+                  padding: EdgeInsets.symmetric(vertical: TashilSpacing.xl),
                   child: Text('مفيش عميل تاني في نفس السلسلة نقدر نضمّ عليه'),
                 );
               } else if (filtered.isEmpty) {
                 listChild = const Padding(
-                  padding: EdgeInsets.symmetric(vertical: M3Spacing.md),
+                  padding: EdgeInsets.symmetric(vertical: TashilSpacing.xl),
                   child: Text('مفيش نتيجة للبحث ده'),
                 );
               } else {
@@ -240,7 +241,7 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
                     ),
                     onChanged: (v) => query.value = v,
                   ),
-                  const SizedBox(height: M3Spacing.sm),
+                  const SizedBox(height: TashilSpacing.lg),
                   Expanded(child: listChild),
                 ],
               );
@@ -300,31 +301,33 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(M3Spacing.md),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
             children: [
               Text(
                 'العملاء الجداد في ملفات التوريد مش بيتحسبوا في أي إجمالي لحد ما تأكدهم. الاقتراحات مجرد تلميح ومش بتتطبق لوحدها.',
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: M3Spacing.sm),
-              SegmentedButton<String>(
+              const SizedBox(height: TashilSpacing.lg),
+              TashilConnectedButtonGroup<String>(
                 key: const Key('registry_status_filter'),
+                shape: TashilConnectedShape.pill,
                 segments: [
-                  for (final s in _statusLabels.entries) ButtonSegment(value: s.key, label: Text(s.value)),
+                  for (final s in _statusLabels.entries)
+                    TashilSegment(value: s.key, label: s.value),
                 ],
-                selected: {_status},
-                onSelectionChanged: (v) {
+                selected: _status,
+                onChanged: (v) {
                   setState(() {
-                    _status = v.first;
+                    _status = v;
                     _query = '';
                   });
                   _load();
                 },
               ),
-              const SizedBox(height: M3Spacing.sm),
+              const SizedBox(height: TashilSpacing.lg),
               if (_status == 'live' || _entries.length > 8)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: M3Spacing.sm),
+                  padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
                   child: TextField(
                     key: const Key('registry_live_search'),
                     decoration: const InputDecoration(
@@ -337,7 +340,7 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
                   ),
                 ),
               if (_loading)
-                const Center(child: Padding(padding: EdgeInsets.all(M3Spacing.md), child: CircularProgressIndicator()))
+                const Center(child: Padding(padding: EdgeInsets.all(TashilSpacing.xl), child: CircularProgressIndicator()))
               else if (_error != null)
                 ListTile(leading: Icon(AppIcons.error, color: cs.error), title: Text(_error!))
               else if (_visible.isEmpty)
@@ -356,13 +359,13 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
     return Card.outlined(
       key: Key('registry_entry_${e.name}'),
       child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
               const Icon(AppIcons.person),
-              const SizedBox(width: M3Spacing.xs),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(child: Text(e.name, style: theme.textTheme.titleMedium)),
               Chip(label: Text(_statusLabels[e.status] ?? e.status)),
             ]),
@@ -377,9 +380,9 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
             if (e.aliasOf.isNotEmpty) Text('متسجل كاسم تاني لـ: ${e.aliasOf}'),
             if (e.suggestedName.isNotEmpty)
               Text('اسم قريب (اقتراح بس): ${e.suggestedName}', style: theme.textTheme.bodySmall),
-            const SizedBox(height: M3Spacing.xs),
+            const SizedBox(height: TashilSpacing.sm),
             if (_canWrite)
-              Wrap(spacing: M3Spacing.xs, runSpacing: M3Spacing.xs, children: [
+              Wrap(spacing: TashilSpacing.sm, runSpacing: TashilSpacing.sm, children: [
                 if (e.status != 'approved' && e.status != 'live')
                   FilledButton.icon(
                     key: Key('approve_${e.name}'),
