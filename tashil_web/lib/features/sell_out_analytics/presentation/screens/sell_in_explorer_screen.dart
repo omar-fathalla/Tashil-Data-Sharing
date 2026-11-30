@@ -26,7 +26,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/backend_http.dart';
 import '../../domain/archive_delete_copy.dart';
 import '../../../../core/testing/test_semantics.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
@@ -49,6 +48,8 @@ import '../../data/sell_in_explorer_repository.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../customer_registry/presentation/pending_customers_screen.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// SellInExplorerScreen provides dedicated Supplier Sell-In (توريدات السلاسل):
 /// - Tab 0: بيانات وحركات الـ Sell-In (Sell-In Explorer Table, KPIs, Filters, Upload/Export)
@@ -526,7 +527,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               const Expanded(
                 child: Text(
                   'حذف الملف؟',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -536,9 +537,9 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(rtlEnd('سيتم حذف هذا الملف وبياناته من ${ltrIsolate('Sell-In')}.')),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               Container(
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(TashilSpacing.md),
                 decoration: BoxDecoration(
                   color: cs.errorContainer.withOpacity(0.35),
                   borderRadius: M3Shape.radiusMd,
@@ -549,9 +550,9 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                     Text(
                       file.fileName,
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       'السلسلة ${file.retailChain.toUpperCase()} • الصفوف ${file.rowsIngested} • صافي Sell-In ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}',
                       style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontSize: M3FontSize.bodySmall)),
@@ -886,7 +887,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
 
     return M3ToolbarButtonTheme(
       child: SingleChildScrollView(
-      padding: isCompact ? M3Spacing.pSm : M3Spacing.pMd,
+      padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: double.infinity,
         alignment: AlignmentDirectional.topStart,
@@ -899,7 +900,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   'التوريد للسلاسل والمخزون المتبقي والمستهدفات',
             ),
 
-            M3Spacing.gapSM,
+            TashilGap.lg,
 
             // Top Tab Switcher: 100% Responsive Full-Width MD3 Large Tab Bar (4 Symmetrical Tabs)
             M3ResponsiveTabBar<int>(
@@ -942,7 +943,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               },
             ),
 
-            M3Spacing.gapMD,
+            TashilGap.xl,
 
             if (_activeTab == 2)
               TargetManagementPanel(
@@ -1038,7 +1039,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         width: _sellInWidths[i],
         child: Padding(
           padding: padding ??
-              const EdgeInsets.symmetric(horizontal: 6.0, vertical: M3Spacing.xs),
+              const EdgeInsets.symmetric(horizontal: 6.0, vertical: TashilSpacing.sm),
           child: Align(alignment: alignment, child: child),
         ),
       );
@@ -1112,7 +1113,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           top: BorderSide(color: colorScheme.outlineVariant),
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xs),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
       child: Row(
         children: [
           Expanded(
@@ -1283,7 +1284,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                       : AlignmentDirectional.center,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 6.0,
-                    vertical: M3Spacing.xxs,
+                    vertical: TashilSpacing.xs,
                   ),
                 ),
             ],
@@ -1398,7 +1399,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -1533,7 +1534,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           child: Text(
             _chainNameAr(r.retailerChain),
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: colorScheme.onSurfaceVariant,
                 ),
           ),
@@ -1696,13 +1697,13 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(AppIcons.success, size: 16.0, color: colorScheme.onSurfaceVariant),
-          const SizedBox(width: 4.0),
+          const SizedBox(width: TashilSpacing.xs),
           Text(
             'مطابق',
             key: const ValueKey('sellin_record_expected_carton_diff'),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
           ),
         ],
@@ -1723,7 +1724,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                 color: below
                     ? colorScheme.onErrorContainer
                     : colorScheme.onTertiaryContainer,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
         ),
@@ -1817,7 +1818,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       children: [
         if (_isLoading)
           const Padding(
-            padding: EdgeInsets.only(bottom: M3Spacing.sm),
+            padding: EdgeInsets.only(bottom: TashilSpacing.lg),
             child: LinearProgressIndicator(key: ValueKey('sell_in_loading_bar'), year2023: false),
           ),
         // 1. Summary KPI Row - Stretches across full horizontal width
@@ -1878,7 +1879,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           },
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         SellInPriceWaterfallCard(
           data: _data,
@@ -1886,12 +1887,12 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           loading: _isLoading,
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Filter & Upload Toolbar
         Container(
           key: const ValueKey('sellin_data_filter_bar'),
-          padding: M3Spacing.pSm,
+          padding: TashilInsets.allLg,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -1900,14 +1901,14 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
             ),
           ),
           child: Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Wrap(
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   M3Dropdown<String>(
@@ -2002,7 +2003,7 @@ onChanged: m3Legacy<int>((v) {
                         prefixIcon: const Icon(Icons.search_rounded, size: 18.0),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12.0,
+                          horizontal: TashilSpacing.md,
                           vertical: 10.0,
                         ),
                         border: const OutlineInputBorder(
@@ -2030,7 +2031,7 @@ onChanged: m3Legacy<int>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 3. Sell-In Records Table
         Container(
@@ -2060,13 +2061,13 @@ onChanged: m3Legacy<int>((v) {
                     )
                   : LayoutBuilder(builder: (context, constraints) {
                       // All 12 columns share the full width — no horizontal scroll.
-                      const pad = M3Spacing.sm;
+                      const pad = TashilSpacing.lg;
                       _layoutSellInColumns(constraints.maxWidth - pad * 2);
                       return Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          M3Spacing.sm,
-                          M3Spacing.xs,
-                          M3Spacing.sm,
+                          TashilSpacing.lg,
+                          TashilSpacing.sm,
+                          TashilSpacing.lg,
                           0,
                         ),
                         child: _buildVirtualSellInTable(context, colorScheme),
@@ -2171,7 +2172,7 @@ onChanged: m3Legacy<int>((v) {
         // 0. Matched Period vs Full YTD Toggle Banner + Pending Sell-Out Notice
         Container(
           key: const ValueKey('sellin_period_strip'),
-          padding: M3Spacing.pSm,
+          padding: TashilInsets.allLg,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHigh,
             borderRadius: M3Shape.radiusLg,
@@ -2203,7 +2204,7 @@ onChanged: m3Legacy<int>((v) {
                       Text(
                         'مطابقة Sell-In و Sell-Out وقائمة الأصناف',
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Text(
@@ -2218,34 +2219,34 @@ onChanged: m3Legacy<int>((v) {
                 ],
               ),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  ChoiceChip(
-                    selected: !_showFullYtdReconciliation,
-                    label: Text(
-                      d.matchedMonthsCount > 0 ? 'الفترة المطابقة ($matchedLabel • ${d.matchedMonthsCount} أشهر)' : 'الفترة المطابقة ($matchedLabel)',
-                      style: M3TextVariants.cellPlusHeavy.copyWith(color: !_showFullYtdReconciliation
-                            ? colorScheme.onPrimaryContainer
-                            : colorScheme.onSurface),
-                    ),
-                    onSelected: (_) => setState(() => _showFullYtdReconciliation = false),
-                  ),
-                  ChoiceChip(
+                  TashilConnectedButtonGroup<bool>(
+                    shape: TashilConnectedShape.pill,
+                    showCheckmark: false,
+                    minSegmentWidth: 0,
+                    segments: [
+                      TashilSegment(
+                        value: false,
+                        label: d.matchedMonthsCount > 0
+                            ? 'الفترة المطابقة ($matchedLabel • ${d.matchedMonthsCount} أشهر)'
+                            : 'الفترة المطابقة ($matchedLabel)',
+                      ),
+                      const TashilSegment(
+                        value: true,
+                        label: 'العام كاملًا (يشمل ما لم يُبَع بعد)',
+                      ),
+                    ],
                     selected: _showFullYtdReconciliation,
-                    label: Text(
-                      'العام كاملًا (يشمل ما لم يُبَع بعد)',
-                      style: M3TextVariants.cellPlusHeavy.copyWith(color: _showFullYtdReconciliation
-                            ? colorScheme.onPrimaryContainer
-                            : colorScheme.onSurface),
-                    ),
-                    onSelected: (_) => setState(() => _showFullYtdReconciliation = true),
+                    onChanged: (v) =>
+                        setState(() => _showFullYtdReconciliation = v),
                   ),
                   if (d.pendingSellOutCases > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12.0,
+                        horizontal: TashilSpacing.md,
                         vertical: 6.0,
                       ),
                       decoration: BoxDecoration(
@@ -2264,7 +2265,7 @@ onChanged: m3Legacy<int>((v) {
                           const SizedBox(width: 6.0),
                           Text(
                             'بانتظار Sell-Out ($pendingLabel): ${CurrencyFormatter.formatNumber(d.pendingSellOutCases.round())} كرتونة (${CurrencyFormatter.formatCompactEGP(d.pendingSellOutValueEgp)})',
-                            style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                               fontSize: M3FontSize.bodySmall,                               fontWeight: FontWeight.w800,                               color: M3StatusColors.of(context).accents.highlight,                             )),
+                            style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                               fontSize: M3FontSize.bodySmall,                               fontWeight: FontWeight.w700,                               color: M3StatusColors.of(context).accents.highlight,                             )),
                           ),
                         ],
                       ),
@@ -2275,7 +2276,7 @@ onChanged: m3Legacy<int>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 1. 4 Prominent Full-Width KPI Cards for Sell-In vs Sell-Out & Remaining Stock
         LayoutBuilder(
@@ -2350,7 +2351,7 @@ onChanged: m3Legacy<int>((v) {
           },
         ),
 
-        M3Spacing.gapSM,
+        TashilGap.lg,
 
         // 1.B Strategic 3-Way Linkage KPIs: Retailer Gross Margin & YoY 2026 vs 2025 Growth
         LayoutBuilder(
@@ -2394,24 +2395,24 @@ onChanged: m3Legacy<int>((v) {
             return M3EqualHeightGrid(
               key: const ValueKey('sellin_kpi_grid_linkage'),
               columns: constraints.maxWidth < 760 ? 1 : 2,
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: [marginCard, yoyCard],
             );
           },
         ),
 
-        M3Spacing.gapSM,
+        TashilGap.lg,
 
         // 1.C Items with no real factory cost (needed from Adeco) — never estimated.
         _buildMissingCostSection(context, colorScheme, d),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Filter & Export Bar for Stock Balance Reports
         Container(
           key: const ValueKey('sellin_stock_filter_bar'),
-          padding: M3Spacing.pSm,
+          padding: TashilInsets.allLg,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -2420,14 +2421,14 @@ onChanged: m3Legacy<int>((v) {
             ),
           ),
           child: Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Wrap(
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   M3Dropdown<String>(
@@ -2500,8 +2501,8 @@ onChanged: m3Legacy<String>((v) {
                 ],
               ),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _handleExportStockBalanceExcel,
@@ -2519,7 +2520,7 @@ onChanged: m3Legacy<String>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 3. Report 1: Monthly Rolling Stock Balance Table (Sell-In vs Sell-Out Month-by-Month)
         Container(
@@ -2537,7 +2538,7 @@ onChanged: m3Legacy<String>((v) {
               Row(
                 children: [
                   Icon(Icons.calendar_month_rounded, color: colorScheme.primary),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2545,7 +2546,7 @@ onChanged: m3Legacy<String>((v) {
                         Text(
                           '1. المخزون الشهري',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 2.0),
@@ -2573,8 +2574,8 @@ onChanged: m3Legacy<String>((v) {
                 child: DataTable(
                   key: const ValueKey('sellin_monthly_table'),
                   // Compact spacing + compact money so all columns fit 1030dp.
-                  columnSpacing: M3Spacing.xs,
-                  horizontalMargin: M3Spacing.xs,
+                  columnSpacing: TashilSpacing.sm,
+                  horizontalMargin: TashilSpacing.sm,
                   dataRowMinHeight: 64.0,
                   dataRowMaxHeight: 128.0,
                   headingRowColor: WidgetStatePropertyAll(
@@ -2605,7 +2606,7 @@ onChanged: m3Legacy<String>((v) {
                             children: [
                               _mText(
                                 '${m.monthNum} - ${m.monthAr} ${m.year}',
-                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                style: const TextStyle(fontWeight: FontWeight.w700),
                               ),
                               if (!m.hasActualSellOut)
                                 _mText(
@@ -2636,7 +2637,7 @@ onChanged: m3Legacy<String>((v) {
                               _mText(
                                 CurrencyFormatter.formatCompactEGP(m.sellInValueEgp),
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: colorScheme.primary,
                                 ),
                               ),
@@ -2661,7 +2662,7 @@ onChanged: m3Legacy<String>((v) {
                                     _mText(
                                       CurrencyFormatter.formatCompactEGP(m.sellOutValueEgp),
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                         color: M3StatusColors.of(context).accents.teal,
                                       ),
                                     ),
@@ -2690,7 +2691,7 @@ onChanged: m3Legacy<String>((v) {
                                     _mText(
                                       CurrencyFormatter.formatMarginEGP(m.chainGrossMarginEgp),
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                         color: m.chainGrossMarginEgp < 0
                                             ? colorScheme.error
                                             : M3StatusColors.of(context).accents.positiveStrong,
@@ -2713,7 +2714,7 @@ onChanged: m3Legacy<String>((v) {
                                     _mText(
                                       CurrencyFormatter.formatSignedPct(m.yoySellOutGrowthPct),
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w900,
+                                        fontWeight: FontWeight.w700,
                                         color: m.yoySellOutGrowthPct >= 0
                                             ? M3StatusColors.of(context).accents.purpleStrong
                                             : colorScheme.error,
@@ -2736,7 +2737,7 @@ onChanged: m3Legacy<String>((v) {
                               _mText(
                                 CurrencyFormatter.formatCompactEGP(m.closingStockValueEgp),
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: isPositiveClosing ? colorScheme.onSurface : colorScheme.error,
                                 ),
                               ),
@@ -2754,7 +2755,7 @@ onChanged: m3Legacy<String>((v) {
                             m.hasActualSellOut
                                 ? '${m.sellThroughRatePct.toStringAsFixed(1)}%'
                                 : 'بانتظار ملف Sell-Out',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                         DataCell(
@@ -2775,7 +2776,7 @@ onChanged: m3Legacy<String>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 4. Report 2: SKU-Level Remaining Stock & Suggested Replenishment PO Table
         Builder(
@@ -2888,7 +2889,7 @@ onChanged: m3Legacy<String>((v) {
                   Row(
                     children: [
                       Icon(Icons.inventory_rounded, color: M3StatusColors.of(context).accents.alert),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: TashilSpacing.sm),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2896,7 +2897,7 @@ onChanged: m3Legacy<String>((v) {
                             Text(
                               '2. المخزون وإعادة الطلب حسب الصنف',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 2.0),
@@ -2911,11 +2912,11 @@ onChanged: m3Legacy<String>((v) {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16.0),
+                  const SizedBox(height: TashilSpacing.lg),
 
                   // Filter & Search Controls Bar
                   Container(
-                    padding: M3Spacing.pSm,
+                    padding: TashilInsets.allLg,
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHigh.withOpacity(0.35),
                       borderRadius: M3Shape.radiusMd,
@@ -3042,7 +3043,7 @@ onChanged: m3Legacy<String>((val) {
                                   Row(
                                     children: [
                                       Expanded(child: brandDropdown),
-                                      const SizedBox(width: 8.0),
+                                      const SizedBox(width: TashilSpacing.sm),
                                       Expanded(child: statusDropdown),
                                     ],
                                   ),
@@ -3055,9 +3056,9 @@ onChanged: m3Legacy<String>((val) {
                             return Row(
                               children: [
                                 Expanded(child: searchField),
-                                const SizedBox(width: 12.0),
+                                const SizedBox(width: TashilSpacing.md),
                                 brandDropdown,
-                                const SizedBox(width: 12.0),
+                                const SizedBox(width: TashilSpacing.md),
                                 statusDropdown,
                               ],
                             );
@@ -3133,8 +3134,8 @@ onChanged: m3Legacy<String>((val) {
                       key: const ValueKey('sellin_sku_table'),
                       sortColumnIndex: _skuSortColumnIndex > 0 ? _skuSortColumnIndex - 1 : null,
                       sortAscending: _skuSortAscending,
-                      columnSpacing: M3Spacing.xs,
-                      horizontalMargin: M3Spacing.xs,
+                      columnSpacing: TashilSpacing.sm,
+                      horizontalMargin: TashilSpacing.sm,
                       headingRowHeight: _skuHeadingHeight,
                       dataRowMinHeight: _skuRowHeight,
                       dataRowMaxHeight: _skuRowHeight,
@@ -3241,7 +3242,7 @@ onChanged: m3Legacy<String>((val) {
                                         '${item.brand} • ${_displayLocation(item.governorate)}',
                                         maxLines: 3,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                        style: const TextStyle(fontWeight: FontWeight.w500),
                                       ),
                                     ),
                                   ),
@@ -3288,7 +3289,7 @@ onChanged: m3Legacy<String>((val) {
                                   _mText(
                                     '${CurrencyFormatter.formatNumber(stockCases.round())} كرتونة',
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       color: colorScheme.primary,
                                     ), maxLines: 3),
                                   _mText(
@@ -3301,7 +3302,7 @@ onChanged: m3Legacy<String>((val) {
                               _mText(
                                 '${item.daysOfInventory.toStringAsFixed(1)} يوم',
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: isUrgent
                                       ? M3StatusColors.of(context).accents.negative
                                       : isOverstock
@@ -3325,7 +3326,7 @@ onChanged: m3Legacy<String>((val) {
                                       children: [
                                         _mText(
                                           '${item.suggestedPoCases} كرتونة',
-                                          style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontWeight: FontWeight.w900,                                             color: M3StatusColors.of(context).accents.alertStrong,                                             fontSize: M3FontSize.bodySmall,                                           )), maxLines: 3),
+                                          style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontWeight: FontWeight.w700,                                             color: M3StatusColors.of(context).accents.alertStrong,                                             fontSize: M3FontSize.bodySmall,                                           )), maxLines: 3),
                                         _mText(
                                           '${CurrencyFormatter.formatCompactEGP(item.suggestedPoValueEgp)} • شامل الضريبة ${CurrencyFormatter.formatCompactEGP(poGrossInclVat)}',
                                           style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontSize: M3FontSize.bodySmall,                                             fontWeight: FontWeight.w700,                                             color: M3StatusColors.of(context).accents.tealStrong,                                           )), maxLines: 3),
@@ -3347,7 +3348,7 @@ onChanged: m3Legacy<String>((val) {
 
                   // Bottom Pagination Bar (25 items per page with Next / Previous Arrows)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+                    padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 10.0),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHigh.withOpacity(0.3),
                       borderRadius: M3Shape.radiusMd,
@@ -3358,8 +3359,8 @@ onChanged: m3Legacy<String>((val) {
                       key: const ValueKey('sellin_sku_pager'),
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: M3Spacing.sm,
-                      runSpacing: M3Spacing.xs,
+                      spacing: TashilSpacing.lg,
+                      runSpacing: TashilSpacing.sm,
                       children: [
                         Text(
                           'عرض ${totalSkuCount == 0 ? 0 : startIdx + 1} - $endIdx من إجمالي $totalSkuCount صنف (25 صنف بالصفحة)',
@@ -3369,8 +3370,8 @@ onChanged: m3Legacy<String>((val) {
                           ),
                         ),
                         Wrap(
-                          spacing: M3Spacing.xs,
-                          runSpacing: M3Spacing.xs,
+                          spacing: TashilSpacing.sm,
+                          runSpacing: TashilSpacing.sm,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                         // Previous Page Button
@@ -3390,7 +3391,7 @@ onChanged: m3Legacy<String>((val) {
                           child: Text(
                             'صفحة ${totalSkuPages == 0 ? 0 : clampedCurrentPage + 1} من ${totalSkuPages == 0 ? 1 : totalSkuPages}',
                             style: TextStyle(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               color: colorScheme.onSurface,
                             ),
                           ),
@@ -3455,7 +3456,7 @@ onChanged: m3Legacy<String>((val) {
                       size: 24.0,
                     ),
                   ),
-                  const SizedBox(width: 12.0),
+                  const SizedBox(width: TashilSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3463,10 +3464,10 @@ onChanged: m3Legacy<String>((val) {
                         Text(
                           'ملفات Sell-In المرفوعة',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4.0),
+                        const SizedBox(height: TashilSpacing.xs),
                         Text(
                           'ارفع ملف كل شهر (أو أكثر من شهر في ملف واحد)، ولن تُحذف الشهور السابقة. يمكنك استبدال أي ملف أو حذفه.',
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -3478,16 +3479,16 @@ onChanged: m3Legacy<String>((val) {
                   ),
                 ],
               ),
-              const SizedBox(height: 16.0),
+              const SizedBox(height: TashilSpacing.lg),
               Wrap(
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.sm,
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Wrap(
-                    spacing: M3Spacing.sm,
-                    runSpacing: M3Spacing.xs,
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.sm,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       M3Dropdown<String>(
@@ -3551,8 +3552,8 @@ onChanged: m3Legacy<int>((v) {
                     ],
                   ),
                   Wrap(
-                    spacing: M3Spacing.sm,
-                    runSpacing: M3Spacing.xs,
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.sm,
                     children: [
                       TestSemantics.button(
                         identifier: TestIds.sellinUploadButton,
@@ -3604,7 +3605,7 @@ onChanged: m3Legacy<int>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Uploaded Sell-In Sheets Table
         TestSemantics(
@@ -3627,7 +3628,7 @@ onChanged: m3Legacy<int>((v) {
                   )
                 : _archiveLoadFailed && _archivedSellInFiles.isEmpty
                     ? Padding(
-                        padding: const EdgeInsets.all(24.0),
+                        padding: const EdgeInsets.all(TashilSpacing.xl),
                         child: M3ErrorState(
                           key: const ValueKey('sell_in_archive_load_error'),
                           title: 'تعذّر تحميل الملفات المرفوعة',
@@ -3647,7 +3648,7 @@ onChanged: m3Legacy<int>((v) {
                                 size: 48.0,
                                 color: colorScheme.onSurfaceVariant,
                               ),
-                              const SizedBox(height: 12.0),
+                              const SizedBox(height: TashilSpacing.md),
                               Text(
                                 'لا توجد ملفات مرفوعة بعد.',
                                 style: theme.textTheme.titleMedium?.copyWith(
@@ -3675,8 +3676,8 @@ onChanged: m3Legacy<int>((v) {
                         pinnedEnd: _buildArchiveActionsColumn(context),
                         child: DataTable(
                           key: const ValueKey('sellin_uploaded_files_table'),
-                          columnSpacing: M3Spacing.sm,
-                          horizontalMargin: M3Spacing.sm,
+                          columnSpacing: TashilSpacing.lg,
+                          horizontalMargin: TashilSpacing.lg,
                           headingRowHeight: _archiveHeadingHeight,
                           dataRowMinHeight: _archiveRowHeight,
                           dataRowMaxHeight: _archiveRowHeight,
@@ -3717,7 +3718,7 @@ onChanged: m3Legacy<int>((v) {
                                           color: M3StatusColors.of(context).accents.positive,
                                           size: 20.0,
                                         ),
-                                        const SizedBox(width: 8.0),
+                                        const SizedBox(width: TashilSpacing.sm),
                                         Column(
                                           mainAxisAlignment: MainAxisAlignment.center,
                                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3726,7 +3727,7 @@ onChanged: m3Legacy<int>((v) {
                                               message: file.fileName,
                                               child: Text(
                                                 sheetShortName(file.fileName),
-                                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                                style: const TextStyle(fontWeight: FontWeight.w700),
                                               ),
                                             ),
                                             Text(
@@ -3745,14 +3746,14 @@ onChanged: m3Legacy<int>((v) {
                                     color: colorScheme.surfaceContainerHigh,
                                     child: Text(
                                       file.retailChain.toUpperCase(),
-                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
                                     ),
                                   ),
                                 ),
                                 DataCell(
                                   Text(
                                     periodText,
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                    style: const TextStyle(fontWeight: FontWeight.w500),
                                   ),
                                 ),
                                 DataCell(
@@ -3774,7 +3775,7 @@ onChanged: m3Legacy<int>((v) {
                                   Text(
                                     CurrencyFormatter.formatEGP(file.totalRevenue),
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                       color: colorScheme.primary,
                                     ),
                                   ),
@@ -3828,7 +3829,7 @@ onChanged: m3Legacy<int>((v) {
     final over = status == 'overstock';
     final bg = urgent ? cs.errorContainer : over ? cs.tertiaryContainer : cs.surfaceContainerHigh;
     final fg = urgent ? cs.onErrorContainer : over ? cs.onTertiaryContainer : cs.onSurfaceVariant;
-    final style = Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: fg);
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: fg);
     if (wrapWidth != null) {
       // The chip is a short label (1-2 words); the description sits under it
       // in smaller grey text (up to 3 centred lines). The full backend label
@@ -3847,7 +3848,7 @@ onChanged: m3Legacy<int>((v) {
                 key: key,
                 color: bg,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: M3Spacing.xxs),
+                  padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs),
                   child: Text(
                     head,
                     maxLines: 3,
@@ -3858,7 +3859,7 @@ onChanged: m3Legacy<int>((v) {
                 ),
               ),
               if (detail.isNotEmpty) ...[
-                const SizedBox(height: M3Spacing.xxs),
+                const SizedBox(height: TashilSpacing.xs),
                 Text(
                   detail,
                   key: const ValueKey('sellin_monthly_status_detail'),
@@ -3912,12 +3913,12 @@ onChanged: m3Legacy<int>((v) {
                 child: Container(
                   height: _skuHeadingHeight,
                   alignment: AlignmentDirectional.centerStart,
-                  padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+                  padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
                   child: Row(
                     children: [
                       Text('الصنف', style: theme.dataTableTheme.headingTextStyle ?? theme.textTheme.titleSmall),
                       if (sorted) ...[
-                        const SizedBox(width: 4.0),
+                        const SizedBox(width: TashilSpacing.xs),
                         Icon(
                           _skuSortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
                           size: 18.0,
@@ -3932,7 +3933,7 @@ onChanged: m3Legacy<int>((v) {
               Container(
                 height: _skuRowHeight,
                 alignment: AlignmentDirectional.centerStart,
-                padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
                 decoration: BoxDecoration(border: Border(top: divider)),
                 child: InkWell(
                   borderRadius: M3Shape.radiusSm,
@@ -3953,7 +3954,7 @@ onChanged: m3Legacy<int>((v) {
                           key: const ValueKey('sellin_sku_name'),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
                         ),
                       ),
                       Tooltip(
@@ -3995,7 +3996,7 @@ onChanged: m3Legacy<int>((v) {
             Container(
               height: _archiveHeadingHeight,
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
               color: colorScheme.surfaceContainerHigh.withOpacity(0.5),
               child: Text('الإجراءات', style: theme.dataTableTheme.headingTextStyle ?? theme.textTheme.titleSmall),
             ),
@@ -4003,7 +4004,7 @@ onChanged: m3Legacy<int>((v) {
               Container(
                 height: _archiveRowHeight,
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
                 decoration: BoxDecoration(border: Border(top: divider)),
                 child: Builder(builder: (context) {
                   final isDeleting = _deletingFileId == file.id;
@@ -4087,7 +4088,7 @@ onChanged: m3Legacy<int>((v) {
     final hasItems = items.isNotEmpty;
     final fg = hasItems ? status.onWarningContainer : colorScheme.onSurfaceVariant;
     return Container(
-      padding: M3Spacing.pSm,
+      padding: TashilInsets.allLg,
       decoration: BoxDecoration(
         color: hasItems ? status.warningContainer : colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
@@ -4101,13 +4102,13 @@ onChanged: m3Legacy<int>((v) {
           Row(
             children: [
               Icon(hasItems ? AppIcons.warning : AppIcons.success, color: hasItems ? status.warning : status.success),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Text(
                   hasItems
                       ? 'أصناف بلا تكلفة (${items.length}) — مطلوب أسعارها من المورد'
                       : 'كل الأصناف لها تكلفة',
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: fg),
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: fg),
                 ),
               ),
               if (hasItems)
@@ -4185,8 +4186,8 @@ onChanged: m3Legacy<int>((v) {
     return M3EqualHeightGrid(
       key: ValueKey('sellin_kpi_grid_$id'),
       columns: columns,
-      spacing: M3Spacing.sm,
-      runSpacing: M3Spacing.sm,
+      spacing: TashilSpacing.lg,
+      runSpacing: TashilSpacing.lg,
       children: [card1, card2, card3, card4],
     );
   }
@@ -4295,7 +4296,7 @@ class _HoverCopyCodeState extends State<_HoverCopyCode> {
                 color: cs.onSurfaceVariant,
                 semanticLabel: widget.label,
               ),
-              const SizedBox(width: 4.0),
+              const SizedBox(width: TashilSpacing.xs),
               Flexible(
                 child: Tooltip(
                   message: '${widget.label}: ${hasValue ? widget.value : "-"}',
@@ -4308,7 +4309,7 @@ class _HoverCopyCodeState extends State<_HoverCopyCode> {
                 ),
               ),
               if (hasValue && _hover) ...[
-                const SizedBox(width: 4.0),
+                const SizedBox(width: TashilSpacing.xs),
                 Tooltip(
                   message: 'نسخ',
                   child: Icon(AppIcons.copy, size: 16.0, color: cs.primary),

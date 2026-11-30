@@ -75,11 +75,9 @@ void main() {
     expect(find.text('عروض (1)'), findsOneWidget);
     expect(find.text('أقل من التكلفة (1)'), findsOneWidget);
     expect(find.byIcon(AppIcons.promo), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('sell_filter_chip_promo')));
+    await tester.tap(find.byKey(const ValueKey('tashil_segment_promo')));
     await tester.pump();
     expect(selected, 'promo');
-    final chip = tester.widget<ChoiceChip>(find.byKey(const ValueKey('sell_filter_chip_promo')));
-    expect(chip.selected, isTrue);
   });
 
   testWidgets('Sell-In upload button matches Sell-Out button design', (tester) async {

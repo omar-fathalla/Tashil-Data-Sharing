@@ -25,7 +25,6 @@ import '../../domain/branch_growth.dart';
 import '../../domain/sell_out_upload_flow.dart';
 import '../../domain/archive_delete_copy.dart';
 import '../../../../core/network/backend_http.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
@@ -50,6 +49,8 @@ import '../../../../core/widgets/m3_wrap_text.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// SellOutExplorerScreen provides comprehensive retailer Sell-Out analytics:
 /// - Tab 0: Sell-Out Data & Operations (Transactions Table, 4 KPI cards, Upload & Export Actions)
@@ -747,7 +748,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
               const Expanded(
                 child: Text(
                   'حذف الملف؟',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -757,9 +758,9 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(rtlEnd('سيتم حذف هذا الملف وبياناته من ${ltrIsolate('Sell-Out')}.')),
-              const SizedBox(height: 12.0),
+              const SizedBox(height: TashilSpacing.md),
               Container(
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(TashilSpacing.md),
                 decoration: BoxDecoration(
                   color: cs.errorContainer.withOpacity(0.35),
                   borderRadius: M3Shape.radiusMd,
@@ -770,9 +771,9 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                     Text(
                       file.fileName,
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 4.0),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
                       'السلسلة ${file.retailChain.toUpperCase()} • الصفوف ${file.rowsIngested} • صافي المبيعات ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}',
                       style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontSize: M3FontSize.bodySmall)),
@@ -975,7 +976,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
 
     return M3ToolbarButtonTheme(
       child: SingleChildScrollView(
-      padding: isCompact ? M3Spacing.pSm : M3Spacing.pMd,
+      padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
       child: M3ContentBoundary(
         maxWidth: double.infinity,
         alignment: AlignmentDirectional.topStart,
@@ -989,7 +990,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                   'مبيعات السلاسل للمستهلك وأداء الفروع والمستهدفات',
             ),
 
-            M3Spacing.gapSM,
+            TashilGap.lg,
 
             // Top Tab Switcher — hidden while a Sell-Out target detail page is open.
             if (!_targetsDetailOpen)
@@ -1032,7 +1033,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 },
               ),
 
-            if (!_targetsDetailOpen) M3Spacing.gapMD,
+            if (!_targetsDetailOpen) TashilGap.xl,
 
             if (_activeTab == 2)
               TargetManagementPanel(
@@ -1185,13 +1186,13 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
           },
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // RBAC Restriction Banner
         if (!canExport) ...[
           Container(
             key: const ValueKey('rbac_export_restricted_banner'),
-            padding: M3Spacing.pSm,
+            padding: TashilInsets.allLg,
             decoration: BoxDecoration(
               color: colorScheme.errorContainer.withOpacity(0.55),
               borderRadius: M3Shape.radiusMd,
@@ -1200,26 +1201,26 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
             child: Row(
               children: [
                 Icon(Icons.lock_person_rounded, color: colorScheme.error, size: 20.0),
-                M3Spacing.hGapXS,
+                TashilGap.hSm,
                 Expanded(
                   child: Text(
                     'التصدير غير متاح لحسابك.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onErrorContainer,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          M3Spacing.gapMD,
+          TashilGap.xl,
         ],
 
         // 2. Full-Width Chain Branches Sales Ranking Chart (High to Low with Year 2026 Default & 2025 Switcher)
         _buildFullWidthBranchSalesChart(context, theme, colorScheme),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 3. Cascading Filter Toolbar with integrated Year (2026), Date Range, Upload, Export & Search
         CascadingFilterToolbar(
@@ -1267,11 +1268,11 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
         ),
 
         if (_recordsSummary.skuSummaries.isNotEmpty) ...[
-          M3Spacing.gapMD,
+          TashilGap.xl,
           _buildAdecoPriceAndMarginMatrixSection(context, theme, colorScheme),
         ],
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 4. Virtualized SKU Table
         VirtualizedSkuTable(
@@ -1381,10 +1382,10 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
     // onSurfaceVariant for secondary (reference) prices.
     final headStyle = theme.textTheme.labelMedium?.copyWith(
       color: colorScheme.onSurfaceVariant,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
     );
     final cellStyle = theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface);
-    final cellStrong = cellStyle?.copyWith(fontWeight: FontWeight.w600);
+    final cellStrong = cellStyle?.copyWith(fontWeight: FontWeight.w500);
     final cellMuted = cellStyle?.copyWith(color: colorScheme.onSurfaceVariant);
 
     return Card(
@@ -1396,21 +1397,21 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
         side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.55)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12.0,
-              runSpacing: 8.0,
+              spacing: TashilSpacing.md,
+              runSpacing: TashilSpacing.sm,
               children: [
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.price_check_rounded, color: colorScheme.onSurfaceVariant, size: 20.0),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1437,7 +1438,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 ),
               ],
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             // Shared filter chips (same widget as the Sell-In table)
             SellTableFilterChips(
               options: SellTableFilterChips.marginOptions(
@@ -1450,7 +1451,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
               selected: _priceMatrixFilter,
               onSelected: (v) => setState(() => _priceMatrixFilter = v),
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
             TableScrollContainer(
               key: const ValueKey('price_matrix_table'),
               showSwipeHint: false,
@@ -1460,8 +1461,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 dataRowMinHeight: 52.0,
                 // Name ≤2 lines + nested item code = ≤3 lines total.
                 dataRowMaxHeight: 80.0,
-                columnSpacing: M3Spacing.xxs,
-                horizontalMargin: M3Spacing.xxs,
+                columnSpacing: TashilSpacing.xs,
+                horizontalMargin: TashilSpacing.xs,
                 headingTextStyle: headStyle,
                 dataTextStyle: cellStyle,
                 columns: _priceMatrixColumns,
@@ -1648,8 +1649,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
         children: [
           // 1. Chart Header + Interactive Chain & Year (2026 Default / 2025) Controls
           Wrap(
-            spacing: 12.0,
-            runSpacing: 12.0,
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.md,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1677,13 +1678,13 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                     color: colorScheme.onSurfaceVariant,
                     size: 20.0,
                   ),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const M3SectionTitle('ترتيب الفروع حسب المبيعات'),
-                        const SizedBox(height: 4.0),
+                        const SizedBox(height: TashilSpacing.xs),
                         Text(
                           '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • ${rawBranches.length} فرع • إجمالي السلسلة: ${CurrencyFormatter.formatCompactEGP(totalChainRev)}${chainYoYPct != null ? " (${CurrencyFormatter.formatSignedPct(chainYoYPct)} عن $compYear)" : (_selectedYear > 0 ? " (— عن $compYear)" : "")}',
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -1701,8 +1702,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
 
               // Controls: Chain Selector + Year Switcher (2026 Default, 2025) + Sort & View Mode
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   // Chain Dropdown inside Chart
@@ -1780,7 +1781,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
             ],
           ),
 
-          M3Spacing.gapSM,
+          TashilGap.lg,
 
           // 2. Quick Executive Branch Highlights Strip (4 Single-Line Cards on One Row + Theme-Derived Palette)
           if (_branchChartExpanded && rawBranches.isNotEmpty) ...[
@@ -1843,17 +1844,17 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(child: cards[0]),
-                            M3Spacing.hGapSM,
+                            TashilGap.hLg,
                             Expanded(child: cards[1]),
-                            M3Spacing.hGapSM,
+                            TashilGap.hLg,
                             Expanded(child: cards[2]),
-                            M3Spacing.hGapSM,
+                            TashilGap.hLg,
                             Expanded(child: cards[3]),
                           ],
                         ),
                       ),
                       if (selectedStoreId != null) ...[
-                        const SizedBox(height: 8.0),
+                        const SizedBox(height: TashilSpacing.sm),
                         Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: ActionChip(
@@ -1871,8 +1872,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 }
 
                 return Wrap(
-                  spacing: M3Spacing.sm,
-                  runSpacing: M3Spacing.xs,
+                  spacing: TashilSpacing.lg,
+                  runSpacing: TashilSpacing.sm,
                   children: [
                     ...cards,
                     if (selectedStoreId != null)
@@ -1888,7 +1889,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 );
               },
             ),
-            M3Spacing.gapSM,
+            TashilGap.lg,
           ],
 
           // 3. All Branches Visual Chart Area (Split Across Two Rows for Maximum Clarity & Breathing Room)
@@ -1913,7 +1914,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: rawBranches.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8.0),
+                separatorBuilder: (_, __) => const SizedBox(height: TashilSpacing.sm),
                 itemBuilder: (context, idx) {
                   final b = rawBranches[idx];
                   final ratio = maxBranchRev > 0 ? (b.totalRevenue / maxBranchRev).clamp(0.02, 1.0) : 0.0;
@@ -1945,7 +1946,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                       _loadRecords();
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? colorScheme.primaryContainer.withOpacity(0.45)
@@ -1963,7 +1964,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                             width: 34.0,
                             child: Text(
                               '#${b.rank}',
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: b.rank <= 3 ? colorScheme.primary : colorScheme.onSurfaceVariant),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: b.rank <= 3 ? colorScheme.primary : colorScheme.onSurfaceVariant),
                             ),
                           ),
                           SizedBox(
@@ -1972,7 +1973,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                               _displayStore(b.storeName),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontWeight: FontWeight.w800, fontSize: M3FontSize.bodySmall)),
+                              style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontWeight: FontWeight.w700, fontSize: M3FontSize.bodySmall)),
                             ),
                           ),
                           const SizedBox(width: 10.0),
@@ -1987,25 +1988,25 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12.0),
+                          const SizedBox(width: TashilSpacing.md),
                           SizedBox(
                             width: 95.0,
                             child: Text(
                               CurrencyFormatter.formatCompactEGP(b.totalRevenue),
                               textAlign: TextAlign.end,
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: barColor),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: barColor),
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           SizedBox(
                             width: 52.0,
                             child: Text(
                               '${sharePct.toStringAsFixed(1)}%',
                               textAlign: TextAlign.end,
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
                             ),
                           ),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           SizedBox(
                             key: ValueKey('branch_growth_slot_${b.rank}'),
                             width: 64.0,
@@ -2019,7 +2020,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                                         .bodyMedium!
                                         .merge(TextStyle(
                                           fontSize: M3FontSize.labelSmall,
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w700,
                                           color: branchYoY >= 0
                                               ? colorScheme.primary
                                               : colorScheme.error,
@@ -2054,7 +2055,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
     return Container(
       key: ValueKey('insight_badge_$label'),
       constraints: const BoxConstraints(minHeight: 72.0),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 10.0),
       decoration: BoxDecoration(
         color: isHighlighted
             ? colorScheme.surfaceContainerHigh
@@ -2077,7 +2078,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                 ),
                 child: Icon(icon, size: 18.0, color: color),
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
                 child: Text(
                   label,
@@ -2096,12 +2097,12 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                   style: M3TextVariants.denseLabelHeavy.copyWith(color: colorScheme.onSurface),
                 ),
               ),
-              const SizedBox(width: 8.0),
+              const SizedBox(width: TashilSpacing.sm),
               M3ChipSurface(
                 color: colorScheme.surfaceContainerHighest,
                 child: Text(
                   valueText,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurface),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurface),
                 ),
               ),
             ],
@@ -2437,12 +2438,12 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
           },
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Filter Bar for Performance Analytics
         Container(
           key: const ValueKey('perf_filter_bar'),
-          padding: M3Spacing.pSm,
+          padding: TashilInsets.allLg,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -2451,14 +2452,14 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
             ),
           ),
           child: Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Wrap(
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   // 1. Year Filter (Default: 2026)
@@ -2591,7 +2592,7 @@ onChanged: m3Legacy<String>((v) {
                               )
                             : null,
                         // Same 40dp field as the M3Dropdown filters beside it.
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
                         constraints: const BoxConstraints(maxHeight: M3ToolbarButton.height),
                         border: const OutlineInputBorder(borderRadius: M3Shape.radiusMd),
                       ),
@@ -2605,8 +2606,8 @@ onChanged: m3Legacy<String>((v) {
                 ],
               ),
               Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 children: [
                   OutlinedButton.icon(
                     onPressed: () {
@@ -2654,7 +2655,7 @@ onChanged: m3Legacy<String>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 3. Section A: Top Branches Sales Velocity Table
         Container(
@@ -2674,7 +2675,7 @@ onChanged: m3Legacy<String>((v) {
                 child: Row(
                   children: [
                     Icon(Icons.storefront_rounded, color: colorScheme.onSurfaceVariant, size: 20.0),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: TashilSpacing.sm),
                     const M3SectionTitle('أداء الفروع'),
                     const Spacer(),
                     Text(
@@ -2705,7 +2706,7 @@ onChanged: m3Legacy<String>((v) {
               TableScrollContainer(
                 controller: _branchTableScrollController,
                 showSwipeHint: true,
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(TashilSpacing.md),
                 child: DataTable(
                   headingRowColor: WidgetStatePropertyAll(
                     colorScheme.surfaceContainerHigh.withOpacity(0.5),
@@ -2736,7 +2737,7 @@ onChanged: m3Legacy<String>((v) {
                               child: Text(
                                 '$idx',
                                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w500,
                                       color: idx <= 3 ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
                                     ),
                               ),
@@ -2749,7 +2750,7 @@ onChanged: m3Legacy<String>((v) {
                               color: colorScheme.surfaceContainerHigh,
                               child: Text(
                               b.chain.toUpperCase(),
-                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
                             ),
                           ),
                         ),
@@ -2758,7 +2759,7 @@ onChanged: m3Legacy<String>((v) {
                           Text(
                             CurrencyFormatter.formatEGP(b.revenue),
                             style: TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: colorScheme.primary,
                             ),
                           ),
@@ -2779,7 +2780,7 @@ onChanged: m3Legacy<String>((v) {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8.0),
+                              const SizedBox(width: TashilSpacing.sm),
                               Text('${sharePct.toStringAsFixed(1)}%'),
                             ],
                           ),
@@ -2793,7 +2794,7 @@ onChanged: m3Legacy<String>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 4. Section B: Branch YoY & MoM Growth Matrix (مقارنة نمو وتراجع الفروع سنوياً وشهرياً)
         Container(
@@ -2812,8 +2813,8 @@ onChanged: m3Legacy<String>((v) {
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16.0, 16.0, 16.0, 10.0),
                 child: Wrap(
-                  spacing: 12.0,
-                  runSpacing: 8.0,
+                  spacing: TashilSpacing.md,
+                  runSpacing: TashilSpacing.sm,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -2821,7 +2822,7 @@ onChanged: m3Legacy<String>((v) {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8.0),
+                          padding: const EdgeInsets.all(TashilSpacing.sm),
                           decoration: BoxDecoration(
                             color: colorScheme.primaryContainer.withOpacity(0.55),
                             borderRadius: M3Shape.radiusSm,
@@ -2858,35 +2859,31 @@ onChanged: m3Legacy<String>((v) {
                       ],
                     ),
                     // Status Filter Chips
-                    Wrap(
-                      spacing: 6.0,
-                      runSpacing: 6.0,
-                      children: [
-                        ChoiceChip(
-                          label: Text('الكل (${branchGrowthMatrix.length})'),
-                          selected: _perfGrowthStatusFilter == 'all',
-                          onSelected: (_) => setState(() => _perfGrowthStatusFilter = 'all'),
-                        ),
-                        ChoiceChip(
-                          avatar: const Icon(AppIcons.trendingUp, size: 18.0),
-                  label: Text('فروع نامية ($growingBranchesCount)'),
-                          selected: _perfGrowthStatusFilter == 'growing',
-                          onSelected: (_) => setState(() => _perfGrowthStatusFilter = 'growing'),
-                        ),
-                        ChoiceChip(
-                          avatar: const Icon(AppIcons.trendingDown, size: 18.0),
-                  label: Text('فروع متراجعة ($decliningBranchesCount)'),
-                          selected: _perfGrowthStatusFilter == 'declining',
-                          onSelected: (_) => setState(() => _perfGrowthStatusFilter = 'declining'),
-                        ),
+                    TashilConnectedButtonGroup<String>(
+                      shape: TashilConnectedShape.pill,
+                      showCheckmark: false,
+                      minSegmentWidth: 0,
+                      segments: [
+                        TashilSegment(
+                            value: 'all',
+                            label: 'الكل (${branchGrowthMatrix.length})'),
+                        TashilSegment(
+                            value: 'growing',
+                            icon: AppIcons.trendingUp,
+                            label: 'فروع نامية ($growingBranchesCount)'),
+                        TashilSegment(
+                            value: 'declining',
+                            icon: AppIcons.trendingDown,
+                            label: 'فروع متراجعة ($decliningBranchesCount)'),
                         if (newBranchesCount > 0)
-                          ChoiceChip(
-                            avatar: const Icon(AppIcons.newItem, size: 18.0),
-                  label: Text('فروع جديدة ($newBranchesCount)'),
-                            selected: _perfGrowthStatusFilter == 'new_branch',
-                            onSelected: (_) => setState(() => _perfGrowthStatusFilter = 'new_branch'),
-                          ),
+                          TashilSegment(
+                              value: 'new_branch',
+                              icon: AppIcons.newItem,
+                              label: 'فروع جديدة ($newBranchesCount)'),
                       ],
+                      selected: _perfGrowthStatusFilter,
+                      onChanged: (v) =>
+                          setState(() => _perfGrowthStatusFilter = v),
                     ),
                   ],
                 ),
@@ -2894,7 +2891,7 @@ onChanged: m3Legacy<String>((v) {
 
               // 4 Single-Row Summary Strips inside the Growth Matrix
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 6.0),
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final tone1 = colorScheme.primary;
@@ -2951,19 +2948,19 @@ onChanged: m3Legacy<String>((v) {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(child: stripCards[0]),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Expanded(child: stripCards[1]),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Expanded(child: stripCards[2]),
-                          const SizedBox(width: 8.0),
+                          const SizedBox(width: TashilSpacing.sm),
                           Expanded(child: stripCards[3]),
                         ],
                         ),
                       );
                     }
                     return Wrap(
-                      spacing: 8.0,
-                      runSpacing: 8.0,
+                      spacing: TashilSpacing.sm,
+                      runSpacing: TashilSpacing.sm,
                       children: stripCards
                           .map((c) => SizedBox(width: (box.maxWidth - 8.0) / 2, child: c))
                           .toList(),
@@ -2978,7 +2975,7 @@ onChanged: m3Legacy<String>((v) {
                 key: const ValueKey('branch_growth_table'),
                 controller: _skuPerfTableScrollController,
                 showSwipeHint: false,
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(TashilSpacing.md),
                 columnFlex: _branchGrowthFlex,
                 child: DataTable(
                   headingRowColor: WidgetStatePropertyAll(
@@ -2986,10 +2983,10 @@ onChanged: m3Legacy<String>((v) {
                   ),
                   headingTextStyle: theme.textTheme.labelMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
-                  columnSpacing: M3Spacing.xs,
-                  horizontalMargin: M3Spacing.xs,
+                  columnSpacing: TashilSpacing.sm,
+                  horizontalMargin: TashilSpacing.sm,
                   columns: [
                     const DataColumn(
                       label: Row(
@@ -2999,7 +2996,7 @@ onChanged: m3Legacy<String>((v) {
                             width: _branchRankWidth,
                             child: Text('#', textAlign: TextAlign.center),
                           ),
-                          SizedBox(width: M3Spacing.xs),
+                          SizedBox(width: TashilSpacing.sm),
                           Text('الفرع والمنطقة'),
                         ],
                       ),
@@ -3076,12 +3073,12 @@ onChanged: m3Legacy<String>((v) {
                                   '$rank',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: M3Spacing.xs),
+                              const SizedBox(width: TashilSpacing.sm),
                               Flexible(
                                 child: Column(
                                   key: ValueKey('branch_growth_name_${item.storeId}'),
@@ -3090,7 +3087,7 @@ onChanged: m3Legacy<String>((v) {
                                   children: [
                                     Text(
                                       _displayStore(item.storeName),
-                                      style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontWeight: FontWeight.w800, fontSize: M3FontSize.bodyMedium)),
+                                      style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontWeight: FontWeight.w700, fontSize: M3FontSize.bodyMedium)),
                                     ),
                                     Text(
                                       '${item.chain.toUpperCase()} • ${item.region}',
@@ -3107,7 +3104,7 @@ onChanged: m3Legacy<String>((v) {
                             item.currentRevenue > 0 ? CurrencyFormatter.formatEGP(item.currentRevenue) : '—',
                             key: ValueKey('branch_growth_cur_${item.storeId}'),
                             style: TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: colorScheme.primary,
                             ),
                           ),
@@ -3117,7 +3114,7 @@ onChanged: m3Legacy<String>((v) {
                             item.hasPrevYear ? CurrencyFormatter.formatEGP(item.prevRevenue) : '—',
                             key: ValueKey('branch_growth_prev_${item.storeId}'),
                             style: TextStyle(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -3127,7 +3124,7 @@ onChanged: m3Legacy<String>((v) {
                             '${isPositive ? "+" : ""}${CurrencyFormatter.formatCompactEGP(item.varianceEgp)}',
                             key: ValueKey('branch_growth_diff_${item.storeId}'),
                             style: TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: isPositive ? colorScheme.primary : colorScheme.error,
                             ),
                           ),
@@ -3144,11 +3141,11 @@ onChanged: m3Legacy<String>((v) {
                                       size: 18.0,
                                       color: yoyPct >= 0 ? colorScheme.primary : colorScheme.error,
                                     ),
-                                    const SizedBox(width: 4.0),
+                                    const SizedBox(width: TashilSpacing.xs),
                                     Text(
                                       CurrencyFormatter.formatSignedPct(yoyPct),
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w900,
+                                        fontWeight: FontWeight.w700,
                                         color: yoyPct >= 0 ? colorScheme.primary : colorScheme.error,
                                       ),
                                     ),
@@ -3156,7 +3153,7 @@ onChanged: m3Legacy<String>((v) {
                                 )
                               : Text(
                                   'جديد ($currYearLabel)',
-                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
                                 ),
                         ),
                         DataCell(
@@ -3172,10 +3169,10 @@ onChanged: m3Legacy<String>((v) {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(statusIcon, size: 18.0, color: statusFg),
-                                const SizedBox(width: 4.0),
+                                const SizedBox(width: TashilSpacing.xs),
                                 Text(
                                   statusLabel,
-                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: statusFg),
+                                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: statusFg),
                                 ),
                               ],
                             ),
@@ -3206,7 +3203,7 @@ onChanged: m3Legacy<String>((v) {
       children: [
         // 1. Cumulative Upload Banner & Chain/Year/Month Controls
         Container(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(TashilSpacing.lg),
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -3224,13 +3221,13 @@ onChanged: m3Legacy<String>((v) {
                     color: colorScheme.onSurfaceVariant,
                     size: 20.0,
                   ),
-                  const SizedBox(width: 8.0),
+                  const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const M3SectionTitle('ملفات Sell-Out المرفوعة'),
-                        const SizedBox(height: 4.0),
+                        const SizedBox(height: TashilSpacing.xs),
                         Text(
                           'ارفع ملف كل شهر، ويمكنك استبداله أو تنزيله أو حذفه.',
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -3242,16 +3239,16 @@ onChanged: m3Legacy<String>((v) {
                   ),
                 ],
               ),
-              const SizedBox(height: 16.0),
+              const SizedBox(height: TashilSpacing.lg),
               Wrap(
-                spacing: 12.0,
+                spacing: TashilSpacing.md,
                 runSpacing: 10.0,
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Wrap(
                     spacing: 10.0,
-                    runSpacing: 8.0,
+                    runSpacing: TashilSpacing.sm,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       M3Dropdown<String>(
@@ -3313,7 +3310,7 @@ onChanged: m3Legacy<int>((v) {
                   ),
                   Wrap(
                     spacing: 10.0,
-                    runSpacing: 8.0,
+                    runSpacing: TashilSpacing.sm,
                     children: [
                       TestSemantics.button(
                         identifier: TestIds.selloutUploadButton,
@@ -3360,7 +3357,7 @@ onChanged: m3Legacy<int>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Uploaded Sell-Out Sheets Table
         TestSemantics(
@@ -3383,7 +3380,7 @@ onChanged: m3Legacy<int>((v) {
                   )
                 : _archiveLoadFailed && _archivedSellOutFiles.isEmpty
                     ? Padding(
-                        padding: const EdgeInsets.all(24.0),
+                        padding: const EdgeInsets.all(TashilSpacing.xl),
                         child: M3ErrorState(
                           key: const ValueKey('sell_out_archive_load_error'),
                           title: 'تعذّر تحميل الملفات المرفوعة',
@@ -3403,7 +3400,7 @@ onChanged: m3Legacy<int>((v) {
                                 size: 48.0,
                                 color: colorScheme.onSurfaceVariant,
                               ),
-                              const SizedBox(height: 12.0),
+                              const SizedBox(height: TashilSpacing.md),
                               Text(
                                 'لا توجد ملفات مرفوعة بعد.',
                                 style: theme.textTheme.titleMedium?.copyWith(
@@ -3433,8 +3430,8 @@ onChanged: m3Legacy<int>((v) {
                           key: const ValueKey('uploaded_files_table'),
                           // Compact spacing so the actions column is on
                           // screen at 1280dp without horizontal scrolling.
-                          columnSpacing: M3Spacing.sm,
-                          horizontalMargin: M3Spacing.sm,
+                          columnSpacing: TashilSpacing.lg,
+                          horizontalMargin: TashilSpacing.lg,
                           headingRowHeight: _archiveHeadingHeight,
                           dataRowMinHeight: _archiveRowHeight,
                           dataRowMaxHeight: _archiveRowHeight,
@@ -3473,7 +3470,7 @@ onChanged: m3Legacy<int>((v) {
                                           color: M3StatusColors.of(context).accents.positive,
                                           size: 20.0,
                                         ),
-                                        const SizedBox(width: 8.0),
+                                        const SizedBox(width: TashilSpacing.sm),
                                         Column(
                                           mainAxisAlignment: MainAxisAlignment.center,
                                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3482,7 +3479,7 @@ onChanged: m3Legacy<int>((v) {
                                               message: file.fileName,
                                               child: Text(
                                                 sheetShortName(file.fileName),
-                                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                                style: const TextStyle(fontWeight: FontWeight.w700),
                                               ),
                                             ),
                                             Text(
@@ -3500,14 +3497,14 @@ onChanged: m3Legacy<int>((v) {
                               color: colorScheme.surfaceContainerHigh,
                               child: Text(
                                       file.retailChain.toUpperCase(),
-                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
                                     ),
                                   ),
                                 ),
                                 DataCell(
                                   Text(
                                     periodText,
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                    style: const TextStyle(fontWeight: FontWeight.w500),
                                   ),
                                 ),
                                 DataCell(
@@ -3531,7 +3528,7 @@ onChanged: m3Legacy<int>((v) {
                                   Text(
                                     CurrencyFormatter.formatEGP(file.totalRevenue),
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                       color: colorScheme.primary,
                                     ),
                                   ),
@@ -3589,7 +3586,7 @@ onChanged: m3Legacy<int>((v) {
             Container(
               height: _archiveHeadingHeight,
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
               color: colorScheme.surfaceContainerHigh.withOpacity(0.5),
               child: Text('الإجراءات', style: theme.dataTableTheme.headingTextStyle ?? theme.textTheme.titleSmall),
             ),
@@ -3597,7 +3594,7 @@ onChanged: m3Legacy<int>((v) {
               Container(
                 height: _archiveRowHeight,
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
                 decoration: BoxDecoration(border: Border(top: divider)),
                 child: Builder(builder: (context) {
                   final isDeleting = _deletingFileId == file.id;
@@ -3641,8 +3638,8 @@ onChanged: m3Legacy<int>((v) {
     return M3EqualHeightGrid(
       key: const ValueKey('kpi_cards_row'),
       columns: columns,
-      spacing: M3Spacing.sm,
-      runSpacing: M3Spacing.sm,
+      spacing: TashilSpacing.lg,
+      runSpacing: TashilSpacing.lg,
       children: [card1, card2, card3, card4],
     );
   }

@@ -9,6 +9,7 @@ import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/theme/m3_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/m3_states.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// «من السعر الرسمي إلى الفاتورة» for the Sell-In tab, in two compact rows:
 ///  * إعدادات السلسلة: official − invoice discount − extra discount = expected net (chain terms
@@ -164,7 +165,7 @@ class SellInPriceWaterfallCard extends StatelessWidget {
     final scope = _scopeTag();
     return Container(
       key: const ValueKey('sellin_waterfall_strip'),
-      padding: const EdgeInsets.all(M3Spacing.s12),
+      padding: const EdgeInsets.all(TashilSpacing.md),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHigh,
         borderRadius: M3Shape.radiusLg,
@@ -174,13 +175,13 @@ class SellInPriceWaterfallCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: M3Spacing.xs,
-            runSpacing: M3Spacing.xxs,
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Icon(Icons.account_tree_rounded, size: 18, color: cs.primary),
               Text('من السعر الرسمي إلى الفاتورة',
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: cs.onSurface)),
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: cs.onSurface)),
               if (scope != null)
                 _Tag(
                   key: const ValueKey('sellin_waterfall_scope'),
@@ -192,7 +193,7 @@ class SellInPriceWaterfallCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           _StepRow(
             key: const ValueKey('sellin_waterfall_row_settings'),
             rowLabel: 'إعدادات السلسلة',
@@ -200,7 +201,7 @@ class SellInPriceWaterfallCard extends StatelessWidget {
             items: settings,
             loading: loading,
           ),
-          const SizedBox(height: M3Spacing.xs),
+          const SizedBox(height: TashilSpacing.sm),
           _StepRow(
             key: const ValueKey('sellin_waterfall_row_actual'),
             rowLabel: 'الفعلي',
@@ -257,7 +258,7 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tag = Container(
-      padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xs, vertical: M3Spacing.s2),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: M3Spacing.s2),
       decoration: BoxDecoration(color: bg, borderRadius: M3Shape.radiusSm),
       child: Text(text,
           style: Theme.of(context)
@@ -287,7 +288,7 @@ class _StepRow extends StatelessWidget {
     const opW = SellInPriceWaterfallCard._opWidth;
     final label = Container(
       width: SellInPriceWaterfallCard._rowLabelWidth,
-      padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xs, vertical: M3Spacing.xxs),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: TashilSpacing.xs),
       decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: M3Shape.radiusMd),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -297,7 +298,7 @@ class _StepRow extends StatelessWidget {
           Text(rowLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.onSurface)),
+              style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: cs.onSurface)),
           Text(rowHint,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -313,7 +314,7 @@ class _StepRow extends StatelessWidget {
         .whereType<_Step>()
         .fold(SellInPriceWaterfallCard.minChipWidth, (double m, s) => math.max(m, _StepChip.minWidth(context, s)));
     return LayoutBuilder(builder: (context, c) {
-      final avail = c.maxWidth - SellInPriceWaterfallCard._rowLabelWidth - M3Spacing.xxs - lead;
+      final avail = c.maxWidth - SellInPriceWaterfallCard._rowLabelWidth - TashilSpacing.xs - lead;
       final fits = (avail - ops * opW) / steps >= minChipWidth;
       if (fits) {
         return IntrinsicHeight(
@@ -321,7 +322,7 @@ class _StepRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               label,
-              const SizedBox(width: M3Spacing.xxs),
+              const SizedBox(width: TashilSpacing.xs),
               if (lead > 0) SizedBox(width: lead),
               for (final it in items)
                 if (it is _Op) _OpIcon(it) else Expanded(child: _StepChip(it as _Step, loading: loading)),
@@ -349,8 +350,8 @@ class _StepRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           label,
-          const SizedBox(height: M3Spacing.xxs),
-          Wrap(runSpacing: M3Spacing.xxs, children: children),
+          const SizedBox(height: TashilSpacing.xs),
+          Wrap(runSpacing: TashilSpacing.xs, children: children),
         ],
       );
     });
@@ -382,13 +383,13 @@ class _StepChip extends StatelessWidget {
   final _Step s;
   final bool loading;
 
-  static const double _padH = M3Spacing.xxs + M3Spacing.s2;
+  static const double _padH = TashilSpacing.xs + M3Spacing.s2;
 
   static TextStyle? _labelStyle(ThemeData t) => t.textTheme.labelMedium
       ?.copyWith(fontSize: M3FontSize.labelSmall, fontWeight: FontWeight.w700, color: t.colorScheme.onSurfaceVariant);
 
   static TextStyle? _badgeStyle(ThemeData t, Color accent) =>
-      t.textTheme.labelSmall?.copyWith(fontSize: M3FontSize.labelSmall, fontWeight: FontWeight.w800, color: accent);
+      t.textTheme.labelSmall?.copyWith(fontSize: M3FontSize.labelSmall, fontWeight: FontWeight.w700, color: accent);
 
   static TextStyle? _subStyle(ThemeData t) =>
       t.textTheme.bodySmall?.copyWith(fontSize: M3FontSize.labelSmall, color: t.colorScheme.onSurfaceVariant);
@@ -404,9 +405,9 @@ class _StepChip extends StatelessWidget {
         )..layout())
             .width;
     var head = w(s.label, _labelStyle(theme));
-    if (s.badge != null) head += M3Spacing.xxs + w(s.badge!, _badgeStyle(theme, s.accent)) + 2 * M3Spacing.xxs;
+    if (s.badge != null) head += TashilSpacing.xs + w(s.badge!, _badgeStyle(theme, s.accent)) + 2 * TashilSpacing.xs;
     // Padding, 1dp borders and a little slack for sub-pixel layout.
-    return math.max(head, w(s.sub, _subStyle(theme))) + 2 * _padH + 2 + M3Spacing.xxs;
+    return math.max(head, w(s.sub, _subStyle(theme))) + 2 * _padH + 2 + TashilSpacing.xs;
   }
 
   @override
@@ -415,7 +416,7 @@ class _StepChip extends StatelessWidget {
     final cs = theme.colorScheme;
     final chip = Container(
       key: ValueKey('sellin_waterfall_${s.key}'),
-      padding: const EdgeInsets.symmetric(horizontal: _padH, vertical: M3Spacing.xxs + M3Spacing.s2),
+      padding: const EdgeInsets.symmetric(horizontal: _padH, vertical: TashilSpacing.xs + M3Spacing.s2),
       decoration: BoxDecoration(
         color: s.emphasis ? s.accent.withOpacity(0.08) : cs.surface,
         borderRadius: M3Shape.radiusMd,
@@ -430,19 +431,19 @@ class _StepChip extends StatelessWidget {
               child: Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _labelStyle(theme)),
             ),
             if (s.badge != null) ...[
-              const SizedBox(width: M3Spacing.xxs),
+              const SizedBox(width: TashilSpacing.xs),
               Container(
                 key: ValueKey('sellin_waterfall_${s.key}_badge'),
-                padding: const EdgeInsets.symmetric(horizontal: M3Spacing.xxs),
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
                 decoration: BoxDecoration(color: s.accent.withOpacity(0.12), borderRadius: M3Shape.radiusXs),
                 child: Text(s.badge!, maxLines: 1, style: _badgeStyle(theme, s.accent)),
               ),
             ],
           ]),
           if (loading) ...[
-            const SizedBox(height: M3Spacing.xxs),
+            const SizedBox(height: TashilSpacing.xs),
             const M3SkeletonBox(key: ValueKey('sell_in_waterfall_skeleton'), width: 72.0, height: 16.0),
-            const SizedBox(height: M3Spacing.xxs),
+            const SizedBox(height: TashilSpacing.xs),
           ] else
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -453,7 +454,7 @@ class _StepChip extends StatelessWidget {
                 maxLines: 1,
                 style: theme.textTheme.titleSmall?.copyWith(
                     fontSize: s.emphasis ? M3FontSize.bodyLarge : M3FontSize.bodyMedium,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: s.accent),
               ),
             ),

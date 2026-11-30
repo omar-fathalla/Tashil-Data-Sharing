@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/widgets/m3_button_group.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
 /// Shared Sell-Out / Sell-In toolbar actions as real M3 buttons (tonal group).
 /// Replaces the old InkWell+Container fakes (G21). Prefer [M3ButtonGroup] directly
@@ -116,7 +117,7 @@ class SellTableFilterOption {
 }
 
 /// Shared table filter chip bar for the Sell-Out and Sell-In tables:
-/// single-select ChoiceChips, AppIcons avatars, "label (count)" text.
+/// connected pill group, AppIcons,, "label (count)" text.
 class SellTableFilterChips extends StatelessWidget {
   final List<SellTableFilterOption> options;
   final String selected;
@@ -160,19 +161,19 @@ class SellTableFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8.0,
-      runSpacing: 8.0,
-      children: [
+    return TashilConnectedButtonGroup<String>(
+      shape: TashilConnectedShape.pill,
+      showCheckmark: false,
+      segments: [
         for (final o in options)
-          ChoiceChip(
-            key: ValueKey('sell_filter_chip_${o.value}'),
-            avatar: o.icon == null ? null : Icon(o.icon, size: 18.0),
-            label: Text('${o.label} (${o.count})'),
-            selected: selected == o.value,
-            onSelected: (_) => onSelected(o.value),
+          TashilSegment(
+            value: o.value,
+            label: '${o.label} (${o.count})',
+            icon: o.icon,
           ),
       ],
+      selected: selected,
+      onChanged: onSelected,
     );
   }
 }

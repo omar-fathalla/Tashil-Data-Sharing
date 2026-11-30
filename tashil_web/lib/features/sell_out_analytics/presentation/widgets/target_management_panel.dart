@@ -17,7 +17,6 @@ import 'target_status_pill.dart';
 import 'sell_in_derived_targets_view.dart';
 import 'share_target_wizard.dart';
 import '../../domain/target_achievement_status.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/utils/excel_export_service.dart';
@@ -32,6 +31,7 @@ import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_table_text.dart';
 import '../../../../core/testing/test_semantics.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// TargetManagementPanel provides Target entry, Excel upload and the
 /// real-time Actual vs. Target comparison for Sell-Out (مبيعات الكاشير).
@@ -322,7 +322,7 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
             title: Text(
               'نوع المستهدف',
               style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             content: SizedBox(
               width: 420,
@@ -475,7 +475,7 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
                                 : 'إضافة مستهدف')
                             : 'تعديل المستهدف',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -490,7 +490,7 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
                       children: [
                         if (_isSellIn) ...[
                           Container(
-                            padding: const EdgeInsets.all(12.0),
+                            padding: const EdgeInsets.all(TashilSpacing.md),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer.withOpacity(0.35),
                               borderRadius: M3Shape.radiusMd,
@@ -543,7 +543,7 @@ onChanged: m3Legacy<String>((v) {
                             if (v != null) setDialogState(() => chain = v);
                           }),
 ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         Row(
                           children: [
                             Expanded(
@@ -568,7 +568,7 @@ onChanged: m3Legacy<int>((v) {
                                 }),
 ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               child: M3Dropdown<int>(
 value: month,
@@ -592,7 +592,7 @@ onChanged: m3Legacy<int>((v) {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         Row(
                           children: [
                             Expanded(
@@ -612,7 +612,7 @@ onChanged: m3Legacy<int>((v) {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               child: TextField(
                                 controller: unitsCtrl,
@@ -635,7 +635,7 @@ onChanged: m3Legacy<int>((v) {
                         if (_isSellIn && (effectiveRev > 0 || effectiveUnits > 0)) ...[
                           const SizedBox(height: 10.0),
                           Container(
-                            padding: const EdgeInsets.all(12.0),
+                            padding: const EdgeInsets.all(TashilSpacing.md),
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest
                                   .withOpacity(0.55),
@@ -652,7 +652,7 @@ onChanged: m3Legacy<int>((v) {
                                       'معاينة',
                                       style: theme.textTheme.labelMedium
                                           ?.copyWith(
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                         color: colorScheme.primary,
                                       ),
                                     ),
@@ -661,7 +661,7 @@ onChanged: m3Legacy<int>((v) {
                                         style: TextButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 8.0,
+                                            horizontal: TashilSpacing.sm,
                                           ),
                                         ),
                                         onPressed: () {
@@ -700,7 +700,7 @@ onChanged: m3Legacy<int>((v) {
                                     ),
                                     if (_isSellIn) Text(
                                       '• شامل احتياطي المرتجعات: ${CurrencyFormatter.formatNumber(grossUnitsWithBuffer.round())} كرتونة',
-                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: M3StatusColors.of(context).accents.teal),
+                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: M3StatusColors.of(context).accents.teal),
                                     ),
                                   ],
                                 ),
@@ -708,7 +708,7 @@ onChanged: m3Legacy<int>((v) {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         Row(
                           children: [
                             Expanded(
@@ -723,7 +723,7 @@ onChanged: m3Legacy<int>((v) {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12.0),
+                            const SizedBox(width: TashilSpacing.md),
                             Expanded(
                               child: TextField(
                                 controller: categoryCtrl,
@@ -738,7 +738,7 @@ onChanged: m3Legacy<int>((v) {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12.0),
+                        const SizedBox(height: TashilSpacing.md),
                         TextField(
                           controller: notesCtrl,
                           decoration: InputDecoration(
@@ -1154,19 +1154,19 @@ onChanged: m3Legacy<int>((v) {
             return M3EqualHeightGrid(
               key: const ValueKey('targets_kpi_grid'),
               columns: M3KpiGridColumns.forWidth(width),
-              spacing: M3Spacing.sm,
-              runSpacing: M3Spacing.sm,
+              spacing: TashilSpacing.lg,
+              runSpacing: TashilSpacing.lg,
               children: [card1, card2, card3, card4],
             );
           },
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 2. Action & Filter Toolbar
         Container(
           key: const ValueKey('targets_filter_bar'),
-          padding: M3Spacing.pSm,
+          padding: TashilInsets.allLg,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
@@ -1175,15 +1175,15 @@ onChanged: m3Legacy<int>((v) {
             ),
           ),
           child: Wrap(
-            spacing: M3Spacing.sm,
-            runSpacing: M3Spacing.xs,
+            spacing: TashilSpacing.lg,
+            runSpacing: TashilSpacing.sm,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // Filters: Year + Chain
               Wrap(
-                spacing: M3Spacing.sm,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.lg,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   M3Dropdown<int>(
@@ -1239,8 +1239,8 @@ onChanged: m3Legacy<String>((v) {
 
               // Action Buttons — Sell-Out keeps only Add + Export (upload/template stay in code).
               Wrap(
-                spacing: M3Spacing.xs,
-                runSpacing: M3Spacing.xs,
+                spacing: TashilSpacing.sm,
+                runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (_isSellIn)
@@ -1307,7 +1307,7 @@ onChanged: m3Legacy<String>((v) {
           ),
         ),
 
-        M3Spacing.gapMD,
+        TashilGap.xl,
 
         // 3. Level 1: Chain Target vs. Actual Summary Table
         Container(
@@ -1346,7 +1346,7 @@ onChanged: m3Legacy<String>((v) {
                                     color: colorScheme.primary,
                                     size: 24.0,
                                   ),
-                                  const SizedBox(width: 8.0),
+                                  const SizedBox(width: TashilSpacing.sm),
                                   M3SectionTitle(
                                     _isSellIn
                                         ? 'المستهدف حسب السلسلة'
@@ -1387,8 +1387,8 @@ onChanged: m3Legacy<String>((v) {
                             headingRowColor: WidgetStatePropertyAll(
                               colorScheme.surfaceContainerHigh.withOpacity(0.5),
                             ),
-                            columnSpacing: _isSellIn ? null : M3Spacing.xxs,
-                            horizontalMargin: _isSellIn ? null : M3Spacing.xxs,
+                            columnSpacing: _isSellIn ? null : TashilSpacing.xs,
+                            horizontalMargin: _isSellIn ? null : TashilSpacing.xs,
                             headingRowHeight: _isSellIn ? null : 40,
                             dataRowMinHeight: _isSellIn ? null : 40,
                             dataRowMaxHeight: _isSellIn ? null : 64,
@@ -1396,7 +1396,7 @@ onChanged: m3Legacy<String>((v) {
                                 ? null
                                 : theme.textTheme.labelMedium?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                             dataTextStyle: _isSellIn
                                 ? null
@@ -1494,7 +1494,7 @@ onChanged: m3Legacy<String>((v) {
                                                 Text(
                                                   item.chainDisplayName,
                                                   style: const TextStyle(
-                                                    fontWeight: FontWeight.w800,
+                                                    fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
                                               ],
@@ -1507,7 +1507,7 @@ onChanged: m3Legacy<String>((v) {
                                               ),
                                               tooltip: item.chainDisplayName,
                                               style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             ),
                                     ),
@@ -1535,7 +1535,7 @@ onChanged: m3Legacy<String>((v) {
                                           ? Container(
                                               padding: const EdgeInsets.symmetric(
                                                 horizontal: 10.0,
-                                                vertical: 4.0,
+                                                vertical: TashilSpacing.xs,
                                               ),
                                               decoration: BoxDecoration(
                                                 color: colorScheme
@@ -1545,7 +1545,7 @@ onChanged: m3Legacy<String>((v) {
                                               ),
                                               child: Text(
                                                 '${item.branchesCount} فرع • ${item.activeSkusCount} صنف',
-                                                style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600, color: colorScheme.primary),
+                                                style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.primary),
                                               ),
                                             )
                                           : _isSellIn
@@ -1571,7 +1571,7 @@ onChanged: m3Legacy<String>((v) {
                                                 item.targetRevenueEgp,
                                               ),
                                               style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             )
                                           : _sellOutLine(
@@ -1586,7 +1586,7 @@ onChanged: m3Legacy<String>((v) {
                                                 item.targetRevenueEgp,
                                               ),
                                               style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             ),
                                     ),
@@ -1603,7 +1603,7 @@ onChanged: m3Legacy<String>((v) {
                                                     '—',
                                                     key: ValueKey('targets_actual_dash_${item.id}'),
                                                     style: TextStyle(
-                                                      fontWeight: FontWeight.w800,
+                                                      fontWeight: FontWeight.w700,
                                                       color: colorScheme.onSurfaceVariant,
                                                     ),
                                                   ),
@@ -1625,7 +1625,7 @@ onChanged: m3Legacy<String>((v) {
                                                     item.actualRevenueEgp,
                                                   ),
                                                   style: TextStyle(
-                                                    fontWeight: FontWeight.w800,
+                                                    fontWeight: FontWeight.w700,
                                                     color: colorScheme.primary,
                                                   ),
                                                 )
@@ -1641,7 +1641,7 @@ onChanged: m3Legacy<String>((v) {
                                                     item.actualRevenueEgp,
                                                   ),
                                                   style: TextStyle(
-                                                    fontWeight: FontWeight.w800,
+                                                    fontWeight: FontWeight.w700,
                                                     color: colorScheme.primary,
                                                   ),
                                                 ),
@@ -1756,7 +1756,7 @@ onChanged: m3Legacy<String>((v) {
                                                       .textTheme
                                                       .labelMedium
                                                       ?.copyWith(
-                                                        fontWeight: FontWeight.w600,
+                                                        fontWeight: FontWeight.w500,
                                                         color: badgeColor,
                                                       ),
                                                 ),
@@ -1845,7 +1845,7 @@ onChanged: m3Legacy<String>((v) {
     return Padding(
       padding: const EdgeInsets.symmetric(
         vertical: 42.0,
-        horizontal: 24.0,
+        horizontal: TashilSpacing.xl,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1861,11 +1861,11 @@ onChanged: m3Legacy<String>((v) {
                 ? 'لا توجد مستهدفات لهذه الفترة بعد.'
                 : 'لا توجد مستهدفات لهذه الفترة بعد.',
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 8.0),
+          const SizedBox(height: TashilSpacing.sm),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680.0),
             child: Text(
@@ -1881,7 +1881,7 @@ onChanged: m3Legacy<String>((v) {
           ),
           const SizedBox(height: 18.0),
           Wrap(
-            spacing: 12.0,
+            spacing: TashilSpacing.md,
             runSpacing: 10.0,
             alignment: WrapAlignment.center,
             children: [
