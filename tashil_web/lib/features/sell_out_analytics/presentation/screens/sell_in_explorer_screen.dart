@@ -636,6 +636,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     required String itemCode,
     required String barcode,
     required String skuName,
+    String? fileItemName,
   }) async {
     try {
       final query = itemCode.trim().isNotEmpty
@@ -674,6 +675,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         context,
         apiClient: widget.apiClient,
         item: matched,
+        fileItemName: fileItemName,
         onUpdated: (_) {
           _repo.invalidateAll();
           _loadAllData(forceRefresh: true);
@@ -1380,6 +1382,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         itemCode: r.itemCode,
         barcode: r.barcode,
         skuName: r.itemName,
+        fileItemName: r.hasDistinctFileItemName ? r.itemName : null,
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
@@ -1387,9 +1390,9 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         mainAxisSize: MainAxisSize.min,
         children: [
           Tooltip(
-            message: r.itemName,
+            message: r.itemNameTooltip,
             child: Text(
-              r.itemName,
+              r.displayItemName,
               key: const ValueKey('sellin_record_item_name'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

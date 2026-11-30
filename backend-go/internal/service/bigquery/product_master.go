@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -890,6 +891,23 @@ func (c *Client) lookupProductMasterWithPriceLocked(tenantID, itemCode, barcode,
 }
 
 func (c *Client) lookupProductMasterFullLocked(tenantID, itemCode, barcode, skuName, promoHint string, actualCasePriceExclVAT, actualUnitPriceInclVAT float64) (domain.ProductMasterItem, bool) {
+	it, _, ok := c.lookupProductMasterKindLocked(tenantID, itemCode, barcode, skuName, promoHint, actualCasePriceExclVAT, actualUnitPriceInclVAT)
+	return it, ok
+}
+
+// pmMatchKind says how a Product Master item was found. Code, barcode and identical-name matches are
+// identifier matches; fuzzy is a scored guess that callers must not treat as a confirmed identity.
+type pmMatchKind int
+
+const (
+	pmMatchNone pmMatchKind = iota
+	pmMatchCode
+	pmMatchBarcode
+	pmMatchName
+	pmMatchFuzzy
+)
+
+func (c *Client) lookupProductMasterKindLocked(tenantID, itemCode, barcode, skuName, promoHint string, actualCasePriceExclVAT, actualUnitPriceInclVAT float64) (domain.ProductMasterItem, pmMatchKind, bool) {
 	normTenant := normalizeTenantKey(tenantID)
 	byCode := c.productMasterByCode[normTenant]
 	byBarcode := c.productMasterByBarcode[normTenant]
@@ -899,7 +917,7 @@ func (c *Client) lookupProductMasterFullLocked(tenantID, itemCode, barcode, skuN
 
 	if code := domain.NormalizeItemCode(itemCode); code != "" && byCode != nil {
 		if it, ok := byCode[code]; ok {
-			return it, true
+			return it, pmMatchCode, true
 		}
 	}
 	if bc := domain.CleanBarcode(barcode); bc != "" {
@@ -960,30 +978,30 @@ func (c *Client) lookupProductMasterFullLocked(tenantID, itemCode, barcode, skuN
 						bestCand = cand
 					}
 				}
-				return bestCand, true
+				return bestCand, pmMatchBarcode, true
 			} else if len(cands) == 1 {
-				return cands[0], true
+				return cands[0], pmMatchBarcode, true
 			}
 		}
 		if byBarcode != nil {
 			if it, ok := byBarcode[bc]; ok {
-				return it, true
+				return it, pmMatchBarcode, true
 			}
 		}
 	}
 	nameKey := normalizeArabicNameForLookup(skuName)
 	if nameKey != "" && byName != nil {
 		if it, ok := byName[nameKey]; ok {
-			return it, true
+			return it, pmMatchName, true
 		}
 	}
 	if base == nil || len(base.Items) == 0 || nameKey == "" {
-		return domain.ProductMasterItem{}, false
+		return domain.ProductMasterItem{}, pmMatchNone, false
 	}
 
 	qTokens := normalizeArabicFMCGTokens(skuName)
 	if len(qTokens) == 0 {
-		return domain.ProductMasterItem{}, false
+		return domain.ProductMasterItem{}, pmMatchNone, false
 	}
 	qBrand := extractCanonicalBrand("", qTokens)
 	qMeasures, qNums := extractNormalizedMeasures(qTokens)
@@ -1136,18 +1154,18 @@ func (c *Client) lookupProductMasterFullLocked(tenantID, itemCode, barcode, skuN
 
 	// Require a solid minimum confidence score (at least brand + weight or strong token match)
 	if bestIdx >= 0 && bestScore >= 40.0 {
-		return base.Items[bestIdx], true
+		return base.Items[bestIdx], pmMatchFuzzy, true
 	}
 
 	// Fallback substring check ONLY when query has no conflicting weight/volume measures
 	if len(qMeasures) == 0 {
 		for k, it := range byName {
 			if len(nameKey) >= 8 && (strings.Contains(nameKey, k) || strings.Contains(k, nameKey)) {
-				return it, true
+				return it, pmMatchFuzzy, true
 			}
 		}
 	}
-	return domain.ProductMasterItem{}, false
+	return domain.ProductMasterItem{}, pmMatchNone, false
 }
 
 func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
@@ -1257,6 +1275,87 @@ func (c *Client) enrichPricingItemLocked(item *domain.PricingComplianceItem) {
 	}
 }
 
+const (
+	sellInMatchExact     = "exact"
+	sellInMatchSuggested = "suggested"
+	sellInMatchUnmatched = "unmatched"
+)
+
+// sellInItemMatch is the Product Master outcome for one Sell-In row.
+//   - applied: pm drives item code, pack size and official prices (exact code, barcode or identical-name
+//     match, or a fuzzy guess for a row that carries no code of its own, flagged "suggested").
+//   - suggest: an unconfirmed candidate for a row whose own code is kept; it prices nothing.
+type sellInItemMatch struct {
+	pm      domain.ProductMasterItem
+	applied bool
+	status  string
+	suggest *domain.ProductMasterItem
+	rawCode string
+}
+
+var sellInCodeLike = regexp.MustCompile(`^[A-Z]{2,}-[A-Z0-9]+(-[A-Z0-9]+)*$`)
+
+// sellInRawCodeLocked is the item code the file itself carried. The parser stores GP SOP «Item Number» in
+// both item_code and item_group; rows stored before that fix have it only in item_group while item_code was
+// filled by a fuzzy name/price guess, so an item_group that is a Product Master code wins over item_code.
+func (c *Client) sellInRawCodeLocked(normTenant string, r *domain.SellInRecord) (code string, inPM bool) {
+	byCode := c.productMasterByCode[normTenant]
+	grp := domain.NormalizeItemCode(r.ItemGroup)
+	cur := domain.NormalizeItemCode(r.ItemCode)
+	if grp != "" {
+		if _, ok := byCode[grp]; ok {
+			return grp, true
+		}
+		if strings.ContainsAny(grp, "0123456789") && sellInCodeLike.MatchString(grp) {
+			return grp, false
+		}
+	}
+	if cur != "" {
+		_, ok := byCode[cur]
+		return cur, ok
+	}
+	return "", false
+}
+
+// matchSellInItemLocked resolves a row against Product Master. A code present in Product Master is an exact
+// match and is never overridden. Name/price scoring only runs for rows with no code or an unknown code, and
+// a guess never replaces a raw code: it is kept as a suggestion.
+func (c *Client) matchSellInItemLocked(r *domain.SellInRecord, memo sellInMatchMemo, casePrice float64) sellInItemMatch {
+	r.ItemMatchStatus, r.SuggestedItemCode, r.SuggestedItemName, r.OfficialItemName = "", "", "", ""
+	normTenant := normalizeTenantKey(r.TenantID)
+	raw, inPM := c.sellInRawCodeLocked(normTenant, r)
+	if inPM {
+		return sellInItemMatch{pm: c.productMasterByCode[normTenant][raw], applied: true, status: sellInMatchExact, rawCode: raw}
+	}
+	barcode := r.Barcode
+	if barcode == "" {
+		if g := strings.TrimSpace(r.ItemGroup); len(g) >= 8 && len(g) <= 14 && domain.CleanBarcode(g) == g {
+			barcode = g
+		}
+	}
+	pm, kind, found := memo.lookup(c, r.TenantID, "", barcode, r.ItemName, r.PromotionType, casePrice)
+	if !found {
+		return sellInItemMatch{status: sellInMatchUnmatched, rawCode: raw}
+	}
+	if raw != "" {
+		return sellInItemMatch{status: sellInMatchSuggested, suggest: &pm, rawCode: raw}
+	}
+	if kind == pmMatchFuzzy {
+		return sellInItemMatch{pm: pm, applied: true, status: sellInMatchSuggested}
+	}
+	return sellInItemMatch{pm: pm, applied: true, status: sellInMatchExact}
+}
+
+// clearSellInOfficialPricing drops Product Master price columns left by an earlier enrichment so a row
+// that no longer has a confirmed match does not keep another item's prices.
+func clearSellInOfficialPricing(r *domain.SellInRecord) {
+	r.OfficialUnitExclVATEGP, r.OfficialUnitInclVATEGP = 0, 0
+	r.OfficialCartonExclVATEGP, r.OfficialCartonInclVATEGP = 0, 0
+	r.NetCartonInvoiceCostEGP = 0
+	r.OfficialListValueExclEGP, r.DiscountGrantedEGP = 0, 0
+	r.EffectiveDiscountPct, r.PriceVariancePct = 0, 0
+}
+
 func (c *Client) enrichSellInRecordLocked(r *domain.SellInRecord) {
 	c.enrichSellInRecordMemoLocked(r, nil)
 }
@@ -1277,7 +1376,8 @@ func (c *Client) enrichSellInRecordMemoLocked(r *domain.SellInRecord, memo sellI
 	}
 	prof, hasProf := c.chainDiscountProfile(normalizeTenantKey(r.TenantID), chainKey)
 
-	pm, ok := memo.lookup(c, r.TenantID, r.ItemCode, r.Barcode, r.ItemName, r.PromotionType, actualCasePriceExcl)
+	match := c.matchSellInItemLocked(r, memo, actualCasePriceExcl)
+	pm, ok := match.pm, match.applied
 	if ok {
 		r.ItemCode = pm.ItemCode
 		if pm.Barcode != "" {
@@ -1296,13 +1396,32 @@ func (c *Client) enrichSellInRecordMemoLocked(r *domain.SellInRecord, memo sellI
 		r.OfficialCartonInclVATEGP = pm.CartonPriceInclVAT
 		r.NetCartonInvoiceCostEGP = pm.NetCartonInvoiceCost
 		r.CanonicalFamilyKey = CanonicalSellInFamilyKey(&pm, r.ItemName)
+		if match.status == sellInMatchExact {
+			r.OfficialItemName = pm.OfficialName
+			if strings.TrimSpace(r.Brand) == "" {
+				r.Brand = pm.Brand
+			}
+			if strings.TrimSpace(r.SubCategory) == "" {
+				r.SubCategory = pm.Category
+			}
+		} else {
+			r.SuggestedItemCode, r.SuggestedItemName = pm.ItemCode, pm.OfficialName
+		}
 	} else {
+		if match.rawCode != "" {
+			r.ItemCode = match.rawCode
+		}
+		if match.suggest != nil {
+			r.SuggestedItemCode, r.SuggestedItemName = match.suggest.ItemCode, match.suggest.OfficialName
+		}
+		clearSellInOfficialPricing(r)
 		if r.UnitsPerCarton <= 0 {
 			r.UnitsPerCarton = 12
 		}
 		r.PricingWaveStatus = "unmatched"
 		r.CanonicalFamilyKey = CanonicalSellInFamilyKey(nil, r.ItemName)
 	}
+	r.ItemMatchStatus = match.status
 	// The chain's saved terms (else the flat 10% / 0% / 14% defaults) are the single source of truth
 	// for VAT and discounts. An unmatched row without saved terms keeps 0% discounts (UI shows "—"):
 	// it has no official price for a discount to apply to.
@@ -1318,6 +1437,8 @@ func (c *Client) enrichSellInRecordMemoLocked(r *domain.SellInRecord, memo sellI
 		fb := 0.0
 		if ok && pm.UnitsPerCarton > 0 {
 			fb = float64(pm.UnitsPerCarton)
+		} else if match.suggest != nil && match.suggest.UnitsPerCarton > 0 {
+			fb = float64(match.suggest.UnitsPerCarton)
 		}
 		if fb >= 1 {
 			r.NetQtyCases = math.Round(r.NetQtyCases/fb*10000) / 10000

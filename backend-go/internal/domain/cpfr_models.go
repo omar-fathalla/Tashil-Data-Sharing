@@ -105,6 +105,16 @@ type SellInRecord struct {
 	DepartmentAr             string  `json:"department_ar,omitempty"`      // القسم الإنتاجي (منظفات سائلة / بودر / معطر / رابيدو)
 	CanonicalFamilyKey       string  `json:"canonical_family_key,omitempty"`
 
+	// Derived at enrichment time (never stored; bq:"-" keeps them out of the BigQuery schema).
+	// ItemMatchStatus: "exact" = the row's own code (or barcode / identical name) is a Product Master item;
+	// "suggested" = only a fuzzy/mismatching candidate exists, the raw code is kept and the row is not priced
+	// from it; "unmatched" = no Product Master candidate. SuggestedItem* carry the unconfirmed candidate and
+	// OfficialItemName the Product Master name of a confirmed match.
+	ItemMatchStatus   string `json:"item_match_status,omitempty" bq:"-"`
+	SuggestedItemCode string `json:"suggested_item_code,omitempty" bq:"-"`
+	SuggestedItemName string `json:"suggested_item_name,omitempty" bq:"-"`
+	OfficialItemName  string `json:"official_item_name,omitempty" bq:"-"`
+
 	// SOPQtyConverted / SOPNeedsPackFallback are ingest-only flags (not stored in BigQuery).
 	// After official CRT + Each/U of M2 conversion, enrich must not run the pieces heuristic again.
 	SOPQtyConverted      bool `json:"-"`

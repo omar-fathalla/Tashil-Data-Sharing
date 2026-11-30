@@ -503,6 +503,7 @@ func parseGPSOPExport(tenantID, filename string, rows [][]string, hdr int, chain
 			Sector:               "MT",
 			CustomerName:         gpSOPCustomerName(cust, st.BranchName),
 			CustomerBranchCode:   st.ID,
+			ItemCode:             domain.NormalizeItemCode(getCol(r, cols["item_code"])),
 			ItemGroup:            strings.TrimSpace(getCol(r, cols["item_code"])),
 			ItemName:             strings.TrimSpace(getCol(r, cols["item_name"])),
 			PromotionType:        "عادي",

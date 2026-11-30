@@ -64,6 +64,7 @@ class ProductMasterScreen extends StatefulWidget {
     required ApiClient apiClient,
     required ProductMasterItemModel item,
     ValueChanged<ProductMasterSummaryModel>? onUpdated,
+    String? fileItemName,
   }) {
     return showDialog<ProductMasterItemModel>(
       context: context,
@@ -71,6 +72,7 @@ class ProductMasterScreen extends StatefulWidget {
         apiClient: apiClient,
         item: item,
         onUpdated: onUpdated,
+        fileItemName: fileItemName,
       ),
     );
   }
@@ -1461,10 +1463,14 @@ class _ProductIdCardDialog extends StatefulWidget {
   final ProductMasterItemModel item;
   final ValueChanged<ProductMasterSummaryModel>? onUpdated;
 
+  /// The name the Sell-In file used for this item, when it differs from the official name.
+  final String? fileItemName;
+
   const _ProductIdCardDialog({
     required this.apiClient,
     required this.item,
     this.onUpdated,
+    this.fileItemName,
   });
 
   @override
@@ -1692,6 +1698,17 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
                     border: OutlineInputBorder(),
                   ),
                 ),
+                if (widget.fileItemName != null &&
+                    widget.fileItemName!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6.0),
+                  Text(
+                    'الاسم في ملف الـ Sell-In: ${widget.fileItemName!.trim()}',
+                    key: const ValueKey('product_id_card_file_name'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12.0),
                 Row(
                   children: [
