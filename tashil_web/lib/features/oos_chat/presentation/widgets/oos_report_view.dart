@@ -162,26 +162,20 @@ class _Header extends StatelessWidget {
             child: Align(
                 alignment: AlignmentDirectional.centerStart, child: badge),
           ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: theme.textTheme.titleLarge),
-              ),
-            ),
-            if (actions.isNotEmpty) ...[
-              const SizedBox(width: TashilSpacing.md),
-              Wrap(
-                spacing: TashilSpacing.sm,
-                runSpacing: TashilSpacing.sm,
-                alignment: WrapAlignment.end,
-                children: actions,
-              ),
-            ],
-          ],
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleLarge),
         ),
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: TashilSpacing.md),
+            child: Wrap(
+              spacing: TashilSpacing.sm,
+              runSpacing: TashilSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actions,
+            ),
+          ),
       ],
     );
   }
@@ -665,11 +659,6 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-String _formatStamp(DateTime d) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
-}
-
 class _Footer extends StatelessWidget {
   const _Footer({required this.report, required this.t});
 
@@ -684,7 +673,7 @@ class _Footer extends StatelessWidget {
         theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant);
     final when = report.generatedAt == null
         ? null
-        : _formatStamp(report.generatedAt!.toLocal());
+        : oosFormatStamp(report.generatedAt!.toLocal());
     return Wrap(
       spacing: TashilSpacing.lg,
       runSpacing: TashilSpacing.xs,

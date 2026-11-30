@@ -7,9 +7,13 @@ import '../../../core/design/tokens.dart';
 import '../data/oos_chat_repository.dart';
 import 'oos_chat_controller.dart';
 import 'oos_chat_strings.dart';
+import 'oos_saved_actions.dart';
 import 'widgets/oos_chat_common.dart';
 import 'widgets/oos_chat_composer.dart';
 import 'widgets/oos_report_view.dart';
+import 'widgets/oos_saved_reports_panel.dart';
+import '../../../core/testing/test_semantics.dart';
+import '../data/oos_chat_models.dart';
 
 /// The OOS data chat: question thread, structured report answers, daily quota
 /// and the status / error / disabled states. Owns its [OosChatController].
@@ -27,6 +31,7 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
   final ScrollController _scroll = ScrollController();
   final Map<int, GlobalKey> _turnKeys = {};
   int _seenTurns = 0;
+  int _seenLastTurnId = 0;
   bool _english = false;
 
   @override
@@ -48,23 +53,35 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_controller.turns.length != _seenTurns) {
+    final lastId = _controller.turns.isEmpty ? 0 : _controller.turns.last.id;
+    if (_controller.turns.length != _seenTurns || lastId != _seenLastTurnId) {
       _seenTurns = _controller.turns.length;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _controller.turns.isEmpty) return;
-        final ctx = _turnKeys[_controller.turns.last.id]?.currentContext;
-        if (ctx != null) {
-          Scrollable.ensureVisible(
-            ctx,
-            alignment: 0,
-            duration: TashilMotion.scaled(
-              context,
-              TashilEasing.standard.duration,
-            ),
-            curve: TashilEasing.standard.curve,
-          );
-        }
-      });
+      _seenLastTurnId = lastId;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealLastTurn());
+    }
+  }
+
+  /// The thread is a lazy list, so the newest turn may not be built yet. Jump
+  /// near the end first, then align the turn to the top once it exists.
+  void _revealLastTurn({bool jumped = false}) {
+    if (!mounted || _controller.turns.isEmpty) return;
+    final ctx = _turnKeys[_controller.turns.last.id]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0,
+        duration: TashilMotion.scaled(
+          context,
+          TashilEasing.standard.duration,
+        ),
+        curve: TashilEasing.standard.curve,
+      );
+      return;
+    }
+    if (!jumped && _scroll.hasClients) {
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _revealLastTurn(jumped: true));
     }
   }
 
@@ -81,7 +98,10 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
           textDirection: textDirection,
           child: LayoutBuilder(builder: (context, c) {
             final bp = TashilLayout.fromConstraints(c).size;
-            final height = bp >= TashilBreakpoint.expanded ? 720.0 : 600.0;
+            final wide = bp >= TashilBreakpoint.expanded;
+            final height = wide ? 720.0 : 600.0;
+            final actions =
+                OosSavedActions(controller: _controller, context: context);
             return DecoratedBox(
               key: const ValueKey('oos_chat_workspace'),
               decoration: BoxDecoration(
@@ -99,9 +119,11 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
                       t: t,
                       onToggleLanguage: () =>
                           setState(() => _english = !_english),
+                      onShowSaved:
+                          wide ? null : () => _showSavedSheet(context, actions),
                     ),
                     Divider(height: 1, color: cs.outlineVariant),
-                    Expanded(child: _body(context, t)),
+                    Expanded(child: _body(context, t, wide, actions)),
                   ],
                 ),
               ),
@@ -110,7 +132,36 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
         ));
   }
 
-  Widget _body(BuildContext context, OosChatStrings t) {
+  Future<void> _showSavedSheet(
+    BuildContext context,
+    OosSavedActions actions,
+  ) {
+    final english = _english;
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => oosChatScope(
+        english: english,
+        child: FractionallySizedBox(
+          heightFactor: 0.8,
+          child: OosSavedReportsPanel(
+            controller: _controller,
+            actions: actions,
+            onOpen: () => Navigator.of(sheetContext).maybePop(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    OosChatStrings t,
+    bool wide,
+    OosSavedActions actions,
+  ) {
     switch (_controller.serviceState) {
       case OosChatServiceState.loading:
         return Padding(
@@ -151,10 +202,10 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
           ),
         );
       case OosChatServiceState.available:
-        return Column(
+        final main = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: _thread(context, t)),
+            Expanded(child: _thread(context, t, actions)),
             if (_controller.quotaExhausted)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
@@ -188,10 +239,33 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
             ),
           ],
         );
+        if (!wide) return main;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: main),
+            VerticalDivider(
+              width: 1,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+            SizedBox(
+              width: 360,
+              child: OosSavedReportsPanel(
+                controller: _controller,
+                actions: actions,
+                onOpen: () {},
+              ),
+            ),
+          ],
+        );
     }
   }
 
-  Widget _thread(BuildContext context, OosChatStrings t) {
+  Widget _thread(
+    BuildContext context,
+    OosChatStrings t,
+    OosSavedActions actions,
+  ) {
     if (_controller.turns.isEmpty) {
       return _EmptyThread(
         suggestions: _controller.examples.isNotEmpty
@@ -217,6 +291,8 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
             turn: turn,
             t: t,
             onRetry: () => _controller.retry(turn),
+            actions: actions,
+            controller: _controller,
           ),
         );
       },
@@ -244,11 +320,13 @@ class _Header extends StatelessWidget {
     required this.controller,
     required this.t,
     required this.onToggleLanguage,
+    this.onShowSaved,
   });
 
   final OosChatController controller;
   final OosChatStrings t;
   final VoidCallback onToggleLanguage;
+  final VoidCallback? onShowSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -316,17 +394,37 @@ class _Header extends StatelessWidget {
           ),
           if (showQuota) ...[
             const SizedBox(height: TashilSpacing.md),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                label: t.quotaLabel,
-                child: OosTag(
-                  key: const ValueKey('oos_quota_chip'),
-                  label: t.quotaChip(q.remaining, q.limit),
-                  icon: Icons.bolt_rounded,
-                  colors: tone,
+            Wrap(
+              spacing: TashilSpacing.md,
+              runSpacing: TashilSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  label: t.quotaLabel,
+                  child: OosTag(
+                    key: const ValueKey('oos_quota_chip'),
+                    label: t.quotaChip(q.remaining, q.limit),
+                    icon: Icons.bolt_rounded,
+                    colors: tone,
+                  ),
                 ),
-              ),
+                if (onShowSaved != null)
+                  TestSemantics.button(
+                    identifier: TestIds.oosChatSavedToggle,
+                    label: t.savedTitleCount(controller.saved.length),
+                    onPressed: onShowSaved,
+                    child: TextButton.icon(
+                      key: const ValueKey('oos_saved_toggle'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, TashilSizes.minPointer),
+                      ),
+                      onPressed: onShowSaved,
+                      icon: const Icon(Icons.bookmarks_rounded,
+                          size: TashilSizes.iconDense),
+                      label: Text(t.savedTitleCount(controller.saved.length)),
+                    ),
+                  ),
+              ],
             ),
           ],
         ],
@@ -497,11 +595,77 @@ class _TurnView extends StatelessWidget {
     required this.turn,
     required this.t,
     required this.onRetry,
+    required this.actions,
+    required this.controller,
   });
 
   final OosChatTurn turn;
   final OosChatStrings t;
   final VoidCallback onRetry;
+  final OosSavedActions actions;
+  final OosChatController controller;
+
+  Widget? _badge() {
+    if (!turn.fromSaved) return null;
+    return OosTag(
+      key: const ValueKey('oos_saved_badge'),
+      label: t.savedSnapshotBanner,
+      icon: Icons.bookmark_rounded,
+    );
+  }
+
+  List<Widget> _reportActions(BuildContext context) {
+    final report = turn.report!;
+    final savedId = turn.savedId;
+    final saved = savedId == null
+        ? null
+        : controller.saved.where((s) => s.id == savedId).firstOrNull;
+    final out = <Widget>[];
+    if (savedId == null) {
+      if (report.status == OosReportStatus.ok) {
+        out.add(TestSemantics.button(
+          identifier: TestIds.oosChatSave,
+          label: t.save,
+          onPressed: turn.saving ? null : () => actions.save(turn),
+          child: FilledButton.tonalIcon(
+            key: ValueKey('oos_save_${turn.id}'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, TashilSizes.minPointer),
+            ),
+            onPressed: turn.saving ? null : () => actions.save(turn),
+            icon: turn.saving
+                ? const SizedBox.square(
+                    dimension: TashilSizes.iconDense,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.bookmark_add_rounded,
+                    size: TashilSizes.iconDense),
+            label: Text(t.save),
+          ),
+        ));
+      }
+    } else {
+      out.add(OosTag(
+        key: ValueKey('oos_saved_tag_${turn.id}'),
+        label: saved != null ? '${t.saved}: ${saved.title}' : t.saved,
+        icon: Icons.bookmark_added_rounded,
+      ));
+      if (saved != null) {
+        final busy = controller.busySavedIds.contains(saved.id);
+        final blocked = busy || controller.sending || controller.quotaExhausted;
+        out.add(OutlinedButton.icon(
+          key: ValueKey('oos_rerun_${turn.id}'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, TashilSizes.minPointer),
+          ),
+          onPressed: blocked ? null : () => actions.rerun(saved.id),
+          icon: const Icon(Icons.refresh_rounded, size: TashilSizes.iconDense),
+          label: Text(t.rerun),
+        ));
+      }
+    }
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -537,7 +701,11 @@ class _TurnView extends StatelessWidget {
         const SizedBox(height: TashilSpacing.md),
         switch (turn.status) {
           OosTurnStatus.pending => _Pending(t: t),
-          OosTurnStatus.done => OosReportView(report: turn.report!),
+          OosTurnStatus.done => OosReportView(
+              report: turn.report!,
+              badge: _badge(),
+              actions: _reportActions(context),
+            ),
           OosTurnStatus.failed => _Failure(turn: turn, t: t, onRetry: onRetry),
         },
       ],
