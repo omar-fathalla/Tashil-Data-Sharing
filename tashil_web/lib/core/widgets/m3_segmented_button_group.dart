@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Item descriptor for an M3 Segmented Button.
+import '../design/components/tashil_button_group.dart';
+
+/// Item descriptor for [M3SegmentedButtonGroup].
 class M3SegmentItem<T> {
   final T value;
   final String label;
@@ -13,8 +15,9 @@ class M3SegmentItem<T> {
   });
 }
 
-/// Thin wrapper over [SegmentedButton] — styling comes from [ThemeData.segmentedButtonTheme]
-/// (selected = secondaryContainer, no elevation, no compact density).
+/// Single-choice group for 2 to 5 options. Kept for existing callers; it now
+/// renders a [TashilConnectedButtonGroup] (the guide bans `SegmentedButton`)
+/// with full-pill segments, which is the app's rule for 40dp controls.
 class M3SegmentedButtonGroup<T> extends StatelessWidget {
   final List<M3SegmentItem<T>> segments;
   final T selectedValue;
@@ -31,21 +34,15 @@ class M3SegmentedButtonGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<T>(
-      segments: segments
-          .map(
-            (s) => ButtonSegment<T>(
-              value: s.value,
-              label: Text(s.label),
-              icon: s.icon != null ? Icon(s.icon, size: 20.0) : null,
-            ),
-          )
-          .toList(),
-      selected: {selectedValue},
-      onSelectionChanged: (Set<T> next) {
-        if (next.isNotEmpty) onSelectionChanged(next.first);
-      },
-      showSelectedIcon: showSelectedCheckmark,
+    return TashilConnectedButtonGroup<T>(
+      segments: [
+        for (final s in segments)
+          TashilSegment<T>(value: s.value, label: s.label, icon: s.icon),
+      ],
+      selected: selectedValue,
+      onChanged: onSelectionChanged,
+      shape: TashilConnectedShape.pill,
+      showCheckmark: showSelectedCheckmark,
     );
   }
 }

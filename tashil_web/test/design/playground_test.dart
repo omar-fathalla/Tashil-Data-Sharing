@@ -45,7 +45,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final tabs = tester.widgetList<Tab>(find.byType(Tab)).length;
-        expect(tabs, 5);
+        expect(tabs, 6);
         for (var i = 0; i < tabs; i++) {
           await tester.tap(find.byType(Tab).at(i));
           await tester.pumpAndSettle();

@@ -6,6 +6,7 @@ import '../../core/design/tokens.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/m3_color_roles.dart';
 import 'tabs/color_tab.dart';
+import 'tabs/components_tab.dart';
 import 'tabs/layout_tab.dart';
 import 'tabs/motion_tab.dart';
 import 'tabs/playground_widgets.dart' show hexOf;
@@ -13,7 +14,7 @@ import 'tabs/spacing_shape_tab.dart';
 import 'tabs/typography_tab.dart';
 
 /// Visual reference for the design-system foundations (tokens, theme,
-/// typography, motion, layout). Dev-only: see `lib/main_playground.dart`.
+/// typography, motion, layout) and the shared components. Dev-only: see `lib/main_playground.dart`.
 class PlaygroundApp extends StatefulWidget {
   const PlaygroundApp({super.key});
 
@@ -84,6 +85,7 @@ class _PlaygroundHome extends StatelessWidget {
     ('المسافات والأشكال', SpacingShapeTab()),
     ('الحركة', MotionTab()),
     ('التخطيط', LayoutTab()),
+    ('المكونات', ComponentsTab()),
   ];
 
   @override
