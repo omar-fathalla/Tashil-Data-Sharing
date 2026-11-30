@@ -8,6 +8,7 @@
 | 2 | Errors + Product Match + Pending Customers + Sell-In Assist | PR 3-errors-group |
 | 3 | Store Matrix | PR 3-store-matrix |
 | 4 | Dashboard (executive) | PR 3-dashboard |
+| 5 | Pricing | PR 3-pricing |
 
 ## Returns (pilot)
 
@@ -53,3 +54,13 @@
 ### مؤجل
 - `FilterChip` في `pareto_category_section` → `TashilFilterChipGroup`.
 - الكروت اللي ليها شكل خاص (`Card.filled`، `Card.outlined` بأرقام مختلفة) في `market_share_section` وsellout_trend (حالة الفراغ) وmonthly_summary_card.
+
+## Pricing
+
+- `pricing_compliance_screen.dart`: مسافات (`M3Spacing.*` → `TashilSpacing/TashilInsets/TashilGap`) وأوزان (`w800/w900` → `w700`، `w600` → `w500`) بس. فلتر العروض وعدد الصفوف بالصفحة كانوا بيفوّضوا لـ `TashilConnectedButtonGroup` من Phase 1.
+- التغيير المرئي: أوزان الخط في الكروت والجدول أخف شوية، الباقي زي ما هو.
+
+### مؤجل
+- شبكة التصنيف (`FilterChip` متعدد الأسطر داخل `LayoutBuilder`) محتاجة نسخة Tashil تدعم label من 3 أسطر قبل ما تتبدّل؛ اختبارات الـ fit (`pricing_fit_1280_test`) بتحميها.
+- `showDialog(Dialog.fullscreen)` لكارتة الأصناف لسه raw؛ هيتحول لـ `showTashilFullScreenDialog` لو اتعمل.
+- كارتين الفلتر والجدول (`Card` بسطح خاص) زي Store Matrix.

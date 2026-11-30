@@ -6,7 +6,6 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
@@ -22,6 +21,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// PricingComplianceScreen monitors SKU-level price compliance against Recommended Retail Price (RRP)
 /// and measures promotional uplift percentages across retail chains.
@@ -277,7 +277,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
 
     return M3ToolbarButtonTheme(
       child: SingleChildScrollView(
-        padding: isCompactScreen ? M3Spacing.pSm : M3Spacing.pMd,
+        padding: isCompactScreen ? TashilInsets.allLg : TashilInsets.allXl,
         child: M3ContentBoundary(
           maxWidth: 1440.0,
           child: Column(
@@ -310,7 +310,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                 ),
               ),
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Summary KPI cards — shared M3SummaryCard (Sell-Out geometry).
               // Missing data: «—» + Arabic note (never fake 100.0% / +0.0%).
@@ -339,8 +339,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                   return M3EqualHeightGrid(
                     key: const ValueKey('pricing_kpi_grid'),
                     columns: columns,
-                    spacing: M3Spacing.sm,
-                    runSpacing: M3Spacing.sm,
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.lg,
                     children: [
                       M3SummaryKpiCard(
                         key: const ValueKey('kpi_card_Compliance Rate'),
@@ -394,7 +394,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                 },
               ),
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Filter Toolbar with Temporal (Year/Month), Chain, Status & Category Selectors
               // Clip hard so wide dropdowns / chips cannot paint or publish
@@ -409,14 +409,14 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                       color: colorScheme.outlineVariant.withOpacity(0.5)),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(M3Spacing.sm),
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Row 1: Time & Chain Dimensions (Year, Month, Chain)
                       Wrap(
-                        spacing: M3Spacing.md,
-                        runSpacing: M3Spacing.sm,
+                        spacing: TashilSpacing.xl,
+                        runSpacing: TashilSpacing.lg,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           // Year Selector
@@ -597,17 +597,17 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                           ),
                         ),
                       ),
-                      const SizedBox(height: M3Spacing.sm),
+                      const SizedBox(height: TashilSpacing.lg),
 
                       // Row 2: Status & Category Selectors
                       Text(
                         'تصفية الأصناف والعروض:',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       M3SegmentedButtonGroup<String>(
                         segments: _filterSegments,
                         selectedValue: _selectedFilter,
@@ -620,16 +620,16 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                         },
                         showSelectedCheckmark: false,
                       ),
-                      const SizedBox(height: M3Spacing.sm),
+                      const SizedBox(height: TashilSpacing.lg),
                       // Category Filter Chips Header
                       Text(
                         'التصنيف:',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       _buildCategoryGrid(context),
                     ],
                   ),
@@ -637,11 +637,11 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               ),
 
               if (_showPriceImpact) ...[
-                M3Spacing.gapMD,
+                TashilGap.xl,
                 _buildElasticitySection(context),
               ],
 
-              M3Spacing.gapMD,
+              TashilGap.xl,
 
               // Tabular View Card
               Card(
@@ -665,7 +665,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                             children: [
                               Icon(Icons.price_check_rounded,
                                   color: colorScheme.primary, size: 20.0),
-                              const SizedBox(width: M3Spacing.xs),
+                              const SizedBox(width: TashilSpacing.sm),
                               Flexible(
                                 child: M3SectionTitle(
                                   'جدول مراقبة الامتثال السعري والعروض (${countItem(totalMatching)})',
@@ -677,7 +677,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
 
                           final toleranceBadge = Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10.0, vertical: M3Spacing.xxs),
+                                horizontal: 10.0, vertical: TashilSpacing.xs),
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest,
                               borderRadius: M3Shape.radiusMd,
@@ -695,7 +695,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Expanded(child: titleRow),
-                                const SizedBox(width: M3Spacing.sm),
+                                const SizedBox(width: TashilSpacing.lg),
                                 toleranceBadge,
                               ],
                             );
@@ -705,13 +705,13 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               titleRow,
-                              const SizedBox(height: M3Spacing.xs),
+                              const SizedBox(height: TashilSpacing.sm),
                               toleranceBadge,
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: M3Spacing.xs),
+                      const SizedBox(height: TashilSpacing.sm),
                       _buildPaginationToolbar(
                         context: context,
                         totalItems: totalMatching,
@@ -740,7 +740,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                   .check_circle_outline_rounded,
                                               size: 48.0,
                                               color: colorScheme.primary),
-                                          const SizedBox(height: M3Spacing.xs),
+                                          const SizedBox(height: TashilSpacing.sm),
                                           Text(
                                             'لا توجد عناصر مطابقة لمعايير البحث والفلترة المحددة',
                                             style: theme.textTheme.titleMedium
@@ -898,8 +898,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                     crossAxisAlignment:
                                                         WrapCrossAlignment
                                                             .center,
-                                                    spacing: 16.0,
-                                                    runSpacing: 8.0,
+                                                    spacing: TashilSpacing.lg,
+                                                    runSpacing: TashilSpacing.sm,
                                                     children: [
                                                       Column(
                                                         crossAxisAlignment:
@@ -991,8 +991,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                         0.95,
                                         1.2
                                       ];
-                                      const spacing = M3Spacing.xs;
-                                      const margin = M3Spacing.xs;
+                                      const spacing = TashilSpacing.sm;
+                                      const margin = TashilSpacing.sm;
                                       final flexSum =
                                           flex.fold<double>(0, (a, b) => a + b);
                                       final inner = availableWidth -
@@ -1362,22 +1362,22 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
     final keyPrefix = isFooter ? 'footer' : 'header';
 
     return Wrap(
-      spacing: M3Spacing.sm,
-      runSpacing: M3Spacing.xs,
+      spacing: TashilSpacing.lg,
+      runSpacing: TashilSpacing.sm,
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         // Page Size Selector (25 / 50) as M3 Connected Segmented Button Group
         Wrap(
-          spacing: 8.0,
-          runSpacing: 4.0,
+          spacing: TashilSpacing.sm,
+          runSpacing: TashilSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               'عرض بكل صفحة:',
               style: theme.textTheme.labelMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
             M3SegmentedButtonGroup<int>(
@@ -1405,8 +1405,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
 
         // Range Indicator & Prev/Next Controls
         Wrap(
-          spacing: 4.0,
-          runSpacing: 4.0,
+          spacing: TashilSpacing.xs,
+          runSpacing: TashilSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Container(
@@ -1422,7 +1422,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                     : '0 عنصر',
                 key: ValueKey('${keyPrefix}_pricing_range_label'),
                 style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: colorScheme.onSurface,
                 ),
               ),
@@ -1446,7 +1446,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                   'صفحة ${_currentPage + 1} من $totalPages',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 IconButton(
@@ -1566,7 +1566,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
         side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.6)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(M3Spacing.sm),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1574,7 +1574,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.all(TashilSpacing.sm),
                   decoration: BoxDecoration(
                     color: colorScheme.primary.withOpacity(0.12),
                     borderRadius: M3Shape.radiusMd,
@@ -1582,7 +1582,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                   child: Icon(Icons.insights_rounded,
                       color: colorScheme.primary, size: 20.0),
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1628,7 +1628,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               ],
             ),
 
-            const SizedBox(height: 16.0),
+            const SizedBox(height: TashilSpacing.lg),
 
             // Strategic Verdict Banner
             if (summary != null)
@@ -1648,7 +1648,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                       children: [
                         Icon(Icons.lightbulb_outline_rounded,
                             size: 20.0, color: colorScheme.primary),
-                        const SizedBox(width: 8.0),
+                        const SizedBox(width: TashilSpacing.sm),
                         Expanded(
                           child: Text(
                             summary.overallVerdict,
@@ -1661,10 +1661,10 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12.0),
+                    const SizedBox(height: TashilSpacing.md),
                     Wrap(
-                      spacing: 12.0,
-                      runSpacing: 8.0,
+                      spacing: TashilSpacing.md,
+                      runSpacing: TashilSpacing.sm,
                       children: [
                         _buildMiniStatChip(
                           context,
@@ -1701,14 +1701,14 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                 ),
               ),
 
-            const SizedBox(height: 16.0),
+            const SizedBox(height: TashilSpacing.lg),
 
             // Responsive Full-Width Monthly Breakdown Cards
             LayoutBuilder(
               builder: (context, constraints) {
                 return Wrap(
-                  spacing: 12.0,
-                  runSpacing: 12.0,
+                  spacing: TashilSpacing.md,
+                  runSpacing: TashilSpacing.md,
                   children: List.generate(_elasticityPoints.length, (idx) {
                     final point = _elasticityPoints[idx];
                     final isRevUp = point.revenueChangePct > 0;
@@ -1726,7 +1726,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
 
                     return Container(
                       width: cardWidth,
-                      padding: const EdgeInsets.all(M3Spacing.sm),
+                      padding: const EdgeInsets.all(TashilSpacing.lg),
                       decoration: BoxDecoration(
                         color: colorScheme.surface,
                         borderRadius: M3Shape.radiusMd,
@@ -1828,12 +1828,12 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                     ),
                                   ),
                                   if (point.priceChangePct != 0) ...[
-                                    const SizedBox(width: 4.0),
+                                    const SizedBox(width: TashilSpacing.xs),
                                     Text(
                                       '(${CurrencyFormatter.formatSignedPct(point.priceChangePct)})',
                                       style: TextStyle(
                                         fontSize: M3FontSize.labelSmall,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                         color: isPriceUp
                                             ? colorScheme.tertiary
                                             : colorScheme.error,
@@ -1869,13 +1869,13 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                             ],
                           ),
 
-                          const SizedBox(height: 8.0),
+                          const SizedBox(height: TashilSpacing.sm),
 
                           // Verdict Footer
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8.0, vertical: 4.0),
+                                horizontal: TashilSpacing.sm, vertical: 4.0),
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest
                                   .withOpacity(0.5),
@@ -1914,7 +1914,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
     final effectiveColor = color ?? colorScheme.primary;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4.0),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         borderRadius: M3Shape.radiusSm,
@@ -1924,7 +1924,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14.0, color: effectiveColor),
-          const SizedBox(width: 4.0),
+          const SizedBox(width: TashilSpacing.xs),
           Text(
             '$label: ',
             style: theme.textTheme.labelSmall?.copyWith(
@@ -1955,8 +1955,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
             ? 3
             : (availableWidth < 900.0 ? 4 : (availableWidth < 1200.0 ? 6 : 8));
 
-        const double horizontalSpacing = M3Spacing.xs;
-        const double verticalSpacing = M3Spacing.xs;
+        const double horizontalSpacing = TashilSpacing.sm;
+        const double verticalSpacing = TashilSpacing.sm;
 
         // Chunk categories into groups of crossAxisCount
         final chunks = <List<String>>[];
@@ -2017,7 +2017,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                   selected: _selectedCategory == chunk[col],
                                   showCheckmark: false,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 4.0, vertical: 2.0),
+                                      horizontal: TashilSpacing.xs, vertical: 2.0),
                                   labelPadding: const EdgeInsets.symmetric(
                                       horizontal: 4.0),
                                   materialTapTargetSize:
@@ -2089,7 +2089,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 8.0),
+          const SizedBox(width: TashilSpacing.sm),
           Flexible(
             child: Text(label),
           ),
