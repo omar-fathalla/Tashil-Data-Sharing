@@ -9,6 +9,7 @@ import 'tabs/color_tab.dart';
 import 'tabs/components_tab.dart';
 import 'tabs/layout_tab.dart';
 import 'tabs/motion_tab.dart';
+import 'tabs/overlays_tab.dart';
 import 'tabs/playground_widgets.dart' show hexOf;
 import 'tabs/spacing_shape_tab.dart';
 import 'tabs/typography_tab.dart';
@@ -86,6 +87,7 @@ class _PlaygroundHome extends StatelessWidget {
     ('الحركة', MotionTab()),
     ('التخطيط', LayoutTab()),
     ('المكونات', ComponentsTab()),
+    ('الحوارات والحالات', OverlaysTab()),
   ];
 
   @override
