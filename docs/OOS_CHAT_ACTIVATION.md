@@ -1,0 +1,133 @@
+# OOS data chat: Cloud Run activation runbook
+
+**Status: PREPARED, NOT APPLIED.** Nothing in this document has been run, and no PR changes Cloud Run or IAM.
+Every command below needs the owner's explicit approval and is run by the owner (or by an agent after approval).
+
+Until activation, `CHAT_BQ_ENABLED` is off in production. The web page at `/{tenant}/oos` then shows the calm
+"الخدمة غير مفعّلة بعد" state (the chat routes answer 404/501/503, or 400 with an "unavailable" message) and
+nothing else on the page is affected.
+
+## What gets activated
+
+| Piece | Value |
+| --- | --- |
+| Project | `tashil-data-sharing` (`564362209163`) |
+| Region / service | `europe-west1` / `tashil-backend` |
+| Runtime service account | `tashil-backend-sa@tashil-data-sharing.iam.gserviceaccount.com` (confirm in step 1) |
+| Read-only chat service account | `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` (no keys) |
+| BigQuery dataset | `tashil_analytics` (`europe-west1`), dataset `READER` + project `roles/bigquery.jobUser` already granted to the chat SA |
+| Chat model | `CHAT_GEMINI_MODEL=gemini-3.8-flash`, fallback `CHAT_GEMINI_FALLBACK_MODEL=gemini-3.5-flash` |
+| Instances | keep `--min-instances=1 --max-instances=1` (the in-memory auth cache is not multi-instance safe, see `DEPLOY.md`) |
+
+Mode: **in-process keyless impersonation**. The backend runs as its normal runtime SA and impersonates
+`tashil-chat-ro@...` for BigQuery only, so chat queries can never use the backend's wider permissions.
+
+Env var names come from `backend-go/internal/config/config.go`:
+`CHAT_BQ_ENABLED`, `CHAT_BQ_LOCATION`, `CHAT_BQ_IMPERSONATE_SA`, `CHAT_GEMINI_MODEL`, `CHAT_GEMINI_FALLBACK_MODEL`.
+Optional tuning (defaults shown): `CHAT_DAILY_QUESTION_CAP=50`, `CHAT_BQ_MAX_BYTES_PER_QUERY=536870912`,
+`CHAT_BQ_QUERY_TIMEOUT_SEC=15`, `CHAT_BQ_PROJECT_ID` / `CHAT_BQ_DATASET` (default to the backend's own project/dataset).
+
+## Commands
+
+```bash
+PROJECT=tashil-data-sharing
+REGION=europe-west1
+SERVICE=tashil-backend
+CHAT_SA=tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com
+```
+
+### 1. Preflight (read-only)
+
+```bash
+# The runtime service account of the service
+RUNTIME_SA=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --format='value(spec.template.spec.serviceAccountName)')
+echo "$RUNTIME_SA"   # expected: tashil-backend-sa@tashil-data-sharing.iam.gserviceaccount.com
+
+# Current scaling pin (expect autoscaling.knative.dev/minScale=1 and maxScale=1)
+gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --format='value(spec.template.metadata.annotations)'
+
+# Current env (CHAT_* should be absent or CHAT_BQ_ENABLED=false)
+gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --format='yaml(spec.template.spec.containers[0].env)'
+
+# The chat SA exists and has no user-managed keys
+gcloud iam service-accounts describe "$CHAT_SA" --project "$PROJECT"
+gcloud iam service-accounts keys list --iam-account "$CHAT_SA" --project "$PROJECT" --managed-by=user
+```
+
+The `GEMINI_API_KEY` secret is already used by the existing Arabic Q&A, so the runtime SA should already read it.
+Confirm it is mounted before enabling: `gcloud run services describe ... --format='yaml(spec.template.spec.containers[0].env)'`
+must list `GEMINI_API_KEY` from Secret Manager.
+
+### 2. Allow the runtime SA to impersonate the chat SA (IAM change, owner approval)
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding "$CHAT_SA" \
+  --project "$PROJECT" \
+  --member "serviceAccount:${RUNTIME_SA}" \
+  --role roles/iam.serviceAccountTokenCreator
+```
+
+Scope is one service account only (the binding sits on the chat SA, not the project).
+
+### 3. Turn the chat on (Cloud Run change, owner approval)
+
+```bash
+gcloud run services update "$SERVICE" \
+  --project "$PROJECT" --region "$REGION" \
+  --min-instances=1 --max-instances=1 \
+  --update-env-vars "CHAT_BQ_ENABLED=true,CHAT_BQ_LOCATION=europe-west1,CHAT_BQ_IMPERSONATE_SA=${CHAT_SA},CHAT_GEMINI_MODEL=gemini-3.8-flash,CHAT_GEMINI_FALLBACK_MODEL=gemini-3.5-flash"
+```
+
+`--update-env-vars` only adds or changes these keys; all other env vars and secrets are kept. This creates a new
+revision. It becomes ready after the ~3 minute data load (startup probe on `/readyz`); the previous revision keeps
+serving until then. Later `gcloud run deploy --source` runs from CI keep these settings.
+
+### 4. Verify
+
+```bash
+URL=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)')
+curl -fsS "$URL/readyz"
+
+# With a real tenant user token (do not paste tokens into shared logs):
+curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: adeco" "$URL/api/v1/analytics/oos-chat/quota"
+# expect 200 {"quota":{"limit":50,"used":...,"remaining":...}}
+```
+
+Then open `/adeco/oos` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
+`المتبقي اليوم: N من 50`, and one real question should return a report. Check Cloud Run logs for
+`oos-chat` errors (permission denied on impersonation means step 2 has not propagated yet; wait a minute and retry).
+
+### 5. Roll back (any time)
+
+```bash
+# Fast: switch the chat off again (UI returns to the disabled state; the rest of the app is unaffected)
+gcloud run services update "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --min-instances=1 --max-instances=1 \
+  --update-env-vars "CHAT_BQ_ENABLED=false"
+
+# Full: also drop the impersonation grant
+gcloud iam service-accounts remove-iam-policy-binding "$CHAT_SA" \
+  --project "$PROJECT" \
+  --member "serviceAccount:${RUNTIME_SA}" \
+  --role roles/iam.serviceAccountTokenCreator
+```
+
+## Alternative: dedicated chat service
+
+If the chat should be isolated from `tashil-backend`, deploy a second read-only service with
+`--service-account="$CHAT_SA"` and leave `CHAT_BQ_IMPERSONATE_SA` empty. That service also needs Firestore access for
+`oos_chat_workspaces` and `oos_chat_question_logs`, and its own pin of `--min-instances=1 --max-instances=1`.
+The web app calls the same `/api/v1/analytics/oos-chat/*` paths, so a routing change would be needed. Not recommended
+while a single instance is pinned.
+
+## Front-end behaviour reference (for QA)
+
+- Disabled backend: calm "الخدمة غير مفعّلة بعد" state with a "تحقق مرة أخرى" button.
+- Quota: chip in the header, warning at 5 or fewer, error and blocked composer at 0 (also on a 429 `daily_quota_exceeded`).
+- Report statuses: `ok`, `insufficient_data` (amber banner), `refused` (explanation banner). Only `ok` can be saved.
+- Saved reports are private per user (enforced by the backend). Snapshot keeps the figures; re-run asks again on fresh data
+  and uses one question of the daily quota.
+- Layout: side panel from 840dp, bottom sheet below. Arabic RTL by default; the card has its own English toggle.
