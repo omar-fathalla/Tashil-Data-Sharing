@@ -135,6 +135,9 @@ type Client struct {
 	dvMu         sync.Mutex
 	dataVersions map[string]string
 	leases       map[string]memLease
+
+	chatMu  sync.Mutex
+	chatMem *chatMemoryState
 }
 
 // Reserved auth identity that must never be overwritten by Firestore tenant_users docs.

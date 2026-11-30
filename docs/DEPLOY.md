@@ -71,3 +71,28 @@ Workload Identity Federation, no service-account keys:
   serviceusage.serviceUsageConsumer, logging.viewer (build log streaming); storage.admin only on
   `gs://run-sources-tashil-data-sharing-europe-west1`; serviceAccountUser on `tashil-backend-sa`
   and the Cloud Build service account `564362209163-compute@developer.gserviceaccount.com`.
+
+## OOS / BigQuery Data-Chat Read-Only Service Account (Owner-Approved Deploy Follow-Up)
+
+A dedicated keyless read-only service account is provisioned in project `tashil-data-sharing` (`564362209163`):
+
+- **Service account**: `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` (no service-account keys)
+- **BigQuery dataset**: `tashil_analytics` in `europe-west1`
+- **Granted permissions**:
+  - Dataset `READER` on `tashil-data-sharing:tashil_analytics`
+  - Project `roles/bigquery.jobUser` on `tashil-data-sharing`
+  - Secret Manager `roles/secretmanager.secretAccessor` on `GEMINI_API_KEY`
+
+Cloud Run configuration and IAM bindings are intentionally **not** modified automatically in PRs.
+To activate `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` for `/api/v1/analytics/oos-chat/*` at deploy time (requires owner approval):
+
+1. **In-process keyless impersonation on `tashil-backend` (recommended while `maxScale=1` holds)**:
+   - Grant `tashil-backend`'s runtime service account (`tashil-backend-sa@tashil-data-sharing.iam.gserviceaccount.com`) `roles/iam.serviceAccountTokenCreator` on `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com`.
+   - Set Cloud Run env vars on `tashil-backend` (keeping `--min-instances=1 --max-instances=1`):
+     - `CHAT_BQ_ENABLED=true`
+     - `CHAT_BQ_LOCATION=europe-west1`
+     - `CHAT_BQ_IMPERSONATE_SA=tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com`
+     - `CHAT_GEMINI_MODEL=gemini-3.8-flash` (and optional `CHAT_GEMINI_FALLBACK_MODEL=gemini-3.5-flash` if the endpoint rejects `gemini-3.8-flash`)
+2. **Alternative (dedicated read-only chat service)**:
+   - Run a separate read-only chat Cloud Run service directly with `--service-account=tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` (plus Firestore user access on `oos_chat_workspaces` / `oos_chat_question_logs` if saved reports and quotas are served from that service) and leave `CHAT_BQ_IMPERSONATE_SA` empty so ADC uses `tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com` directly.
+

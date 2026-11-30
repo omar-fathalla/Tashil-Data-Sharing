@@ -299,8 +299,29 @@ func main() {
 	sellInAssistSvc := sellinassist.New(cfg.GeminiAPIKey, cfg.GeminiModel, cfg.GeminiAPIKey == "").WithTier2Model(cfg.GeminiTier2Model)
 	sellInAssistHandler := handlers.NewSellInAssistHandler(sellInAssistSvc)
 	uploadHandler.WithSellInAssist(sellInAssistSvc)
-	// Phase C Arabic Q&A over BigQuery — read-only, tenant-scoped. Own package; no Excel/ingest hot paths.
-	arabicQASvc := arabicqa.New(bqRepo, cfg.GeminiAPIKey, cfg.GeminiModel, cfg.GeminiAPIKey == "")
+	// Phase C Arabic Q&A + OOS BigQuery data-chat reports — read-only, tenant-scoped. Own package; no Excel/ingest hot paths.
+	arabicQASvc := arabicqa.New(bqRepo, cfg.GeminiAPIKey, cfg.GeminiModel, cfg.GeminiAPIKey == "").
+		WithChatStore(fsRepo).
+		WithChatModels(cfg.ChatGeminiModel, cfg.ChatGeminiFallbackModel).
+		WithDailyQuestionCap(cfg.ChatDailyQuestionCap)
+	if cfg.ChatBQEnabled {
+		chatBQCfg := arabicqa.ChatBQConfig{
+			ProjectID:        cfg.ChatBQProjectID,
+			Dataset:          cfg.ChatBQDataset,
+			Location:         cfg.ChatBQLocation,
+			ImpersonateSA:    cfg.ChatBQImpersonateSA,
+			MaxBytesPerQuery: cfg.ChatBQMaxBytesPerQuery,
+			QueryTimeout:     time.Duration(cfg.ChatBQQueryTimeoutSec) * time.Second,
+		}
+		if chatBQClient, err := arabicqa.NewCloudBQQueryClient(context.Background(), chatBQCfg); err != nil {
+			log.Printf("[oos-chat-bq] warning: could not initialize dedicated read-only BigQuery client (%v); falling back to in-memory DataReader", err)
+		} else {
+			defer chatBQClient.Close()
+			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg))
+		}
+	}
+	log.Printf("[oos-chat] model=%s fallback=%q daily_cap=%d bq_enabled=%v bq_dataset=%s bq_location=%s target_sa=%s impersonate_sa=%q",
+		cfg.ChatGeminiModel, cfg.ChatGeminiFallbackModel, cfg.ChatDailyQuestionCap, cfg.ChatBQEnabled, cfg.ChatBQDataset, cfg.ChatBQLocation, cfg.ChatServiceAccount, cfg.ChatBQImpersonateSA)
 	arabicQAHandler := handlers.NewArabicQAHandler(arabicQASvc)
 
 	// 5. Setup Mux Router (Go 1.22+ method + path patterns)
@@ -405,6 +426,16 @@ func main() {
 	mux.HandleFunc("GET /api/v1/sell-in/assist/metrics", sellInAssistHandler.HandleMetrics)
 	mux.HandleFunc("POST /api/v1/analytics/ask", arabicQAHandler.HandleAsk)
 	mux.HandleFunc("GET /api/v1/analytics/ask/capabilities", arabicQAHandler.HandleCapabilities)
+	mux.HandleFunc("POST /api/v1/analytics/oos-chat/ask", arabicQAHandler.HandleOOSChatAsk)
+	mux.HandleFunc("GET /api/v1/analytics/oos-chat/tools", arabicQAHandler.HandleOOSChatTools)
+	mux.HandleFunc("GET /api/v1/analytics/oos-chat/quota", arabicQAHandler.HandleOOSChatQuota)
+	mux.HandleFunc("GET /api/v1/analytics/oos-chat/reports", arabicQAHandler.HandleListSavedReports)
+	mux.HandleFunc("POST /api/v1/analytics/oos-chat/reports", arabicQAHandler.HandleCreateSavedReport)
+	mux.HandleFunc("GET /api/v1/analytics/oos-chat/reports/{id}", arabicQAHandler.HandleGetSavedReport)
+	mux.HandleFunc("PATCH /api/v1/analytics/oos-chat/reports/{id}", arabicQAHandler.HandleUpdateSavedReport)
+	mux.HandleFunc("PUT /api/v1/analytics/oos-chat/reports/{id}", arabicQAHandler.HandleUpdateSavedReport)
+	mux.HandleFunc("DELETE /api/v1/analytics/oos-chat/reports/{id}", arabicQAHandler.HandleDeleteSavedReport)
+	mux.HandleFunc("POST /api/v1/analytics/oos-chat/reports/{id}/rerun", arabicQAHandler.HandleRerunSavedReport)
 	mux.HandleFunc("GET /api/v1/analytics/oos-monitor", oosHandler.HandleOOSMonitor)
 	mux.HandleFunc("GET /api/v1/stores", storeHandler.HandleGetStores)
 	mux.HandleFunc("GET /api/v1/tenants", storeHandler.HandleGetTenants)

@@ -6,18 +6,33 @@ import (
 	"strings"
 )
 
+// DefaultChatReadOnlyServiceAccount is the keyless read-only GCP service account provisioned in
+// project tashil-data-sharing (564362209163) for BigQuery dataset tashil_analytics (europe-west1).
+const DefaultChatReadOnlyServiceAccount = "tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com"
+
 // Config holds runtime configuration parameters for the Tashil Cloud Run service.
 type Config struct {
-	Port              string
-	ProjectID         string
-	BigQueryDataset   string
-	FirestoreDatabase string
-	GeminiAPIKey      string
-	GeminiModel       string
-	GeminiTier2Model  string
-	JWTSecret         string
-	Environment       string
-	UseMockServices   bool
+	Port                    string
+	ProjectID               string
+	BigQueryDataset         string
+	FirestoreDatabase       string
+	GeminiAPIKey            string
+	GeminiModel             string
+	GeminiTier2Model        string
+	ChatGeminiModel         string
+	ChatGeminiFallbackModel string
+	ChatDailyQuestionCap    int
+	ChatBQEnabled           bool
+	ChatBQProjectID         string
+	ChatBQDataset           string
+	ChatBQLocation          string
+	ChatServiceAccount      string
+	ChatBQImpersonateSA     string
+	ChatBQMaxBytesPerQuery  int64
+	ChatBQQueryTimeoutSec   int
+	JWTSecret               string
+	Environment             string
+	UseMockServices         bool
 }
 
 // Load reads configuration from environment variables with sensible production defaults.
@@ -38,6 +53,25 @@ func Load() *Config {
 	if geminiTier2Model == "" {
 		geminiTier2Model = "gemini-pro-latest"
 	}
+	chatGeminiModel := strings.TrimSpace(getEnv("CHAT_GEMINI_MODEL", "gemini-3.8-flash"))
+	if chatGeminiModel == "" {
+		chatGeminiModel = "gemini-3.8-flash"
+	}
+	chatGeminiFallback := strings.TrimSpace(getEnv("CHAT_GEMINI_FALLBACK_MODEL", ""))
+	chatDailyCap := getIntEnv("CHAT_DAILY_QUESTION_CAP", 50)
+	chatBQProject := strings.TrimSpace(getEnv("CHAT_BQ_PROJECT_ID", projectID))
+	chatBQDataset := strings.TrimSpace(getEnv("CHAT_BQ_DATASET", dataset))
+	chatBQLocation := strings.TrimSpace(getEnv("CHAT_BQ_LOCATION", strings.TrimSpace(getEnv("BIGQUERY_LOCATION", "europe-west1"))))
+	if chatBQLocation == "" {
+		chatBQLocation = "europe-west1"
+	}
+	chatServiceAccount := strings.TrimSpace(getEnv("CHAT_SERVICE_ACCOUNT", DefaultChatReadOnlyServiceAccount))
+	if chatServiceAccount == "" {
+		chatServiceAccount = DefaultChatReadOnlyServiceAccount
+	}
+	chatBQImpersonateSA := strings.TrimSpace(getEnv("CHAT_BQ_IMPERSONATE_SA", ""))
+	chatBQMaxBytes := getInt64Env("CHAT_BQ_MAX_BYTES_PER_QUERY", 512<<20) // 512 MiB default dry-run cap
+	chatBQTimeoutSec := getIntEnv("CHAT_BQ_QUERY_TIMEOUT_SEC", 15)
 	jwtSecret := getEnv("JWT_SECRET", "tashil-enterprise-secret-key-adeco-2026")
 	env := getEnv("ENVIRONMENT", "development")
 
@@ -52,18 +86,64 @@ func Load() *Config {
 		useMock = false
 	}
 
-	return &Config{
-		Port:              port,
-		ProjectID:         projectID,
-		BigQueryDataset:   dataset,
-		FirestoreDatabase: firestoreDB,
-		GeminiAPIKey:      geminiKey,
-		GeminiModel:       geminiModel,
-		GeminiTier2Model:  geminiTier2Model,
-		JWTSecret:         jwtSecret,
-		Environment:       env,
-		UseMockServices:   useMock,
+	chatBQEnabled := false
+	if val, ok := os.LookupEnv("CHAT_BQ_ENABLED"); ok {
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(val)); err == nil {
+			chatBQEnabled = parsed
+		}
+	} else if val, ok := os.LookupEnv("BIGQUERY_SINK_ENABLED"); ok && !useMock {
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(val)); err == nil {
+			chatBQEnabled = parsed
+		}
 	}
+
+	return &Config{
+		Port:                    port,
+		ProjectID:               projectID,
+		BigQueryDataset:         dataset,
+		FirestoreDatabase:       firestoreDB,
+		GeminiAPIKey:            geminiKey,
+		GeminiModel:             geminiModel,
+		GeminiTier2Model:        geminiTier2Model,
+		ChatGeminiModel:         chatGeminiModel,
+		ChatGeminiFallbackModel: chatGeminiFallback,
+		ChatDailyQuestionCap:    chatDailyCap,
+		ChatBQEnabled:           chatBQEnabled,
+		ChatBQProjectID:         chatBQProject,
+		ChatBQDataset:           chatBQDataset,
+		ChatBQLocation:          chatBQLocation,
+		ChatServiceAccount:      chatServiceAccount,
+		ChatBQImpersonateSA:     chatBQImpersonateSA,
+		ChatBQMaxBytesPerQuery:  chatBQMaxBytes,
+		ChatBQQueryTimeoutSec:   chatBQTimeoutSec,
+		JWTSecret:               jwtSecret,
+		Environment:             env,
+		UseMockServices:         useMock,
+	}
+}
+
+func getIntEnv(key string, defaultVal int) int {
+	val, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(val) == "" {
+		return defaultVal
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(val))
+	if err != nil {
+		return defaultVal
+	}
+	return n
+}
+
+func getInt64Env(key string, defaultVal int64) int64 {
+	val, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(val) == "" {
+		return defaultVal
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(val), 10, 64)
+	if err != nil || n <= 0 {
+		return defaultVal
+	}
+	return n
 }
 
 func getEnv(key, defaultVal string) string {

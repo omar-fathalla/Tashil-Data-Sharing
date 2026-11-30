@@ -27,13 +27,20 @@ type DataReader interface {
 
 // Service answers Arabic questions from tenant-scoped BigQuery reads.
 type Service struct {
-	data       DataReader
-	apiKey     string
-	model      string
-	apiBase    string
-	httpClient *http.Client
-	useMock    bool
-	caller     jsonCaller
+	data              DataReader
+	apiKey            string
+	model             string
+	chatModel         string
+	chatFallbackModel string
+	apiBase           string
+	httpClient        *http.Client
+	useMock           bool
+	caller            jsonCaller
+	chatCaller        ChatTurnCaller
+	toolRunner        ToolRunner
+	chatStore         ChatStore
+	dailyCap          int
+	nowFn             func() time.Time
 }
 
 // New builds an Arabic Q&A service. Empty apiKey → deterministic answers only.
@@ -43,14 +50,67 @@ func New(data DataReader, apiKey, model string, useMock bool) *Service {
 	if model == "" {
 		model = defaultModel
 	}
+	var runner ToolRunner
+	if data != nil {
+		runner = NewMemoryToolRunner(data, "tashil_analytics")
+	}
 	return &Service{
 		data:       data,
 		apiKey:     apiKey,
 		model:      model,
+		chatModel:  model,
 		apiBase:    defaultGeminiBase,
-		httpClient: &http.Client{Timeout: 45 * time.Second},
+		httpClient: &http.Client{Timeout: 60 * time.Second},
 		useMock:    useMock || apiKey == "",
+		toolRunner: runner,
+		dailyCap:   DefaultDailyQuestionCap,
+		nowFn:      time.Now,
 	}
+}
+
+// WithToolRunner configures the vetted BigQuery tool runner used by OOS data-chat reports.
+func (s *Service) WithToolRunner(r ToolRunner) *Service {
+	if r != nil {
+		s.toolRunner = r
+	}
+	return s
+}
+
+// WithChatStore configures the Firestore persistence store for quotas, question logs, and saved reports.
+func (s *Service) WithChatStore(store ChatStore) *Service {
+	s.chatStore = store
+	return s
+}
+
+// WithChatModels sets the primary and optional fallback Gemini model IDs for OOS data-chat.
+func (s *Service) WithChatModels(primary, fallback string) *Service {
+	if p := strings.TrimSpace(primary); p != "" {
+		s.chatModel = p
+	}
+	s.chatFallbackModel = strings.TrimSpace(fallback)
+	return s
+}
+
+// WithDailyQuestionCap overrides the per-user daily question cap (default 50).
+func (s *Service) WithDailyQuestionCap(capPerDay int) *Service {
+	if capPerDay > 0 {
+		s.dailyCap = capPerDay
+	}
+	return s
+}
+
+// WithChatCaller injects a custom multi-turn Gemini function-calling transport (tests).
+func (s *Service) WithChatCaller(c ChatTurnCaller) *Service {
+	s.chatCaller = c
+	return s
+}
+
+// WithClock overrides the clock used for quota day keys and timestamps (tests).
+func (s *Service) WithClock(fn func() time.Time) *Service {
+	if fn != nil {
+		s.nowFn = fn
+	}
+	return s
 }
 
 // WithCaller injects a Gemini JSON caller (tests).
