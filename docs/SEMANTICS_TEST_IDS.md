@@ -27,6 +27,8 @@ Kebab-case tokens. Prefer a short **area prefix**, then the control role.
 | `file-delete-<archiveId>-<name>` | Per-row delete action | `file-delete-abc123-sales-jan.xlsx` |
 | `delete-confirm` / `delete-cancel` | Delete confirmation dialog actions | `delete-confirm` |
 | `snackbar-*` | Snackbar / toast feedback | `snackbar-error`, `snackbar-success`, `snackbar-message` |
+| `oos-chat-send` / `oos-chat-input` | OOS data chat composer (`/{tenant}/oos`) | `oos-chat-send` |
+| `oos-chat-save` / `oos-chat-saved-toggle` | Save an answer / open saved reports sheet (compact) | `oos-chat-save` |
 
 ### File / archive token sanitization
 
