@@ -84,7 +84,7 @@ func TestHandleSellInReturns_NotLoadedIs503AndNeverEmpty200(t *testing.T) {
 	var body map[string]any
 	_ = json.NewDecoder(w.Body).Decode(&body)
 	msg, _ := body["error"].(string)
-	if !strings.Contains(msg, "Sell-In") || body["data_ready"] != false {
+	if !strings.Contains(msg, "بيانات التوريد") || body["data_ready"] != false {
 		t.Fatalf("Arabic not-ready error expected, got %v", body)
 	}
 

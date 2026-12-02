@@ -19,7 +19,7 @@ type sellInReturnsProvider interface {
 }
 
 const (
-	sellInReturnsNotReadyAR = "بيانات Sell-In لسه مش جاهزة على الخادم (بتتحمل أو مفيش ملفات مرفوعة). جرّب تاني بعد شوية."
+	sellInReturnsNotReadyAR = "بيانات التوريد لسه مش جاهزة على الخادم (بتتحمل أو مفيش ملفات مرفوعة). جرّب تاني بعد شوية."
 	sellInReturnsFailedAR   = "تعذّر حساب تقرير المرتجعات. جرّب تاني بعد شوية."
 )
 
