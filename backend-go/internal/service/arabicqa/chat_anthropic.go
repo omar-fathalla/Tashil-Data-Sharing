@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -18,8 +19,11 @@ const (
 	defaultAnthropicBase  = "https://api.anthropic.com"
 	anthropicAPIVersion   = "2023-06-01"
 
-	// DefaultAnthropicMaxOutputTokens caps max_tokens on every Anthropic call.
+	// DefaultAnthropicMaxOutputTokens caps max_tokens on tool-planning Anthropic calls.
 	DefaultAnthropicMaxOutputTokens = 1500
+	// DefaultAnthropicFinalMaxOutputTokens caps max_tokens on calls that may carry the final report. The
+	// structured Arabic report routinely needs more than 1500 tokens.
+	DefaultAnthropicFinalMaxOutputTokens = 4096
 	// DefaultMaxInputTokensPerQuestion stops extra tool rounds once a question has used this many input tokens.
 	DefaultMaxInputTokensPerQuestion int64 = 100_000
 	// DefaultMonthlyBudgetUSD is deliberately below the owner's $200/month credit to leave headroom for
@@ -30,7 +34,7 @@ const (
 	DefaultInputUSDPerMTok  = 3.0
 	DefaultOutputUSDPerMTok = 15.0
 
-	anthropicSystemSuffix = "\n\nحافظ على إيجاز التقرير: بحد أقصى ثلاث ملاحظات (findings) وتوصيتان (recommendations) وجدولان ورسمان بيانيان، لأن طول الرد محدود. أرجع كائن JSON واحدًا فقط بدون أي نص أو Markdown قبله أو بعده."
+	anthropicSystemSuffix = "\n\nحافظ على إيجاز التقرير لأن طول الرد محدود: بحد أقصى ثلاث ملاحظات (findings) وتوصيتان (recommendations) وجدولان ورسمان بيانيان، وملخص من فقرة قصيرة. الجداول والرسوم تُبنى على الخادم من result_id، لذا لا تكرر الصفوف في النص؛ اذكر أهم ١٠ إلى ٢٠ صفًا فقط في الجداول (columns) ولا تتجاوز ستة أعمدة. عند استدعاء الأدوات استخدم limit بين 10 و20. أرجع كائن JSON واحدًا فقط بدون أي نص أو Markdown قبله أو بعده."
 )
 
 type anthropicHTTPStatusError struct {
@@ -185,9 +189,13 @@ type anthropicBlock struct {
 func (p *anthropicProvider) once(ctx context.Context, req ChatTurnRequest, model string) (*ChatTurnResponse, error) {
 	started := time.Now()
 	system := req.SystemInstruction
+	maxTokens := p.cfg.MaxOutputTokens
+	if req.FinalSynthesis {
+		maxTokens = p.cfg.FinalMaxOutputTokens
+	}
 	wire := map[string]interface{}{
 		"model":      model,
-		"max_tokens": p.cfg.MaxOutputTokens,
+		"max_tokens": maxTokens,
 		"messages":   req.Contents,
 		// Tools are always declared: Anthropic rejects histories containing tool_use/tool_result blocks
 		// without them. Turns that must not call tools use tool_choice none.
@@ -279,7 +287,7 @@ func (p *anthropicProvider) once(ctx context.Context, req ChatTurnRequest, model
 
 	switch {
 	case ar.StopReason == "max_tokens" && len(resp.FunctionCalls) > 0:
-		err := fmt.Errorf("anthropic oos-chat reply truncated at max_tokens=%d while calling tools", p.cfg.MaxOutputTokens)
+		err := fmt.Errorf("anthropic oos-chat reply truncated at max_tokens=%d while calling tools", maxTokens)
 		logChatAICall(ProviderAnthropic, model, started, false, err, in, out, ar.StopReason)
 		return nil, err
 	case len(blocks) == 0 || (len(resp.FunctionCalls) == 0 && resp.Text == ""):
@@ -293,6 +301,10 @@ func (p *anthropicProvider) once(ctx context.Context, req ChatTurnRequest, model
 		return nil, err
 	}
 	resp.RawContent = raw
+	if ar.StopReason == "max_tokens" {
+		// Partial text is kept: the caller salvages the complete part of a truncated report.
+		log.Printf("[oos-chat-ai-truncated] provider=%s model=%s max_tokens=%d out=%d text_bytes=%d", ProviderAnthropic, model, maxTokens, out, len(resp.Text))
+	}
 	logChatAICall(ProviderAnthropic, model, started, true, nil, in, out, ar.StopReason)
 	return resp, nil
 }

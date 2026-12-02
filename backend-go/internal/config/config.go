@@ -28,6 +28,7 @@ type Config struct {
 	AnthropicAPIKey               string
 	AnthropicFallbackModel        string
 	ChatMaxOutputTokens           int
+	ChatFinalMaxOutputTokens      int
 	ChatMaxInputTokensPerQuestion int64
 	ChatMonthlyBudgetUSD          float64
 	ChatInputUSDPerMTok           float64
@@ -133,6 +134,7 @@ func Load() *Config {
 		AnthropicAPIKey:               anthropicKey,
 		AnthropicFallbackModel:        strings.TrimSpace(getEnv("OOS_CHAT_FALLBACK_MODEL", "")),
 		ChatMaxOutputTokens:           getIntEnv("OOS_CHAT_MAX_OUTPUT_TOKENS", 1500),
+		ChatFinalMaxOutputTokens:      getIntEnv("OOS_CHAT_FINAL_MAX_OUTPUT_TOKENS", 4096),
 		ChatMaxInputTokensPerQuestion: getInt64Env("OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION", 100_000),
 		ChatMonthlyBudgetUSD:          getFloatEnv("OOS_CHAT_MONTHLY_BUDGET_USD", 180),
 		ChatInputUSDPerMTok:           getFloatEnv("OOS_CHAT_PRICE_INPUT_USD_PER_MTOK", 3),
