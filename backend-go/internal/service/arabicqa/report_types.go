@@ -237,6 +237,10 @@ var (
 	ErrSavedReportNotFound = errors.New("التقرير المحفوظ غير موجود")
 	// ErrSavedReportTooLarge guards Firestore's 1 MiB document size limit.
 	ErrSavedReportTooLarge = errors.New("حجم التقرير يتجاوز الحد المسموح للحفظ")
+	// ErrDataServiceUnavailable means every BigQuery tool call for a question failed, so no report can be
+	// built. It must not be presented as "insufficient data". The text deliberately avoids
+	// "غير متاحة حاليًا", which the web client treats as "chat switched off".
+	ErrDataServiceUnavailable = errors.New("تعذّر الوصول إلى مستودع البيانات مؤقتًا، لذلك لم يُنشأ تقرير. يرجى المحاولة مرة أخرى بعد قليل.")
 )
 
 // ChatStore persists per-user daily caps, PII-free question logs, and private saved reports.

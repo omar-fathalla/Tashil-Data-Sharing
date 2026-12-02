@@ -15,7 +15,11 @@ import (
 	"github.com/tashil/data-sharing/backend/internal/service/bqsink"
 )
 
-const maxQuestionRunes = 1000
+const (
+	maxQuestionRunes = 1000
+	// questionStatusDataUnavailable is the [oos-chat-question] status when no tool query succeeded.
+	questionStatusDataUnavailable = "data_unavailable"
+)
 
 // AskReportInput carries the verified caller scope and Arabic question.
 type AskReportInput struct {
@@ -186,16 +190,22 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 
 	if !s.useMock || s.chatCaller != nil {
 		aiRep, aiErr := s.runGeminiReportLoop(ctx, normTenant, question, factStore, meta)
+		if errors.Is(aiErr, ErrDataServiceUnavailable) {
+			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now)
+			return nil, quota, aiErr
+		}
 		if aiErr == nil && aiRep != nil {
 			rep = aiRep
+		} else if aiErr != nil {
+			log.Printf("[oos-chat-ai-fallback] tenant_id=%s report_id=%s err=%v", normTenant, reportID, aiErr)
 		}
 	}
 
 	if rep == nil {
 		if len(factStore.Sources()) == 0 {
 			if err := s.runDeterministicTools(ctx, normTenant, question, factStore); err != nil {
-				s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, "error", meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now)
-				return nil, quota, fmt.Errorf("تعذّر قراءة بيانات BigQuery: %w", err)
+				s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now)
+				return nil, quota, fmt.Errorf("%w (deterministic fallback: %v)", ErrDataServiceUnavailable, err)
 			}
 		}
 		rep = BuildDeterministicReport(factStore, meta)
@@ -246,6 +256,8 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 
 	modelUsed := meta.ModelUsed
 	totalCalls := 0
+	failedCalls := 0
+	succeededCalls := 0
 	var finalRawText string
 	nudgedToolCall := false
 
@@ -295,6 +307,7 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 			totalCalls++
 			spec, ok := findToolSpec(fc.Name)
 			if !ok {
+				logToolError(tenantID, fc.Name, "gemini", errors.New("tool is not in the allowlisted tool catalog"))
 				responses = append(responses, map[string]interface{}{
 					"error": fmt.Sprintf("tool %q is not in the allowlisted tool catalog", fc.Name),
 				})
@@ -302,11 +315,12 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 			}
 			execRes, execErr := s.toolRunner.ExecuteTool(ctx, tenantID, spec.Name, fc.Args)
 			if execErr != nil {
-				responses = append(responses, map[string]interface{}{
-					"error": fmt.Sprintf("query failed: %v", execErr),
-				})
+				failedCalls++
+				logToolError(tenantID, spec.Name, "gemini", execErr)
+				responses = append(responses, toolErrorResponseForModel(execErr))
 				continue
 			}
+			succeededCalls++
 			sanitizedPayload := factStore.RegisterToolExecution(execRes)
 			responses = append(responses, sanitizedPayload)
 		}
@@ -316,6 +330,12 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 			return nil, err
 		}
 		contents = append(contents, fnTurn)
+	}
+
+	// Whatever the model concluded, a report built without a single successful query would
+	// mislabel an outage as missing data.
+	if failedCalls > 0 && succeededCalls == 0 {
+		return nil, fmt.Errorf("%w (%d failed tool calls)", ErrDataServiceUnavailable, failedCalls)
 	}
 
 	meta.ModelUsed = modelUsed
@@ -362,11 +382,34 @@ func (s *Service) runDeterministicTools(ctx context.Context, tenantID, question 
 	for _, call := range selected {
 		res, err := s.toolRunner.ExecuteTool(ctx, tenantID, call.Name, call.Args)
 		if err != nil {
+			logToolError(tenantID, call.Name, "deterministic", err)
 			return err
 		}
 		factStore.RegisterToolExecution(res)
 	}
 	return nil
+}
+
+// logToolError emits a structured line for every failed tool call; without it a BigQuery
+// failure is invisible because the question log only lists successful tools.
+func logToolError(tenantID, toolName, path string, err error) {
+	log.Printf("[oos-chat-tool-error] tenant_id=%s tool=%s path=%s bigquery=%t err=%v",
+		tenantID, toolName, path, errors.Is(err, ErrBigQueryExecution), err)
+}
+
+// toolErrorResponseForModel keeps raw BigQuery errors (project, principal, auth details) away from
+// Gemini and makes clear that an execution failure is not evidence of missing data. Argument and
+// guardrail errors are passed through so the model can correct its call.
+func toolErrorResponseForModel(err error) map[string]interface{} {
+	if errors.Is(err, ErrBigQueryExecution) {
+		return map[string]interface{}{
+			"error":   "tool_execution_failed",
+			"message": "تعذّر تنفيذ الاستعلام بسبب عطل تقني مؤقت. هذا لا يعني غياب البيانات ولا نقص الصلاحيات.",
+		}
+	}
+	return map[string]interface{}{
+		"error": fmt.Sprintf("query failed: %v", err),
+	}
 }
 
 func selectMockToolsForQuestion(question string) []GeminiFunctionCall {
