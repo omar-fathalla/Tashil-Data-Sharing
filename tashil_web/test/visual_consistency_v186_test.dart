@@ -47,7 +47,7 @@ final _sidebarDestinations = <({String label, Type screen})>[
   (label: 'Sell-Out', screen: SellOutExplorerScreen),
   (label: 'Sell-In', screen: SellInExplorerScreen),
   (label: 'Returns', screen: SellInReturnsScreen),
-  (label: 'OOS Monitor', screen: OOSDashboardScreen),
+  (label: 'اسأل بياناتك', screen: OOSDashboardScreen),
   (label: 'Store Matrix', screen: StoreMatrixScreen),
   (label: 'Pricing & Promos', screen: PricingComplianceScreen),
   (label: 'Compare', screen: CompetitorComparisonScreen),
@@ -183,7 +183,6 @@ void main() {
         'التخطيط المشترك وأوامر التوريد',
         CPFRDashboardScreen(apiClient: RichCPFRApiClient()),
       ),
-      ('مراقب النواقص', OOSDashboardScreen(apiClient: ApiClient())),
       (
         'التسويق التجاري والعائد',
         TradeMarketingRoiScreen(apiClient: ApiClient()),

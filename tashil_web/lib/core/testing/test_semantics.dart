@@ -56,7 +56,7 @@ class TestIds {
   static const deleteConfirm = 'delete-confirm';
   static const deleteCancel = 'delete-cancel';
 
-  /// OOS data chat (`/{tenant}/oos`).
+  /// OOS data chat (`/{tenant}/ask-data`).
   static const oosChatInput = 'oos-chat-input';
   static const oosChatSend = 'oos-chat-send';
   static const oosChatSavedToggle = 'oos-chat-saved-toggle';

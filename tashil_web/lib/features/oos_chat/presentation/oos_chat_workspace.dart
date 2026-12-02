@@ -15,6 +15,9 @@ import 'widgets/oos_saved_reports_panel.dart';
 import '../../../core/testing/test_semantics.dart';
 import '../data/oos_chat_models.dart';
 
+/// Readable column width for the thread and composer on wide pages.
+const double _contentMaxWidth = 960;
+
 /// The OOS data chat: question thread, structured report answers, daily quota
 /// and the status / error / disabled states. Owns its [OosChatController].
 class OosChatWorkspace extends StatefulWidget {
@@ -102,34 +105,31 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
             // Larger system text needs proportionally more room; the page
             // scrolls, so a taller card is better than clipped controls.
             final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            final height =
-                (wide ? 720.0 : 600.0) * (textScale > 1 ? textScale * 0.9 : 1);
+            // The chat is the page: it fills the space the page gives it. An
+            // unbounded parent (a scroll view) falls back to a fixed height.
+            final height = c.hasBoundedHeight
+                ? c.maxHeight
+                : (wide ? 720.0 : 600.0) *
+                    (textScale > 1 ? textScale * 0.9 : 1);
             final actions =
                 OosSavedActions(controller: _controller, context: context);
-            return DecoratedBox(
+            return SizedBox(
               key: const ValueKey('oos_chat_workspace'),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLowest,
-                borderRadius: TashilRadius.extraLargeBorder,
-                border: Border.all(color: cs.outlineVariant),
-              ),
-              child: SizedBox(
-                height: height,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Header(
-                      controller: _controller,
-                      t: t,
-                      onToggleLanguage: () =>
-                          setState(() => _english = !_english),
-                      onShowSaved:
-                          wide ? null : () => _showSavedSheet(context, actions),
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    Expanded(child: _body(context, t, wide, actions)),
-                  ],
-                ),
+              height: height,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Header(
+                    controller: _controller,
+                    t: t,
+                    onToggleLanguage: () =>
+                        setState(() => _english = !_english),
+                    onShowSaved:
+                        wide ? null : () => _showSavedSheet(context, actions),
+                  ),
+                  Divider(height: 1, color: cs.outlineVariant),
+                  Expanded(child: _body(context, t, wide, actions)),
+                ],
               ),
             );
           }),
@@ -243,11 +243,17 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
             ),
           ],
         );
-        if (!wide) return main;
+        final centered = Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
+            child: main,
+          ),
+        );
+        if (!wide) return centered;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: main),
+            Expanded(child: centered),
             VerticalDivider(
               width: 1,
               color: Theme.of(context).colorScheme.outlineVariant,
@@ -359,13 +365,29 @@ class _Header extends StatelessWidget {
         label: Text(t.languageToggle),
       ),
     );
+    final quotaChip = !showQuota
+        ? null
+        : Semantics(
+            label: t.quotaLabel,
+            child: OosTag(
+              key: const ValueKey('oos_quota_chip'),
+              label: t.quotaChip(q.remaining, q.limit),
+              icon: Icons.bolt_rounded,
+              colors: tone,
+            ),
+          );
+    // Wide pages keep the quota in the title row; narrow pages and large
+    // text move it, with the saved-reports button, to a second row.
+    final inlineExtras = !stackToggle && onShowSaved == null;
+    final secondRow =
+        !inlineExtras && (showQuota || stackToggle || onShowSaved != null);
     return Padding(
       padding: TashilSpacing.allLg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -380,29 +402,22 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(width: TashilSpacing.md),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(t.title, style: theme.textTheme.titleLarge),
-                    ),
-                    const SizedBox(height: TashilSpacing.xs),
-                    Text(
-                      t.subtitle,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ],
+                child: Semantics(
+                  header: true,
+                  child: Text(t.title, style: theme.textTheme.titleLarge),
                 ),
               ),
+              if (inlineExtras && quotaChip != null) ...[
+                const SizedBox(width: TashilSpacing.sm),
+                quotaChip,
+              ],
               if (!stackToggle) ...[
                 const SizedBox(width: TashilSpacing.sm),
                 toggle,
               ],
             ],
           ),
-          if (showQuota || stackToggle) ...[
+          if (secondRow) ...[
             const SizedBox(height: TashilSpacing.md),
             Wrap(
               spacing: TashilSpacing.md,
@@ -410,16 +425,7 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (stackToggle) toggle,
-                if (showQuota)
-                  Semantics(
-                    label: t.quotaLabel,
-                    child: OosTag(
-                      key: const ValueKey('oos_quota_chip'),
-                      label: t.quotaChip(q.remaining, q.limit),
-                      icon: Icons.bolt_rounded,
-                      colors: tone,
-                    ),
-                  ),
+                if (quotaChip != null) quotaChip,
                 if (onShowSaved != null)
                   TestSemantics.button(
                     identifier: TestIds.oosChatSavedToggle,
@@ -503,6 +509,8 @@ class _DisabledState extends StatelessWidget {
   }
 }
 
+/// Welcome state: the page hero with the short subtitle and the suggested
+/// questions as M3 chips.
 class _EmptyThread extends StatelessWidget {
   const _EmptyThread({
     required this.suggestions,
@@ -521,80 +529,64 @@ class _EmptyThread extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Center(
+      key: const ValueKey('oos_hero'),
       child: SingleChildScrollView(
         padding: TashilSpacing.allLg,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: const BoxConstraints(maxWidth: 720),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(Icons.forum_rounded, size: 48, color: cs.primary),
-              const SizedBox(height: TashilSpacing.md),
-              Text(t.emptyTitle,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium),
-              const SizedBox(height: TashilSpacing.xs),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: TashilSpacing.allLg,
+                  child: Icon(Icons.auto_awesome_rounded,
+                      size: 40, color: cs.onPrimaryContainer),
+                ),
+              ),
+              const SizedBox(height: TashilSpacing.lg),
               Text(
-                t.emptyMessage,
+                t.emptyTitle,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium
+                style: theme.textTheme.headlineMedium,
+              ),
+              const SizedBox(height: TashilSpacing.sm),
+              Text(
+                t.subtitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
-              const SizedBox(height: TashilSpacing.xl),
-              for (final s in suggestions)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                      bottom: TashilSpacing.sm),
-                  child: _SuggestionTile(
-                    text: s,
-                    onTap: enabled ? () => onPick(s) : null,
-                  ),
+              if (suggestions.isNotEmpty) ...[
+                const SizedBox(height: TashilSpacing.xxl),
+                Text(
+                  t.suggestionsLabel,
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SuggestionTile extends StatelessWidget {
-  const _SuggestionTile({required this.text, required this.onTap});
-
-  final String text;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Material(
-      color: cs.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: TashilRadius.mediumBorder,
-        side: BorderSide(color: cs.outlineVariant),
-      ),
-      child: InkWell(
-        key: ValueKey('oos_suggestion_$text'),
-        customBorder: const RoundedRectangleBorder(
-            borderRadius: TashilRadius.mediumBorder),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: TashilSizes.minTouch),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: TashilSpacing.lg,
-              vertical: TashilSpacing.md,
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.north_east_rounded,
-                    size: TashilSizes.iconDense, color: cs.primary),
-                const SizedBox(width: TashilSpacing.md),
-                Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+                const SizedBox(height: TashilSpacing.md),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: TashilSpacing.sm,
+                  runSpacing: TashilSpacing.sm,
+                  children: [
+                    for (final s in suggestions)
+                      ActionChip(
+                        key: ValueKey('oos_suggestion_$s'),
+                        avatar: Icon(Icons.north_east_rounded,
+                            size: TashilSizes.iconDense, color: cs.primary),
+                        label: Text(s),
+                        onPressed: enabled ? () => onPick(s) : null,
+                      ),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

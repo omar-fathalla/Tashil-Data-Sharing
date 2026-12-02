@@ -50,7 +50,7 @@ void main() {
       expect(find.text('Sell-Out'), findsOneWidget);
       expect(find.text('Sell-In'), findsOneWidget);
       expect(find.text('Returns'), findsOneWidget);
-      expect(find.text('OOS Monitor'), findsOneWidget);
+      expect(find.text('اسأل بياناتك'), findsOneWidget);
       expect(find.text('Store Matrix'), findsOneWidget);
       expect(find.text('Pricing & Promos'), findsOneWidget);
       expect(find.text('الرئيسية'), findsOneWidget);

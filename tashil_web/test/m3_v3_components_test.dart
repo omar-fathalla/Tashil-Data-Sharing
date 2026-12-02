@@ -34,7 +34,7 @@ void main() {
     expect(tester.widget<Icon>(find.byIcon(AppIcons.success)).size, 18.0);
   });
 
-  testWidgets('Sidebar: Material pill indicator + M3 Badge, no BoxDecoration',
+  testWidgets('Sidebar: Material pill indicator, no BoxDecoration, no hard-coded badge',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1.0;
@@ -50,7 +50,7 @@ void main() {
       const Expanded(child: SizedBox()),
     ])));
     await tester.pumpAndSettle();
-    expect(find.byType(Badge), findsWidgets);
+    expect(find.byType(Badge), findsNothing);
     final cs =
         Theme.of(tester.element(find.byType(DesktopSidebar))).colorScheme;
     final indicators = tester

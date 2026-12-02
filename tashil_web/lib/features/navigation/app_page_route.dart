@@ -16,7 +16,7 @@ class AppPageRoute {
     'sell-out',
     'sell-in',
     'returns',
-    'oos',
+    'ask-data',
     'store-matrix',
     'pricing',
     'compare',
@@ -27,6 +27,18 @@ class AppPageRoute {
     'data-errors',
   ];
 
+  /// Shell index of the "ask your data" chat page.
+  static const int askDataIndex = 4;
+
+  /// Retired page slugs that still resolve, mapped to their current slug.
+  /// `/adeco/oos` (the old OOS Monitor URL) opens `/adeco/ask-data`; the
+  /// shell then rewrites the address bar to the new slug.
+  static const Map<String, String> legacySlugAliases = {
+    'oos': 'ask-data',
+  };
+
+  static String _canonicalSlug(String slug) => legacySlugAliases[slug] ?? slug;
+
   /// Page slug for [index]; empty for the Dashboard (index 0) or unknown.
   static String slugForIndex(int index) {
     if (index <= 0 || index >= pageSlugs.length) return '';
@@ -35,7 +47,7 @@ class AppPageRoute {
 
   /// Page index for [slug], or 0 (Dashboard) when unknown.
   static int indexForSlug(String? slug) {
-    final s = (slug ?? '').trim().toLowerCase();
+    final s = _canonicalSlug((slug ?? '').trim().toLowerCase());
     if (s.isEmpty) return 0;
     final i = pageSlugs.indexOf(s);
     return i < 0 ? 0 : i;
@@ -60,7 +72,7 @@ class AppPageRoute {
   static String pageSlugFromPath(String path) {
     final segments = _segments(path);
     if (segments.length < 2) return '';
-    final candidate = segments[1].trim();
+    final candidate = _canonicalSlug(segments[1].trim());
     return pageSlugs.contains(candidate) ? candidate : '';
   }
 
@@ -71,7 +83,9 @@ class AppPageRoute {
     final segments = _segments(path);
     if (segments.length < 2) return null;
     final candidate = segments[1].trim();
-    if (candidate.isEmpty || pageSlugs.contains(candidate)) return null;
+    if (candidate.isEmpty || pageSlugs.contains(_canonicalSlug(candidate))) {
+      return null;
+    }
     return candidate;
   }
 

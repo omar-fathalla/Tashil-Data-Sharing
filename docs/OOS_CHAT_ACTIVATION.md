@@ -3,9 +3,10 @@
 **Status: PREPARED, NOT APPLIED.** Nothing in this document has been run, and no PR changes Cloud Run or IAM.
 Every command below needs the owner's explicit approval and is run by the owner (or by an agent after approval).
 
-Until activation, `CHAT_BQ_ENABLED` is off in production. The web page at `/{tenant}/oos` then shows the calm
+Until activation, `CHAT_BQ_ENABLED` is off in production. The web page at `/{tenant}/ask-data` then shows the calm
 "الخدمة غير مفعّلة بعد" state (the chat routes answer 404/501/503, or 400 with an "unavailable" message) and
-nothing else on the page is affected.
+nothing else on the page is affected. The page is called "اسأل بياناتك"; the old URL `/{tenant}/oos` still
+opens it and is rewritten to `/{tenant}/ask-data`.
 
 ## What gets activated
 
@@ -120,7 +121,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: adeco" "$URL/api/v1
 # expect 200 {"quota":{"limit":50,"used":...,"remaining":...}}
 ```
 
-Then open `/adeco/oos` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
+Then open `/adeco/ask-data` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
 `المتبقي اليوم: N من 50`, and one real question should return a report. Check Cloud Run logs for
 `oos-chat` errors (permission denied on impersonation means step 2 has not propagated yet; wait a minute and retry).
 A healthy question logs `[oos-chat-question] ... status=ok tools=<tool names> bytes=<n>`. Every failed BigQuery tool

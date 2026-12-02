@@ -10,7 +10,7 @@ import 'package:tashil_web/features/oos_monitor/presentation/screens/oos_dashboa
 import 'oos_chat/oos_chat_fixtures.dart';
 import 'oos_m3_support.dart';
 
-/// Writes PNG shots of the OOS Monitor page when OOS_SHOT_DIR is set.
+/// Writes PNG shots of the "اسأل بياناتك" page when OOS_SHOT_DIR is set.
 /// Skipped otherwise so the regular suite never writes files.
 void main() {
   final dir = Platform.environment['OOS_SHOT_DIR'];
@@ -35,7 +35,7 @@ void main() {
   });
   setUp(AppCache.clear);
 
-  for (final width in [1280.0, 1024.0]) {
+  for (final width in [1280.0, 1024.0, 390.0]) {
     testWidgets('oos page shots at ${width.toInt()}', (tester) async {
       final repo = FakeOosChatRepository(examples: [
         'ما هي أحدث بيانات متوفرة في النظام؟',
