@@ -3000,6 +3000,10 @@ func (c *Client) GetStoreMatrix(ctx context.Context, tenantID string, filter Sto
 			DaysCovered:         days,
 		}
 		if domain.IsUnallocatedStore(agg.id, agg.name) {
+			// The bucket belongs to no region, so a region-scoped view does not report it.
+			if !isAllSentinel(filter.Region) {
+				continue
+			}
 			unallocRevenue += agg.revenue
 			res.Unallocated.TotalUnits += agg.units
 			res.Unallocated.Items = append(res.Unallocated.Items, item)

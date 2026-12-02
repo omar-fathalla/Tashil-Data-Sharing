@@ -146,6 +146,10 @@ func TestStoreMatrixExcludesUnallocated(t *testing.T) {
 			t.Fatalf("unallocated must not be counted in tiers: %+v", res.Tiers)
 		}
 	}
+	regional := loadMatrix(t, facts, tn, StoreMatrixFilter{Region: "شرق الإسكندرية"})
+	if regional.Unallocated.TotalRevenue != 0 || len(regional.Unallocated.Items) != 0 || regional.Total != 1 {
+		t.Fatalf("a region view must not report the unallocated bucket: %+v", regional.Unallocated)
+	}
 	legacy, err := func() ([]domain.StoreBenchmarkItem, error) {
 		c := NewClient("p", "d", true)
 		_ = c.ReplaceTenantFacts(context.Background(), tn, facts)
