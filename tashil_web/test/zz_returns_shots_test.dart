@@ -8,21 +8,19 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:tashil_web/core/data/available_years.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/sell_in_returns/presentation/screens/sell_in_returns_screen.dart';
 
+import 'support/product_master_m3_support.dart' show ignoreGoogleFontLoadErrors;
 import 'support/real_fonts.dart';
 import 'support/returns_fixture.dart';
 
 Future<void> _pump(WidgetTester tester, double width) async {
-  tester.view.physicalSize = Size(width, 2800);
+  tester.view.physicalSize = Size(width, width < 600 ? 6400 : 3800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  AvailableYears.setForTest(
-      const YearOptions(years: [2026], defaultYear: 2026));
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
@@ -40,7 +38,7 @@ Future<void> _pump(WidgetTester tester, double width) async {
             key: const ValueKey('returns-shot-root'),
             child: SellInReturnsScreen(
               apiClient: ApiClient(),
-              repository: ReturnsFakeRepo(),
+              repository: ReturnsFixtureRepo(),
             ),
           ),
         ),
@@ -57,9 +55,11 @@ Future<void> _savePage(WidgetTester tester, String path) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const ValueKey('returns-shot-root')),
   );
-  final image = await boundary.toImage(pixelRatio: 1.0);
-  final bytes = await image.toByteData(format: ImageByteFormat.png);
-  File(path).writeAsBytesSync(bytes!.buffer.asUint8List());
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.0);
+    final bytes = await image.toByteData(format: ImageByteFormat.png);
+    File(path).writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
 }
 
 void main() {
@@ -70,9 +70,10 @@ void main() {
   }
 
   GoogleFonts.config.allowRuntimeFetching = false;
+  ignoreGoogleFontLoadErrors();
   setUpAll(loadRealCairoFont);
 
-  for (final width in const [1280.0, 1024.0]) {
+  for (final width in const [1280.0, 1024.0, 360.0]) {
     testWidgets('returns page @$width', (tester) async {
       await _pump(tester, width);
       await _savePage(tester, '$out/page-${width.toInt()}.png');

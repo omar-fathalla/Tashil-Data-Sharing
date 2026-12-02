@@ -20,18 +20,37 @@
 
 ## Returns (pilot)
 
-- `SegmentedButton<bool>` (قيمة/نسبة) بقى `TashilConnectedButtonGroup` بشكل `pill` (قرار F1). أزرار الهيدر في `Wrap` بدل `Row` عشان تنزل سطر تاني بدل ما تعمل overflow على العروض الضيقة.
-- `Card.outlined` + `Padding` (4 مواضع) بقى `TashilCard.outlined(padding: ...)`، وحالة التحميل بقت `TashilLoadingState`.
-- المسافات: `M3Spacing.pMd/pSm/sm` وأرقام `4/12/16/24/48` الحرفية بقت `TashilSpacing` (xs 4، md 12، lg 16، xl 24، xxl 32). `6dp` بقت `sm` (8) و`48dp` بقت `xxl` (32) لأن القيمتين برا شبكة 4dp / مقياس الدليل.
-- الأوزان: `w800/w900` بقت `w700` و`w600` بقت `w500` (الحد الأقصى `w700`). ده تغيير مرئي بسيط في عناوين الكروت والجداول (أخف شوية).
-- ما اتغيرش: ألوان الـ heatmap (`M3StatusColors`)، `M3Dropdown`، `M3Button` (بتفوّض للثيم)، `CurrencyFormatter`.
+الصفحة اتبنت من جديد بمكونات الـ playground بس، بنفس طريقة Store Matrix. `returns_heatmap_matrix.dart` و`returns_monthly_chart.dart` و`returns_top_products_table.dart` اتمسحوا.
+
+- **الهيدر**: `Text` بـ `headlineSmall` + وصف `bodyMedium`. الأزرار `TashilButtonGroup`: تحديث، تصدير CSV، مسح الفلاتر.
+- **الفلاتر** في `TashilCard`: السنة `TashilConnectedButtonGroup` (pill) من السنين اللي فيها بيانات، والشهر والسلسلة ومجموعة الأصناف `TashilFilterChipGroup` (اختيار واحد) بالقيم اللي فيها بيانات بس. الفرع والصنف `TashilSearchField` + chips بأول 8 نتايج، والاختيار بيبعت **كود** الفرع / الصنف والباك إند بيطابقه بالظبط (مش جزء من الاسم). الأصناف محصورة في المجموعة المختارة. مدير حساب السلسلة مش بيشوف فلتر السلسلة، ومشرف المنطقة بيشوف فروع منطقته بس (الباك إند بيفرض الاتنين).
+- **الكروت**: 4 × `TashilCard` (بدل `M3SummaryKpiCard`): قيمة المرتجعات + الكمية، نسبة المرتجع، الصافي بعد المرتجعات (بإشارته، والسالب بلون الخطأ)، والتغير عن الشهر اللي قبله. الـ skeleton بمقاسات التوكنز.
+- **الجداول** (`TashilDataTable` + `TashilTableCells`):
+  - **شهر بشهر** بدل الرسم البياني: الشهر، إجمالي التوريد، قيمة المرتجع، الصافي، نسبة المرتجع.
+  - **الفروع × الشهور** بدل الـ heatmap: صف لكل فرع، عمود لكل شهر + عمود الإجمالي + صف «إجمالي الفروع». القيمة/النسبة `TashilConnectedButtonGroup` في `trailing`، وكل الأعمدة بتترتب، وفيه scroll أفقي. الشهر اللي مفيهوش بيانات «—». الضغط على الفرع بيفتح `showTashilSideSheet` بتفاصيله شهر بشهر.
+  - **أكتر الأصناف مرتجعات**: أول 10 أصناف.
+- **نسبة المرتجع**: `TashilStatusTag` تحذير من 5% وخطأ من 10%، بنفس المقياس للخلايا والإجماليات والجدول الشهري والكارت. 10% طلب صاحب المنتج، و5% (نص حد الخطأ) اختيارنا لـ «تحت الملاحظة». لو الإجمالي صفر النسبة `null` من الباك إند وبتظهر «—» في كل حتة (الكارت والجداول والـ CSV).
+- **التغير الشهري**: قيمة مرتجعات الشهر المختار (أو آخر شهر فيه بيانات) مقابل الشهر اللي قبله في التقويم، ويناير بيتقارن بديسمبر السنة اللي فاتت. لو الشهر اللي قبله مفيهوش بيانات أو مفيهوش مرتجعات: «—» (مش +100%). الشهر اللي لسه ما خلصش (توقيت القاهرة) عليه `TashilStatusTag` «الشهر لسه ما خلصش».
+- **التصدير**: ملف CSV واحد عربي (`ExportColumns.sellInReturns`، UTF-8 BOM): صف لكل فرع × شهر ظاهر، وبعده إجمالي الفرع، وبعدين غير الموزع وإجمالي الفروع. الشهر اللي مفيهوش بيانات خاناته فاضية (مش 0.00). الكمية لحد رقمين عشريين زي الشاشة. الزرار مقفول وقت التحميل أو الخطأ أو لو مفيش بيانات.
+- **الحالات**: كل طلب ليه رقم تسلسل، فالرد القديم مايكتبش فوق الجديد. أول تحميل بيطلب `year=latest` (مفيش سنة احتياطية). الخطأ `TashilErrorState` بيمسح التقرير والاختيارات القديمة، والفراغ `TashilEmptyState` بزر مسح الفلاتر. تغيير الشركة بيصفّر الفلاتر. القيم اللي الباك إند شالها (مش موجودة في الاختيارات الجديدة) بتتشال من الحالة ومن الطلب اللي بعده (`applied_filters`).
+- **غير موزع على فرع**: محسوب في الكروت والجدول الشهري، بس مش صف في جدول الفروع ولا في إجمالياته. بيظهر في `TashilBanner`. مشرف المنطقة مش بيشوفه.
+- **اتشال**: `M3PageHeader`، `M3SummaryKpiCard`، `M3EqualHeightGrid`، `M3SectionTitle`، `M3ChipSurface`، `M3Button`، `M3ContentBoundary`، `M3ToolbarButtonTheme`، `M3Feedback`، `M3ErrorState`، `M3FadeThroughSwitcher`، `M3StatusColors`، `M3Dropdown` (كل القوايم المنسدلة)، `RefreshIndicator`، `Directionality` الإجباري، والـ `Card`/`DataTable`/`Table`/`CircularProgressIndicator`/`FilledButton` الخام.
+
+### الباك إند (`GET /api/v1/analytics/sell-in-returns`)
+
+- **الصافي = الإجمالي − المرتجعات**. الإشارة بتتحدد من نوع السطر، فالمرتجع المتسجل بقيمة موجبة (نوعه «مرتجع») بقى بينقص الصافي بدل ما يزوده (مثال من الملف الحي: الرحاب كان 895,026.94 + 4,878.05).
+- **تعريف المرتجع ما اتغيرش** (`IsSellInReturn`): كمية أو قيمة سالبة أو نوع «مرتجع». إلغاء الفاتورة المكررة (`*-SHIP DT`) مش مرتجع وبيتشال هو والفاتورة من الإجمالي.
+- `year` غايب أو `latest` = آخر سنة فيها بيانات. سنة أو شهر غلط (مش رقم، 0، برا 2000–2100، شهر برا 1–12) = 400 برسالة عربي، ومفيش «كل السنين» (السنة الصفر كانت بتجمع السنين).
+- لو بيانات Sell-In مش متحملة في الذاكرة للشركة: 503 برسالة عربي (`data_ready: false`)، مش 200 فاضي، ومش بيتخزن في الكاش.
+- الرد: `{data_ready, year, month, months, kpis, monthly, branches, column_totals, grand_total, unallocated, top_returned_products, available_years, available_months, chains, branch_options, product_groups, product_options, applied_filters, thresholds, return_rule}`.
+- **أسماء المجموعات**: ملف GP بيحط كود الصنف (`FGCC-0001-0002`) في `ItemGroup`، فالمجموعة بقت: اسم `ItemGroup` لو مش كود، وإلا القسم من Product Master (`DepartmentAr`)، وإلا القسم من بادئة الكود، وإلا العائلة، والكود آخر حل.
+- السلسلة الفاضية = `fathalla` في المسارين (الكاش والـ fallback). الكاش محدود (256 مدخل) وبيمسح النسخ القديمة الأول، والمفتاح فيه كل الفلاتر والشهر الحالي (عشان علامة الشهر اللي ما خلصش).
+- الكمية بتتقرّب مرة واحدة على الإجمالي (رقمين عشريين)، مش لكل سطر.
 
 ### الاختبارات
-`returns_m3_test` بيدوّر على `TashilConnectedButtonGroup<bool>` بدل `SegmentedButton<bool>`. باقي اختبارات الـ fit (1024 و1280 بالـ sidebar) عدّت من غير تعديل.
-
-### مؤجل
-- تقليص allowlist `m3_conventions_test` للصفحة (القواعد الجديدة لسه ما اتفعّلتش).
-- `ReturnsTopProductsTable` بيتحول لـ `TashilDataTable` مع باقي الجداول.
+- `sell_in_returns_screen_test` (سلوك الصفحة)، `returns_m3_test` (المقاسات من 360 لـ 1440 ومفيش مكونات قديمة)، `sell_in_returns_reversals_test`، `export_columns_test`، و`zz_returns_shots_test` (لقطات لما `TASHIL_SHOTS_DIR` يتحدد). الصفحة اتشالت من اختبار عناوين `M3PageHeader` في `visual_consistency_v186_test`.
+- `m3_conventions_test`: قاعدة للصفحة بتمنع المكونات القديمة والقيم الحرفية (الخط والوزن ومقاسات الـ skeleton).
+- Go: `sellin_returns_rebuild_test.go` (إشارة الصافي، الفلاتر بالظبط، النسبة `null`، التغير عبر السنة، الشهر اللي ما خلصش، السنة الافتراضية، غير الموزع، الفلاتر القديمة، أسماء المجموعات، الكاش) و`sellin_returns_handler_test.go` (400، 503، `latest`، مدير الحساب ومشرف المنطقة).
 
 ## Errors + Product Match + Pending Customers + Sell-In Assist
 
@@ -162,7 +181,7 @@
 
 ## ملخص ما تبقى بعد Phase 3
 
-- **جداول**: Returns top-products، Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
+- **جداول**: Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
 - **حوارات**: نماذج Upload وTrade Marketing وCompare ومساعد الحوارات (`titleWidget` + محتوى نموذج في `TashilDialog`).
 - **كروت** ذات السطح الخاص (`surfaceContainerLow` + `radiusLg`): قرار تصميمي على سطح الكروت قبل التحويل لـ `TashilCard`.
 - **حقول**: `TextField` في الصفحات (login وبحث) → `TashilTextField` / `TashilSearchField`.

@@ -179,4 +179,41 @@ void main() {
     }
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
+
+  test('Returns uses only design-system playground components and tokens', () {
+    final files = Directory('lib/features/sell_in_returns/presentation')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
+    expect(files, isNotEmpty);
+    final rules = <String, RegExp>{
+      'Color literal': RegExp(r'Color\(0x'),
+      'Material swatch': RegExp(r'(?<![A-Za-z])Colors\.(?!transparent\b|white\b|black\b)[a-z]'),
+      'M3Palette direct': RegExp(r'M3Palette\.'),
+      'numeric fontSize': RegExp(r'fontSize:\s*[0-9]'),
+      'literal font weight': RegExp(r'FontWeight\.'),
+      'withOpacity': RegExp(r'\.withOpacity\('),
+      'legacy M3 widget': RegExp(
+          r'\b(M3PageHeader|M3SectionTitle|M3ChipSurface|M3Button|M3ContentBoundary|M3FadeThroughSwitcher|'
+          r'M3SummaryKpiCard|M3Dropdown|M3SegmentedButtonGroup|M3SearchField|M3Feedback|M3ToolbarButton|'
+          r'M3ToolbarButtonTheme|M3EqualHeightGrid|M3ErrorState|M3StatusColors)\b'),
+      'raw Material widget': RegExp(
+          r'(?<![A-Za-z])(Card|DataTable|Table|CircularProgressIndicator|FilledButton|ElevatedButton|'
+          r'OutlinedButton|TextButton|RefreshIndicator|Directionality)(\(|\.)'),
+      'legacy menu/dropdown': RegExp(r'PopupMenuButton|PopupMenuItem|DropdownButton|DropdownMenu'),
+      'snackbar': RegExp(r'SnackBar|showSnackBar'),
+      'literal skeleton size': RegExp(r'TashilSkeleton\((width|height):\s*[0-9]'),
+    };
+    final violations = <String>[];
+    for (final f in files) {
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        rules.forEach((name, re) {
+          if (re.hasMatch(lines[i])) violations.add('${f.path}:${i + 1} $name');
+        });
+      }
+    }
+    expect(violations, isEmpty, reason: violations.join('\n'));
+  });
 }

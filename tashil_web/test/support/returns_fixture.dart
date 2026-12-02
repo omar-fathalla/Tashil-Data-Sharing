@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:tashil_web/core/data/result.dart';
 import 'package:tashil_web/features/sell_in_returns/data/sell_in_returns_repository.dart';
 import 'package:tashil_web/features/sell_in_returns/domain/sell_in_returns_models.dart';
@@ -5,323 +7,338 @@ import 'package:tashil_web/features/sell_in_returns/domain/sell_in_returns_model
 /// Fictional prefix shared by every fixture branch (display-only stripping).
 const kReturnsFixturePrefix = 'سلسلة تجريبية XYZ - ';
 
-const kReturnsFixtureBranches = [
-  'سلسلة تجريبية XYZ - مخزن ألفا',
-  'سلسلة تجريبية XYZ - فرع بيتا',
-  'سلسلة تجريبية XYZ - المستودع المركزي',
-  'سلسلة تجريبية XYZ - فرع النيل الجديد ذو الاسم الطويل للتحقق من اللف',
-];
-
-/// Live-like spelling mix (ة/ه, en-dash, NBSP) plus one outlier. Fictional
-/// names only; the typo pattern matches the v140 Returns review.
-const kReturnsLiveVariantBranches = [
-  'سلسله تجريبيه XYZ - مخزن ألفا',
-  'سلسلة تجريبية XYZ – فرع بيتا',
-  'سلسلة تجريبية XYZ - المستودع المركزي',
-  'سلسلة تجريبية XYZ - فرع النيل الجديد ذو الاسم الطويل للتحقق من اللف',
-  'فرع منفصل بدون بادئة',
-];
-
-/// Live-like two-cluster typo mix mirroring the v151 Returns review: a
-/// majority "… - remainder" group and a minority "… مواد عناية - remainder"
-/// group, plus one outlier. Fictional names only.
-const kReturnsLiveClusterBranches = [
-  'عائله سلسله تجريبيه - مخزن ألفا',
-  'عائلة سلسلة تجريبية - فرع بيتا',
-  'عائله سلسله تجريبيه - المستودع المركزي',
-  'عائله سلسله تجريبيه - عصمي التجريبي',
-  'عائله سلسله تجريبيه مواد عناية - عصمي التجريبي',
-  'عائله سلسله تجريبيه مواد عناية - فرع المطروح',
-  'عائله سلسله تجريبيه مواد عناية - أبو يوسف التجريبي',
-  'فرع منفصل بدون بادئة',
-];
-
-/// Live-scale month values in EGP (v151 matrix used 993.0K / 575.2K / 208.8K).
-const kReturnsLiveScaleMonthValues = <List<double>>[
-  [11700, 1700, 0, 4300, 0, 993000, 575200, 3600, 67000, 9000],
-  [26600, 15400, 5100, 7400, 8700, 23300, 101300, 29000, 65900, 12500],
-  [5800, 14500, 6500, 6800, 9500, 12400, 18400, 13700, 20100, 19500],
-  [8100, 7500, 6200, 1400, 3100, 6900, 4200, 16800, 10100, 45300],
-];
-
 const kReturnsLongProductName =
     'صنف تجريبي طويل الاسم جداً للتحقق من لف الكلام لثلاثة سطور في جدول أعلى الأصناف المرتجعة';
 
-SellInReturnsCell _cell({
-  required double gross,
-  required double returnsValue,
-  required double qty,
-}) {
-  final net = gross - returnsValue;
-  final pct = gross == 0 ? 0.0 : (returnsValue / gross) * 100;
-  return SellInReturnsCell(
-    grossValueEgp: gross,
-    returnsValueEgp: returnsValue,
-    returnsQty: qty,
-    netValueEgp: net,
-    returnPctOfGross: pct,
-  );
-}
-
-/// Made-up returns report used at 1280 and 1024. No customer rows.
-class ReturnsFakeRepo implements SellInReturnsRepository {
-  ReturnsFakeRepo({
-    this.momChangePct = 8.5,
-    this.branchNames = kReturnsFixtureBranches,
-    this.kpiValueEgp,
-    this.kpiQty,
-    this.kpiReturnPct,
-    this.monthValuesEgp,
-    this.empty = false,
-    this.omitMonths = const {},
+/// One made-up Sell-In slice (already split into gross and returns, like the backend does).
+/// An empty [branch] is «غير موزع على فرع».
+class RetRow {
+  const RetRow({
+    required this.year,
+    required this.month,
+    this.branch = 'b1',
+    this.branchName,
+    this.chain = 'fathalla',
+    this.product = 'P1',
+    this.productName,
+    this.group = 'منظفات',
+    this.gross = 0,
+    this.returns = 0,
+    this.qty = 0,
+    this.reversals = 0,
   });
 
-  final double? momChangePct;
-  final List<String> branchNames;
-  final double? kpiValueEgp;
-  final double? kpiQty;
-  final double? kpiReturnPct;
+  final int year;
+  final int month;
+  final String branch;
+  final String? branchName;
+  final String chain;
+  final String product;
+  final String? productName;
+  final String group;
+  final double gross;
+  final double returns;
+  final double qty;
+  final double reversals;
+}
 
-  /// When set, month returns are used as EGP amounts (no ×1000).
-  final List<List<double>>? monthValuesEgp;
+double _r2(double v) => (v * 100).roundToDouble() / 100;
 
-  /// Empty report (no branches / months) — KPIs must show «—», not fake zeros.
-  final bool empty;
+class _Acc {
+  double gross = 0, returns = 0, qty = 0, reversals = 0;
+  int rows = 0;
 
-  /// Month numbers omitted from every branch's [byMonth] map so the matrix
-  /// renders «—» instead of fabricating 0 / 0.0%.
-  final Set<int> omitMonths;
+  void add(RetRow r) {
+    gross += r.gross;
+    returns += r.returns;
+    qty += r.qty;
+    reversals += r.reversals;
+    rows++;
+  }
+
+  SellInReturnsCell get cell => SellInReturnsCell(
+        grossValueEgp: _r2(gross),
+        returnsValueEgp: _r2(returns),
+        returnsQty: _r2(qty),
+        netValueEgp: _r2(gross - returns),
+        returnPctOfGross: gross <= 0.005 ? null : _r2(returns / gross * 100),
+        reversalsValueEgp: _r2(reversals),
+      );
+}
+
+const kReturnsProductNames = {
+  'P1': 'منظف تجريبي',
+  'P2': 'ملمع تجريبي',
+  'P10': kReturnsLongProductName,
+};
+
+String _productName(RetRow? r, String key) => r?.productName ?? kReturnsProductNames[key] ?? 'صنف تجريبي';
+
+const kReturnsChainNames = {
+  'fathalla': 'أسواق فتح الله',
+  'beet-elgomla': 'بيت الجملة (Beet El Gomla)',
+};
+
+/// Default rows: two chains, three branches with a shared prefix, two groups, Dec 2025 – Mar 2026,
+/// one blank-branch row, one branch above 10% and one between 5% and 10%.
+List<RetRow> returnsFixtureRows() => [
+      const RetRow(
+          year: 2025,
+          month: 12,
+          branch: 'smouha',
+          branchName: '$kReturnsFixturePrefixسموحة',
+          gross: 100000,
+          returns: 4000,
+          qty: 4),
+      const RetRow(
+          year: 2026,
+          month: 1,
+          branch: 'smouha',
+          branchName: '$kReturnsFixturePrefixسموحة',
+          gross: 100000,
+          returns: 2000,
+          qty: 2),
+      const RetRow(
+          year: 2026,
+          month: 2,
+          branch: 'smouha',
+          branchName: '$kReturnsFixturePrefixسموحة',
+          gross: 100000,
+          returns: 12000,
+          qty: 9.006),
+      const RetRow(
+          year: 2026,
+          month: 3,
+          branch: 'smouha',
+          branchName: '$kReturnsFixturePrefixسموحة',
+          gross: 100000,
+          returns: 3000,
+          qty: 0.5),
+      const RetRow(
+          year: 2026,
+          month: 1,
+          branch: 'mansheya',
+          branchName: '$kReturnsFixturePrefixالمنشية',
+          gross: 50000,
+          returns: 3000,
+          qty: 3,
+          product: 'P2',
+          productName: 'ملمع تجريبي',
+          group: 'عناية'),
+      const RetRow(
+          year: 2026,
+          month: 3,
+          branch: 'mansheya',
+          branchName: '$kReturnsFixturePrefixالمنشية',
+          gross: 50000,
+          returns: 1000,
+          qty: 1,
+          product: 'P2',
+          productName: 'ملمع تجريبي',
+          group: 'عناية'),
+      const RetRow(
+          year: 2026,
+          month: 2,
+          branch: 'kafr',
+          branchName: '$kReturnsFixturePrefixكفر الدوار',
+          chain: 'beet-elgomla',
+          gross: 80000,
+          returns: 800,
+          qty: 1,
+          product: 'P10',
+          productName: kReturnsLongProductName),
+      const RetRow(year: 2026, month: 2, branch: '', gross: 5000, returns: 700, qty: 1),
+    ];
+
+class ReturnsCall {
+  ReturnsCall(this.query, this.forceRefresh);
+  final SellInReturnsQuery query;
+  final bool forceRefresh;
+}
+
+/// Aggregates [rows] like GET /analytics/sell-in-returns: latest-year default, exact keys,
+/// stale filters dropped and echoed in `applied`, unallocated outside the branch rows,
+/// MoM against the previous calendar month.
+class ReturnsFixtureRepo implements SellInReturnsRepository {
+  ReturnsFixtureRepo({List<RetRow>? rows, this.partial}) : rows = rows ?? returnsFixtureRows();
+
+  List<RetRow> rows;
+
+  /// (year, month) still running.
+  (int, int)? partial;
+
+  final calls = <ReturnsCall>[];
+
+  /// When set, the next calls fail with this message.
+  String? failWith;
+
+  /// When set, the next call waits for this completer.
+  Completer<void>? gate;
 
   @override
-  Future<Result<SellInReturnsReport>> load(
-    SellInReturnsQuery q, {
-    bool forceRefresh = false,
-  }) async {
-    if (empty) {
-      return const Success(
-        SellInReturnsReport(
-          year: 2026,
-          months: [],
-          kpis: SellInReturnsKpis(
-            returnsValueEgp: 0,
-            returnsQty: 0,
-            grossValueEgp: 0,
-            netValueEgp: 0,
-            returnPctOfGross: 0,
-            momChangePct: null,
-            momDirection: 'n/a',
-            focusMonth: 0,
-          ),
-          monthly: [],
-          branches: [],
-          columnTotals: {},
-          grandTotal: SellInReturnsCell(),
-          filterOptions: SellInReturnsFilterOptions(years: [2026]),
-          topReturnedProducts: [],
-        ),
-      );
-    }
+  Future<Result<SellInReturnsReport>> load(SellInReturnsQuery q, {bool forceRefresh = false}) async {
+    calls.add(ReturnsCall(q, forceRefresh));
+    final g = gate;
+    gate = null;
+    if (g != null) await g.future;
+    if (failWith != null) return Failure(AppError.unknown(failWith!));
+    return Success(aggregate(q));
+  }
 
-    const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-    final values = <String, List<double>>{
-      kReturnsFixtureBranches[0]: [
-        11.1,
-        17,
-        7.6,
-        43,
-        0,
-        99.3,
-        57.5,
-        3.6,
-        67,
-        9.0,
-      ],
-      kReturnsFixtureBranches[1]: [
-        26.1,
-        15.4,
-        5.1,
-        7.4,
-        8.7,
-        23.3,
-        101.3,
-        29,
-        65.9,
-        12.5,
-      ],
-      kReturnsFixtureBranches[2]: [
-        5.8,
-        14.5,
-        6.5,
-        6.8,
-        9.5,
-        12.4,
-        18.4,
-        13.7,
-        20.1,
-        19.5,
-      ],
-      kReturnsFixtureBranches[3]: [
-        8.1,
-        7.5,
-        6.2,
-        1.4,
-        3.1,
-        6.9,
-        4.2,
-        16.8,
-        10.1,
-        45.3,
-      ],
+  SellInReturnsReport aggregate(SellInReturnsQuery q) {
+    final years = {for (final r in rows) r.year}.toList()..sort();
+    if (years.isEmpty) return const SellInReturnsReport();
+    final year = q.year ?? years.last;
+    final chains = {for (final r in rows) r.chain}.toList()..sort();
+    final chain = chains.contains(q.chain) ? q.chain! : '';
+    final inChain = rows.where((r) => r.year == year && (chain.isEmpty || r.chain == chain)).toList();
+    final groups = {for (final r in inChain) r.group}.toList()..sort();
+    final group = groups.contains(q.productGroup) ? q.productGroup! : '';
+    final products = <String, RetRow>{
+      for (final r in inChain)
+        if (group.isEmpty || r.group == group) r.product: r,
     };
-    final qtys = <String, List<double>>{
-      kReturnsFixtureBranches[0]: [2, 3, 1, 5, 0, 8, 6, 1, 7, 2],
-      kReturnsFixtureBranches[1]: [4, 3, 1, 2, 2, 4, 9, 3, 6, 2],
-      kReturnsFixtureBranches[2]: [1, 3, 1, 1, 2, 2, 3, 2, 3, 3],
-      kReturnsFixtureBranches[3]: [1, 1, 1, 1, 1, 1, 1, 2, 2, 5],
+    final product = products.containsKey(q.product) ? q.product! : '';
+    final branchOpts = <String, String>{
+      for (final r in inChain)
+        if (r.branch.isNotEmpty) r.branch: r.branchName ?? r.branch,
     };
+    final branch = branchOpts.containsKey(q.branch) ? q.branch! : '';
+    final months = {for (final r in inChain) r.month}.toList()..sort();
+    final month = months.contains(q.month) ? q.month! : 0;
 
-    SellInReturnsBranchRow branch(String name, {required int index}) {
-      final byMonth = <int, SellInReturnsCell>{};
-      var totRet = 0.0, totGross = 0.0, totQty = 0.0;
-      final override = monthValuesEgp;
-      for (var i = 0; i < months.length; i++) {
-        final month = months[i];
-        if (omitMonths.contains(month)) continue;
-        final ret = override != null
-            ? override[index % override.length][i]
-            : values[name]![i] * 1000;
-        final qty = qtys[name]![i];
-        final gross = ret * 5;
-        byMonth[month] = _cell(gross: gross, returnsValue: ret, qty: qty);
-        totRet += ret;
-        totGross += gross;
-        totQty += qty;
+    bool matches(RetRow r) =>
+        (chain.isEmpty || r.chain == chain) &&
+        (group.isEmpty || r.group == group) &&
+        (product.isEmpty || r.product == product) &&
+        (branch.isEmpty || r.branch == branch);
+
+    final filtered = rows.where((r) => r.year == year && matches(r)).toList();
+    final period = filtered.where((r) => month == 0 || r.month == month).toList();
+
+    final monthly = <int, _Acc>{};
+    for (final r in filtered) {
+      monthly.putIfAbsent(r.month, _Acc.new).add(r);
+    }
+    final byBranch = <String, Map<int, _Acc>>{};
+    final branchTotals = <String, _Acc>{};
+    final unByMonth = <int, _Acc>{};
+    final unTotal = _Acc();
+    final kpi = _Acc();
+    final productAcc = <String, _Acc>{};
+    for (final r in period) {
+      kpi.add(r);
+      productAcc.putIfAbsent(r.product, _Acc.new).add(r);
+      if (r.branch.isEmpty) {
+        unByMonth.putIfAbsent(r.month, _Acc.new).add(r);
+        unTotal.add(r);
+        continue;
       }
-      return SellInReturnsBranchRow(
-        branchKey: 'qa-$name',
-        branchName: name,
-        byMonth: byMonth,
-        total: _cell(gross: totGross, returnsValue: totRet, qty: totQty),
-      );
+      byBranch.putIfAbsent(r.branch, () => {}).putIfAbsent(r.month, _Acc.new).add(r);
+      branchTotals.putIfAbsent(r.branch, _Acc.new).add(r);
     }
+    final pivotMonths = month > 0 ? [month] : ({for (final r in period) r.month}.toList()..sort());
+    final colTotals = <int, _Acc>{};
+    final grand = _Acc();
+    for (final r in period.where((r) => r.branch.isNotEmpty)) {
+      colTotals.putIfAbsent(r.month, _Acc.new).add(r);
+      grand.add(r);
+    }
+    final branchKeys = byBranch.keys.toList()
+      ..sort((a, b) {
+        final c = branchTotals[b]!.returns.compareTo(branchTotals[a]!.returns);
+        return c != 0 ? c : a.compareTo(b);
+      });
 
-    const defaultNames = kReturnsFixtureBranches;
-    final valuesByIndex = [
-      values[defaultNames[0]]!,
-      values[defaultNames[1]]!,
-      values[defaultNames[2]]!,
-      values[defaultNames[3]]!,
-    ];
-    final qtysByIndex = [
-      qtys[defaultNames[0]]!,
-      qtys[defaultNames[1]]!,
-      qtys[defaultNames[2]]!,
-      qtys[defaultNames[3]]!,
-    ];
-    for (var i = 0; i < branchNames.length; i++) {
-      values.putIfAbsent(branchNames[i], () => valuesByIndex[i % 4]);
-      qtys.putIfAbsent(branchNames[i], () => qtysByIndex[i % 4]);
-    }
-    final branches = [
-      for (var i = 0; i < branchNames.length; i++)
-        branch(branchNames[i], index: i),
-    ];
-    final columnTotals = <int, SellInReturnsCell>{};
-    for (final m in months) {
-      if (omitMonths.contains(m)) continue;
-      var ret = 0.0, gross = 0.0, qty = 0.0;
-      for (final b in branches) {
-        final c = b.byMonth[m];
-        if (c == null) continue;
-        ret += c.returnsValueEgp;
-        gross += c.grossValueEgp;
-        qty += c.returnsQty;
+    final focus =
+        month > 0 ? month : (filtered.isEmpty ? 0 : filtered.map((r) => r.month).reduce((a, b) => a > b ? a : b));
+    final prevYear = focus <= 1 ? year - 1 : year;
+    final prevMonth = focus <= 1 ? 12 : focus - 1;
+    final prev = _Acc();
+    if (focus > 0) {
+      for (final r in rows.where((r) => r.year == prevYear && r.month == prevMonth && matches(r))) {
+        prev.add(r);
       }
-      columnTotals[m] = _cell(gross: gross, returnsValue: ret, qty: qty);
     }
-    var gRet = 0.0, gGross = 0.0, gQty = 0.0;
-    for (final c in columnTotals.values) {
-      gRet += c.returnsValueEgp;
-      gGross += c.grossValueEgp;
-      gQty += c.returnsQty;
+    final focusAcc = monthly[focus] ?? _Acc();
+    double? mom;
+    if (prev.rows > 0 && prev.returns > 0.005 && focus > 0) {
+      mom = _r2((focusAcc.returns - prev.returns) / prev.returns * 100);
     }
+    bool isPartial(int y, int m) => partial != null && partial!.$1 == y && partial!.$2 == m;
 
-    return Success(
-      SellInReturnsReport(
-        year: 2026,
-        months: months,
-        kpis: SellInReturnsKpis(
-          returnsValueEgp: kpiValueEgp ?? gRet,
-          returnsQty: kpiQty ?? gQty,
-          grossValueEgp: gGross,
-          netValueEgp: gGross - gRet,
-          returnPctOfGross:
-              kpiReturnPct ?? (gGross == 0 ? 0 : (gRet / gGross) * 100),
-          momChangePct: momChangePct,
-          momDirection: momChangePct == null
-              ? 'n/a'
-              : (momChangePct! >= 0 ? 'up' : 'down'),
-          focusMonth: momChangePct == null ? 0 : 10,
-        ),
-        monthly: [
-          for (final m in months)
-            if (!omitMonths.contains(m))
-              SellInReturnsMonthPoint(
-                monthNum: m,
-                monthAr: const [
-                  '',
-                  'يناير',
-                  'فبراير',
-                  'مارس',
-                  'أبريل',
-                  'مايو',
-                  'يونيو',
-                  'يوليو',
-                  'أغسطس',
-                  'سبتمبر',
-                  'أكتوبر',
-                ][m],
-                returnsValueEgp: columnTotals[m]!.returnsValueEgp,
-                grossValueEgp: columnTotals[m]!.grossValueEgp,
-                netValueEgp: columnTotals[m]!.netValueEgp,
-              ),
-        ],
-        branches: branches,
-        columnTotals: columnTotals,
-        grandTotal: _cell(gross: gGross, returnsValue: gRet, qty: gQty),
-        filterOptions: SellInReturnsFilterOptions(
-          years: [2026],
-          branches: branchNames,
-          products: [kReturnsLongProductName, 'صنف تجريبي قصير'],
-          productGroups: ['مجموعة تجريبية'],
-        ),
-        topReturnedProducts: const [
-          SellInReturnsTopProduct(
-            rank: 1,
-            productCode: 'QA-100',
-            productName: kReturnsLongProductName,
-            productGroup: 'مجموعة تجريبية',
-            returnsValueEgp: 184000,
-            returnsQty: 22,
-            grossValueEgp: 920000,
-            netValueEgp: 736000,
-            returnPctOfGross: 20,
-            shareOfReturns: 55.2,
-          ),
-          SellInReturnsTopProduct(
-            rank: 2,
-            productCode: 'QA-200',
-            productName: 'صنف تجريبي قصير',
-            productGroup: 'مجموعة تجريبية',
-            returnsValueEgp: 74000,
-            returnsQty: 9,
-            grossValueEgp: 370000,
-            netValueEgp: 296000,
-            returnPctOfGross: 20,
-            shareOfReturns: 22.1,
-          ),
-        ],
+    final ranked = productAcc.entries.where((e) => e.value.returns > 0).toList()
+      ..sort((a, b) => b.value.returns.compareTo(a.value.returns));
+
+    return SellInReturnsReport(
+      year: year,
+      month: month,
+      months: pivotMonths,
+      kpis: SellInReturnsKpis(
+        cell: kpi.cell,
+        momChangePct: mom,
+        momDirection: mom == null ? 'n/a' : (mom > 0 ? 'up' : 'down'),
+        focusYear: year,
+        focusMonth: focus,
+        focusPartial: isPartial(year, focus),
+        focusReturnsEgp: _r2(focusAcc.returns),
+        prevYear: prevYear,
+        prevMonth: prevMonth,
+        prevHasData: prev.rows > 0,
+        prevReturnsEgp: _r2(prev.returns),
       ),
+      monthly: [
+        for (final m in monthly.keys.toList()..sort())
+          SellInReturnsMonthPoint(year: year, month: m, partial: isPartial(year, m), cell: monthly[m]!.cell),
+      ],
+      branches: [
+        for (final k in branchKeys)
+          SellInReturnsBranchRow(
+            branchKey: k,
+            branchName: branchOpts[k] ?? k,
+            chain: rows.firstWhere((r) => r.branch == k).chain,
+            chainName: kReturnsChainNames[rows.firstWhere((r) => r.branch == k).chain] ?? '',
+            region: 'شرق الإسكندرية',
+            byMonth: {for (final e in byBranch[k]!.entries) e.key: e.value.cell},
+            total: branchTotals[k]!.cell,
+          ),
+      ],
+      columnTotals: {for (final e in colTotals.entries) e.key: e.value.cell},
+      grandTotal: grand.cell,
+      unallocated: SellInReturnsUnallocated(
+        rows: unTotal.rows,
+        byMonth: {for (final e in unByMonth.entries) e.key: e.value.cell},
+        total: unTotal.cell,
+      ),
+      topProducts: [
+        for (final (i, e) in ranked.indexed)
+          SellInReturnsTopProduct(
+            rank: i + 1,
+            productCode: e.key,
+            productName: _productName(products[e.key], e.key),
+            productGroup: products[e.key]?.group ?? '',
+            returnsValueEgp: _r2(e.value.returns),
+            returnsQty: _r2(e.value.qty),
+            grossValueEgp: _r2(e.value.gross),
+            returnPctOfGross: e.value.cell.returnPctOfGross,
+            shareOfReturns: kpi.returns <= 0 ? null : _r2(e.value.returns / kpi.returns * 100),
+          ),
+      ],
+      availableYears: years,
+      availableMonths: months,
+      chains: [for (final c in chains) SellInReturnsOption(key: c, name: kReturnsChainNames[c] ?? c)],
+      branchOptions: [
+        for (final e in branchOpts.entries) SellInReturnsOption(key: e.key, name: e.value),
+      ],
+      productGroups: [for (final g in groups) SellInReturnsOption(key: g, name: g)],
+      productOptions: [
+        for (final e in products.entries)
+          SellInReturnsOption(key: e.key, name: _productName(e.value, e.key), group: e.value.group),
+      ],
+      applied: SellInReturnsApplied(month: month, chain: chain, branch: branch, product: product, productGroup: group),
+      warningPct: 5,
+      errorPct: 10,
+      returnRule: 'المرتجع = أي سطر توريد كميته أو قيمته بالسالب أو نوعه «مرتجع».',
     );
   }
 }

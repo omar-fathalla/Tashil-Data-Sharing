@@ -187,7 +187,6 @@ void main() {
         'التسويق التجاري والعائد',
         TradeMarketingRoiScreen(apiClient: ApiClient()),
       ),
-      ('المرتجعات', SellInReturnsScreen(apiClient: ApiClient())),
       ('الأخطاء وجودة البيانات', DataQualityScreen(apiClient: ApiClient())),
       (
         'مبيعات السلاسل للمستهلك وأداء الفروع والمستهدفات',
