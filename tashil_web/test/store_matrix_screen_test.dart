@@ -2,6 +2,7 @@
 // moves the KPIs, unallocated banner, error/empty/loading states, stale
 // response guard, sorting, branch side sheet and Excel export.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -270,6 +271,9 @@ void main() {
     await tester.pumpAndSettle();
     final csv = ExcelExportService.lastDownloadedContent!;
     expect(ExcelExportService.lastDownloadedFilename, 'store_matrix_2026_all.csv');
+    expect(ExcelExportService.lastDownloadedMimeType, 'text/csv;charset=utf-8');
+    // Excel only reads Arabic CSV as UTF-8 when the file starts with a BOM.
+    expect(utf8.encode(csv).take(3).toList(), [0xEF, 0xBB, 0xBF]);
     final lines = csv.substring(1).trim().split('\n');
     expect(lines.first.trim(), ExportColumns.storeMatrix.map((h) => '"$h"').join(','));
     expect(lines, hasLength(3));
