@@ -24,7 +24,7 @@ class SellInReturnsQuery {
   List<Object?> get parts => [year, month, chain, branch, product, productGroup];
 }
 
-/// Loads Phase-1 المرتجعات report. Injectable for widget tests.
+/// Loads the المرتجعات report (a null year = latest year with data). Injectable for widget tests.
 abstract class SellInReturnsRepository {
   Future<Result<SellInReturnsReport>> load(SellInReturnsQuery q, {bool forceRefresh = false});
 }
@@ -35,13 +35,12 @@ class ApiSellInReturnsRepository implements SellInReturnsRepository {
   final ApiClient api;
   final CacheStore cache;
 
-  ApiSellInReturnsRepository(this.api, {CacheStore? cache})
-      : cache = cache ?? AppCache.forApi(api);
+  ApiSellInReturnsRepository(this.api, {CacheStore? cache}) : cache = cache ?? AppCache.forApi(api);
 
   @override
   Future<Result<SellInReturnsReport>> load(SellInReturnsQuery q, {bool forceRefresh = false}) {
     final u = api.currentUser;
-    final k = CacheStore.key(api.tenantId, feature, [u?.role, u?.assignedChain, ...q.parts]);
+    final k = CacheStore.key(api.tenantId, feature, [u?.role, u?.assignedChain, u?.assignedRegion, ...q.parts]);
     if (forceRefresh) cache.invalidate(k);
     return Result.guard(() => cache.getOrLoad<SellInReturnsReport>(
           k,

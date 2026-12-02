@@ -9984,6 +9984,9 @@ class ApiClient {
   }
 
   /// Phase-1 Sell-In returns report (المرتجعات): branch×month matrix, KPIs, monthly gross/returns/net.
+  /// المرتجعات. A null [year] asks for the latest year with data. Chain KAMs and field
+  /// supervisors are scoped like Store Matrix (the server enforces it too). Throws
+  /// [ServerConnectionException] with the server's Arabic message on 400 / 503.
   Future<SellInReturnsReport> getSellInReturns({
     int? year,
     int? month,
@@ -9992,35 +9995,37 @@ class ApiClient {
     String? product,
     String? productGroup,
   }) async {
-    Object? failure;
+    const fallback = 'تعذّر تحميل تقرير المرتجعات من الخادم. جرّب تاني بعد شوية.';
+    final scope = _storeMatrixScope(chain, null);
+    final params = <String, String>{'year': (year != null && year > 0) ? '$year' : 'latest'};
+    if (month != null && month > 0) params['month'] = '$month';
+    if (!_isAllValue(scope.chain)) params['chain'] = scope.chain!;
+    if (!_isAllValue(branch)) params['branch'] = branch!;
+    if (!_isAllValue(product)) params['product'] = product!;
+    if (!_isAllValue(productGroup)) params['product_group'] = productGroup!;
+    final uri = Uri.parse(ApiEndpoints.sellInReturns).replace(queryParameters: params);
+    final http.Response resp;
     try {
-      final params = <String, String>{};
-      if (year != null && year > 0) params['year'] = year.toString();
-      if (month != null && month > 0) params['month'] = month.toString();
-      if (chain != null && chain.isNotEmpty && chain != 'all') params['chain'] = chain;
-      if (branch != null && branch.isNotEmpty && branch != 'all') params['branch'] = branch;
-      if (product != null && product.isNotEmpty && product != 'all') params['product'] = product;
-      if (productGroup != null && productGroup.isNotEmpty && productGroup != 'all') {
-        params['product_group'] = productGroup;
-      }
-      final uri = Uri.parse(ApiEndpoints.sellInReturns).replace(
-        queryParameters: params.isEmpty ? null : params,
-      );
-      final response = await BackendHttp
-          .get(uri, headers: _headers)
-          .timeout(const Duration(seconds: 60));
-      if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        return SellInReturnsReport.fromJson(data);
-      }
-      failure = 'HTTP ${response.statusCode}';
+      resp = await BackendHttp.get(uri, headers: _headers).timeout(const Duration(seconds: 60));
     } catch (e) {
-      failure = e;
+      isServerOnline.value = false;
+      lastConnectionError = e.toString();
+      throw ServerConnectionException(fallback, e);
     }
-    if (!allowMockFallback) {
-      throw ServerConnectionException('تعذر تحميل تقرير المرتجعات من الخادم.', failure);
+    if (resp.statusCode != 200) {
+      var message = fallback;
+      try {
+        final body = jsonDecode(utf8.decode(resp.bodyBytes));
+        if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
+          message = body['error'] as String;
+        }
+      } catch (_) {}
+      throw ServerConnectionException(message, 'HTTP ${resp.statusCode}');
     }
-    return const SellInReturnsReport();
+    isServerOnline.value = true;
+    lastConnectionError = null;
+    final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+    return SellInReturnsReport.fromJson(data);
   }
 
   /// Net Sell-In (EGP) per chain and month: `{chain(lowercase): {'YYYY-MM': value}}`.
