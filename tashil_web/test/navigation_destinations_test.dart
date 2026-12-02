@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/features/store_benchmark/presentation/screens/store_matrix_screen.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/navigation/presentation/app_shell.dart';
@@ -134,7 +135,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check StoreMatrixScreen is rendered
-      expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
+      expect(find.byType(StoreMatrixScreen), findsOneWidget);
 
       // Tap on 'Pricing & Promos'
       await tester.tap(find.text('Pricing & Promos'));
@@ -196,7 +197,7 @@ void main() {
       // Tap on 'Matrix' (Store Matrix)
       await tester.tap(find.text('Matrix'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
+      expect(find.byType(StoreMatrixScreen), findsOneWidget);
 
       // Tap on 'Pricing' (Pricing Compliance)
       await tester.tap(find.text('Pricing'));
@@ -242,7 +243,7 @@ void main() {
       // Tap on 'Store Matrix'
       await tester.tap(find.text('Store Matrix'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
+      expect(find.byType(StoreMatrixScreen), findsOneWidget);
     });
   });
 }

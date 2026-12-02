@@ -1,34 +1,46 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_palette.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
-import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/layout/m3_content_boundary.dart';
-import '../../../../core/network/api_client.dart';
-import '../../data/store_benchmark_repository.dart';
-import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/utils/arabic_plural.dart';
-import '../../../../core/utils/shared_display_prefix.dart';
-import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
-import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_feedback.dart';
-import '../../../../core/widgets/m3_search_field.dart';
-import '../../../../core/widgets/m3_section_title.dart';
-import '../../../../core/widgets/m3_segmented_button_group.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
+
 import '../../../../core/data/data_refresh_mixin.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+import '../../../../core/design/components/tashil_banner.dart';
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_data_table.dart';
+import '../../../../core/design/components/tashil_filter_chip_group.dart';
+import '../../../../core/design/components/tashil_money_text.dart';
+import '../../../../core/design/components/tashil_search_field.dart';
+import '../../../../core/design/components/tashil_sheets.dart';
+import '../../../../core/design/components/tashil_states.dart';
+import '../../../../core/design/components/tashil_status_tag.dart';
+import '../../../../core/design/layout.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/typography.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/arabic_plural.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/excel_export_service.dart';
+import '../../../../core/utils/export_columns.dart';
+import '../../../../core/utils/shared_display_prefix.dart';
+import '../../data/store_benchmark_repository.dart';
 
 /// Lowercases Latin search text and collapses hyphens/underscores to spaces.
 String normalizeStoreMatrixLatinQuery(String q) {
   return q
       .toLowerCase()
       .replaceAll(RegExp(r'[-_]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+}
+
+/// Folds Arabic spelling variants so «إسكندرية», «اسكندريه» and «الإسكندرية»
+/// match: أ/إ/آ→ا, ة→ه, ى→ي, no tatweel or diacritics, one space.
+String normalizeStoreMatrixArabicQuery(String q) {
+  return q
+      .replaceAll(RegExp('[\u064B-\u065F\u0670]'), '')
+      .replaceAll('\u0640', '')
+      .replaceAll(RegExp('[أإآٱ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي')
+      .toLowerCase()
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
@@ -53,8 +65,44 @@ String? storeMatrixArabicFromEnglishQuery(String qLatin) {
   return null;
 }
 
-/// StoreMatrixScreen displays store benchmarking across Egyptian retail regions,
-/// tier categorization (Tier A/B/C), and sales velocity metrics.
+/// «بيت الجملة (Beet El Gomla)» → «بيت الجملة». Latin-only labels stay.
+String storeMatrixArabicChainLabel(String label) {
+  final cleaned = label.replaceAll(RegExp(r'\s*\([^)]*[A-Za-z][^)]*\)'), '').trim();
+  return cleaned.isEmpty ? label.trim() : cleaned;
+}
+
+/// `Tier A` → «فئة أ».
+String storeMatrixTierLabel(String tier) => switch (tier) {
+      'Tier A' => 'فئة أ',
+      'Tier B' => 'فئة ب',
+      'Tier C' => 'فئة ج',
+      _ => tier,
+    };
+
+TashilStatusTone storeMatrixTierTone(String tier) => switch (tier) {
+      'Tier A' => TashilStatusTone.success,
+      'Tier B' => TashilStatusTone.info,
+      _ => TashilStatusTone.neutral,
+    };
+
+const _arabicMonths = <String>[
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
+const _regions = <String>[
+  'شرق الإسكندرية',
+  'غرب الإسكندرية',
+  'الدلتا والبحيرة',
+  'القاهرة الكبرى',
+];
+
+const _tiers = <String>['Tier A', 'Tier B', 'Tier C'];
+
+const _all = 'الكل';
+
+/// Store Matrix: own-brand Sell-Out per branch, ranked within the active
+/// filters, with tiers by monthly average revenue and daily sales velocity.
 class StoreMatrixScreen extends StatefulWidget {
   final ApiClient apiClient;
 
@@ -74,130 +122,49 @@ class StoreMatrixScreen extends StatefulWidget {
 class _StoreMatrixScreenState extends State<StoreMatrixScreen>
     with DataRefreshMixin<StoreMatrixScreen> {
   @override
-  void onBackendDataChanged() {
-    _loadStoreMatrix();
-  }
+  void onBackendDataChanged() => _load();
+
+  late StoreBenchmarkRepository _repo;
+  late String _lastTenantId;
+
+  /// null = the latest year with data (resolved by the backend).
+  int? _year;
+
+  /// The latest year with data, i.e. the default [_year]; not an active filter.
+  int? _defaultYear;
+  int _month = 0;
+  String _chain = _all;
+  String _region = _all;
+  String _tier = _all;
 
   bool _isLoading = true;
-  late StoreBenchmarkRepository _repo;
-  String _selectedRegion = 'الكل';
-  String _selectedTier = 'الكل';
-  int _selectedYear = 2026;
-  int _selectedMonth = 0; // 0 = All months
-  String _selectedChain =
-      'all'; // 'all', 'fathalla', 'gomla', 'beet-elgomla', etc.
-  List<StoreBenchmarkItem> _stores = [];
+  String? _error;
+  StoreMatrixResponse _data = StoreMatrixResponse.empty;
+
+  /// Years seen on the latest response; kept while a new request loads.
+  List<int> _availableYears = const [];
+  List<int> _availableMonths = const [];
+  List<StoreMatrixChainOption> _chains = const [];
+
+  /// Bumped per request so an older response never overwrites a newer one.
+  int _requestSeq = 0;
+
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  int _sortColumn = 0;
+  bool _sortAscending = true;
 
   /// Stable name list for display-only prefix stripping, so labels do not
-  /// grow a prefix back when a region/tier filter returns a smaller set.
+  /// grow a prefix back when a filter returns a smaller set.
   final Set<String> _prefixNameCorpus = {};
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-
-  static const List<double> _tableColumnFlex = [
-    0.45, // الترتيب
-    2.2, // اسم الفرع
-    1.0, // المنطقة
-    0.9, // الفئة
-    1.0, // المبيعات
-    0.9, // الوحدات
-    1.0, // السرعة
-  ];
-  static const double _tableHeadingHeight = 48.0;
-  static const double _tableRowHeight = 120.0;
-
-  List<StoreBenchmarkItem> get _visibleStores {
-    final q = _searchQuery.trim();
-    if (q.isEmpty) return _stores;
-    final qLower = q.toLowerCase();
-    // Prefix-aware English→Arabic: «Kafr» and «kafr el dawar» both → «كفر الدوار».
-    // PR #201 used exact map keys only, so live English «Kafr» returned zero rows.
-    final aliasAr = storeMatrixArabicFromEnglishQuery(
-      normalizeStoreMatrixLatinQuery(q),
-    );
-    bool matches(StoreBenchmarkItem s) {
-      final name = s.storeName;
-      final display = _displayStoreName(s);
-      final region = s.region;
-      final tier = s.tier;
-      final chain = _getChainDisplayName(s.retailerChain);
-      if (name.contains(q) ||
-          display.contains(q) ||
-          region.contains(q) ||
-          tier.contains(q) ||
-          chain.contains(q)) {
-        return true;
-      }
-      // Latin queries: case-insensitive contains on name/display/chain.
-      if (name.toLowerCase().contains(qLower) ||
-          display.toLowerCase().contains(qLower) ||
-          chain.toLowerCase().contains(qLower)) {
-        return true;
-      }
-      if (aliasAr != null &&
-          (name.contains(aliasAr) || display.contains(aliasAr))) {
-        return true;
-      }
-      return false;
-    }
-
-    return _stores.where(matches).toList();
-  }
-
-  /// Display-only map: uses the shared prefix helper (multiple clusters,
-  /// ≥2 names, typo-tolerant, never empty, never colliding). Never changes
-  /// stored or uploaded data.
-  Map<String, String> get _storeDisplayNames => displayNamesWithoutSharedPrefix(
-        _prefixNameCorpus.isEmpty
-            ? _stores.map((s) => s.storeName)
-            : _prefixNameCorpus,
-      );
-
-  String _displayStoreName(StoreBenchmarkItem store) =>
-      _storeDisplayNames[store.storeName] ?? store.storeName;
-
-  final List<M3SegmentItem<String>> _regionSegments = const [
-    M3SegmentItem(
-      value: 'الكل',
-      label: 'كافة المناطق',
-      icon: Icons.public_rounded,
-    ),
-    M3SegmentItem(
-      value: 'شرق الإسكندرية',
-      label: 'شرق الإسكندرية',
-      icon: Icons.location_city_rounded,
-    ),
-    M3SegmentItem(
-      value: 'غرب الإسكندرية',
-      label: 'غرب الإسكندرية',
-      icon: Icons.location_on_rounded,
-    ),
-    M3SegmentItem(
-      value: 'الدلتا والبحيرة',
-      label: 'الدلتا والبحيرة',
-      icon: Icons.map_rounded,
-    ),
-    M3SegmentItem(
-      value: 'القاهرة الكبرى',
-      label: 'القاهرة الكبرى',
-      icon: Icons.apartment_rounded,
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
     _repo = widget.repository ?? StoreBenchmarkRepository(widget.apiClient);
     _lastTenantId = widget.apiClient.tenantId;
-    _loadStoreMatrix();
-  }
-
-  late String _lastTenantId;
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+    _load();
   }
 
   @override
@@ -207,1577 +174,632 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
         _lastTenantId != widget.apiClient.tenantId) {
       _lastTenantId = widget.apiClient.tenantId;
       _repo = widget.repository ?? StoreBenchmarkRepository(widget.apiClient);
-      _selectedRegion = 'الكل';
-      _selectedTier = 'الكل';
-      _selectedYear = 2026;
-      _selectedMonth = 0;
-      _selectedChain = 'all';
+      _resetFilterState();
+      _defaultYear = null;
+      _availableYears = const [];
+      _availableMonths = const [];
+      _chains = const [];
       _prefixNameCorpus.clear();
-      _loadStoreMatrix();
+      _load();
     }
   }
 
-  Future<void> _loadStoreMatrix({bool forceRefresh = false}) async {
-    setState(() => _isLoading = true);
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool get _isKam {
+    final u = widget.apiClient.currentUser;
+    return u?.role == 'chain_kam' && (u?.assignedChain ?? '').isNotEmpty;
+  }
+
+  bool get _isRegionScoped {
+    final u = widget.apiClient.currentUser;
+    return u?.role == 'field_supervisor' && (u?.assignedRegion ?? '').isNotEmpty;
+  }
+
+  bool get _hasFilters =>
+      (_year ?? _defaultYear) != _defaultYear ||
+      _month != 0 ||
+      _chain != _all ||
+      _region != _all ||
+      _tier != _all ||
+      _query.trim().isNotEmpty;
+
+  void _resetFilterState() {
+    _year = null;
+    _month = 0;
+    _chain = _all;
+    _region = _all;
+    _tier = _all;
+    _query = '';
+    _searchController.clear();
+  }
+
+  Future<void> _load({bool forceRefresh = false}) async {
+    final seq = ++_requestSeq;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     final result = await _repo.loadMatrix(
-      region: _selectedRegion == 'الكل' ? null : _selectedRegion,
-      tier: _selectedTier == 'الكل' ? null : _selectedTier,
-      chain: _selectedChain == 'all' ? null : _selectedChain,
-      year: _selectedYear == 0 ? null : _selectedYear,
-      month: _selectedMonth == 0 ? null : _selectedMonth,
+      region: _region == _all ? null : _region,
+      tier: _tier == _all ? null : _tier,
+      chain: _chain == _all ? null : _chain,
+      year: (_year ?? 0) > 0 ? _year : null,
+      latestYear: _year == null,
+      month: _month == 0 ? null : _month,
       forceRefresh: forceRefresh,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _requestSeq) return;
     result.when(
-      success: (results) => setState(() {
-        _stores = results;
-        if (_selectedRegion == 'الكل' &&
-            _selectedTier == 'الكل' &&
-            _selectedChain == 'all') {
+      success: (res) => setState(() {
+        _data = res;
+        _isLoading = false;
+        if (_year == null && res.period.year > 0) {
+          _year = res.period.year;
+          _defaultYear = res.period.year;
+        }
+        _availableYears = res.period.availableYears;
+        _availableMonths = res.period.availableMonths;
+        _chains = res.chains;
+        if (_region == _all && _tier == _all && _chain == _all) {
           _prefixNameCorpus
             ..clear()
-            ..addAll(results.map((s) => s.storeName));
+            ..addAll(res.stores.map((s) => s.storeName));
         } else {
-          _prefixNameCorpus.addAll(results.map((s) => s.storeName));
+          _prefixNameCorpus.addAll(res.stores.map((s) => s.storeName));
         }
-
-        _isLoading = false;
       }),
-      failure: (error) {
-        setState(() => _isLoading = false);
-        M3Feedback.showError(
-          context,
-          'تعذر تحميل بيانات مقارنة الفروع: $error',
-        );
-      },
+      failure: (error) => setState(() {
+        _data = StoreMatrixResponse.empty;
+        _isLoading = false;
+        _error = error.toString();
+      }),
     );
   }
 
-  void _onRegionChanged(String newRegion) {
-    setState(() => _selectedRegion = newRegion);
-    _loadStoreMatrix();
+  void _setFilter(VoidCallback change) {
+    setState(change);
+    _load();
   }
 
-  void _onTierFilterChanged(String newTier) {
-    setState(() => _selectedTier = newTier);
-    _loadStoreMatrix();
+  void _clearFilters() {
+    _resetFilterState();
+    _load();
   }
 
-  String get _activePeriodLabel {
-    final yearPart = _selectedYear == 0 ? 'كافة السنوات' : 'عام $_selectedYear';
-    String monthPart = '';
-    if (_selectedMonth > 0) {
-      const monthNames = [
-        '',
-        'يناير',
-        'فبراير',
-        'مارس',
-        'أبريل',
-        'مايو',
-        'يونيو',
-        'يوليو',
-        'أغسطس',
-        'سبتمبر',
-        'أكتوبر',
-        'نوفمبر',
-        'ديسمبر',
-      ];
-      if (_selectedMonth < monthNames.length) {
-        monthPart = ' - ${monthNames[_selectedMonth]}';
+  Map<String, String> get _displayNames => displayNamesWithoutSharedPrefix(
+        _prefixNameCorpus.isEmpty
+            ? _data.stores.map((s) => s.storeName)
+            : _prefixNameCorpus,
+      );
+
+  String _displayName(StoreBenchmarkItem s) =>
+      _displayNames[s.storeName] ?? s.storeName;
+
+  String _chainLabel(StoreBenchmarkItem s) {
+    if (s.retailerChainName.isNotEmpty) {
+      return storeMatrixArabicChainLabel(s.retailerChainName);
+    }
+    final key = canonicalStoreMatrixChainKey(s.retailerChain);
+    for (final c in _chains) {
+      if (c.key == key) return storeMatrixArabicChainLabel(c.displayName);
+    }
+    return s.retailerChain;
+  }
+
+  List<StoreBenchmarkItem> get _visibleStores {
+    final raw = _query.trim();
+    var rows = _data.stores;
+    if (raw.isNotEmpty) {
+      final q = normalizeStoreMatrixArabicQuery(raw);
+      final alias = storeMatrixArabicFromEnglishQuery(normalizeStoreMatrixLatinQuery(raw));
+      final aliasKey = alias == null ? null : normalizeStoreMatrixArabicQuery(alias);
+      bool matches(StoreBenchmarkItem s) {
+        final fields = [
+          s.storeName,
+          _displayName(s),
+          s.region,
+          _chainLabel(s),
+          storeMatrixTierLabel(s.tier),
+        ].map(normalizeStoreMatrixArabicQuery);
+        return fields.any((f) => f.contains(q) || (aliasKey != null && f.contains(aliasKey)));
       }
+
+      rows = rows.where(matches).toList();
     }
-    String chainPart = '';
-    if (_selectedChain != 'all') {
-      chainPart = ' • ${_getChainDisplayName(_selectedChain)}';
-    }
-    return '$yearPart$monthPart$chainPart';
+    final sorted = [...rows];
+    int byColumn(StoreBenchmarkItem a, StoreBenchmarkItem b) => switch (_sortColumn) {
+          1 => _displayName(a).compareTo(_displayName(b)),
+          2 => _chainLabel(a).compareTo(_chainLabel(b)),
+          3 => a.region.compareTo(b.region),
+          4 => a.tier.compareTo(b.tier),
+          5 => a.totalRevenue.compareTo(b.totalRevenue),
+          6 => a.totalUnits.compareTo(b.totalUnits),
+          7 => a.velocityUnitsPerDay.compareTo(b.velocityUnitsPerDay),
+          _ => a.rank.compareTo(b.rank),
+        };
+    sorted.sort((a, b) {
+      final c = byColumn(a, b);
+      if (c != 0) return _sortAscending ? c : -c;
+      return a.rank.compareTo(b.rank);
+    });
+    return sorted;
+  }
+
+  void _onSort(int column, bool ascending) => setState(() {
+        _sortColumn = column;
+        _sortAscending = ascending;
+      });
+
+  String get _periodLabel {
+    final y = _year ?? _data.period.year;
+    final yearText = y > 0 ? '$y' : 'كل السنوات';
+    if (_month == 0) return yearText;
+    return '${_arabicMonths[_month - 1]} $yearText';
+  }
+
+  void _export() {
+    final rows = _visibleStores;
+    final csv = ExcelExportService.generateCsv(
+      headers: ExportColumns.storeMatrix,
+      rows: [
+        for (final s in rows)
+          [
+            s.rank,
+            _displayName(s),
+            _chainLabel(s),
+            s.region,
+            storeMatrixTierLabel(s.tier),
+            s.totalRevenue.toStringAsFixed(2),
+            s.monthlyAvgRevenue.toStringAsFixed(2),
+            s.totalUnits,
+            s.velocityUnitsPerDay.toStringAsFixed(1),
+            s.monthsWithData,
+            s.daysCovered,
+          ],
+      ],
+    );
+    final y = _year ?? _data.period.year;
+    ExcelExportService.downloadCsv(
+      'store_matrix_${y > 0 ? y : 'all'}_${_month > 0 ? _month.toString().padLeft(2, '0') : 'all'}.csv',
+      csv,
+    );
+  }
+
+  void _openBranch(StoreBenchmarkItem s) {
+    showTashilSideSheet<void>(
+      context: context,
+      title: _displayName(s),
+      builder: (ctx) => _BranchDetails(
+        store: s,
+        chainLabel: _chainLabel(s),
+        periodLabel: _periodLabel,
+        tierRule: _data.tierRuleAr,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    // Aggregate Tier KPI stats from current stores (or national base)
-    final visible = _visibleStores;
-    final tierAStores = visible.where((s) => s.tier == 'Tier A').toList();
-    final tierBStores = visible.where((s) => s.tier == 'Tier B').toList();
-    final tierCStores = visible.where((s) => s.tier == 'Tier C').toList();
-
-    final tierARevenue = tierAStores.fold<double>(
-      0.0,
-      (sum, s) => sum + s.totalRevenue,
-    );
-    final tierBRevenue = tierBStores.fold<double>(
-      0.0,
-      (sum, s) => sum + s.totalRevenue,
-    );
-    final tierCRevenue = tierCStores.fold<double>(
-      0.0,
-      (sum, s) => sum + s.totalRevenue,
-    );
-
-    final isCompactScreen = MediaQuery.sizeOf(context).width < 600.0;
-
-    return M3ToolbarButtonTheme(
-      child: SingleChildScrollView(
-        padding: isCompactScreen ? TashilInsets.allLg : TashilInsets.allXl,
-        child: M3ContentBoundary(
-          maxWidth: 1440.0,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header Section (Unified M3 Left English Title + Right Arabic Subtitle)
-              M3PageHeader(
-                title: 'مصفوفة الفروع',
-                subtitle: 'Store Matrix Benchmarking',
-                description:
-                    'مقارنة الأداء المعياري وتصنيف الفروع إلى فئات (Tier A / B / C) ومعدلات سرعة البيع اليومية',
-                actions: M3Button.tonal(
-                  label: 'تحديث',
-                  icon: Icons.refresh_rounded,
-                  onPressed: _isLoading
-                      ? null
-                      : () => _loadStoreMatrix(forceRefresh: true),
-                ),
+    final margin = TashilLayout.of(context).margin;
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(margin),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(theme),
+          TashilGap.xl,
+          _filters(theme),
+          TashilGap.xl,
+          if (_error != null)
+            TashilCard(
+              key: const ValueKey('store_matrix_error'),
+              child: TashilErrorState(
+                title: 'تعذر تحميل مصفوفة الفروع',
+                message: _error,
+                onRetry: () => _load(forceRefresh: true),
               ),
-
-              TashilGap.xl,
-
-              // Filter Toolbar (Temporal, Chain, Regional & Tier Selectors)
-              Card(
-                elevation: 0,
-                color: M3TableSurface.color(colorScheme),
-                shape: RoundedRectangleBorder(
-                  borderRadius: M3Shape.radiusLg,
-                  side: BorderSide(
-                    color: colorScheme.outlineVariant.withOpacity(0.5),
-                  ),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(
-                    isCompactScreen ? TashilSpacing.lg : TashilSpacing.xl,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Row 1: Time & Chain Dimensions (Year, Month, Chain)
-                      Wrap(
-                        spacing: TashilSpacing.xl,
-                        runSpacing: TashilSpacing.lg,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          // Year Selector
-                          _buildFilterDropdown<int>(
-                            context: context,
-                            label: 'السنة',
-                            icon: Icons.calendar_today_rounded,
-                            value: _selectedYear,
-                            items: const [
-                              DropdownMenuItem(
-                                value: 0,
-                                child: Text('كافة السنوات (إجمالي)'),
-                              ),
-                              DropdownMenuItem(
-                                value: 2026,
-                                child: Text('عام 2026'),
-                              ),
-                              DropdownMenuItem(
-                                value: 2025,
-                                child: Text('عام 2025'),
-                              ),
-                              DropdownMenuItem(
-                                value: 2024,
-                                child: Text('عام 2024'),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              if (val != null && val != _selectedYear) {
-                                setState(() => _selectedYear = val);
-                                _loadStoreMatrix();
-                              }
-                            },
-                          ),
-
-                          // Month Selector
-                          _buildFilterDropdown<int>(
-                            context: context,
-                            label: 'الشهر',
-                            icon: Icons.event_note_rounded,
-                            value: _selectedMonth,
-                            items: const [
-                              DropdownMenuItem(
-                                value: 0,
-                                child: Text('كافة الشهور (إجمالي السنة)'),
-                              ),
-                              DropdownMenuItem(
-                                value: 1,
-                                child: Text('01 - يناير'),
-                              ),
-                              DropdownMenuItem(
-                                value: 2,
-                                child: Text('02 - فبراير'),
-                              ),
-                              DropdownMenuItem(
-                                value: 3,
-                                child: Text('03 - مارس'),
-                              ),
-                              DropdownMenuItem(
-                                value: 4,
-                                child: Text('04 - أبريل'),
-                              ),
-                              DropdownMenuItem(
-                                value: 5,
-                                child: Text('05 - مايو'),
-                              ),
-                              DropdownMenuItem(
-                                value: 6,
-                                child: Text('06 - يونيو'),
-                              ),
-                              DropdownMenuItem(
-                                value: 7,
-                                child: Text('07 - يوليو'),
-                              ),
-                              DropdownMenuItem(
-                                value: 8,
-                                child: Text('08 - أغسطس'),
-                              ),
-                              DropdownMenuItem(
-                                value: 9,
-                                child: Text('09 - سبتمبر'),
-                              ),
-                              DropdownMenuItem(
-                                value: 10,
-                                child: Text('10 - أكتوبر'),
-                              ),
-                              DropdownMenuItem(
-                                value: 11,
-                                child: Text('11 - نوفمبر'),
-                              ),
-                              DropdownMenuItem(
-                                value: 12,
-                                child: Text('12 - ديسمبر'),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              if (val != null && val != _selectedMonth) {
-                                setState(() => _selectedMonth = val);
-                                _loadStoreMatrix();
-                              }
-                            },
-                          ),
-
-                          // Chain Selector
-                          _buildFilterDropdown<String>(
-                            context: context,
-                            label: 'السلسلة',
-                            icon: Icons.storefront_rounded,
-                            value: _selectedChain,
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'all',
-                                child: Text('كافة السلاسل'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'fathalla',
-                                child: Text('أسواق فتح الله'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'gomla',
-                                child: Text('جملة ماركت'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'beet-elgomla',
-                                child: Text('بيت الجملة'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'carrefour',
-                                child: Text('كارفور'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'spinneys',
-                                child: Text('سبينيس'),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              if (val != null && val != _selectedChain) {
-                                setState(() => _selectedChain = val);
-                                _loadStoreMatrix();
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-
-                      TashilGap.lg,
-                      M3SearchFieldWidth(
-                        hintText: 'ابحث باسم الفرع أو السلسلة أو المنطقة...',
-                        child: TextField(
-                          key: const ValueKey('store_matrix_search'),
-                          controller: _searchController,
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText:
-                                'ابحث باسم الفرع أو السلسلة أو المنطقة...',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18.0,
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 18.0,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                            isDense: true,
-                            filled: true,
-                            fillColor: colorScheme.surface,
-                            border: const OutlineInputBorder(
-                              borderRadius: M3Shape.radiusMd,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: TashilSpacing.md,
-                              vertical: TashilSpacing.sm,
-                            ),
-                            constraints: const BoxConstraints(
-                              maxHeight: M3ToolbarButton.height,
-                            ),
-                          ),
-                          onChanged: (v) => setState(() => _searchQuery = v),
-                        ),
-                      ),
-                      const Divider(height: 20.0),
-
-                      // Row 2: Regional & Tier Selectors (Both M3 Connected Segmented Button Groups)
-                      Wrap(
-                        spacing: TashilSpacing.lg,
-                        runSpacing: TashilSpacing.lg,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          // Regional Segmented Button
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'تصفية حسب المنطقة الجغرافية:',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: TashilSpacing.sm),
-                              LayoutBuilder(
-                                builder: (context, tabConstraints) {
-                                  final maxW =
-                                      tabConstraints.maxWidth.isFinite &&
-                                              tabConstraints.maxWidth > 0
-                                          ? tabConstraints.maxWidth
-                                          : 280.0;
-                                  return Wrap(
-                                    spacing: TashilSpacing.sm,
-                                    runSpacing: TashilSpacing.sm,
-                                    children: [
-                                      for (final s in _regionSegments)
-                                        _filterTab(
-                                          value: s.value,
-                                          label: s.label,
-                                          icon: s.icon ?? Icons.public_rounded,
-                                          selected: _selectedRegion == s.value,
-                                          onSelected: _onRegionChanged,
-                                          maxWidth: maxW,
-                                        ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-
-                          // Tier Segmented Button Group
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'فئة الفرع:',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: TashilSpacing.sm),
-                              LayoutBuilder(
-                                builder: (context, tabConstraints) {
-                                  final maxW =
-                                      tabConstraints.maxWidth.isFinite &&
-                                              tabConstraints.maxWidth > 0
-                                          ? tabConstraints.maxWidth
-                                          : 280.0;
-                                  const tiers = <M3SegmentItem<String>>[
-                                    M3SegmentItem(
-                                      value: 'الكل',
-                                      label: 'الكل',
-                                      icon: Icons.apps_rounded,
-                                    ),
-                                    M3SegmentItem(
-                                      value: 'Tier A',
-                                      label: 'Tier A',
-                                      icon: Icons.star_rounded,
-                                    ),
-                                    M3SegmentItem(
-                                      value: 'Tier B',
-                                      label: 'Tier B',
-                                      icon: Icons.storefront_rounded,
-                                    ),
-                                    M3SegmentItem(
-                                      value: 'Tier C',
-                                      label: 'Tier C',
-                                      icon: Icons.store_mall_directory_rounded,
-                                    ),
-                                  ];
-                                  return Wrap(
-                                    spacing: TashilSpacing.sm,
-                                    runSpacing: TashilSpacing.sm,
-                                    children: [
-                                      for (final s in tiers)
-                                        _filterTab(
-                                          value: s.value,
-                                          label: s.label,
-                                          icon: s.icon ?? Icons.apps_rounded,
-                                          selected: _selectedTier == s.value,
-                                          onSelected: _onTierFilterChanged,
-                                          maxWidth: maxW,
-                                        ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+            )
+          else ...[
+            if (!_isLoading && _data.unallocated.totalRevenue > 0) ...[
+              TashilBanner(
+                key: const ValueKey('store_matrix_unallocated_banner'),
+                tone: TashilStatusTone.info,
+                title: 'مبيعات غير موزعة على فرع',
+                message:
+                    '${TashilMoneyText.format(_data.unallocated.totalRevenue)} من ملفات السلاسل بدون فرع محدد. '
+                    'المبلغ ده خارج الترتيب والفئات وعدد الفروع.',
               ),
-
-              TashilGap.xl,
-
-              // Tier Summary KPI Cards — shared Sell-Out tokens
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = M3KpiGridColumns.forWidthAndCount(
-                    constraints.maxWidth,
-                    3,
-                  );
-                  return M3EqualHeightGrid(
-                    key: const ValueKey('store_matrix_kpi_grid'),
-                    columns: columns,
-                    spacing: TashilSpacing.lg,
-                    runSpacing: TashilSpacing.lg,
-                    children: [
-                      _buildTierKpiCard(
-                        context,
-                        tierKey: 'Tier A',
-                        title: 'Tier A (الفئة الأولى - الرائدة)',
-                        stores: tierAStores,
-                        revenue: tierARevenue,
-                        icon: Icons.star_rounded,
-                        color: colorScheme.primary,
-                      ),
-                      _buildTierKpiCard(
-                        context,
-                        tierKey: 'Tier B',
-                        title: 'Tier B (الفئة المتوسطة)',
-                        stores: tierBStores,
-                        revenue: tierBRevenue,
-                        icon: Icons.storefront_rounded,
-                        color: colorScheme.secondary,
-                      ),
-                      _buildTierKpiCard(
-                        context,
-                        tierKey: 'Tier C',
-                        title: 'Tier C (الفئة القياسية / الناشئة)',
-                        stores: tierCStores,
-                        revenue: tierCRevenue,
-                        icon: Icons.store_mall_directory_rounded,
-                        color: colorScheme.tertiary,
-                      ),
-                    ],
-                  );
-                },
-              ),
-
-              TashilGap.xl,
-
-              // Comparative Store Ranking Table Card — same tonal surface
-              // role as Sell-Out / Errors so rows are not bare white.
-              Card(
-                elevation: 0,
-                color: M3TableSurface.color(colorScheme),
-                shape: RoundedRectangleBorder(
-                  borderRadius: M3Shape.radiusLg,
-                  side: BorderSide(
-                    color: colorScheme.outlineVariant.withOpacity(0.5),
-                  ),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(isCompactScreen ? TashilSpacing.md : TashilSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isDesktop = constraints.maxWidth >= 600.0;
-                          if (isDesktop) {
-                            return Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.leaderboard_rounded,
-                                        color: colorScheme.primary,
-                                        size: 24.0,
-                                      ),
-                                      const SizedBox(width: TashilSpacing.sm),
-                                      Expanded(
-                                        child: M3SectionTitle(
-                                          'جدول المقارنة المعيارية وترتيب الفروع (${countBranches(visible.length)})',
-                                          maxLines: 3,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: TashilSpacing.lg),
-                                Wrap(
-                                  spacing: TashilSpacing.sm,
-                                  runSpacing: TashilSpacing.xs,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: _buildTableMetaChips(context),
-                                ),
-                              ],
-                            );
-                          }
-
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.leaderboard_rounded,
-                                    color: colorScheme.primary,
-                                    size: 22.0,
-                                  ),
-                                  const SizedBox(width: TashilSpacing.sm),
-                                  Expanded(
-                                    child: M3SectionTitle(
-                                      'جدول المقارنة المعيارية وترتيب الفروع (${countBranches(visible.length)})',
-                                      maxLines: 3,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: TashilSpacing.sm),
-                              Wrap(
-                                spacing: TashilSpacing.sm,
-                                runSpacing: TashilSpacing.xs,
-                                children: _buildTableMetaChips(context),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                      const Divider(height: 24.0),
-                      M3FadeThroughSwitcher(
-                        duration: M3Motion.medium1,
-                        child: _isLoading
-                            ? const Padding(
-                                key: ValueKey('store_matrix_loading'),
-                                padding: EdgeInsets.all(40.0),
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              )
-                            : visible.isEmpty
-                                ? Padding(
-                                    key: const ValueKey('store_matrix_empty'),
-                                    padding: const EdgeInsets.all(40.0),
-                                    child: Center(
-                                      child: Column(
-                                        children: [
-                                          Icon(
-                                            Icons.search_off_rounded,
-                                            size: 48.0,
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(height: TashilSpacing.md),
-                                          Text(
-                                            'لا توجد فروع مطابقة لمعايير البحث الحالية',
-                                            style: theme.textTheme.titleMedium
-                                                ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  )
-                                : LayoutBuilder(
-                                    key: ValueKey(
-                                      'store_matrix_table_${_selectedRegion}_${_selectedTier}_${visible.length}',
-                                    ),
-                                    builder: (context, tableConstraints) {
-                                      final availableWidth = tableConstraints
-                                              .maxWidth.isFinite
-                                          ? tableConstraints.maxWidth
-                                          : MediaQuery.sizeOf(context).width;
-                                      final isCompact = availableWidth < 580.0;
-                                      if (isCompact) {
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: visible.map((store) {
-                                            return Container(
-                                              margin: const EdgeInsets.only(
-                                                bottom: 10.0,
-                                              ),
-                                              padding:
-                                                  const EdgeInsets.all(14.0),
-                                              decoration: BoxDecoration(
-                                                color: M3TableSurface.color(
-                                                  colorScheme,
-                                                ),
-                                                borderRadius: M3Shape.radiusMd,
-                                                border: Border.all(
-                                                  color: colorScheme
-                                                      .outlineVariant
-                                                      .withOpacity(0.55),
-                                                ),
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  Row(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Container(
-                                                        width: 32.0,
-                                                        height: 32.0,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          shape:
-                                                              BoxShape.circle,
-                                                          color: store.rank == 1
-                                                              ? colorScheme
-                                                                  .primaryContainer
-                                                              : store.rank == 2
-                                                                  ? colorScheme
-                                                                      .secondaryContainer
-                                                                  : store.rank ==
-                                                                          3
-                                                                      ? colorScheme
-                                                                          .tertiaryContainer
-                                                                      : colorScheme
-                                                                          .surfaceContainerHighest,
-                                                        ),
-                                                        child: Center(
-                                                          child: Text(
-                                                            '#${store.rank}',
-                                                            style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                              fontSize:
-                                                                  M3FontSize
-                                                                      .bodySmall,
-                                                              color: store.rank ==
-                                                                      1
-                                                                  ? colorScheme
-                                                                      .onPrimaryContainer
-                                                                  : store.rank ==
-                                                                          2
-                                                                      ? colorScheme
-                                                                          .onSecondaryContainer
-                                                                      : store.rank ==
-                                                                              3
-                                                                          ? colorScheme
-                                                                              .onTertiaryContainer
-                                                                          : colorScheme
-                                                                              .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(
-                                                          width: 10.0),
-                                                      Expanded(
-                                                        child: Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: [
-                                                            Text(
-                                                              _displayStoreName(
-                                                                store,
-                                                              ),
-                                                              maxLines: 3,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              textAlign:
-                                                                  TextAlign
-                                                                      .start,
-                                                              style: theme
-                                                                  .textTheme
-                                                                  .bodyMedium
-                                                                  ?.copyWith(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w800,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                              height: 2.0,
-                                                            ),
-                                                            Wrap(
-                                                              spacing: TashilSpacing.sm,
-                                                              runSpacing: 2.0,
-                                                              crossAxisAlignment:
-                                                                  WrapCrossAlignment
-                                                                      .center,
-                                                              children: [
-                                                                Row(
-                                                                  mainAxisSize:
-                                                                      MainAxisSize
-                                                                          .min,
-                                                                  children: [
-                                                                    Container(
-                                                                      width:
-                                                                          8.0,
-                                                                      height:
-                                                                          8.0,
-                                                                      decoration:
-                                                                          BoxDecoration(
-                                                                        shape: BoxShape
-                                                                            .circle,
-                                                                        color:
-                                                                            _getChainColor(
-                                                                          store
-                                                                              .retailerChain,
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      width:
-                                                                          5.0,
-                                                                    ),
-                                                                    Flexible(
-                                                                      child:
-                                                                          Text(
-                                                                        _getChainDisplayName(
-                                                                          store
-                                                                              .retailerChain,
-                                                                        ),
-                                                                        maxLines:
-                                                                            3,
-                                                                        overflow:
-                                                                            TextOverflow.ellipsis,
-                                                                        style: theme
-                                                                            .textTheme
-                                                                            .bodySmall
-                                                                            ?.copyWith(
-                                                                          color:
-                                                                              colorScheme.onSurfaceVariant,
-                                                                          fontSize:
-                                                                              M3FontSize.labelSmallPlus,
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                                Row(
-                                                                  mainAxisSize:
-                                                                      MainAxisSize
-                                                                          .min,
-                                                                  children: [
-                                                                    Icon(
-                                                                      Icons
-                                                                          .location_on_rounded,
-                                                                      size:
-                                                                          13.0,
-                                                                      color: colorScheme
-                                                                          .onSurfaceVariant,
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      width:
-                                                                          2.0,
-                                                                    ),
-                                                                    Flexible(
-                                                                      child:
-                                                                          Text(
-                                                                        store
-                                                                            .region,
-                                                                        maxLines:
-                                                                            3,
-                                                                        overflow:
-                                                                            TextOverflow.ellipsis,
-                                                                        style: theme
-                                                                            .textTheme
-                                                                            .bodySmall
-                                                                            ?.copyWith(
-                                                                          color:
-                                                                              colorScheme.onSurfaceVariant,
-                                                                          fontSize:
-                                                                              M3FontSize.labelSmallPlus,
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                              ],
-                                                            ),
-                                                            const SizedBox(
-                                                              height: 4.0,
-                                                            ),
-                                                            _buildTierBadge(
-                                                              context,
-                                                              store.tier,
-                                                              storeId:
-                                                                  store.storeId,
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  const Padding(
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                      vertical: TashilSpacing.sm,
-                                                    ),
-                                                    child: Divider(height: 1.0),
-                                                  ),
-                                                  Wrap(
-                                                    alignment: WrapAlignment
-                                                        .spaceBetween,
-                                                    crossAxisAlignment:
-                                                        WrapCrossAlignment
-                                                            .center,
-                                                    spacing: TashilSpacing.md,
-                                                    runSpacing: 6.0,
-                                                    children: [
-                                                      Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            'إجمالي المبيعات',
-                                                            style: theme
-                                                                .textTheme
-                                                                .labelSmall
-                                                                ?.copyWith(
-                                                              color: colorScheme
-                                                                  .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 2.0,
-                                                          ),
-                                                          Text(
-                                                            CurrencyFormatter
-                                                                .formatCompactEGP(
-                                                              store
-                                                                  .totalRevenue,
-                                                            ),
-                                                            style: theme
-                                                                .textTheme
-                                                                .bodyMedium
-                                                                ?.copyWith(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w800,
-                                                              color: colorScheme
-                                                                  .primary,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                      Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .center,
-                                                        children: [
-                                                          Text(
-                                                            'الوحدات',
-                                                            style: theme
-                                                                .textTheme
-                                                                .labelSmall
-                                                                ?.copyWith(
-                                                              color: colorScheme
-                                                                  .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 2.0,
-                                                          ),
-                                                          Text(
-                                                            '${CurrencyFormatter.formatUnits(store.totalUnits)} وحدة',
-                                                            style: theme
-                                                                .textTheme
-                                                                .bodySmall
-                                                                ?.copyWith(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                      _buildVelocityChip(
-                                                        context,
-                                                        store.velocityUnitsPerDay,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          }).toList(),
-                                        );
-                                      }
-
-                                      const spacing = TashilSpacing.sm;
-                                      const nameFlex = 2.2;
-                                      const otherFlex =
-                                          0.45 + 1.0 + 0.9 + 1.0 + 0.9 + 1.0;
-                                      final inner = availableWidth -
-                                          (2 * spacing) -
-                                          (6 * spacing);
-                                      final nameMaxWidth = (inner *
-                                              nameFlex /
-                                              (nameFlex + otherFlex))
-                                          .clamp(140.0, 420.0);
-
-                                      // Errors / Sell-Out symmetry: table sits
-                                      // on an explicit M3TableSurface so the
-                                      // tonal strip stays visible at wide
-                                      // shells (~1920), not washed-out white.
-                                      return SizedBox(
-                                        width: availableWidth,
-                                        child: Container(
-                                          key: const ValueKey(
-                                            'store_matrix_table_tonal_surface',
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: M3TableSurface.color(
-                                              colorScheme,
-                                            ),
-                                            borderRadius: M3Shape.radiusLg,
-                                            border: Border.all(
-                                              color: colorScheme.outlineVariant
-                                                  .withOpacity(0.5),
-                                            ),
-                                          ),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: TableScrollContainer(
-                                            key: const ValueKey(
-                                              'store_matrix_table',
-                                            ),
-                                            showSwipeHint: true,
-                                            columnFlex: _tableColumnFlex,
-                                            child: DataTable(
-                                              key: const ValueKey(
-                                                'store_matrix_data_table',
-                                              ),
-                                              columnSpacing: spacing,
-                                              horizontalMargin: spacing,
-                                              dataRowMinHeight: _tableRowHeight,
-                                              dataRowMaxHeight: _tableRowHeight,
-                                              headingRowHeight:
-                                                  _tableHeadingHeight,
-                                              headingRowColor:
-                                                  WidgetStateProperty.all(
-                                                colorScheme
-                                                    .surfaceContainerHighest
-                                                    .withOpacity(0.4),
-                                              ),
-                                              columns: const [
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text('الترتيب'),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text(
-                                                    'اسم الفرع والسلسلة',
-                                                  ),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text(
-                                                    'المنطقة الجغرافية',
-                                                  ),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text('تصنيف الفئة'),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text(
-                                                    'إجمالي المبيعات',
-                                                  ),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text(
-                                                    'إجمالي الوحدات',
-                                                  ),
-                                                ),
-                                                DataColumn(
-                                                  headingRowAlignment:
-                                                      MainAxisAlignment.center,
-                                                  label: Text(
-                                                    'معدل السرعة اليومي',
-                                                  ),
-                                                ),
-                                              ],
-                                              rows: [
-                                                for (final store in visible)
-                                                  _buildStoreDataRow(
-                                                    context,
-                                                    store,
-                                                    nameMaxWidth: nameMaxWidth,
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                      ),
-                    ],
-                  ),
-                ),
+              TashilGap.lg,
+            ],
+            _tierCards(theme),
+            if (_data.tierRuleAr.isNotEmpty) ...[
+              TashilGap.sm,
+              Text(
+                _data.tierRuleAr,
+                key: const ValueKey('store_matrix_tier_rule'),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
-          ),
-        ),
+            TashilGap.xl,
+            _table(theme),
+          ],
+        ],
       ),
     );
   }
 
-  DataRow _buildStoreDataRow(
-    BuildContext context,
-    StoreBenchmarkItem store, {
-    required double nameMaxWidth,
-  }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return DataRow(
-      cells: [
-        DataCell(
-          Center(
-            child: Container(
-              width: 32.0,
-              height: 32.0,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: store.rank == 1
-                    ? colorScheme.primaryContainer
-                    : store.rank == 2
-                        ? colorScheme.secondaryContainer
-                        : store.rank == 3
-                            ? colorScheme.tertiaryContainer
-                            : colorScheme.surfaceContainerHighest,
-              ),
-              child: Center(
-                child: Text(
-                  '#${store.rank}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: M3FontSize.bodySmall,
-                    color: store.rank == 1
-                        ? colorScheme.onPrimaryContainer
-                        : store.rank == 2
-                            ? colorScheme.onSecondaryContainer
-                            : store.rank == 3
-                                ? colorScheme.onTertiaryContainer
-                                : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        DataCell(
-          KeyedSubtree(
-            key: ValueKey('store_name_${store.storeId}'),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: nameMaxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Tooltip(
-                    message: store.storeName,
-                    child: Text(
-                      _displayStoreName(store),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2.0),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 8.0,
-                        height: 8.0,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _getChainColor(store.retailerChain),
-                        ),
-                      ),
-                      const SizedBox(width: 6.0),
-                      Flexible(
-                        child: Text(
-                          _getChainDisplayName(store.retailerChain),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        DataCell(
-          Center(
-            child: Text(
-              store.region,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
-        ),
-        DataCell(
-          Center(
-            child: _buildTierBadge(
-              context,
-              store.tier,
-              storeId: store.storeId,
-            ),
-          ),
-        ),
-        DataCell(
-          Center(
-            child: Text(
-              CurrencyFormatter.formatCompactEGP(store.totalRevenue),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colorScheme.primary,
-              ),
-            ),
-          ),
-        ),
-        DataCell(
-          Center(
-            child: Text(
-              '${CurrencyFormatter.formatUnits(store.totalUnits)} وحدة',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-        DataCell(
-          Center(
-            child: _buildVelocityChip(context, store.velocityUnitsPerDay),
-          ),
+  Widget _header(ThemeData theme) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('مصفوفة الفروع', style: theme.textTheme.headlineSmall),
+        TashilGap.xs,
+        Text(
+          'ترتيب الفروع حسب مبيعات أصناف الشركة، وتصنيفها لفئات حسب متوسط المبيعات الشهري، مع متوسط البيع اليومي',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
       ],
     );
-  }
-
-  /// Tier KPI: skeleton while loading; «—» + Arabic note when the tier has
-  /// no stores (never fake `0 ج.م` / `0 فرع`).
-  Widget _buildTierKpiCard(
-    BuildContext context, {
-    required String tierKey,
-    required String title,
-    required List<StoreBenchmarkItem> stores,
-    required double revenue,
-    required IconData icon,
-    required Color color,
-  }) {
-    final empty = stores.isEmpty;
-    return M3SummaryKpiCard(
-      key: ValueKey('kpi_card_$tierKey'),
-      valueKey: ValueKey('kpi_value_$tierKey'),
-      subtitleKey: ValueKey('kpi_subtitle_$tierKey'),
-      loadingKey: ValueKey('kpi_loading_$tierKey'),
-      title: title,
-      titleMaxLines: 3,
-      subtitleMaxLines: 3,
-      value: empty ? '—' : CurrencyFormatter.formatCompactEGP(revenue),
-      textValue: empty,
-      subtitle: empty ? 'لا توجد فروع في هذه الفئة' : countBranches(stores.length),
-      icon: icon,
-      color: color,
-      isLoading: _isLoading,
+    final actions = TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('store_matrix_refresh'),
+          label: 'تحديث',
+          icon: Icons.refresh_rounded,
+          kind: TashilButtonKind.tonal,
+          isLoading: _isLoading,
+          onPressed: () => _load(forceRefresh: true),
+        ),
+        TashilButtonItem(
+          key: const ValueKey('store_matrix_export'),
+          label: 'تصدير إكسل',
+          icon: Icons.download_rounded,
+          kind: TashilButtonKind.outlined,
+          onPressed: _isLoading || _error != null || _visibleStores.isEmpty ? null : _export,
+        ),
+        TashilButtonItem(
+          key: const ValueKey('store_matrix_clear_filters'),
+          label: 'مسح الفلاتر',
+          icon: Icons.filter_alt_off_rounded,
+          kind: TashilButtonKind.text,
+          onPressed: _hasFilters ? _clearFilters : null,
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, TashilGap.lg, actions],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Expanded(child: title), TashilGap.hLg, actions],
+            ),
     );
   }
 
-  /// Period + sort chips share M3ChipSurface geometry with Sell-Out / TM.
-  List<Widget> _buildTableMetaChips(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return [
-      M3ChipSurface(
-        key: const ValueKey('store_matrix_period_chip'),
-        color: colorScheme.primaryContainer.withOpacity(0.4),
-        borderColor: colorScheme.primary.withOpacity(0.2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.calendar_today_rounded,
-              size: 13.0,
-              color: colorScheme.primary,
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
+  Widget _filters(ThemeData theme) {
+    final years = [..._availableYears]..sort((a, b) => b.compareTo(a));
+    final yearSegments = <TashilSegment<int>>[
+      const TashilSegment(value: 0, label: 'كل السنوات'),
+      for (final y in years.take(4)) TashilSegment(value: y, label: '$y'),
+    ];
+    final selectedYear = _year ?? (years.isEmpty ? 0 : years.first);
+    final monthOptions = <TashilChipOption<int>>[
+      const TashilChipOption(0, 'كل الشهور'),
+      for (final m in _availableMonths)
+        if (m >= 1 && m <= 12) TashilChipOption(m, _arabicMonths[m - 1]),
+    ];
+    final chainOptions = <TashilChipOption<String>>[
+      const TashilChipOption(_all, 'كل السلاسل'),
+      for (final c in _chains)
+        TashilChipOption(c.key, storeMatrixArabicChainLabel(c.displayName)),
+    ];
+    final regionOptions = <TashilChipOption<String>>[
+      const TashilChipOption(_all, 'كل المناطق'),
+      for (final r in _regions) TashilChipOption(r, r),
+    ];
+    final tierSegments = <TashilSegment<String>>[
+      const TashilSegment(value: _all, label: 'كل الفئات'),
+      for (final t in _tiers) TashilSegment(value: t, label: storeMatrixTierLabel(t)),
+    ];
+
+    return TashilCard(
+      key: const ValueKey('store_matrix_filters'),
+      padding: TashilInsets.allLg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _filterRow(
+            theme,
+            'السنة',
+            TashilConnectedButtonGroup<int>(
+              shape: TashilConnectedShape.pill,
+              segments: yearSegments,
+              selected: selectedYear,
+              onChanged: (y) => _setFilter(() {
+                _year = y;
+                _month = 0;
+              }),
             ),
-            const SizedBox(width: TashilSpacing.xs),
-            Flexible(
-              child: Text(
-                _activePeriodLabel,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.bold,
-                ),
+          ),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'الشهر',
+            TashilFilterChipGroup<int>(
+              singleSelect: true,
+              options: monthOptions,
+              selected: {_month},
+              onChanged: (s) => _setFilter(() => _month = s.first),
+            ),
+          ),
+          if (!_isKam && _chains.isNotEmpty) ...[
+            TashilGap.lg,
+            _filterRow(
+              theme,
+              'السلسلة',
+              TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: chainOptions,
+                selected: {_chain},
+                onChanged: (s) => _setFilter(() => _chain = s.first),
               ),
             ),
           ],
-        ),
-      ),
-      Column(
-        key: const ValueKey('store_matrix_sort_chip'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          M3ChipSurface(
-            color: colorScheme.surfaceContainerHighest,
-            child: Text(
-              'ترتيب',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
+          if (!_isRegionScoped) ...[
+            TashilGap.lg,
+            _filterRow(
+              theme,
+              'المنطقة',
+              TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: regionOptions,
+                selected: {_region},
+                onChanged: (s) => _setFilter(() => _region = s.first),
               ),
             ),
-          ),
-          const SizedBox(height: 2.0),
-          Text(
-            'حسب إجمالي المبيعات تنازلياً',
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          ],
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'الفئة',
+            TashilConnectedButtonGroup<String>(
+              shape: TashilConnectedShape.pill,
+              segments: tierSegments,
+              selected: _tier,
+              onChanged: (t) => _setFilter(() => _tier = t),
             ),
+          ),
+          TashilGap.lg,
+          TashilSearchField(
+            key: const ValueKey('store_matrix_search'),
+            controller: _searchController,
+            hintText: 'ابحث باسم الفرع أو السلسلة أو المنطقة',
+            onChanged: (v) => setState(() => _query = v),
+            onCleared: () => setState(() => _query = ''),
           ),
         ],
       ),
-    ];
+    );
   }
 
-  /// Short rate chip + «وحدة / يوم» description; «—» when velocity is absent.
-  Widget _buildVelocityChip(BuildContext context, double velocity) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final missing = velocity <= 0;
-    final chipColor = missing
-        ? colorScheme.surfaceContainerHighest
-        : colorScheme.secondaryContainer.withOpacity(0.5);
-    final fg = missing
-        ? colorScheme.onSurfaceVariant
-        : colorScheme.onSecondaryContainer;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        M3ChipSurface(
-          color: chipColor,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+  Widget _tierCards(ThemeData theme) {
+    final byTier = {for (final t in _data.tiers) t.tier: t};
+    final cards = [
+      for (final t in _tiers)
+        _TierKpiCard(
+          key: ValueKey('store_matrix_kpi_$t'),
+          tier: t,
+          summary: byTier[t],
+          isLoading: _isLoading,
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < TashilBreakpoint.medium.minWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!missing) ...[
-                Icon(Icons.trending_up_rounded, size: 14.0, color: fg),
-                const SizedBox(width: TashilSpacing.xs),
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) TashilGap.md,
+                cards[i],
               ],
-              Text(
-                missing ? '—' : velocity.toStringAsFixed(1),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
-              ),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) TashilGap.hLg,
+              Expanded(child: cards[i]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _table(ThemeData theme) {
+    final rows = _visibleStores;
+    final searching = _query.trim().isNotEmpty;
+    final subtitle = _isLoading
+        ? 'جارٍ التحميل'
+        : searching
+            ? '${countBranches(rows.length)} من ${countBranches(_data.total)} · $_periodLabel'
+            : '${countBranches(_data.total)} · $_periodLabel';
+    const headings = <(String, bool)>[
+      ('الترتيب', true),
+      ('الفرع', false),
+      ('السلسلة', false),
+      ('المنطقة', false),
+      ('الفئة', false),
+      ('المبيعات', true),
+      ('الوحدات', true),
+      ('البيع اليومي', true),
+    ];
+    final columns = [
+      for (final (label, numeric) in headings)
+        TashilTableCells.column(label, numeric: numeric, onSort: _onSort),
+    ];
+    return TashilDataTable(
+      key: const ValueKey('store_matrix_table'),
+      title: 'ترتيب الفروع',
+      subtitle: subtitle,
+      semanticsLabel: 'جدول ترتيب الفروع',
+      isLoading: _isLoading,
+      sortColumnIndex: _sortColumn,
+      sortAscending: _sortAscending,
+      emptyState: TashilEmptyState(
+        key: const ValueKey('store_matrix_empty'),
+        icon: Icons.storefront_rounded,
+        title: 'مفيش فروع',
+        message: _hasFilters
+            ? 'مفيش فروع مطابقة للفلاتر أو البحث الحالي'
+            : 'مفيش مبيعات فروع في الفترة دي',
+        action: _hasFilters
+            ? FilledButton.tonal(
+                key: const ValueKey('store_matrix_empty_clear'),
+                onPressed: _clearFilters,
+                child: const Text('مسح الفلاتر'),
+              )
+            : null,
+      ),
+      columns: columns,
+      rows: [
+        for (final s in rows)
+          DataRow(
+            key: ValueKey('store_row_${s.storeId}'),
+            cells: [
+              TashilTableCells.number('${s.rank}'),
+              TashilTableCells.text(_displayName(s), onTap: () => _openBranch(s)),
+              TashilTableCells.text(_chainLabel(s), onTap: () => _openBranch(s)),
+              TashilTableCells.text(s.region, onTap: () => _openBranch(s)),
+              TashilTableCells.status(storeMatrixTierLabel(s.tier), tone: storeMatrixTierTone(s.tier)),
+              TashilTableCells.money(s.totalRevenue),
+              TashilTableCells.number(CurrencyFormatter.formatUnits(s.totalUnits)),
+              TashilTableCells.number(s.velocityUnitsPerDay.toStringAsFixed(1)),
             ],
           ),
-        ),
-        const SizedBox(height: 2.0),
-        Text(
-          missing ? 'لا توجد بيانات سرعة' : 'وحدة / يوم',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
       ],
     );
   }
+}
 
-  /// Short tier chip + description under; 4dp start-edge tonal strip (Errors
-  /// / TM pattern) so the status accent stays visible at wide shells.
-  Widget _buildTierBadge(
-    BuildContext context,
-    String tier, {
-    String? storeId,
-  }) {
+class _TierKpiCard extends StatelessWidget {
+  const _TierKpiCard({
+    super.key,
+    required this.tier,
+    required this.summary,
+    required this.isLoading,
+  });
+
+  final String tier;
+  final StoreMatrixTierSummary? summary;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    late final Color bg;
-    late final Color fg;
-    late final String description;
-
-    switch (tier.toUpperCase()) {
-      case 'TIER A':
-        bg = colorScheme.primaryContainer;
-        fg = colorScheme.onPrimaryContainer;
-        description = 'الفئة الأولى - الرائدة';
-        break;
-      case 'TIER B':
-        bg = colorScheme.secondaryContainer;
-        fg = colorScheme.onSecondaryContainer;
-        description = 'الفئة المتوسطة';
-        break;
-      case 'TIER C':
-      default:
-        bg = colorScheme.tertiaryContainer;
-        fg = colorScheme.onTertiaryContainer;
-        description = 'الفئة القياسية / الناشئة';
-        break;
-    }
-
-    return DecoratedBox(
-      key: storeId == null
-          ? null
-          : ValueKey('store_matrix_tier_strip_$storeId'),
-      decoration: BoxDecoration(
-        border: BorderDirectional(
-          start: BorderSide(color: bg, width: 4.0),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: TashilSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            M3ChipSurface(
-              key: storeId == null
-                  ? null
-                  : ValueKey('store_matrix_tier_chip_$storeId'),
-              color: bg,
-              child: Text(
-                tier,
-                maxLines: 1,
-                softWrap: true,
-                overflow: TextOverflow.clip,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+    final count = summary?.stores ?? 0;
+    return TashilCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TashilStatusTag(label: storeMatrixTierLabel(tier), tone: storeMatrixTierTone(tier)),
+          TashilGap.md,
+          if (isLoading) ...[
+            const TashilSkeleton(width: 160, height: 32),
+            TashilGap.sm,
+            const TashilSkeleton(width: 96),
+          ] else ...[
+            TashilMoneyText(
+              summary?.totalRevenue ?? 0,
+              key: ValueKey('store_matrix_kpi_value_$tier'),
+              style: TashilType.emphasized(theme.textTheme, TashilTextRole.headlineSmall),
             ),
-            const SizedBox(height: 2.0),
+            TashilGap.xs,
             Text(
-              description,
-              maxLines: 3,
-              softWrap: true,
-              overflow: TextOverflow.clip,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              count == 0 ? 'مفيش فروع في الفئة دي' : countBranches(count),
+              key: ValueKey('store_matrix_kpi_count_$tier'),
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
+}
 
-  String _getChainDisplayName(String chain) {
-    switch (chain.toLowerCase()) {
-      case 'carrefour':
-        return 'كارفور (Carrefour)';
-      case 'fathalla':
-        return 'أسواق فتح الله (Fathalla)';
-      case 'gomla':
-        return 'جملة ماركت (Gomla)';
-      case 'spinneys':
-        return 'سبينيس (Spinneys)';
-      case 'beet-elgomla':
-      case 'beet_elgomla':
-        return 'بيت الجملة (Beet El Gomla)';
-      default:
-        return chain;
-    }
-  }
+class _BranchDetails extends StatelessWidget {
+  const _BranchDetails({
+    required this.store,
+    required this.chainLabel,
+    required this.periodLabel,
+    required this.tierRule,
+  });
 
-  Color _getChainColor(String chain) {
-    switch (chain.toLowerCase()) {
-      case 'fathalla':
-        return M3Palette.emerald; // Emerald Green
-      case 'gomla':
-        return M3Palette.amber; // Amber / Orange
-      case 'beet-elgomla':
-      case 'beet_elgomla':
-        return M3Palette.violet; // Royal Violet
-      case 'carrefour':
-        return M3Palette.blue; // Royal Blue
-      case 'spinneys':
-        return M3Palette.rose; // Rose / Red
-      default:
-        return M3Palette.neutral;
-    }
-  }
+  final StoreBenchmarkItem store;
+  final String chainLabel;
+  final String periodLabel;
+  final String tierRule;
 
-  Widget _filterTab({
-    required String value,
-    required String label,
-    required IconData icon,
-    required bool selected,
-    required ValueChanged<String> onSelected,
-    required double maxWidth,
-  }) {
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: M3ToolbarButton.iconSize),
-        const SizedBox(width: TashilSpacing.sm),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 3,
-            overflow: TextOverflow.visible,
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ],
-    );
-    final button = selected
-        ? FilledButton.tonal(onPressed: () => onSelected(value), child: child)
-        : OutlinedButton(onPressed: () => onSelected(value), child: child);
-    return KeyedSubtree(
-      key: ValueKey('store_matrix_filter_$value'),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: button,
-      ),
-    );
-  }
-
-  Widget _buildFilterDropdown<T>({
-    required BuildContext context,
-    required String label,
-    required IconData icon,
-    required T value,
-    required List<DropdownMenuItem<T>> items,
-    required ValueChanged<T?> onChanged,
-  }) {
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isCompact = MediaQuery.sizeOf(context).width < 600.0;
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final value = TashilType.tabular(theme.textTheme.bodyLarge ?? const TextStyle());
+    Widget row(String label, Widget child) => Padding(
+          padding: const EdgeInsets.only(bottom: TashilSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: Text(label, style: muted)),
+              TashilGap.hMd,
+              child,
+            ],
+          ),
+        );
+    Widget text(String v) => Text(v, style: value);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      key: ValueKey('store_matrix_branch_${store.storeId}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14.0, color: colorScheme.primary),
-            const SizedBox(width: TashilSpacing.xs),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 3,
-                overflow: TextOverflow.visible,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: TashilSpacing.sm),
-        M3Dropdown<T>(
-          expand: isCompact,
-          fitOptions: true,
-          width: label.startsWith('السنة') ? kYearDropdownWidth : null,
-          value: value,
-          options: m3OptionsFromMenuItems(items),
-          onChanged: onChanged,
-        ),
+        row('الفترة', text(periodLabel)),
+        row('السلسلة', text(chainLabel)),
+        row('المنطقة', text(store.region)),
+        row('الفئة', TashilStatusTag(label: storeMatrixTierLabel(store.tier), tone: storeMatrixTierTone(store.tier))),
+        row('الترتيب', text('${store.rank}')),
+        row('المبيعات', TashilMoneyText(store.totalRevenue, style: value)),
+        row('متوسط المبيعات الشهري', TashilMoneyText(store.monthlyAvgRevenue, style: value)),
+        row('الوحدات المباعة', text(CurrencyFormatter.formatUnits(store.totalUnits))),
+        row('متوسط البيع اليومي', text('${store.velocityUnitsPerDay.toStringAsFixed(1)} وحدة')),
+        row('شهور فيها بيانات', text('${store.monthsWithData}')),
+        row('أيام محسوبة', text('${store.daysCovered}')),
+        if (tierRule.isNotEmpty) ...[
+          TashilGap.sm,
+          Text(tierRule, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ],
       ],
     );
   }

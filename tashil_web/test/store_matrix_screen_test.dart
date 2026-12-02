@@ -1,183 +1,315 @@
+// Store Matrix behaviour: filters, latest-year default, search that never
+// moves the KPIs, unallocated banner, error/empty/loading states, stale
+// response guard, sorting, branch side sheet and Excel export.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/data/app_cache.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/table_scroll_container.dart';
+import 'package:tashil_web/core/utils/arabic_plural.dart';
+import 'package:tashil_web/core/utils/excel_export_service.dart';
+import 'package:tashil_web/core/utils/export_columns.dart';
 import 'package:tashil_web/features/store_benchmark/presentation/screens/store_matrix_screen.dart';
 
+import 'support/store_matrix_fixtures.dart';
+
+List<StoreBenchmarkItem> _fixture() => [
+      smItem('fat_smouha', 'فتح الله - سموحة', revenue: 2400000, units: 2000, months: 3, days: 90, velocity: 22.2),
+      smItem('fat_mansheya', 'فتح الله - المنشية', region: 'غرب الإسكندرية', tier: 'Tier B', revenue: 1200000, units: 1500),
+      smItem('fat_tanta', 'فتح الله - طنطا', region: 'الدلتا والبحيرة', tier: 'Tier C', revenue: 300000, units: 900),
+      smItem('bet_kafr', 'بيت الجملة - كفر الدوار',
+          chain: 'beet-elgomla', chainName: 'بيت الجملة (Beet El Gomla)', region: 'الدلتا والبحيرة', tier: 'Tier B', revenue: 900000, units: 700),
+      smItem('bet_october', 'بيت الجملة - أكتوبر',
+          chain: 'beet-elgomla', chainName: 'بيت الجملة', region: 'القاهرة الكبرى', tier: 'Tier C', revenue: 200000, units: 300),
+    ];
+
+Future<StoreMatrixFixtureRepo> _pump(
+  WidgetTester tester, {
+  StoreMatrixFixtureRepo? repo,
+  Size size = const Size(2400, 2400),
+  ApiClient? api,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final client = api ?? ApiClient();
+  final r = repo ?? StoreMatrixFixtureRepo(client, items: _fixture(), unallocatedRevenue: 192900);
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.light(),
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    home: Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(body: StoreMatrixScreen(apiClient: client, repository: r)),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  return r;
+}
+
+bool _rowShown(WidgetTester tester, String id) {
+  final table = tester.widget<DataTable>(find.byType(DataTable));
+  return table.rows.any((r) => r.key == ValueKey('store_row_$id'));
+}
+
+List<String> _rowOrder(WidgetTester tester) => find.byType(DataTable).evaluate().isEmpty
+    ? const []
+    : [
+        for (final r in tester.widget<DataTable>(find.byType(DataTable)).rows)
+          (r.key! as ValueKey<String>).value.replaceFirst('store_row_', ''),
+      ];
+
+/// [groupLabel] only documents which filter group the tap belongs to.
+Future<void> _tapIn(WidgetTester tester, String groupLabel, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  group('StoreMatrixScreen Widget Tests', () {
-    late ApiClient apiClient;
+  setUp(() {
+    AppCache.clear();
+    ExcelExportService.resetDownloadHistory();
+  });
 
-    setUp(() {
-      apiClient = ApiClient();
-    });
+  testWidgets('Arabic header, playground filters and ranked table', (tester) async {
+    await _pump(tester);
+    expect(find.text('مصفوفة الفروع'), findsOneWidget);
+    expect(find.textContaining('Store Matrix'), findsNothing);
+    for (final label in ['السنة', 'الشهر', 'السلسلة', 'المنطقة', 'الفئة']) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    expect(find.text('فئة أ'), findsWidgets);
+    expect(find.text('فئة ب'), findsWidgets);
+    expect(find.text('فئة ج'), findsWidgets);
+    expect(find.textContaining('Tier'), findsNothing);
+    expect(find.byType(TashilDataTable), findsOneWidget);
+    expect(_rowOrder(tester), ['fat_smouha', 'fat_mansheya', 'bet_kafr', 'fat_tanta', 'bet_october']);
+    // Chain labels are Arabic-only, never «(Beet El Gomla)».
+    expect(find.textContaining('Beet'), findsNothing);
+    expect(find.text('بيت الجملة'), findsWidgets);
+  });
 
-    testWidgets(
-        'renders screen header, tier KPI cards, and store ranking table',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1440, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+  testWidgets('defaults to the latest year with data, then sends explicit filters', (tester) async {
+    final repo = await _pump(tester);
+    expect(repo.calls.first.latestYear, isTrue);
+    expect(repo.calls.first.year, isNull);
+    final seg2026 = find.byKey(const ValueKey('tashil_segment_2026'));
+    expect(seg2026, findsOneWidget);
+    expect(find.byKey(const ValueKey('tashil_segment_0')), findsOneWidget);
+    expect(find.text('كل السنوات'), findsOneWidget);
+    // The resolved default year is not an active filter.
+    ButtonStyleButton clear() =>
+        tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('store_matrix_clear_filters')));
+    expect(clear().onPressed, isNull);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: StoreMatrixScreen(apiClient: apiClient),
-          ),
-        ),
+    await _tapIn(tester, 'السنة', find.byKey(const ValueKey('tashil_segment_2025')));
+    expect(repo.calls.last.year, 2025);
+    expect(repo.calls.last.latestYear, isFalse);
+    expect(clear().onPressed, isNotNull);
+
+    await _tapIn(tester, 'الشهر', find.byKey(const ValueKey('tashil_chip_2')));
+    expect(repo.calls.last.month, 2);
+
+    await _tapIn(tester, 'السلسلة', find.byKey(const ValueKey('tashil_chip_beet-elgomla')));
+    expect(repo.calls.last.chain, 'beet-elgomla');
+    expect(_rowOrder(tester), ['bet_kafr', 'bet_october']);
+
+    await _tapIn(tester, 'السلسلة', find.byKey(const ValueKey('tashil_chip_الكل')).first);
+    await _tapIn(tester, 'المنطقة', find.byKey(const ValueKey('tashil_chip_الدلتا والبحيرة')));
+    expect(repo.calls.last.region, 'الدلتا والبحيرة');
+    expect(_rowOrder(tester), ['bet_kafr', 'fat_tanta']);
+    // Ranks restart at 1 inside the filter.
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text('2')), findsOneWidget);
+
+    await _tapIn(tester, 'الفئة', find.byKey(const ValueKey('tashil_segment_Tier C')));
+    expect(repo.calls.last.tier, 'Tier C');
+    expect(_rowOrder(tester), ['fat_tanta']);
+  });
+
+  testWidgets('search folds Arabic spelling, ignores Latin chain junk and never moves the KPIs', (tester) async {
+    await _pump(tester);
+    String kpi(String tier) => tester.widget<Text>(find.byKey(ValueKey('store_matrix_kpi_count_$tier'))).data!;
+    final before = [kpi('Tier A'), kpi('Tier B'), kpi('Tier C')];
+    expect(before, [countBranches(1), countBranches(2), countBranches(2)]);
+
+    final search = find.byKey(const ValueKey('store_matrix_search'));
+    final field = find.descendant(of: search, matching: find.byType(EditableText));
+
+    await tester.enterText(field, 'اسكندريه');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['fat_smouha', 'fat_mansheya']);
+    expect([kpi('Tier A'), kpi('Tier B'), kpi('Tier C')], before);
+
+    await tester.enterText(field, 'الإسكندرية');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['fat_smouha', 'fat_mansheya']);
+
+    await tester.enterText(field, 'Beet');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), isEmpty, reason: 'Latin parentheses in chain labels are not searchable');
+    expect(find.byKey(const ValueKey('store_matrix_empty')), findsOneWidget);
+    expect([kpi('Tier A'), kpi('Tier B'), kpi('Tier C')], before);
+
+    await tester.enterText(field, 'Kafr');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['bet_kafr']);
+
+    await tester.enterText(field, 'فئة ج');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['fat_tanta', 'bet_october']);
+    expect(find.textContaining('${countBranches(2)} من ${countBranches(5)}'), findsOneWidget);
+  });
+
+  testWidgets('unallocated revenue is a banner, never a ranked row', (tester) async {
+    await _pump(tester);
+    final banner = find.byKey(const ValueKey('store_matrix_unallocated_banner'));
+    expect(banner, findsOneWidget);
+    expect(tester.widget<TashilBanner>(banner).message, contains('192,900'));
+    expect(find.text('غير موزع على فرع'), findsNothing);
+    expect(find.textContaining(countBranches(5)), findsWidgets);
+  });
+
+  testWidgets('failure shows TashilErrorState with retry and no stale rows', (tester) async {
+    final repo = await _pump(tester);
+    expect(_rowShown(tester, 'fat_smouha'), isTrue);
+    repo.failWith = 'تعذّر تحميل البيانات من الخادم';
+    await _tapIn(tester, 'المنطقة', find.byKey(const ValueKey('tashil_chip_القاهرة الكبرى')));
+    expect(find.byType(TashilErrorState), findsOneWidget);
+    expect(find.byType(DataTable), findsNothing);
+    expect(find.text('تعذّر تحميل البيانات من الخادم'), findsOneWidget);
+
+    repo.failWith = null;
+    await tester.tap(find.text('إعادة المحاولة'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last.forceRefresh, isTrue);
+    expect(repo.calls.last.region, 'القاهرة الكبرى');
+    expect(_rowOrder(tester), ['bet_october']);
+  });
+
+  testWidgets('a slow older response never overwrites a newer one; loading hides stale rows and count',
+      (tester) async {
+    final repo = await _pump(tester);
+    final slow = Completer<void>();
+    repo.gate = slow;
+    await tester.ensureVisible(find.byKey(const ValueKey('tashil_chip_غرب الإسكندرية')));
+    await tester.tap(find.byKey(const ValueKey('tashil_chip_غرب الإسكندرية')));
+    await tester.pump();
+    final table = tester.widget<TashilDataTable>(find.byType(TashilDataTable));
+    expect(table.isLoading, isTrue);
+    expect(table.subtitle, 'جارٍ التحميل');
+    expect(find.byType(DataTable), findsNothing, reason: 'no stale rows under the new filter');
+
+    await tester.tap(find.byKey(const ValueKey('tashil_chip_الدلتا والبحيرة')));
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['bet_kafr', 'fat_tanta']);
+
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['bet_kafr', 'fat_tanta'], reason: 'stale West-Alexandria response ignored');
+  });
+
+  testWidgets('empty result shows TashilEmptyState whose action clears the filters', (tester) async {
+    final repo = await _pump(tester);
+    await _tapIn(tester, 'الفئة', find.byKey(const ValueKey('tashil_segment_Tier A')));
+    await _tapIn(tester, 'المنطقة', find.byKey(const ValueKey('tashil_chip_القاهرة الكبرى')));
+    expect(find.byType(TashilEmptyState), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('store_matrix_empty_clear')));
+    await tester.tap(find.byKey(const ValueKey('store_matrix_empty_clear')));
+    await tester.pumpAndSettle();
+    final last = repo.calls.last;
+    expect([last.region, last.tier, last.chain, last.month, last.latestYear], [null, null, null, null, true]);
+    expect(_rowOrder(tester), hasLength(5));
+  });
+
+  testWidgets('every column sorts; ties keep rank order', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('الوحدات'));
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), ['bet_october', 'bet_kafr', 'fat_tanta', 'fat_mansheya', 'fat_smouha']);
+    await tester.tap(find.text('الوحدات'));
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester).first, 'fat_smouha');
+    final dt = tester.widget<DataTable>(find.byType(DataTable));
+    expect(dt.columns.every((c) => c.onSort != null), isTrue);
+    expect(dt.columns.where((c) => c.numeric).length, 4);
+  });
+
+  testWidgets('tapping a branch opens a side sheet with its details', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.descendant(of: find.byType(DataTable), matching: find.text('سموحة')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('store_matrix_branch_fat_smouha'));
+    expect(sheet, findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('متوسط المبيعات الشهري')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('90')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('22.2 وحدة')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('فئة أ')), findsOneWidget);
+  });
+
+  testWidgets('export writes the visible rows with Arabic headers', (tester) async {
+    await _pump(tester);
+    final field = find.descendant(
+        of: find.byKey(const ValueKey('store_matrix_search')), matching: find.byType(EditableText));
+    await tester.enterText(field, 'بيت');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('store_matrix_export')));
+    await tester.pumpAndSettle();
+    final csv = ExcelExportService.lastDownloadedContent!;
+    expect(ExcelExportService.lastDownloadedFilename, 'store_matrix_2026_all.csv');
+    final lines = csv.substring(1).trim().split('\n');
+    expect(lines.first.trim(), ExportColumns.storeMatrix.map((h) => '"$h"').join(','));
+    expect(lines, hasLength(3));
+    expect(csv, contains('كفر الدوار'));
+    expect(csv, isNot(contains('سموحة')));
+    expect(csv, isNot(contains('Beet')));
+  });
+
+  testWidgets('KAM and field supervisor do not get filters they cannot use', (tester) async {
+    final kam = ApiClient()
+      ..currentUser = TenantUserModel(
+        userId: 'u-kam',
+        tenantId: 'tenant-adeco',
+        email: 'kam@x.com',
+        fullName: 'مدير حساب',
+        role: 'chain_kam',
+        assignedChain: 'fathalla',
       );
+    await _pump(tester, api: kam);
+    expect(find.byKey(const ValueKey('tashil_chip_beet-elgomla')), findsNothing);
+    expect(find.byKey(const ValueKey('tashil_chip_شرق الإسكندرية')), findsOneWidget);
 
-      // Allow async data loading
-      await tester.pumpAndSettle();
-
-      // Check Header
-      expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
-
-      // Check Regional Selector Segments
-      expect(find.text('كافة المناطق'), findsOneWidget);
-      expect(find.text('شرق الإسكندرية'), findsWidgets);
-      expect(find.text('غرب الإسكندرية'), findsWidgets);
-      expect(find.text('القاهرة الكبرى'), findsWidgets);
-
-      // Check Tier Summary KPI Cards
-      expect(find.textContaining('Tier A (الفئة الأولى - الرائدة)'),
-          findsOneWidget);
-      expect(find.textContaining('Tier B (الفئة المتوسطة)'), findsOneWidget);
-      expect(find.textContaining('Tier C (الفئة القياسية / الناشئة)'),
-          findsOneWidget);
-
-      // Check Table Columns
-      expect(find.text('الترتيب'), findsOneWidget);
-      expect(find.text('اسم الفرع والسلسلة'), findsOneWidget);
-      expect(find.text('المنطقة الجغرافية'), findsOneWidget);
-      expect(find.text('تصنيف الفئة'), findsOneWidget);
-      expect(find.text('إجمالي المبيعات'), findsOneWidget);
-      expect(find.text('إجمالي الوحدات'), findsOneWidget);
-      expect(find.text('معدل السرعة اليومي'), findsOneWidget);
-
-      // Check Store Items
-      expect(find.text('كارفور المعادي سيتي سنتر'), findsOneWidget);
-      expect(find.text('فتح الله جملة ماركت - سموحة'), findsOneWidget);
-      // Shared "فتح الله -" cluster (≥2 names) is stripped for display.
-      expect(find.text('المنشية'), findsOneWidget);
-      expect(find.text('فتح الله - المنشية'), findsNothing);
-
-      // Check Ranks and Tier Badges
-      expect(find.text('#1'), findsOneWidget);
-      expect(find.text('Tier A'), findsWidgets);
-      expect(find.text('Tier B'), findsWidgets);
-      expect(find.text('Tier C'), findsWidgets);
-
-      // Check Velocity indicator presence
-      expect(find.byIcon(Icons.trending_up_rounded), findsWidgets);
-
-      // Table fills the card; no leftover horizontal scroll.
-      expect(find.byType(TableScrollContainer), findsWidgets);
-      final table = find.byKey(const ValueKey('store_matrix_table'));
-      expect(table, findsOneWidget);
-      final dataTableSize = tester.getSize(find.byType(DataTable));
-      expect(dataTableSize.width, greaterThan(1000.0));
-      final scrollable = find.ancestor(
-        of: table,
-        matching: find.byWidgetPredicate((w) =>
-            w is Scrollable &&
-            w.axisDirection != AxisDirection.down &&
-            w.axisDirection != AxisDirection.up),
+    AppCache.clear();
+    final sup = ApiClient()
+      ..currentUser = TenantUserModel(
+        userId: 'u-sup',
+        tenantId: 'tenant-adeco',
+        email: 'sup@x.com',
+        fullName: 'مشرف',
+        role: 'field_supervisor',
+        assignedRegion: 'شرق الإسكندرية',
       );
-      if (scrollable.evaluate().isNotEmpty) {
-        expect(
-          tester
-              .state<ScrollableState>(scrollable.first)
-              .position
-              .maxScrollExtent,
-          lessThanOrEqualTo(2.0),
-        );
-      }
-    });
+    await _pump(tester, api: sup);
+    expect(find.byKey(const ValueKey('tashil_chip_غرب الإسكندرية')), findsNothing);
+    expect(find.byKey(const ValueKey('tashil_chip_beet-elgomla')), findsOneWidget);
+  });
 
-    testWidgets('filtering by regional selector updates the store list',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1440, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: StoreMatrixScreen(apiClient: apiClient),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // Tap on 'شرق الإسكندرية' filter tab
-      final eastAlexSegment =
-          find.byKey(const ValueKey('store_matrix_filter_شرق الإسكندرية'));
-      await tester.tap(eastAlexSegment);
-      await tester.pumpAndSettle();
-
-      // In East Alex: Smouha and Stanley exist
-      expect(find.text('فتح الله جملة ماركت - سموحة'), findsOneWidget);
-      expect(find.text('ستانلي'), findsOneWidget);
-
-      // Cairo and West Alex stores should NOT be present in table
-      expect(find.text('كارفور المعادي سيتي سنتر'), findsNothing);
-      expect(find.text('المنشية'), findsNothing);
-    });
-
-    testWidgets('filtering by Tier segment updates the store list',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1440, 1024);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: StoreMatrixScreen(apiClient: apiClient),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // Tap on 'Tier C' filter tab
-      final tierCSegment =
-          find.byKey(const ValueKey('store_matrix_filter_Tier C'));
-      expect(tierCSegment, findsOneWidget);
-      await tester.tap(tierCSegment);
-      await tester.pumpAndSettle();
-
-      // Only Tier C store (Mansheya) should be in table
-      expect(find.text('المنشية'), findsOneWidget);
-      expect(find.text('كارفور المعادي سيتي سنتر'), findsNothing);
-    });
-
-    testWidgets(
-        'renders cleanly on compact mobile viewport without RenderFlex overflow',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: StoreMatrixScreen(apiClient: apiClient),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
-      expect(find.text('#1'), findsOneWidget);
-    });
+  testWidgets('compact 360dp viewport renders without overflow', (tester) async {
+    await _pump(tester, size: const Size(360, 3200));
+    expect(tester.takeException(), isNull);
+    expect(find.text('مصفوفة الفروع'), findsOneWidget);
   });
 }

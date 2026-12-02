@@ -110,4 +110,18 @@ class ExportColumns {
     'حصة من إجمالي المرتجعات %',
   ];
 
+  /// Used by store_matrix_screen.dart (ranked branches, Arabic-only headers).
+  static const List<String> storeMatrix = [
+    'الترتيب',
+    'الفرع',
+    'السلسلة',
+    'المنطقة',
+    'الفئة',
+    'المبيعات (ج.م)',
+    'متوسط المبيعات الشهري (ج.م)',
+    'الوحدات',
+    'متوسط البيع اليومي (وحدة)',
+    'عدد الشهور',
+    'عدد الأيام',
+  ];
 }
