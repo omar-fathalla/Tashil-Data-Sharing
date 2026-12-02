@@ -90,25 +90,8 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
         fragment == '/admin' ||
         fragment.startsWith('/admin/');
 
-    String cleanPath = path;
-    if (cleanPath.startsWith('/portal/')) {
-      cleanPath = cleanPath.substring('/portal/'.length);
-    } else if (cleanPath.startsWith('/')) {
-      cleanPath = cleanPath.substring(1);
-    }
-    String candidateSlug = cleanPath.split('/').first.trim().toLowerCase();
-    if (AppPageRoute.isBareRoot(path) ||
-        candidateSlug.isEmpty ||
-        candidateSlug == 'index.html' ||
-        candidateSlug == 'favicon.png') {
-      String cleanFragment = fragment;
-      if (cleanFragment.startsWith('/portal/')) {
-        cleanFragment = cleanFragment.substring('/portal/'.length);
-      } else if (cleanFragment.startsWith('/')) {
-        cleanFragment = cleanFragment.substring(1);
-      }
-      candidateSlug = cleanFragment.split('/').first.trim().toLowerCase();
-    }
+    final entry = AppPageRoute.entryFromLocation(path, fragment);
+    final candidateSlug = entry.tenantSlug;
     // Site root `/` is the company login entry (or session → tenant redirect
     // below) — not an unknown URL / Not Found page.
     final isExplicitCompanySlug = candidateSlug.isNotEmpty &&
@@ -118,7 +101,7 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
 
     // Page inside the portal (e.g. `sell-in` in `/adeco/sell-in`), kept so
     // a refresh or a login redirect returns to the same page.
-    final requestedPage = AppPageRoute.slugToPreserveFromPath(path);
+    final requestedPage = entry.pageSlug;
 
     final saved = SessionStorage.loadSession();
     final savedUser = saved?.currentUserJson != null
@@ -159,9 +142,8 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
     }
 
     // Default route: Company Portal on subdomain data.sw-point.com
-    final hasValidCompanySession = savedUser != null &&
-        !savedUser.isSuperAdmin &&
-        savedToken.isNotEmpty;
+    final hasValidCompanySession =
+        savedUser != null && !savedUser.isSuperAdmin && savedToken.isNotEmpty;
 
     if (hasValidCompanySession) {
       final sessionTenant =
@@ -334,7 +316,7 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
         final currentPath = SessionStorage.currentBrowserPath();
         final pendingPage = currentPath.toLowerCase().startsWith('/$cleanSlug/')
             ? AppPageRoute.slugToPreserveFromPath(currentPath)
-            : '';
+            : AppPageRoute.tenantlessPageSlugFromPath(currentPath);
         SessionStorage.updateBrowserUrl(
           AppPageRoute.pathFor(cleanSlug, pendingPage),
         );
@@ -670,4 +652,3 @@ class AppScrollBehavior extends MaterialScrollBehavior {
         PointerDeviceKind.unknown,
       };
 }
-

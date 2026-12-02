@@ -72,7 +72,8 @@ The chat uses the Anthropic Messages API with tool use (same 11 fixed tools, SQL
 | --- | --- | --- |
 | `OOS_CHAT_PROVIDER` | `anthropic` | `anthropic` or `gemini` (rollback switch: set `gemini`, no redeploy of code needed) |
 | `OOS_CHAT_MODEL` | `claude-sonnet-5-5` | Claude model ID (shown in the UI footer) |
-| `OOS_CHAT_MAX_OUTPUT_TOKENS` | `1500` | `max_tokens` per call |
+| `OOS_CHAT_MAX_OUTPUT_TOKENS` | `1500` | `max_tokens` on the first, tool-planning call of a question |
+| `OOS_CHAT_FINAL_MAX_OUTPUT_TOKENS` | `4096` | `max_tokens` on every call that can carry the final JSON report (after tool results, forced final turn, repair turn). A reply cut off here is salvaged up to its last complete element instead of discarded |
 | `OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION` | `100000` | after this many input tokens the next call is forced to be the final report |
 | `OOS_CHAT_MONTHLY_BUDGET_USD` | `180` | estimated monthly ceiling; reaching it routes questions to Gemini |
 | `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK` | `3` / `15` | prices for the estimate; verify against the model's published rates |
@@ -84,7 +85,7 @@ Set a spend limit in the Anthropic console as the authoritative backstop; the le
 
 Log lines (Cloud Run): `[oos-chat-ai-call] provider=anthropic model=... in=... out=... stop=...` per model call,
 `[oos-chat-question] ... provider=... ai_calls=N in=... out=... cost_usd=...` per question,
-`[oos-chat-ai-budget] ...` for ledger totals and budget routing.
+`[oos-chat-ai-budget] ...` for ledger totals and budget routing, `[oos-chat-ai-truncated]` / `[oos-chat-salvage]` when a report hit the output cap and was salvaged, `[oos-chat-ai-retry]` when an Anthropic failure was retried on Gemini.
 
 ### 2. Allow the runtime SA to impersonate the chat SA (IAM change, owner approval)
 

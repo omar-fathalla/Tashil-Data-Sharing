@@ -96,6 +96,61 @@ class AppPageRoute {
     return unknownPageSlugFromPath(path) ?? pageSlugFromPath(path);
   }
 
+  /// The page slug when the FIRST path segment is itself a page, e.g. the
+  /// bare `/ask-data` or the legacy `/oos`, and '' otherwise (including
+  /// `/adeco/ask-data`, where the first segment is the tenant).
+  ///
+  /// Such a URL names no tenant: reading `ask-data` as a tenant slug would
+  /// make a signed-in user hit the cross-tenant (RLS) guard. Page slugs are
+  /// reserved and never tenant slugs, so this does not touch real tenants.
+  static String tenantlessPageSlugFromPath(String path) {
+    final segments = _segments(path);
+    if (segments.length != 1) return '';
+    final candidate = _canonicalSlug(segments.first.trim());
+    return pageSlugs.contains(candidate) ? candidate : '';
+  }
+
+  /// Which tenant and page a site-entry URL asks for.
+  ///
+  /// [tenantSlug] is '' when the URL names no tenant (site root, `/index.html`,
+  /// or a tenantless page URL such as `/ask-data`); the caller then falls back
+  /// to the signed-in user's own tenant, or the company login.
+  /// [pageSlug] is the known page to open ('' = Dashboard / unknown page).
+  static ({String tenantSlug, String pageSlug}) entryFromLocation(
+    String path,
+    String fragment,
+  ) {
+    final cleanPath = path.toLowerCase().trim();
+    final tenantlessPage = tenantlessPageSlugFromPath(cleanPath);
+    if (tenantlessPage.isNotEmpty) {
+      return (tenantSlug: '', pageSlug: tenantlessPage);
+    }
+
+    var clean = cleanPath;
+    if (clean.startsWith('/portal/')) {
+      clean = clean.substring('/portal/'.length);
+    } else if (clean.startsWith('/')) {
+      clean = clean.substring(1);
+    }
+    var candidate = clean.split('/').first.trim();
+    if (isBareRoot(cleanPath) ||
+        candidate.isEmpty ||
+        candidate == 'index.html' ||
+        candidate == 'favicon.png') {
+      var frag = fragment.toLowerCase().trim();
+      if (frag.startsWith('/portal/')) {
+        frag = frag.substring('/portal/'.length);
+      } else if (frag.startsWith('/')) {
+        frag = frag.substring(1);
+      }
+      candidate = frag.split('/').first.trim();
+    }
+    return (
+      tenantSlug: candidate,
+      pageSlug: slugToPreserveFromPath(cleanPath),
+    );
+  }
+
   /// Builds the browser path for [tenant] and optional [pageSlug].
   static String pathFor(String tenant, [String pageSlug = '']) {
     final p = pageSlug.trim();
