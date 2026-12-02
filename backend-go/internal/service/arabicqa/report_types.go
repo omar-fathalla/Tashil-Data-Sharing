@@ -219,22 +219,25 @@ type SavedReportPatch struct {
 
 // QuestionLogEntry is the PII-free audit record for a chat question (no email, name, or IP).
 type QuestionLogEntry struct {
-	ID               string    `json:"id" firestore:"id"`
-	TenantID         string    `json:"tenant_id" firestore:"tenant_id"`
-	UserID           string    `json:"user_id" firestore:"user_id"`
-	ReportID         string    `json:"report_id" firestore:"report_id"`
-	QuestionRedacted string    `json:"question_redacted" firestore:"question_redacted"`
-	Status           string    `json:"status" firestore:"status"`
-	ToolsUsed        []string  `json:"tools_used" firestore:"tools_used"`
-	ModelUsed        string    `json:"model_used" firestore:"model_used"`
-	Provider         string    `json:"provider,omitempty" firestore:"provider"`
-	AICalls          int       `json:"ai_calls,omitempty" firestore:"ai_calls"`
-	InputTokens      int64     `json:"input_tokens,omitempty" firestore:"input_tokens"`
-	OutputTokens     int64     `json:"output_tokens,omitempty" firestore:"output_tokens"`
-	CostMicroUSD     int64     `json:"cost_micro_usd,omitempty" firestore:"cost_micro_usd"`
-	BytesProcessed   int64     `json:"bytes_processed" firestore:"bytes_processed"`
-	DurationMs       int64     `json:"duration_ms" firestore:"duration_ms"`
-	CreatedAt        time.Time `json:"created_at" firestore:"created_at"`
+	ID               string   `json:"id" firestore:"id"`
+	TenantID         string   `json:"tenant_id" firestore:"tenant_id"`
+	UserID           string   `json:"user_id" firestore:"user_id"`
+	ReportID         string   `json:"report_id" firestore:"report_id"`
+	QuestionRedacted string   `json:"question_redacted" firestore:"question_redacted"`
+	Status           string   `json:"status" firestore:"status"`
+	ToolsUsed        []string `json:"tools_used" firestore:"tools_used"`
+	ModelUsed        string   `json:"model_used" firestore:"model_used"`
+	Provider         string   `json:"provider,omitempty" firestore:"provider"`
+	AICalls          int      `json:"ai_calls,omitempty" firestore:"ai_calls"`
+	InputTokens      int64    `json:"input_tokens,omitempty" firestore:"input_tokens"`
+	OutputTokens     int64    `json:"output_tokens,omitempty" firestore:"output_tokens"`
+	CostMicroUSD     int64    `json:"cost_micro_usd,omitempty" firestore:"cost_micro_usd"`
+	// Outcome is how the question was served: ok (primary provider answered), fallback (Gemini after an
+	// Anthropic failure or spent budget, or the deterministic report), or error (no report could be built).
+	Outcome        string    `json:"outcome,omitempty" firestore:"outcome"`
+	BytesProcessed int64     `json:"bytes_processed" firestore:"bytes_processed"`
+	DurationMs     int64     `json:"duration_ms" firestore:"duration_ms"`
+	CreatedAt      time.Time `json:"created_at" firestore:"created_at"`
 }
 
 var (

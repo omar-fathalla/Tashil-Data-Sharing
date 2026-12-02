@@ -11,8 +11,10 @@ import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/data_sharing_logo.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
+import '../../data/ai_usage_repository.dart';
 import '../widgets/audit_logs_panel.dart';
 import '../widgets/system_version_card.dart';
+import 'ai_usage_screen.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// SuperAdminScreen provides enterprise multi-tenant provisioning, full CRUD
@@ -195,6 +197,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
+  void _openAiUsage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => AiUsageScreen(
+          repository: HttpAiUsageRepository(widget.apiClient),
+          onBack: () => Navigator.of(ctx).pop(),
+        ),
+      ),
+    );
+  }
+
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     M3Feedback.showSuccess(context, 'تم نسخ $label إلى الحافظة');
@@ -226,6 +239,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       icon: Icons.add_business_rounded,
                       isPrimary: true,
                       onPressed: _openProvisionWizard,
+                    ),
+                    M3ActionItem(
+                      label: 'AI Usage',
+                      icon: Icons.auto_awesome_rounded,
+                      onPressed: _openAiUsage,
                     ),
                     M3ActionItem(
                       label: 'Refresh',
