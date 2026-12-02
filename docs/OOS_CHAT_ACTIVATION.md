@@ -61,6 +61,30 @@ The `GEMINI_API_KEY` secret is already used by the existing Arabic Q&A, so the r
 Confirm it is mounted before enabling: `gcloud run services describe ... --format='yaml(spec.template.spec.containers[0].env)'`
 must list `GEMINI_API_KEY` from Secret Manager.
 
+### 1b. Model provider: Anthropic Claude (default) with Gemini fallback
+
+The chat uses the Anthropic Messages API with tool use (same 11 fixed tools, SQL validator, tenant scoping, read-only).
+`.github/workflows/deploy.yml` mounts `ANTHROPIC_API_KEY` (Secret Manager) next to `GEMINI_API_KEY`
+(`--update-secrets` only adds or updates the listed secrets; others are kept).
+
+| Env var | Default | Purpose |
+| --- | --- | --- |
+| `OOS_CHAT_PROVIDER` | `anthropic` | `anthropic` or `gemini` (rollback switch: set `gemini`, no redeploy of code needed) |
+| `OOS_CHAT_MODEL` | `claude-sonnet-5-5` | Claude model ID (shown in the UI footer) |
+| `OOS_CHAT_MAX_OUTPUT_TOKENS` | `1500` | `max_tokens` per call |
+| `OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION` | `100000` | after this many input tokens the next call is forced to be the final report |
+| `OOS_CHAT_MONTHLY_BUDGET_USD` | `180` | estimated monthly ceiling; reaching it routes questions to Gemini |
+| `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK` | `3` / `15` | prices for the estimate; verify against the model's published rates |
+
+Spend controls, in order: 50 questions/day/user, at most 3 tool rounds and 6 tool calls and one repair turn per question
+(so at most 5 model calls), `max_tokens`, the per-question input-token ceiling, and the monthly ledger
+(Firestore `oos_chat_ai_usage/<YYYY-MM>`, estimated from reported token usage, fails closed if unreadable).
+Set a spend limit in the Anthropic console as the authoritative backstop; the ledger is an estimate.
+
+Log lines (Cloud Run): `[oos-chat-ai-call] provider=anthropic model=... in=... out=... stop=...` per model call,
+`[oos-chat-question] ... provider=... ai_calls=N in=... out=... cost_usd=...` per question,
+`[oos-chat-ai-budget] ...` for ledger totals and budget routing.
+
 ### 2. Allow the runtime SA to impersonate the chat SA (IAM change, owner approval)
 
 ```bash

@@ -81,7 +81,7 @@ A dedicated keyless read-only service account is provisioned in project `tashil-
 - **Granted permissions**:
   - Dataset `READER` on `tashil-data-sharing:tashil_analytics`
   - Project `roles/bigquery.jobUser` on `tashil-data-sharing`
-  - Secret Manager `roles/secretmanager.secretAccessor` on `GEMINI_API_KEY`
+  - Secret Manager `roles/secretmanager.secretAccessor` on `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` (runtime SA `tashil-backend-sa`)
 
 Cloud Run configuration and IAM bindings are intentionally **not** modified automatically in PRs.
 The exact, prepared-but-not-applied command sequence (preflight, IAM grant, env vars, verification, rollback) is in [`OOS_CHAT_ACTIVATION.md`](OOS_CHAT_ACTIVATION.md).
