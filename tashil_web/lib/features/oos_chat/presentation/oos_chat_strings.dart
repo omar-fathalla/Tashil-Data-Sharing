@@ -25,8 +25,8 @@ class OosChatStrings {
   String get languageToggleTooltip =>
       _t('Switch to English', 'التبديل إلى العربية');
   String get subtitle => _t(
-        'اسأل عن النواقص والمبيعات بالعربي، والأرقام كلها من مخزن البيانات مباشرة',
-        'Ask about stock-outs and sales. Every figure comes straight from the data warehouse',
+        'اسأل أي سؤال عن بيانات النواقص والفروع والمنتجات',
+        'Ask anything about stock-outs, branches and products',
       );
   String quotaChip(int remaining, int limit) => _t(
         'المتبقي اليوم: $remaining من $limit',
@@ -48,11 +48,9 @@ class OosChatStrings {
       );
 
   // Empty thread
-  String get emptyTitle => _t('ابدأ بسؤال عن بياناتك', 'Start with a question');
-  String get emptyMessage => _t(
-        'اختر سؤالًا من القائمة أو اكتب سؤالك',
-        'Pick a suggestion or type your own',
-      );
+  String get emptyTitle =>
+      _t('ماذا تريد أن تعرف اليوم؟', 'What would you like to know today?');
+  String get suggestionsLabel => _t('أسئلة مقترحة', 'Suggested questions');
   List<String> get defaultSuggestions => _en
       ? const [
           'Which brands have the highest out-of-stock rate this month?',

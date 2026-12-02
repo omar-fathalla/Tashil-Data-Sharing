@@ -35,6 +35,21 @@ func runChatStoreSuite(t *testing.T, c *Client, tenant string) {
 		t.Fatalf("qBeta=%+v err=%v", qBeta, err)
 	}
 
+	// Monthly AI spend ledger: additive per UTC month, zero when absent.
+	ledgerKey := "test-" + tenant
+	if got, err := c.GetAIUsageMicroUSD(ctx, ledgerKey); err != nil || got != 0 {
+		t.Fatalf("empty ledger = %d err=%v", got, err)
+	}
+	if total, err := c.AddAIUsageMicroUSD(ctx, ledgerKey, 1_500_000); err != nil || total != 1_500_000 {
+		t.Fatalf("ledger add 1 = %d err=%v", total, err)
+	}
+	if total, err := c.AddAIUsageMicroUSD(ctx, ledgerKey, 250_000); err != nil || total != 1_750_000 {
+		t.Fatalf("ledger add 2 = %d err=%v", total, err)
+	}
+	if got, _ := c.GetAIUsageMicroUSD(ctx, ledgerKey+"-other"); got != 0 {
+		t.Fatalf("another month must start empty, got %d", got)
+	}
+
 	// 2. Saved reports with nested [][]ReportCell tables (verifying Firestore nested-array safe serialization) + strict per-user isolation.
 	sampleRep := &arabicqa.Report{
 		ReportID:  "rep_101",

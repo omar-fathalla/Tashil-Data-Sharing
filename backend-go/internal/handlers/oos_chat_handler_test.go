@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -73,6 +74,48 @@ func setupOOSChatMux(t *testing.T, dailyCap int) (http.Handler, *middleware.Auth
 	mux.HandleFunc("DELETE /api/v1/analytics/oos-chat/reports/{id}", h.HandleDeleteSavedReport)
 	mux.HandleFunc("POST /api/v1/analytics/oos-chat/reports/{id}/rerun", h.HandleRerunSavedReport)
 	return mw.Handler(mux), mw, reader
+}
+
+type failingToolRunner struct{}
+
+func (failingToolRunner) ExecuteTool(_ context.Context, _, toolName string, _ map[string]interface{}) (*arabicqa.ToolExecutionResult, error) {
+	return nil, fmt.Errorf("%w: dry-run %s: googleapi: Error 403: Request had insufficient authentication scopes.", arabicqa.ErrBigQueryExecution, toolName)
+}
+
+func TestOOSChatAskReturns502WhenDataServiceUnavailable(t *testing.T) {
+	svc := arabicqa.New(nil, "", arabicqa.DefaultChatModel, true).
+		WithChatStore(firestore.NewClient("test-db", true)).
+		WithToolRunner(failingToolRunner{})
+	h := NewArabicQAHandler(svc)
+	mw := middleware.NewAuthMiddleware("oos-chat-secret", false)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/analytics/oos-chat/ask", h.HandleOOSChatAsk)
+	router := mw.Handler(mux)
+
+	tok, _ := mw.GenerateToken(domain.UserClaims{
+		UserID: "user-adeco-admin-01", Email: "admin@adeco.eg", TenantID: "adeco", Role: domain.RoleVendorAdmin,
+	}, time.Hour)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/analytics/oos-chat/ask", strings.NewReader(`{"question":"ما هي أحدث بيانات متوفرة في النظام؟"}`))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	// Not 503: the web client maps 503 on /oos-chat/* to "chat switched off".
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var payload map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["code"] != "data_source_unavailable" || payload["error"] != arabicqa.ErrDataServiceUnavailable.Error() {
+		t.Fatalf("unexpected payload: %+v", payload)
+	}
+	msg, _ := payload["error"].(string)
+	if strings.Contains(msg, "googleapi") || strings.Contains(msg, "403") || strings.Contains(msg, "غير متاحة حاليًا") {
+		t.Fatalf("error message must be user-facing and must not trigger the client's disabled state: %q", msg)
+	}
 }
 
 func TestOOSChatEndpointsSavedReportsIsolationRerunAndQuota429(t *testing.T) {

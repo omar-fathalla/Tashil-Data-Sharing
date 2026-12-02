@@ -22,17 +22,27 @@ type Config struct {
 	ChatGeminiModel         string
 	ChatGeminiFallbackModel string
 	ChatDailyQuestionCap    int
-	ChatBQEnabled           bool
-	ChatBQProjectID         string
-	ChatBQDataset           string
-	ChatBQLocation          string
-	ChatServiceAccount      string
-	ChatBQImpersonateSA     string
-	ChatBQMaxBytesPerQuery  int64
-	ChatBQQueryTimeoutSec   int
-	JWTSecret               string
-	Environment             string
-	UseMockServices         bool
+	// OOS data-chat model provider ("anthropic" default, or "gemini") and Anthropic settings.
+	ChatProvider                  string
+	ChatModel                     string
+	AnthropicAPIKey               string
+	AnthropicFallbackModel        string
+	ChatMaxOutputTokens           int
+	ChatMaxInputTokensPerQuestion int64
+	ChatMonthlyBudgetUSD          float64
+	ChatInputUSDPerMTok           float64
+	ChatOutputUSDPerMTok          float64
+	ChatBQEnabled                 bool
+	ChatBQProjectID               string
+	ChatBQDataset                 string
+	ChatBQLocation                string
+	ChatServiceAccount            string
+	ChatBQImpersonateSA           string
+	ChatBQMaxBytesPerQuery        int64
+	ChatBQQueryTimeoutSec         int
+	JWTSecret                     string
+	Environment                   string
+	UseMockServices               bool
 }
 
 // Load reads configuration from environment variables with sensible production defaults.
@@ -59,6 +69,16 @@ func Load() *Config {
 	}
 	chatGeminiFallback := strings.TrimSpace(getEnv("CHAT_GEMINI_FALLBACK_MODEL", ""))
 	chatDailyCap := getIntEnv("CHAT_DAILY_QUESTION_CAP", 50)
+	chatProvider := strings.ToLower(strings.TrimSpace(getEnv("OOS_CHAT_PROVIDER", "anthropic")))
+	if chatProvider != "anthropic" && chatProvider != "gemini" {
+		chatProvider = "anthropic"
+	}
+	chatModel := strings.TrimSpace(getEnv("OOS_CHAT_MODEL", ""))
+	if chatModel == "" && chatProvider == "anthropic" {
+		chatModel = "claude-sonnet-5-5"
+	}
+	// Same trailing-newline hazard as GEMINI_API_KEY for Secret Manager mounts.
+	anthropicKey := strings.TrimSpace(getEnv("ANTHROPIC_API_KEY", ""))
 	chatBQProject := strings.TrimSpace(getEnv("CHAT_BQ_PROJECT_ID", projectID))
 	chatBQDataset := strings.TrimSpace(getEnv("CHAT_BQ_DATASET", dataset))
 	chatBQLocation := strings.TrimSpace(getEnv("CHAT_BQ_LOCATION", strings.TrimSpace(getEnv("BIGQUERY_LOCATION", "europe-west1"))))
@@ -98,27 +118,36 @@ func Load() *Config {
 	}
 
 	return &Config{
-		Port:                    port,
-		ProjectID:               projectID,
-		BigQueryDataset:         dataset,
-		FirestoreDatabase:       firestoreDB,
-		GeminiAPIKey:            geminiKey,
-		GeminiModel:             geminiModel,
-		GeminiTier2Model:        geminiTier2Model,
-		ChatGeminiModel:         chatGeminiModel,
-		ChatGeminiFallbackModel: chatGeminiFallback,
-		ChatDailyQuestionCap:    chatDailyCap,
-		ChatBQEnabled:           chatBQEnabled,
-		ChatBQProjectID:         chatBQProject,
-		ChatBQDataset:           chatBQDataset,
-		ChatBQLocation:          chatBQLocation,
-		ChatServiceAccount:      chatServiceAccount,
-		ChatBQImpersonateSA:     chatBQImpersonateSA,
-		ChatBQMaxBytesPerQuery:  chatBQMaxBytes,
-		ChatBQQueryTimeoutSec:   chatBQTimeoutSec,
-		JWTSecret:               jwtSecret,
-		Environment:             env,
-		UseMockServices:         useMock,
+		Port:                          port,
+		ProjectID:                     projectID,
+		BigQueryDataset:               dataset,
+		FirestoreDatabase:             firestoreDB,
+		GeminiAPIKey:                  geminiKey,
+		GeminiModel:                   geminiModel,
+		GeminiTier2Model:              geminiTier2Model,
+		ChatGeminiModel:               chatGeminiModel,
+		ChatGeminiFallbackModel:       chatGeminiFallback,
+		ChatDailyQuestionCap:          chatDailyCap,
+		ChatProvider:                  chatProvider,
+		ChatModel:                     chatModel,
+		AnthropicAPIKey:               anthropicKey,
+		AnthropicFallbackModel:        strings.TrimSpace(getEnv("OOS_CHAT_FALLBACK_MODEL", "")),
+		ChatMaxOutputTokens:           getIntEnv("OOS_CHAT_MAX_OUTPUT_TOKENS", 1500),
+		ChatMaxInputTokensPerQuestion: getInt64Env("OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION", 100_000),
+		ChatMonthlyBudgetUSD:          getFloatEnv("OOS_CHAT_MONTHLY_BUDGET_USD", 180),
+		ChatInputUSDPerMTok:           getFloatEnv("OOS_CHAT_PRICE_INPUT_USD_PER_MTOK", 3),
+		ChatOutputUSDPerMTok:          getFloatEnv("OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK", 15),
+		ChatBQEnabled:                 chatBQEnabled,
+		ChatBQProjectID:               chatBQProject,
+		ChatBQDataset:                 chatBQDataset,
+		ChatBQLocation:                chatBQLocation,
+		ChatServiceAccount:            chatServiceAccount,
+		ChatBQImpersonateSA:           chatBQImpersonateSA,
+		ChatBQMaxBytesPerQuery:        chatBQMaxBytes,
+		ChatBQQueryTimeoutSec:         chatBQTimeoutSec,
+		JWTSecret:                     jwtSecret,
+		Environment:                   env,
+		UseMockServices:               useMock,
 	}
 }
 
@@ -151,4 +180,16 @@ func getEnv(key, defaultVal string) string {
 		return val
 	}
 	return defaultVal
+}
+
+func getFloatEnv(key string, defaultVal float64) float64 {
+	val, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(val) == "" {
+		return defaultVal
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+	if err != nil || n <= 0 {
+		return defaultVal
+	}
+	return n
 }

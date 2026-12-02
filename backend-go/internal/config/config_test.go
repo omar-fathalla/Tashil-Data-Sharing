@@ -70,3 +70,43 @@ func TestLoadChatDefaultsAndOverrides(t *testing.T) {
 		t.Fatalf("unexpected impersonate SA: %q", cfg2.ChatBQImpersonateSA)
 	}
 }
+
+func TestLoadOOSChatProviderDefaultsAndOverrides(t *testing.T) {
+	t.Setenv("USE_MOCK_SERVICES", "true")
+	cfg := Load()
+	if cfg.ChatProvider != "anthropic" || cfg.ChatModel != "claude-sonnet-5-5" {
+		t.Fatalf("defaults: provider=%q model=%q", cfg.ChatProvider, cfg.ChatModel)
+	}
+	if cfg.ChatMaxOutputTokens != 1500 || cfg.ChatMonthlyBudgetUSD != 180 || cfg.ChatMaxInputTokensPerQuestion != 100_000 {
+		t.Fatalf("cap defaults: out=%d budget=%v in=%d", cfg.ChatMaxOutputTokens, cfg.ChatMonthlyBudgetUSD, cfg.ChatMaxInputTokensPerQuestion)
+	}
+	if cfg.ChatDailyQuestionCap != 50 {
+		t.Fatalf("daily cap = %d, want 50", cfg.ChatDailyQuestionCap)
+	}
+
+	t.Setenv("OOS_CHAT_PROVIDER", " Gemini ")
+	t.Setenv("OOS_CHAT_MODEL", "")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-secret\n")
+	cfg = Load()
+	if cfg.ChatProvider != "gemini" || cfg.ChatModel != "" {
+		t.Fatalf("gemini selection: provider=%q model=%q", cfg.ChatProvider, cfg.ChatModel)
+	}
+	if cfg.AnthropicAPIKey != "sk-ant-secret" {
+		t.Fatalf("ANTHROPIC_API_KEY not trimmed: %q", cfg.AnthropicAPIKey)
+	}
+
+	t.Setenv("OOS_CHAT_PROVIDER", "anthropic")
+	t.Setenv("OOS_CHAT_MODEL", "claude-opus-5-5")
+	t.Setenv("OOS_CHAT_MAX_OUTPUT_TOKENS", "900")
+	t.Setenv("OOS_CHAT_MONTHLY_BUDGET_USD", "150.5")
+	t.Setenv("OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK", "bogus")
+	cfg = Load()
+	if cfg.ChatModel != "claude-opus-5-5" || cfg.ChatMaxOutputTokens != 900 || cfg.ChatMonthlyBudgetUSD != 150.5 || cfg.ChatOutputUSDPerMTok != 15 {
+		t.Fatalf("overrides: %+v", cfg)
+	}
+
+	t.Setenv("OOS_CHAT_PROVIDER", "openai")
+	if got := Load().ChatProvider; got != "anthropic" {
+		t.Fatalf("unknown provider must default to anthropic, got %q", got)
+	}
+}

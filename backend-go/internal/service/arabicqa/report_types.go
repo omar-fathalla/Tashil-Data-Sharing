@@ -194,26 +194,26 @@ func (e *QuotaExceededError) Error() string {
 
 // SavedReport is a private per-user report stored in Firestore.
 type SavedReport struct {
-	ID        string    `json:"id" firestore:"id"`
-	TenantID  string    `json:"tenant_id" firestore:"tenant_id"`
-	UserID    string    `json:"user_id" firestore:"user_id"`
-	TitleAR   string    `json:"title_ar" firestore:"title_ar"`
-	Question  string    `json:"question" firestore:"question"`
-	Mode      SaveMode  `json:"mode" firestore:"mode"` // snapshot | rerun
-	Pinned    bool      `json:"pinned" firestore:"pinned"`
+	ID        string     `json:"id" firestore:"id"`
+	TenantID  string     `json:"tenant_id" firestore:"tenant_id"`
+	UserID    string     `json:"user_id" firestore:"user_id"`
+	TitleAR   string     `json:"title_ar" firestore:"title_ar"`
+	Question  string     `json:"question" firestore:"question"`
+	Mode      SaveMode   `json:"mode" firestore:"mode"` // snapshot | rerun
+	Pinned    bool       `json:"pinned" firestore:"pinned"`
 	PinnedAt  *time.Time `json:"pinned_at,omitempty" firestore:"pinned_at,omitempty"`
-	Snapshot  *Report   `json:"snapshot,omitempty" firestore:"snapshot,omitempty"`
-	CreatedAt time.Time `json:"created_at" firestore:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" firestore:"updated_at"`
-	LastRunAt time.Time `json:"last_run_at" firestore:"last_run_at"`
+	Snapshot  *Report    `json:"snapshot,omitempty" firestore:"snapshot,omitempty"`
+	CreatedAt time.Time  `json:"created_at" firestore:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at" firestore:"updated_at"`
+	LastRunAt time.Time  `json:"last_run_at" firestore:"last_run_at"`
 }
 
 // SavedReportPatch carries partial updates for rename, pin/unpin, mode toggle, or snapshot refresh.
 type SavedReportPatch struct {
-	TitleAR  *string
-	Pinned   *bool
-	Mode     *SaveMode
-	Snapshot *Report
+	TitleAR   *string
+	Pinned    *bool
+	Mode      *SaveMode
+	Snapshot  *Report
 	LastRunAt *time.Time
 }
 
@@ -227,6 +227,11 @@ type QuestionLogEntry struct {
 	Status           string    `json:"status" firestore:"status"`
 	ToolsUsed        []string  `json:"tools_used" firestore:"tools_used"`
 	ModelUsed        string    `json:"model_used" firestore:"model_used"`
+	Provider         string    `json:"provider,omitempty" firestore:"provider"`
+	AICalls          int       `json:"ai_calls,omitempty" firestore:"ai_calls"`
+	InputTokens      int64     `json:"input_tokens,omitempty" firestore:"input_tokens"`
+	OutputTokens     int64     `json:"output_tokens,omitempty" firestore:"output_tokens"`
+	CostMicroUSD     int64     `json:"cost_micro_usd,omitempty" firestore:"cost_micro_usd"`
 	BytesProcessed   int64     `json:"bytes_processed" firestore:"bytes_processed"`
 	DurationMs       int64     `json:"duration_ms" firestore:"duration_ms"`
 	CreatedAt        time.Time `json:"created_at" firestore:"created_at"`
@@ -237,6 +242,10 @@ var (
 	ErrSavedReportNotFound = errors.New("التقرير المحفوظ غير موجود")
 	// ErrSavedReportTooLarge guards Firestore's 1 MiB document size limit.
 	ErrSavedReportTooLarge = errors.New("حجم التقرير يتجاوز الحد المسموح للحفظ")
+	// ErrDataServiceUnavailable means every BigQuery tool call for a question failed, so no report can be
+	// built. It must not be presented as "insufficient data". The text deliberately avoids
+	// "غير متاحة حاليًا", which the web client treats as "chat switched off".
+	ErrDataServiceUnavailable = errors.New("تعذّر الوصول إلى مستودع البيانات مؤقتًا، لذلك لم يُنشأ تقرير. يرجى المحاولة مرة أخرى بعد قليل.")
 )
 
 // ChatStore persists per-user daily caps, PII-free question logs, and private saved reports.

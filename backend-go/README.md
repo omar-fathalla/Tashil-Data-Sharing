@@ -38,6 +38,14 @@ High-throughput, low-latency multi-tenant backend service designed for Google Cl
 - `BIGQUERY_DATASET`: Dataset name (default: `tashil_analytics`)
 - `GEMINI_API_KEY`: API key for Gemini 3.8 Flash
 - `GEMINI_MODEL`: Model name (default: `gemini-3.8-flash`)
+- `OOS_CHAT_PROVIDER`: Model provider for the OOS data-chat: `anthropic` (default) or `gemini`. Gemini is also used automatically when `ANTHROPIC_API_KEY` is empty or the monthly Anthropic budget is spent.
+- `OOS_CHAT_MODEL`: Chat model (default for `anthropic`: `claude-sonnet-5-5`; with `OOS_CHAT_PROVIDER=gemini` it overrides `CHAT_GEMINI_MODEL`)
+- `ANTHROPIC_API_KEY`: Anthropic API key (Secret Manager secret of the same name, mounted by the deploy workflow)
+- `OOS_CHAT_FALLBACK_MODEL`: Optional second Claude model tried on 429/5xx/529/404
+- `OOS_CHAT_MAX_OUTPUT_TOKENS`: `max_tokens` on every Anthropic call (default: `1500`)
+- `OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION`: After a question's calls consume this many input tokens, the next call must produce the final report (default: `100000`)
+- `OOS_CHAT_MONTHLY_BUDGET_USD`: Estimated Anthropic spend ceiling per UTC month; when reached, questions are routed to Gemini (default: `180`)
+- `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK`: Prices used for the budget estimate (defaults: `3` / `15`)
 - `CHAT_GEMINI_MODEL`: Gemini model for OOS BigQuery data-chat (default: `gemini-3.8-flash`)
 - `CHAT_GEMINI_FALLBACK_MODEL`: Optional fallback Gemini model on 404/429/5xx (e.g., `gemini-3.5-flash`)
 - `CHAT_DAILY_QUESTION_CAP`: Per-user daily question cap in UTC (default: `50`)

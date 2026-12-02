@@ -65,6 +65,8 @@ func (f *fakeReader) GetSellInRecords(_ context.Context, tenantID string, filter
 }
 
 func seedFake() *fakeReader {
+	// Sell-In is scoped to the current month by default; seeding a fixed month breaks once it passes.
+	now := time.Now()
 	return &fakeReader{
 		kpisByTenant: map[string]*domain.ExecutiveKPIs{
 			"tenant-adeco": {
@@ -100,8 +102,8 @@ func seedFake() *fakeReader {
 		},
 		sellInByTenant: map[string][]domain.SellInRecord{
 			"tenant-adeco": {
-				{TenantID: "tenant-adeco", Year: 2026, MonthNum: 11, NetValueEGP: 15000, NetQtyCases: 100, TotalUnitsSupplied: 1200},
-				{TenantID: "tenant-adeco", Year: 2026, MonthNum: 11, NetValueEGP: 5000, NetQtyCases: 40, TotalUnitsSupplied: 400},
+				{TenantID: "tenant-adeco", Year: now.Year(), MonthNum: int(now.Month()), NetValueEGP: 15000, NetQtyCases: 100, TotalUnitsSupplied: 1200},
+				{TenantID: "tenant-adeco", Year: now.Year(), MonthNum: int(now.Month()), NetValueEGP: 5000, NetQtyCases: 40, TotalUnitsSupplied: 400},
 			},
 		},
 	}

@@ -1643,7 +1643,7 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 		if isMissingBQTableErr(err) {
 			return emptyToolResult(built, r.dataset, r.nowFn()), nil
 		}
-		return nil, fmt.Errorf("bigquery dry-run %s: %w", toolName, err)
+		return nil, fmt.Errorf("%w: dry-run %s: %w", ErrBigQueryExecution, toolName, err)
 	}
 	if estBytes > r.maxBytesPerQuery {
 		return nil, fmt.Errorf("%w: tool=%s estimated=%d max=%d", ErrDryRunBytesCapExceeded, toolName, estBytes, r.maxBytesPerQuery)
@@ -1654,7 +1654,7 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 		if isMissingBQTableErr(err) {
 			return emptyToolResult(built, r.dataset, r.nowFn()), nil
 		}
-		return nil, fmt.Errorf("bigquery query %s: %w", toolName, err)
+		return nil, fmt.Errorf("%w: query %s: %w", ErrBigQueryExecution, toolName, err)
 	}
 	if jobMeta.BytesProcessed == 0 {
 		jobMeta.BytesProcessed = estBytes

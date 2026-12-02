@@ -83,8 +83,8 @@ void main() {
     expect(find.byType(PricingComplianceScreen), findsOneWidget);
     expect(_sidebarNav('Pricing & Promos'), findsOneWidget);
 
-    // Control: OOS from Pricing still works (owner confirmed this path).
-    await _mouseTap(tester, _sidebarLabel('OOS Monitor'));
+    // Control: Ask-your-data from Pricing still works (owner confirmed this path).
+    await _mouseTap(tester, _sidebarLabel('اسأل بياناتك'));
     expect(find.byType(OOSDashboardScreen), findsOneWidget);
 
     await _mouseTap(tester, _sidebarLabel('Pricing & Promos'));

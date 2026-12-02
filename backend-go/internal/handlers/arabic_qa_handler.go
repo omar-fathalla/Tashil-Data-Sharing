@@ -104,6 +104,15 @@ func writeChatServiceError(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
+	// 502, not 503: the web chat client treats 503 on /oos-chat/* as "chat switched off" and hides the
+	// workspace, while 502 is shown as a retryable error with this message.
+	if errors.Is(err, arabicqa.ErrDataServiceUnavailable) {
+		writeJSON(w, http.StatusBadGateway, map[string]interface{}{
+			"error": arabicqa.ErrDataServiceUnavailable.Error(),
+			"code":  "data_source_unavailable",
+		})
+		return
+	}
 	writeErr(w, http.StatusBadRequest, err.Error())
 }
 

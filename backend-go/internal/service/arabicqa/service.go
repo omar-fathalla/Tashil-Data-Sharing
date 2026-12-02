@@ -41,6 +41,9 @@ type Service struct {
 	chatStore         ChatStore
 	dailyCap          int
 	nowFn             func() time.Time
+	chatProvider      string
+	anthropic         *AnthropicConfig
+	memLedger         memAIUsageLedger
 }
 
 // New builds an Arabic Q&A service. Empty apiKey → deterministic answers only.
@@ -88,6 +91,20 @@ func (s *Service) WithChatModels(primary, fallback string) *Service {
 		s.chatModel = p
 	}
 	s.chatFallbackModel = strings.TrimSpace(fallback)
+	return s
+}
+
+// WithChatProvider selects the model provider for OOS data-chat ("anthropic" or "gemini"; default gemini).
+func (s *Service) WithChatProvider(name string) *Service {
+	s.chatProvider = strings.ToLower(strings.TrimSpace(name))
+	return s
+}
+
+// WithAnthropic configures the Anthropic Messages API provider (key, model, token caps, monthly budget).
+// It is only used when WithChatProvider("anthropic") is set.
+func (s *Service) WithAnthropic(cfg AnthropicConfig) *Service {
+	c := cfg.withDefaults()
+	s.anthropic = &c
 	return s
 }
 

@@ -50,7 +50,7 @@ void main() {
     );
     expect(
       sections[0].items.map((item) => item.sidebarLabel),
-      ['Dashboard', 'OOS Monitor', 'Store Matrix'],
+      ['Dashboard', 'اسأل بياناتك', 'Store Matrix'],
     );
     expect(
       sections[1].items.map((item) => item.sidebarLabel),

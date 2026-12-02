@@ -306,8 +306,24 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// Browser tab / task-switcher title for the open page.
+  String get _documentTitle {
+    if (_unknownSlug == null && _selectedIndex == AppPageRoute.askDataIndex) {
+      return 'اسأل بياناتك | Tashil Data Sharing';
+    }
+    return 'Tashil Data Sharing';
+  }
+
   @override
   Widget build(BuildContext context) {
+    return Title(
+      title: _documentTitle,
+      color: Theme.of(context).colorScheme.primary,
+      child: _buildShell(context),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     // Shell direction is derived from the locale (see shellTextDirectionFor).
@@ -602,7 +618,7 @@ class _AppShellState extends State<AppShell> {
             } else if (idx == 2) {
               _selectPage(6); // Pricing & Promos
             } else if (idx == 3) {
-              _selectPage(4); // OOS Monitor
+              _selectPage(4); // Ask your data
             } else {
               _openMobileModulesSheet();
             }
@@ -635,9 +651,9 @@ class _AppShellState extends State<AppShell> {
               label: 'Pricing',
             ),
             const NavigationDestination(
-              icon: Icon(Icons.warning_amber_rounded),
-              selectedIcon: Icon(Icons.warning_amber_rounded),
-              label: 'OOS',
+              icon: Icon(Icons.auto_awesome_rounded),
+              selectedIcon: Icon(Icons.auto_awesome_rounded),
+              label: 'اسأل بياناتك',
             ),
             NavigationDestination(
               icon: Icon(

@@ -15,7 +15,11 @@ import (
 	"github.com/tashil/data-sharing/backend/internal/service/bqsink"
 )
 
-const maxQuestionRunes = 1000
+const (
+	maxQuestionRunes = 1000
+	// questionStatusDataUnavailable is the [oos-chat-question] status when no tool query succeeded.
+	questionStatusDataUnavailable = "data_unavailable"
+)
 
 // AskReportInput carries the verified caller scope and Arabic question.
 type AskReportInput struct {
@@ -33,14 +37,12 @@ type CreateSavedReportInput struct {
 	Report   *Report  `json:"report,omitempty"`
 }
 
+// effectiveChatModel is the model ID reported for questions that are not (yet) bound to a provider.
 func (s *Service) effectiveChatModel() string {
-	if m := strings.TrimSpace(s.chatModel); m != "" {
-		return m
+	if s.wantsAnthropic() {
+		return s.anthropic.Model
 	}
-	if m := strings.TrimSpace(s.model); m != "" {
-		return m
-	}
-	return DefaultChatModel
+	return s.geminiChatModel()
 }
 
 func (s *Service) effectiveDailyCap() int {
@@ -108,11 +110,12 @@ func (s *Service) ToolCatalog() []ToolCatalogItem {
 // AskReport executes the OOS data-chat pipeline:
 //  1. Validates tenant/user scope & enforces per-user daily question cap.
 //  2. Refuses write/DDL/free-SQL intents immediately.
-//  3. Runs Gemini function calling over the 11 vetted parameterized BigQuery tools (or deterministic mock).
+//  3. Runs model function calling (Anthropic Claude or Gemini, per OOS_CHAT_PROVIDER) over the 11 vetted parameterized BigQuery tools (or deterministic mock).
 //  4. Injects all numbers server-side in Western digits and attaches provenance sources.
 //  5. Emits PII-free question telemetry (user_id + redacted question only).
 func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, QuotaStatus, error) {
 	started := time.Now()
+	tally := &aiUsageTally{}
 	normTenant, err := canonicalChatTenant(in.TenantID)
 	if err != nil {
 		return nil, QuotaStatus{}, err
@@ -140,7 +143,7 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 	if err != nil {
 		var qErr *QuotaExceededError
 		if errors.As(err, &qErr) {
-			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, "quota_exceeded", s.effectiveChatModel(), nil, 0, started, now)
+			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, "quota_exceeded", s.effectiveChatModel(), nil, 0, started, now, tally)
 			return nil, qErr.Quota, qErr
 		}
 		return nil, QuotaStatus{}, fmt.Errorf("تعذّر التحقق من الحصة اليومية: %w", err)
@@ -177,25 +180,32 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 			ReadOnly:        true,
 			Quota:           &quota,
 		}
-		s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, string(rep.Status), rep.ModelUsed, nil, 0, started, now)
+		s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, string(rep.Status), rep.ModelUsed, nil, 0, started, now, tally)
 		return rep, quota, nil
 	}
 
 	factStore := NewFactStore()
 	var rep *Report
 
-	if !s.useMock || s.chatCaller != nil {
-		aiRep, aiErr := s.runGeminiReportLoop(ctx, normTenant, question, factStore, meta)
+	if provider := s.selectChatProvider(ctx, now); provider != nil {
+		meta.ModelUsed = provider.Model()
+		aiRep, aiErr := s.runChatReportLoop(ctx, provider, tally, normTenant, question, factStore, meta)
+		if errors.Is(aiErr, ErrDataServiceUnavailable) {
+			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now, tally)
+			return nil, quota, aiErr
+		}
 		if aiErr == nil && aiRep != nil {
 			rep = aiRep
+		} else if aiErr != nil {
+			log.Printf("[oos-chat-ai-fallback] tenant_id=%s report_id=%s err=%v", normTenant, reportID, aiErr)
 		}
 	}
 
 	if rep == nil {
 		if len(factStore.Sources()) == 0 {
 			if err := s.runDeterministicTools(ctx, normTenant, question, factStore); err != nil {
-				s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, "error", meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now)
-				return nil, quota, fmt.Errorf("تعذّر قراءة بيانات BigQuery: %w", err)
+				s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now, tally)
+				return nil, quota, fmt.Errorf("%w (deterministic fallback: %v)", ErrDataServiceUnavailable, err)
 			}
 		}
 		rep = BuildDeterministicReport(factStore, meta)
@@ -214,6 +224,7 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 		factStore.TotalBytesProcessed(),
 		started,
 		now,
+		tally,
 	)
 	return rep, quota, nil
 }
@@ -235,28 +246,37 @@ func detectMutatingOrRawSQLIntent(question string) (string, bool) {
 	return "", false
 }
 
-func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question string, factStore *FactStore, meta ReportMeta) (*Report, error) {
-	sysPrompt := buildChatSystemInstruction(meta.Now.Format("2006-01-02"))
+// runChatReportLoop drives the tool-calling conversation with the selected provider. Caps: at most
+// maxToolRoundsPerReport tool rounds and maxToolCallsPerReport tool calls, one repair turn, and (when the
+// provider sets one) a per-question input-token ceiling after which the next call must be the final report.
+func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, tally *aiUsageTally, tenantID, question string, factStore *FactStore, meta ReportMeta) (*Report, error) {
+	sysPrompt := buildChatSystemInstruction(meta.Now.Format("2006-01-02")) + provider.SystemSuffix()
 	decls := GeminiFunctionDeclarations()
-	userTurn, err := marshalUserTextContent(question)
+	inputCap := provider.MaxInputTokensPerQuestion()
+	userTurn, err := provider.UserText(question)
 	if err != nil {
 		return nil, err
 	}
 	contents := []json.RawMessage{userTurn}
 
-	modelUsed := meta.ModelUsed
+	modelUsed := provider.Model()
 	totalCalls := 0
+	failedCalls := 0
+	succeededCalls := 0
 	var finalRawText string
 	nudgedToolCall := false
 
 	for round := 0; round <= maxToolRoundsPerReport; round++ {
 		allowTools := round < maxToolRoundsPerReport && totalCalls < maxToolCallsPerReport
+		if inputCap > 0 && tally.InputTokens >= inputCap {
+			allowTools = false
+		}
 		var turnDecls []map[string]interface{}
 		if allowTools {
 			turnDecls = decls
 		}
 
-		turnResp, err := s.invokeChatTurnWithFallback(ctx, ChatTurnRequest{
+		turnResp, err := provider.Turn(ctx, ChatTurnRequest{
 			Model:             modelUsed,
 			SystemInstruction: sysPrompt,
 			Contents:          contents,
@@ -266,6 +286,7 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 		if err != nil {
 			return nil, err
 		}
+		tally.add(provider.Name(), turnResp, turnResp.CostMicroUSD)
 		if turnResp.ModelUsed != "" {
 			modelUsed = turnResp.ModelUsed
 		}
@@ -278,7 +299,7 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 					break
 				}
 				nudgedToolCall = true
-				nudgeMsg, _ := marshalUserTextContent("يجب استدعاء أداة استعلام واحدة على الأقل من أدوات BigQuery المعتمدة قبل إصدار التقرير، أو اضبط status على refused إذا كان الطلب خارج النطاق.")
+				nudgeMsg, _ := provider.UserText("يجب استدعاء أداة استعلام واحدة على الأقل من أدوات BigQuery المعتمدة قبل إصدار التقرير، أو اضبط status على refused إذا كان الطلب خارج النطاق.")
 				contents = append(contents, nudgeMsg)
 				continue
 			}
@@ -295,6 +316,7 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 			totalCalls++
 			spec, ok := findToolSpec(fc.Name)
 			if !ok {
+				logToolError(tenantID, fc.Name, provider.Name(), errors.New("tool is not in the allowlisted tool catalog"))
 				responses = append(responses, map[string]interface{}{
 					"error": fmt.Sprintf("tool %q is not in the allowlisted tool catalog", fc.Name),
 				})
@@ -302,20 +324,27 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 			}
 			execRes, execErr := s.toolRunner.ExecuteTool(ctx, tenantID, spec.Name, fc.Args)
 			if execErr != nil {
-				responses = append(responses, map[string]interface{}{
-					"error": fmt.Sprintf("query failed: %v", execErr),
-				})
+				failedCalls++
+				logToolError(tenantID, spec.Name, provider.Name(), execErr)
+				responses = append(responses, toolErrorResponseForModel(execErr))
 				continue
 			}
+			succeededCalls++
 			sanitizedPayload := factStore.RegisterToolExecution(execRes)
 			responses = append(responses, sanitizedPayload)
 		}
 
-		fnTurn, err := marshalFunctionResponsesContent(callsToRun, responses)
+		fnTurn, err := provider.ToolResults(callsToRun, responses)
 		if err != nil {
 			return nil, err
 		}
 		contents = append(contents, fnTurn)
+	}
+
+	// Whatever the model concluded, a report built without a single successful query would
+	// mislabel an outage as missing data.
+	if failedCalls > 0 && succeededCalls == 0 {
+		return nil, fmt.Errorf("%w (%d failed tool calls)", ErrDataServiceUnavailable, failedCalls)
 	}
 
 	meta.ModelUsed = modelUsed
@@ -330,15 +359,15 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 		parseErr = valErr
 	}
 
-	// Single constrained JSON repair turn so Gemini can fix formatting or raw-digit violations.
+	// Single constrained JSON repair turn so the model can fix formatting or raw-digit violations.
 	repairHint := fmt.Sprintf(
 		"فشل التحقق من مخطط JSON لسبب: %v.\nأعد إرسال كائن JSON الصالح فقط بدون أي أرقام خام في الحقول النصية (استخدم فقط المعرّفات المسجّلة مثل {{fact:f1}} و result_id الصحيح).",
 		parseErr,
 	)
-	repairUserMsg, _ := marshalUserTextContent(repairHint)
+	repairUserMsg, _ := provider.UserText(repairHint)
 	contents = append(contents, repairUserMsg)
 
-	repairResp, repErr := s.invokeChatTurnWithFallback(ctx, ChatTurnRequest{
+	repairResp, repErr := provider.Turn(ctx, ChatTurnRequest{
 		Model:             modelUsed,
 		SystemInstruction: sysPrompt,
 		Contents:          contents,
@@ -347,6 +376,7 @@ func (s *Service) runGeminiReportLoop(ctx context.Context, tenantID, question st
 	if repErr != nil {
 		return nil, parseErr
 	}
+	tally.add(provider.Name(), repairResp, repairResp.CostMicroUSD)
 	if repairResp.ModelUsed != "" {
 		meta.ModelUsed = repairResp.ModelUsed
 	}
@@ -362,11 +392,34 @@ func (s *Service) runDeterministicTools(ctx context.Context, tenantID, question 
 	for _, call := range selected {
 		res, err := s.toolRunner.ExecuteTool(ctx, tenantID, call.Name, call.Args)
 		if err != nil {
+			logToolError(tenantID, call.Name, "deterministic", err)
 			return err
 		}
 		factStore.RegisterToolExecution(res)
 	}
 	return nil
+}
+
+// logToolError emits a structured line for every failed tool call; without it a BigQuery
+// failure is invisible because the question log only lists successful tools.
+func logToolError(tenantID, toolName, path string, err error) {
+	log.Printf("[oos-chat-tool-error] tenant_id=%s tool=%s path=%s bigquery=%t err=%v",
+		tenantID, toolName, path, errors.Is(err, ErrBigQueryExecution), err)
+}
+
+// toolErrorResponseForModel keeps raw BigQuery errors (project, principal, auth details) away from
+// Gemini and makes clear that an execution failure is not evidence of missing data. Argument and
+// guardrail errors are passed through so the model can correct its call.
+func toolErrorResponseForModel(err error) map[string]interface{} {
+	if errors.Is(err, ErrBigQueryExecution) {
+		return map[string]interface{}{
+			"error":   "tool_execution_failed",
+			"message": "تعذّر تنفيذ الاستعلام بسبب عطل تقني مؤقت. هذا لا يعني غياب البيانات ولا نقص الصلاحيات.",
+		}
+	}
+	return map[string]interface{}{
+		"error": fmt.Sprintf("query failed: %v", err),
+	}
 }
 
 func selectMockToolsForQuestion(question string) []GeminiFunctionCall {
@@ -415,7 +468,11 @@ func (s *Service) recordQuestionAudit(
 	toolsUsed []string,
 	bytesProcessed int64,
 	started, now time.Time,
+	usage *aiUsageTally,
 ) {
+	if usage == nil {
+		usage = &aiUsageTally{}
+	}
 	redactedQ := RedactQuestionPII(rawQuestion)
 	durationMs := time.Since(started).Milliseconds()
 	if toolsUsed == nil {
@@ -433,14 +490,24 @@ func (s *Service) recordQuestionAudit(
 		BytesProcessed:   bytesProcessed,
 		DurationMs:       durationMs,
 		CreatedAt:        now.UTC(),
+		Provider:         usage.Provider,
+		AICalls:          usage.Calls,
+		InputTokens:      usage.InputTokens,
+		OutputTokens:     usage.OutputTokens,
+		CostMicroUSD:     usage.CostMicroUSD,
 	}
 	// Structured Cloud Run log line — strictly NO email, name, or IP.
-	log.Printf("[oos-chat-question] tenant_id=%s user_id=%s report_id=%s status=%s model=%s tools=%s bytes=%d duration_ms=%d question=%q",
+	log.Printf("[oos-chat-question] tenant_id=%s user_id=%s report_id=%s status=%s model=%s provider=%s ai_calls=%d in=%d out=%d cost_usd=%.4f tools=%s bytes=%d duration_ms=%d question=%q",
 		entry.TenantID,
 		entry.UserID,
 		entry.ReportID,
 		entry.Status,
 		entry.ModelUsed,
+		entry.Provider,
+		entry.AICalls,
+		entry.InputTokens,
+		entry.OutputTokens,
+		float64(entry.CostMicroUSD)/1e6,
 		strings.Join(entry.ToolsUsed, ","),
 		entry.BytesProcessed,
 		entry.DurationMs,

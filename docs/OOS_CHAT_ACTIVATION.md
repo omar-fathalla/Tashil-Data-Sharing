@@ -3,9 +3,10 @@
 **Status: PREPARED, NOT APPLIED.** Nothing in this document has been run, and no PR changes Cloud Run or IAM.
 Every command below needs the owner's explicit approval and is run by the owner (or by an agent after approval).
 
-Until activation, `CHAT_BQ_ENABLED` is off in production. The web page at `/{tenant}/oos` then shows the calm
+Until activation, `CHAT_BQ_ENABLED` is off in production. The web page at `/{tenant}/ask-data` then shows the calm
 "الخدمة غير مفعّلة بعد" state (the chat routes answer 404/501/503, or 400 with an "unavailable" message) and
-nothing else on the page is affected.
+nothing else on the page is affected. The page is called "اسأل بياناتك"; the old URL `/{tenant}/oos` still
+opens it and is rewritten to `/{tenant}/ask-data`.
 
 ## What gets activated
 
@@ -61,6 +62,30 @@ The `GEMINI_API_KEY` secret is already used by the existing Arabic Q&A, so the r
 Confirm it is mounted before enabling: `gcloud run services describe ... --format='yaml(spec.template.spec.containers[0].env)'`
 must list `GEMINI_API_KEY` from Secret Manager.
 
+### 1b. Model provider: Anthropic Claude (default) with Gemini fallback
+
+The chat uses the Anthropic Messages API with tool use (same 11 fixed tools, SQL validator, tenant scoping, read-only).
+`.github/workflows/deploy.yml` mounts `ANTHROPIC_API_KEY` (Secret Manager) next to `GEMINI_API_KEY`
+(`--update-secrets` only adds or updates the listed secrets; others are kept).
+
+| Env var | Default | Purpose |
+| --- | --- | --- |
+| `OOS_CHAT_PROVIDER` | `anthropic` | `anthropic` or `gemini` (rollback switch: set `gemini`, no redeploy of code needed) |
+| `OOS_CHAT_MODEL` | `claude-sonnet-5-5` | Claude model ID (shown in the UI footer) |
+| `OOS_CHAT_MAX_OUTPUT_TOKENS` | `1500` | `max_tokens` per call |
+| `OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION` | `100000` | after this many input tokens the next call is forced to be the final report |
+| `OOS_CHAT_MONTHLY_BUDGET_USD` | `180` | estimated monthly ceiling; reaching it routes questions to Gemini |
+| `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK` | `3` / `15` | prices for the estimate; verify against the model's published rates |
+
+Spend controls, in order: 50 questions/day/user, at most 3 tool rounds and 6 tool calls and one repair turn per question
+(so at most 5 model calls), `max_tokens`, the per-question input-token ceiling, and the monthly ledger
+(Firestore `oos_chat_ai_usage/<YYYY-MM>`, estimated from reported token usage, fails closed if unreadable).
+Set a spend limit in the Anthropic console as the authoritative backstop; the ledger is an estimate.
+
+Log lines (Cloud Run): `[oos-chat-ai-call] provider=anthropic model=... in=... out=... stop=...` per model call,
+`[oos-chat-question] ... provider=... ai_calls=N in=... out=... cost_usd=...` per question,
+`[oos-chat-ai-budget] ...` for ledger totals and budget routing.
+
 ### 2. Allow the runtime SA to impersonate the chat SA (IAM change, owner approval)
 
 ```bash
@@ -96,9 +121,13 @@ curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: adeco" "$URL/api/v1
 # expect 200 {"quota":{"limit":50,"used":...,"remaining":...}}
 ```
 
-Then open `/adeco/oos` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
+Then open `/adeco/ask-data` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
 `المتبقي اليوم: N من 50`, and one real question should return a report. Check Cloud Run logs for
 `oos-chat` errors (permission denied on impersonation means step 2 has not propagated yet; wait a minute and retry).
+A healthy question logs `[oos-chat-question] ... status=ok tools=<tool names> bytes=<n>`. Every failed BigQuery tool
+call logs `[oos-chat-tool-error] tool=... bigquery=true err=...` with the real BigQuery error; when no tool call
+succeeds the question logs `status=data_unavailable` and the API returns 502 `data_source_unavailable` (the UI shows a
+retryable error, not "insufficient data").
 
 ### 5. Roll back (any time)
 
@@ -128,6 +157,7 @@ while a single instance is pinned.
 - Disabled backend: calm "الخدمة غير مفعّلة بعد" state with a "تحقق مرة أخرى" button.
 - Quota: chip in the header, warning at 5 or fewer, error and blocked composer at 0 (also on a 429 `daily_quota_exceeded`).
 - Report statuses: `ok`, `insufficient_data` (amber banner), `refused` (explanation banner). Only `ok` can be saved.
+- Data source failure (502 `data_source_unavailable`): inline error on the question with a retry button.
 - Saved reports are private per user (enforced by the backend). Snapshot keeps the figures; re-run asks again on fresh data
   and uses one question of the daily quota.
 - Layout: side panel from 840dp, bottom sheet below. Arabic RTL by default; the card has its own English toggle.

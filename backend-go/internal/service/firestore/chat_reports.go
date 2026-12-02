@@ -20,12 +20,17 @@ const (
 	savedReportsSubcol       = "saved_reports"
 	dailyUsageSubcol         = "daily_usage"
 	questionLogsCollection   = "oos_chat_question_logs"
+	aiUsageCollection        = "oos_chat_ai_usage"
 	maxSavedReportJSONBytes  = 800 * 1024 // 800 KiB safety margin under Firestore's 1 MiB doc cap
 )
 
-var _ arabicqa.ChatStore = (*Client)(nil)
+var (
+	_ arabicqa.ChatStore    = (*Client)(nil)
+	_ arabicqa.AIUsageStore = (*Client)(nil)
+)
 
 type chatMemoryState struct {
+	aiUsage map[string]int64
 	quotas  map[string]int
 	logs    []arabicqa.QuestionLogEntry
 	reports map[string]map[string]arabicqa.SavedReport
@@ -620,4 +625,58 @@ func (c *Client) DeleteSavedReport(ctx context.Context, tenantID, userID, report
 	}
 	delete(bucket, reportID)
 	return nil
+}
+
+// AddAIUsageMicroUSD atomically adds the estimated model cost (millionths of a USD) to the UTC month's
+// ledger document and returns the new month total.
+func (c *Client) AddAIUsageMicroUSD(ctx context.Context, monthUTC string, deltaMicroUSD int64) (int64, error) {
+	monthUTC = strings.TrimSpace(monthUTC)
+	if monthUTC == "" {
+		return 0, fmt.Errorf("month is required")
+	}
+	if c.fsClient != nil {
+		ref := c.fsClient.Collection(aiUsageCollection).Doc(monthUTC)
+		if _, err := ref.Set(ctx, map[string]interface{}{
+			"month":           monthUTC,
+			"spent_micro_usd": cloudFirestore.Increment(deltaMicroUSD),
+			"updated_at":      time.Now().UTC(),
+		}, cloudFirestore.MergeAll); err != nil {
+			return 0, fmt.Errorf("firestore add ai usage: %w", err)
+		}
+		return c.GetAIUsageMicroUSD(ctx, monthUTC)
+	}
+	c.chatMu.Lock()
+	defer c.chatMu.Unlock()
+	mem := c.ensureChatMemLocked()
+	if mem.aiUsage == nil {
+		mem.aiUsage = make(map[string]int64)
+	}
+	mem.aiUsage[monthUTC] += deltaMicroUSD
+	return mem.aiUsage[monthUTC], nil
+}
+
+// GetAIUsageMicroUSD returns the estimated model spend recorded for the UTC month (0 when none).
+func (c *Client) GetAIUsageMicroUSD(ctx context.Context, monthUTC string) (int64, error) {
+	monthUTC = strings.TrimSpace(monthUTC)
+	if monthUTC == "" {
+		return 0, fmt.Errorf("month is required")
+	}
+	if c.fsClient != nil {
+		snap, err := c.fsClient.Collection(aiUsageCollection).Doc(monthUTC).Get(ctx)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return 0, nil
+			}
+			return 0, fmt.Errorf("firestore get ai usage: %w", err)
+		}
+		v, err := snap.DataAt("spent_micro_usd")
+		if err != nil {
+			return 0, nil
+		}
+		n, _ := v.(int64)
+		return n, nil
+	}
+	c.chatMu.Lock()
+	defer c.chatMu.Unlock()
+	return c.ensureChatMemLocked().aiUsage[monthUTC], nil
 }
