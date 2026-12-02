@@ -11,7 +11,8 @@ import (
 
 // UnallocatedBranchName is the synthetic branch used when الاجمالى differs from the
 // sum of per-branch value columns. Permanent wide-format Sell-Out rule (any supplier/month).
-const UnallocatedBranchName = "غير موزع على فرع"
+// Analytics (store matrix) detects it with domain.IsUnallocatedStore.
+const UnallocatedBranchName = domain.UnallocatedBranchName
 
 const (
 	anomalyValueTotalGap     = "value_total_gap"

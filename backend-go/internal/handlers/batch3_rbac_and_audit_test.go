@@ -206,8 +206,7 @@ func TestChainKAMNDAProtectionAndFieldSupervisorScoping(t *testing.T) {
 	recStores := httptest.NewRecorder()
 	analyticsHandler.HandleStoreMatrix(recStores, reqStores)
 
-	var kamStores []domain.StoreBenchmarkItem
-	_ = json.NewDecoder(recStores.Body).Decode(&kamStores)
+	kamStores := decodeStoreMatrixStores(t, recStores)
 	if len(kamStores) == 0 {
 		t.Fatalf("expected carrefour stores for KAM, got 0")
 	}
@@ -248,8 +247,7 @@ func TestChainKAMNDAProtectionAndFieldSupervisorScoping(t *testing.T) {
 	recSupStores := httptest.NewRecorder()
 	analyticsHandler.HandleStoreMatrix(recSupStores, reqSupStores)
 
-	var supStores []domain.StoreBenchmarkItem
-	_ = json.NewDecoder(recSupStores.Body).Decode(&supStores)
+	supStores := decodeStoreMatrixStores(t, recSupStores)
 	if len(supStores) == 0 {
 		t.Fatalf("expected East Alexandria stores for Field Supervisor, got 0")
 	}

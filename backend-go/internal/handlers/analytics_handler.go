@@ -365,7 +365,27 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
+// parseOptionalInt reads an optional integer query value ("" → 0).
+func parseOptionalInt(raw string) (int, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, true
+	}
+	v, err := strconv.Atoi(raw)
+	return v, err == nil
+}
+
+func writeStoreMatrixBadRequest(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
 // HandleStoreMatrix serves GET /api/v1/analytics/store-matrix.
+//
+// Response: {stores, unallocated, period, total, chains, tiers, tier_rule}
+// (domain.StoreMatrixResult). year=latest picks the latest year with data; an
+// absent year means all years.
 func (h *AnalyticsHandler) HandleStoreMatrix(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := middleware.EnforceTenantRLS(r)
 	if err != nil {
@@ -374,40 +394,64 @@ func (h *AnalyticsHandler) HandleStoreMatrix(w http.ResponseWriter, r *http.Requ
 	}
 
 	q := r.URL.Query()
-	yr, _ := strconv.Atoi(q.Get("year"))
-	mo, _ := strconv.Atoi(q.Get("month"))
+	latest := strings.EqualFold(strings.TrimSpace(q.Get("year")), "latest")
+	yr := 0
+	if !latest {
+		v, ok := parseOptionalInt(q.Get("year"))
+		if !ok {
+			writeStoreMatrixBadRequest(w, "السنة غير صحيحة")
+			return
+		}
+		yr = v
+	}
+	mo, ok := parseOptionalInt(q.Get("month"))
+	if !ok {
+		writeStoreMatrixBadRequest(w, "الشهر غير صحيح")
+		return
+	}
+	sm, ok := parseOptionalInt(q.Get("same_months_as"))
+	if !ok {
+		writeStoreMatrixBadRequest(w, "سنة المقارنة غير صحيحة")
+		return
+	}
+	startDate := strings.TrimSpace(q.Get("start_date"))
+	endDate := strings.TrimSpace(q.Get("end_date"))
+	if err := domain.ValidateStoreMatrixPeriod(yr, mo, sm, startDate, endDate); err != nil {
+		writeStoreMatrixBadRequest(w, err.Error())
+		return
+	}
 
 	filter := bigquery.StoreMatrixFilter{
-		Region:        q.Get("region"),
-		Tier:          q.Get("tier"),
-		RetailerChain: q.Get("chain"),
-		Brand:         strings.TrimSpace(q.Get("brand")),
-		Year:          yr,
-		Month:         mo,
-		StartDate:     q.Get("start_date"),
-		EndDate:       q.Get("end_date"),
-	}
-	if sm, err := strconv.Atoi(q.Get("same_months_as")); err == nil && sm > 0 {
-		filter.SameMonthsAsYear = sm
+		Region:           q.Get("region"),
+		Tier:             q.Get("tier"),
+		RetailerChain:    q.Get("chain"),
+		Brand:            strings.TrimSpace(q.Get("brand")),
+		Year:             yr,
+		Month:            mo,
+		StartDate:        startDate,
+		EndDate:          endDate,
+		SameMonthsAsYear: sm,
+		LatestYear:       latest,
 	}
 
 	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
 		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
 			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
+			filter.ScopeChain = filter.RetailerChain
 		}
 		if claims.Role == domain.RoleFieldSupervisor && strings.TrimSpace(claims.AssignedRegion) != "" {
 			filter.Region = strings.TrimSpace(claims.AssignedRegion)
 		}
 	}
 
-	stores, err := h.bqRepo.GetStoreBenchmarkMatrix(r.Context(), tenantID, filter)
+	res, err := h.bqRepo.GetStoreMatrix(r.Context(), tenantID, filter)
 	if err != nil {
 		http.Error(w, `{"error":"failed to compute store matrix"}`, http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(stores)
+	_ = json.NewEncoder(w).Encode(res)
 }
 
 // HandleStoreMatrixMatchedMonths serves GET /api/v1/analytics/store-matrix/matched-months.

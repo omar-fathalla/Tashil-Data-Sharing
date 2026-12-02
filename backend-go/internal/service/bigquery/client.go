@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
+	"github.com/tashil/data-sharing/backend/internal/service/branchnorm"
 	"github.com/tashil/data-sharing/backend/internal/service/sharetarget"
 	"github.com/tashil/data-sharing/backend/internal/service/targetalloc"
 )
@@ -47,6 +48,7 @@ type Repository interface {
 	GetChainShares(ctx context.Context, tenantID, period string, dateRange ...string) ([]domain.ChainShareSummary, error)
 	GetDailyTrends(ctx context.Context, tenantID, period string, dateRange ...string) ([]domain.DailyTrendPoint, error)
 	GetStoreBenchmarkMatrix(ctx context.Context, tenantID string, filter StoreMatrixFilter) ([]domain.StoreBenchmarkItem, error)
+	GetStoreMatrix(ctx context.Context, tenantID string, filter StoreMatrixFilter) (*domain.StoreMatrixResult, error)
 	MatchedYoYMonths(ctx context.Context, tenantID, chain string, year, compYear int) ([]int, error)
 	GetPricingCompliance(ctx context.Context, tenantID string, filter PricingComplianceFilter) ([]domain.PricingComplianceItem, error)
 	GetMonthlyPriceElasticity(ctx context.Context, tenantID string, filter PricingComplianceFilter) ([]domain.MonthlyPriceElasticityPoint, domain.PriceElasticitySummary, error)
@@ -135,6 +137,10 @@ type StoreMatrixFilter struct {
 	// growth numerator only) with SameMonthsAsYear=previous, so a partial
 	// prior year (e.g. Jan-Apr) is never compared to a longer current span.
 	SameMonthsAsYear int
+	// LatestYear resolves Year to the latest year with own-brand Sell-Out data.
+	LatestYear bool
+	// ScopeChain limits every row and option to one chain (Chain KAM RLS).
+	ScopeChain string
 }
 
 // PricingComplianceFilter allows filtering pricing compliance items by chain, category, violation/promo status, search query, period, and pagination.
@@ -2773,33 +2779,120 @@ func intersectMonthSets(a, b map[string]bool) []int {
 	return out
 }
 
-// GetStoreBenchmarkMatrix aggregates store-level metrics, computes rank and tier, and applies query filters.
+// GetStoreBenchmarkMatrix returns the ranked branch rows of GetStoreMatrix. The
+// «غير موزع على فرع» bucket is not a branch and is not in the list.
 func (c *Client) GetStoreBenchmarkMatrix(ctx context.Context, tenantID string, filter StoreMatrixFilter) ([]domain.StoreBenchmarkItem, error) {
+	res, err := c.GetStoreMatrix(ctx, tenantID, filter)
+	if err != nil {
+		return nil, err
+	}
+	return res.Stores, nil
+}
+
+// yearMonthOf parses the YYYY-MM prefix of a transaction date.
+func yearMonthOf(date string) (year, month int, ok bool) {
+	if len(date) < 7 || date[4] != '-' {
+		return 0, 0, false
+	}
+	y, err1 := strconv.Atoi(date[:4])
+	m, err2 := strconv.Atoi(date[5:7])
+	if err1 != nil || err2 != nil || m < 1 || m > 12 {
+		return 0, 0, false
+	}
+	return y, m, true
+}
+
+// storeMatrixRegion prefers the branch catalog (branchnorm: governorate + city)
+// and only guesses from the store ID / name when the branch is not in it.
+func storeMatrixRegion(storeID, storeName string) string {
+	if r := branchnorm.Resolve(storeName); r.MatchKind != branchnorm.KindUnknown {
+		if region := regionFromGovernorate(r.Governorate, r.City); region != "" {
+			return region
+		}
+	}
+	return getStoreRegion(storeID, storeName)
+}
+
+func regionFromGovernorate(governorate, city string) string {
+	switch strings.TrimSpace(governorate) {
+	case "الإسكندرية", "الاسكندرية":
+		for _, west := range []string{"العجمي", "الدخيلة", "الأنفوشي", "المنشية", "هانوفيل"} {
+			if strings.Contains(city, west) {
+				return "غرب الإسكندرية"
+			}
+		}
+		return "شرق الإسكندرية"
+	case "الساحل الشمالي", "مرسى مطروح", "مطروح":
+		return "غرب الإسكندرية"
+	case "البحيرة", "الغربية", "دمياط":
+		return "الدلتا والبحيرة"
+	case "القاهرة", "الجيزة":
+		return "القاهرة الكبرى"
+	}
+	return ""
+}
+
+func isAllSentinel(v string) bool {
+	v = strings.TrimSpace(v)
+	return v == "" || v == "all" || v == "الكل"
+}
+
+// GetStoreMatrix aggregates own-brand Sell-Out per store for the period and filters.
+//
+//   - Tier: monthly average of the store's own-brand revenue (all brands) over the
+//     months of the period in which the store has data. Brand/chain filters do not
+//     change a store's tier.
+//   - Velocity: units / calendar days of those months (clipped to start/end date).
+//   - «غير موزع على فرع» rows are summed into Unallocated, never ranked or tiered.
+//   - Ranks are 1..n within the region/tier/chain filter (revenue desc, units desc, store ID).
+func (c *Client) GetStoreMatrix(ctx context.Context, tenantID string, filter StoreMatrixFilter) (*domain.StoreMatrixResult, error) {
 	c.ensureTenantSeeded(tenantID)
 
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	type storeAgg struct {
-		id      string
-		name    string
-		chain   string
-		revenue float64
-		units   int
-		daysMap map[string]bool
+	scopeKey := domain.CanonicalChainKey(filter.ScopeChain)
+	inScope := func(chain string) bool {
+		return scopeKey == "" || domain.CanonicalChainKey(chain) == scopeKey
 	}
-
-	storeMap := make(map[string]*storeAgg)
-
+	chainKey := domain.CanonicalChainKey(filter.RetailerChain)
 	chainOK := func(chain string) bool {
-		if filter.RetailerChain == "" || filter.RetailerChain == "all" || filter.RetailerChain == "الكل" {
-			return true
-		}
-		return strings.EqualFold(chain, filter.RetailerChain)
+		return inScope(chain) && (chainKey == "" || domain.CanonicalChainKey(chain) == chainKey)
 	}
 
-	// Same-months comparison: collect the "-MM" months present in the
-	// reference year (same tenant/chain scope) once, before aggregating.
+	years := map[int]bool{}
+	monthsByYear := map[int]map[int]bool{}
+	chainRaw := map[string]string{}
+	for _, r := range c.records {
+		if !matchTenant(r.TenantID, tenantID) || !isOwnRecord(r) || !inScope(r.RetailerChain) {
+			continue
+		}
+		y, m, ok := yearMonthOf(r.TransactionDate)
+		if !ok {
+			continue
+		}
+		years[y] = true
+		if monthsByYear[y] == nil {
+			monthsByYear[y] = map[int]bool{}
+		}
+		monthsByYear[y][m] = true
+		if k := domain.CanonicalChainKey(r.RetailerChain); k != "" {
+			if _, seen := chainRaw[k]; !seen {
+				chainRaw[k] = r.RetailerChain
+			}
+		}
+	}
+
+	year := filter.Year
+	if filter.LatestYear {
+		year = 0
+		for y := range years {
+			if y > year {
+				year = y
+			}
+		}
+	}
+
 	var sameMonths map[string]bool
 	if filter.SameMonthsAsYear > 0 && filter.Month == 0 {
 		sameMonths = c.ownMonthSetLocked(tenantID, filter.SameMonthsAsYear, chainOK)
@@ -2810,6 +2903,18 @@ func (c *Client) GetStoreBenchmarkMatrix(ctx context.Context, tenantID string, f
 		brandFilter = ""
 	}
 
+	type storeAgg struct {
+		id          string
+		name        string
+		chain       string
+		revenue     float64
+		units       int
+		tierRevenue float64
+		months      map[string]bool
+		matched     bool
+	}
+	storeMap := make(map[string]*storeAgg)
+
 	for _, r := range c.records {
 		if !matchTenant(r.TenantID, tenantID) || !isOwnRecord(r) {
 			continue // Row-Level Security & Tenant's own SKUs
@@ -2817,111 +2922,158 @@ func (c *Client) GetStoreBenchmarkMatrix(ctx context.Context, tenantID string, f
 		if !chainOK(r.RetailerChain) {
 			continue
 		}
-		if brandFilter != "" {
-			inferred := domain.InferBrandFromItemName(r.SKUName, r.Category)
-			if !domain.BrandLabelMatches(inferred, brandFilter) {
-				continue
-			}
-		}
 		if sameMonths != nil && (len(r.TransactionDate) < 7 || !sameMonths[r.TransactionDate[4:7]]) {
 			continue
 		}
-		// Period filtering (Year / Month / Date Range)
 		if filter.StartDate != "" && r.TransactionDate < filter.StartDate {
 			continue
 		}
 		if filter.EndDate != "" && r.TransactionDate > filter.EndDate {
 			continue
 		}
-		if filter.Year > 0 {
-			yStr := fmt.Sprintf("%04d", filter.Year)
-			if !strings.HasPrefix(r.TransactionDate, yStr) {
+		if year > 0 {
+			if !strings.HasPrefix(r.TransactionDate, fmt.Sprintf("%04d", year)) {
 				continue
 			}
-			if filter.Month > 0 {
-				ymStr := fmt.Sprintf("%04d-%02d", filter.Year, filter.Month)
-				if !strings.HasPrefix(r.TransactionDate, ymStr) {
-					continue
-				}
-			}
-		} else if filter.Month > 0 {
-			mStr := fmt.Sprintf("-%02d-", filter.Month)
-			if !strings.Contains(r.TransactionDate, mStr) {
+			if filter.Month > 0 && !strings.HasPrefix(r.TransactionDate, fmt.Sprintf("%04d-%02d", year, filter.Month)) {
 				continue
 			}
+		} else if filter.Month > 0 && !strings.Contains(r.TransactionDate, fmt.Sprintf("-%02d-", filter.Month)) {
+			continue
 		}
 
 		agg, exists := storeMap[r.StoreID]
 		if !exists {
 			agg = &storeAgg{
-				id:      r.StoreID,
-				name:    r.StoreName,
-				chain:   r.RetailerChain,
-				daysMap: make(map[string]bool),
+				id:     r.StoreID,
+				name:   r.StoreName,
+				chain:  r.RetailerChain,
+				months: make(map[string]bool),
 			}
 			storeMap[r.StoreID] = agg
 		}
+		agg.tierRevenue += r.NetRevenue
+		if len(r.TransactionDate) >= 7 {
+			agg.months[r.TransactionDate[:7]] = true
+		}
+		if brandFilter != "" {
+			inferred := domain.InferBrandFromItemName(r.SKUName, r.Category)
+			if !domain.BrandLabelMatches(inferred, brandFilter) {
+				continue
+			}
+		}
+		agg.matched = true
 		agg.revenue += r.NetRevenue
 		agg.units += r.QuantitySold
-		agg.daysMap[r.TransactionDate] = true
 	}
 
-	var allStores []domain.StoreBenchmarkItem
+	res := &domain.StoreMatrixResult{
+		Stores:      []domain.StoreBenchmarkItem{},
+		Unallocated: domain.StoreMatrixUnallocated{Items: []domain.StoreBenchmarkItem{}},
+		TierRule:    domain.StoreTierRule(),
+	}
+	periodMonths := map[string]bool{}
+	var unallocRevenue float64
+	var all []domain.StoreBenchmarkItem
 	for _, agg := range storeMap {
-		days := len(agg.daysMap)
-		if days <= 1 {
-			days = 30 // Monthly sheet represents 30 days of sales
+		if !agg.matched {
+			continue
 		}
-		velocity := float64(agg.units) / float64(days)
-		velocity = math.Round(velocity*10) / 10
-
-		region := getStoreRegion(agg.id, agg.name)
-		tier := domain.DetermineStoreTier(agg.revenue)
-
-		allStores = append(allStores, domain.StoreBenchmarkItem{
+		months := make([]string, 0, len(agg.months))
+		for m := range agg.months {
+			months = append(months, m)
+			periodMonths[m] = true
+		}
+		sort.Strings(months)
+		days := domain.CalendarDaysCovered(months, filter.StartDate, filter.EndDate)
+		monthlyAvg := domain.MonthlyAverage(agg.tierRevenue, len(months))
+		item := domain.StoreBenchmarkItem{
 			StoreID:             agg.id,
 			StoreName:           agg.name,
-			RetailerChain:       agg.chain,
-			Region:              region,
-			Tier:                tier,
+			RetailerChain:       domain.CanonicalChainKey(agg.chain),
+			RetailerChainName:   domain.ArabicChainLabel(getRetailChainDisplayName(agg.chain)),
 			TotalRevenue:        math.Round(agg.revenue*100) / 100,
 			TotalUnits:          agg.units,
-			VelocityUnitsPerDay: velocity,
-		})
+			VelocityUnitsPerDay: domain.VelocityPerDay(agg.units, days),
+			MonthlyAvgRevenue:   math.Round(monthlyAvg*100) / 100,
+			MonthsWithData:      len(months),
+			DaysCovered:         days,
+		}
+		if domain.IsUnallocatedStore(agg.id, agg.name) {
+			unallocRevenue += agg.revenue
+			res.Unallocated.TotalUnits += agg.units
+			res.Unallocated.Items = append(res.Unallocated.Items, item)
+			continue
+		}
+		item.Region = storeMatrixRegion(agg.id, agg.name)
+		item.Tier = domain.DetermineStoreTier(monthlyAvg)
+		all = append(all, item)
 	}
-
-	// Sort by total revenue descending
-	sort.Slice(allStores, func(i, j int) bool {
-		return allStores[i].TotalRevenue > allStores[j].TotalRevenue
+	res.Unallocated.TotalRevenue = math.Round(unallocRevenue*100) / 100
+	sort.Slice(res.Unallocated.Items, func(i, j int) bool {
+		return res.Unallocated.Items[i].StoreID < res.Unallocated.Items[j].StoreID
 	})
 
-	// Assign 1-based ranks
-	for i := range allStores {
-		allStores[i].Rank = i + 1
+	inRegion := all[:0:0]
+	for _, s := range all {
+		if !isAllSentinel(filter.Region) && s.Region != strings.TrimSpace(filter.Region) {
+			continue
+		}
+		inRegion = append(inRegion, s)
+	}
+	res.Tiers = domain.SummarizeTiers(inRegion)
+	for _, s := range inRegion {
+		if !isAllSentinel(filter.Tier) && !strings.EqualFold(s.Tier, strings.TrimSpace(filter.Tier)) {
+			continue
+		}
+		res.Stores = append(res.Stores, s)
+	}
+	domain.RankStores(res.Stores)
+	res.Total = len(res.Stores)
+
+	res.Period = domain.StoreMatrixPeriod{
+		Year:            year,
+		Month:           filter.Month,
+		StartDate:       filter.StartDate,
+		EndDate:         filter.EndDate,
+		Months:          []string{},
+		AvailableYears:  []int{},
+		AvailableMonths: []int{},
+	}
+	for m := range periodMonths {
+		res.Period.Months = append(res.Period.Months, m)
+	}
+	sort.Strings(res.Period.Months)
+	availMonths := map[int]bool{}
+	for y, ms := range monthsByYear {
+		res.Period.AvailableYears = append(res.Period.AvailableYears, y)
+		if year == 0 || y == year {
+			for m := range ms {
+				availMonths[m] = true
+			}
+		}
+	}
+	sort.Ints(res.Period.AvailableYears)
+	for m := 1; m <= 12; m++ {
+		if availMonths[m] {
+			res.Period.AvailableMonths = append(res.Period.AvailableMonths, m)
+		}
 	}
 
-	// Apply query filters
-	var filtered []domain.StoreBenchmarkItem
-	for _, s := range allStores {
-		if filter.Region != "" && filter.Region != "all" && filter.Region != "الكل" {
-			if s.Region != filter.Region {
-				continue
-			}
-		}
-		if filter.Tier != "" && filter.Tier != "all" && filter.Tier != "الكل" {
-			if !strings.EqualFold(s.Tier, filter.Tier) {
-				continue
-			}
-		}
-		if filter.RetailerChain != "" && filter.RetailerChain != "all" && filter.RetailerChain != "الكل" {
-			if !strings.EqualFold(s.RetailerChain, filter.RetailerChain) {
-				continue
-			}
-		}
-		filtered = append(filtered, s)
+	res.Chains = make([]domain.StoreMatrixChainOption, 0, len(chainRaw))
+	for k, raw := range chainRaw {
+		res.Chains = append(res.Chains, domain.StoreMatrixChainOption{
+			Key:         k,
+			DisplayName: domain.ArabicChainLabel(getRetailChainDisplayName(raw)),
+		})
 	}
-
-	return filtered, nil
+	sort.Slice(res.Chains, func(i, j int) bool {
+		if res.Chains[i].DisplayName != res.Chains[j].DisplayName {
+			return res.Chains[i].DisplayName < res.Chains[j].DisplayName
+		}
+		return res.Chains[i].Key < res.Chains[j].Key
+	})
+	return res, nil
 }
 
 // GetPricingCompliance returns SKU compliance items filtered by tenant, chain, category, violation/promo status, search query, and optional pagination.
