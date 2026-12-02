@@ -99,6 +99,10 @@ curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: adeco" "$URL/api/v1
 Then open `/adeco/oos` in the web app: the "الخدمة غير مفعّلة بعد" state should be gone, the quota chip should show
 `المتبقي اليوم: N من 50`, and one real question should return a report. Check Cloud Run logs for
 `oos-chat` errors (permission denied on impersonation means step 2 has not propagated yet; wait a minute and retry).
+A healthy question logs `[oos-chat-question] ... status=ok tools=<tool names> bytes=<n>`. Every failed BigQuery tool
+call logs `[oos-chat-tool-error] tool=... bigquery=true err=...` with the real BigQuery error; when no tool call
+succeeds the question logs `status=data_unavailable` and the API returns 502 `data_source_unavailable` (the UI shows a
+retryable error, not "insufficient data").
 
 ### 5. Roll back (any time)
 
@@ -128,6 +132,7 @@ while a single instance is pinned.
 - Disabled backend: calm "الخدمة غير مفعّلة بعد" state with a "تحقق مرة أخرى" button.
 - Quota: chip in the header, warning at 5 or fewer, error and blocked composer at 0 (also on a 429 `daily_quota_exceeded`).
 - Report statuses: `ok`, `insufficient_data` (amber banner), `refused` (explanation banner). Only `ok` can be saved.
+- Data source failure (502 `data_source_unavailable`): inline error on the question with a retry button.
 - Saved reports are private per user (enforced by the backend). Snapshot keeps the figures; re-run asks again on fresh data
   and uses one question of the daily quota.
 - Layout: side panel from 840dp, bottom sheet below. Arabic RTL by default; the card has its own English toggle.
