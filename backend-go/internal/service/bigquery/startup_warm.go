@@ -30,8 +30,10 @@ func (c *Client) WarmCommonTenantAnalytics(ctx context.Context, tenants []string
 				log.Printf("WARN [startup-warm] executive KPIs tenant=%s period=%s: %v", tenant, period, err)
 			}
 		}
+		// The returns page opens on the latest year with data (no year parameter).
+		_, _ = c.GetSellInReturnsCached(ctx, tenant, SellInReturnsFilter{LatestYear: true})
 		for _, y := range years {
-			_ = c.GetSellInReturnsCached(ctx, tenant, SellInReturnsFilter{Year: y})
+			_, _ = c.GetSellInReturnsCached(ctx, tenant, SellInReturnsFilter{Year: y})
 		}
 	}
 	log.Printf("[startup-warm] tenants=%v years=%v done in %s", tenants, years, time.Since(start).Round(time.Millisecond))

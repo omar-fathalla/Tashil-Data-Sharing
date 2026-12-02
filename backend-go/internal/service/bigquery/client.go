@@ -183,8 +183,9 @@ type Client struct {
 	kpiCacheMu sync.RWMutex
 	kpiCache   map[string]*domain.ExecutiveKPIs
 
-	returnsCacheMu sync.RWMutex
-	returnsCache   map[string]sellInReturnsCacheEntry
+	returnsCacheMu    sync.RWMutex
+	returnsCache      map[string]sellInReturnsCacheEntry
+	returnsCacheOrder []string // insertion order, for eviction (sellin_returns_cache.go)
 
 	// Per-chain discount profiles (chain_discounts.go) and precomputed analytics (analytics_precompute.go).
 	chainDisc  chainDiscountStore
@@ -207,6 +208,7 @@ func (c *Client) invalidateKPICache() {
 	c.kpiCacheMu.Unlock()
 	c.returnsCacheMu.Lock()
 	c.returnsCache = make(map[string]sellInReturnsCacheEntry)
+	c.returnsCacheOrder = nil
 	c.returnsCacheMu.Unlock()
 }
 

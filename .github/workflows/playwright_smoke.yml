@@ -5,7 +5,9 @@ name: Playwright Semantics Smoke
 # NEVER macos-latest / larger / paid runners.
 #
 # Prefer leaving CI_HOSTED_RUNNER unset while public. Fork PRs refuse self-hosted.
-# wait-ci-flutter still yields to same-SHA Flutter before smoke starts.
+# wait-ci-flutter yields to same-SHA Flutter only on self-hosted runners (shared
+# machine). On GitHub-hosted ubuntu each job has its own VM, so the yield is skipped:
+# it could only add latency/flakiness (PR #282: 40m timeout on a CI run lookup miss).
 
 #
 # No workflow-level paths-ignore: required check flutter-web-semantics-smoke always reports.
@@ -65,6 +67,7 @@ jobs:
               - 'scripts/pick_free_ports.py'
               - 'scripts/spa_http_server.py'
               - 'scripts/wait_ci_flutter_before_smoke.sh'
+              - 'scripts/wait_ci_flutter_before_smoke_test.sh'
               - 'scripts/wait_mac_heavy_free.sh'
               - '.github/workflows/**'
 
@@ -101,8 +104,11 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == 'true'
-      - name: Yield to CI test-flutter on this SHA
+      - name: Unit-test wait gate script (mocked gh)
         if: steps.want.outputs.run == 'true'
+        run: bash scripts/wait_ci_flutter_before_smoke_test.sh
+      - name: Yield to CI test-flutter on this SHA
+        if: steps.want.outputs.run == 'true' && runner.environment == 'self-hosted'
         env:
           GH_TOKEN: ${{ github.token }}
           WAIT_CI_FLUTTER_DEADLINE_MIN: "40"

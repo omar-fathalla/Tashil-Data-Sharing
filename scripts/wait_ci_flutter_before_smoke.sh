@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Yield smoke until CI test-flutter for this SHA is underway or done
-# (avoids thrashing the shared Mac with Flutter + Playwright at once).
+# Yield smoke until CI test-flutter for this SHA is underway or done.
+# Only meaningful on a shared self-hosted runner (Flutter + Playwright at once);
+# the workflow skips this step on GitHub-hosted runners (separate VMs).
 #
 # Waits until CI test-flutter for the PR *head* SHA is in_progress, terminal
 # success/failure/skipped, or absent after CI finished (path-filter skip).
@@ -17,6 +18,11 @@ SHA="${HEAD_SHA:-${GITHUB_SHA:?}}"
 # Job timeout is typically 45m — keep deadline ≤ job so we exit cleanly when possible.
 DEADLINE_MIN="${WAIT_CI_FLUTTER_DEADLINE_MIN:-40}"
 POLL_SEC="${WAIT_CI_FLUTTER_POLL_SEC:-30}"
+# CI tests starts together with this workflow on every PR/push (no workflow-level
+# path filter), so a run for the head SHA must appear within minutes. If it does not,
+# fail fast with the raw API responses instead of burning the whole deadline.
+NO_RUN_SEC="${WAIT_CI_FLUTTER_NO_RUN_SEC:-300}"
+CI_WORKFLOW_FILE="${WAIT_CI_FLUTTER_WORKFLOW_FILE:-ci.yml}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DIAG="${SCRIPT_DIR}/ci_mac_diag.sh"
 
@@ -30,7 +36,44 @@ echo "Waiting for CI tests / test-flutter on ${SHA} (deadline ${DEADLINE_MIN}m) 
 if [ -n "${GITHUB_SHA:-}" ] && [ "$SHA" != "$GITHUB_SHA" ]; then
   echo "Note: HEAD_SHA=${SHA:0:7} ≠ GITHUB_SHA=${GITHUB_SHA:0:7} (PR virtual merge) — polling head"
 fi
+
+# Set RUN_JSON to a JSON array of {databaseId,status,conclusion} for CI workflow runs
+# on $SHA, newest first (global, not stdout: raw responses must survive for diagnostics). Primary: REST runs list filtered by head_sha and workflow path
+# (does not depend on `gh run list --workflow/--commit` resolution). Fallback: gh run list.
+RUN_JSON="[]"
+RAW_API=""
+RAW_LIST=""
+lookup_ci_runs() {
+  local found
+  RAW_API="$(gh api "repos/${REPO}/actions/runs?head_sha=${SHA}&per_page=100" 2>&1 || true)"
+  found="$(printf '%s' "$RAW_API" | jq -c --arg wf ".github/workflows/${CI_WORKFLOW_FILE}" '
+    [.workflow_runs[]?
+      | select((.path // "") | startswith($wf))
+      | {databaseId: .id, status: .status, conclusion: .conclusion}]
+  ' 2>/dev/null || true)"
+  if [ -n "$found" ] && [ "$found" != "[]" ]; then
+    RUN_JSON="$found"
+    return 0
+  fi
+  RAW_LIST="$(gh run list --repo "$REPO" --workflow "$CI_WORKFLOW_FILE" --commit "$SHA" \
+    --json databaseId,status,conclusion --limit 20 2>&1 || true)"
+  found="$(printf '%s' "$RAW_LIST" | jq -c 'if type == "array" then . else [] end' 2>/dev/null || true)"
+  RUN_JSON="${found:-[]}"
+}
+
+dump_empty_lookup() {
+  echo "::group::Raw CI run lookup for ${SHA} (no ${CI_WORKFLOW_FILE} run found)"
+  echo "--- gh api repos/${REPO}/actions/runs?head_sha=${SHA} ---"
+  printf '%s\n' "$RAW_API" | head -c 4000
+  echo
+  echo "--- gh run list --workflow ${CI_WORKFLOW_FILE} --commit ${SHA} ---"
+  printf '%s\n' "$RAW_LIST" | head -c 2000
+  echo
+  echo "::endgroup::"
+}
+
 deadline=$((SECONDS + DEADLINE_MIN * 60))
+start_secs=$SECONDS
 poll_n=0
 
 while (( SECONDS < deadline )); do
@@ -43,12 +86,8 @@ while (( SECONDS < deadline )); do
     echo "wait-ci-flutter poll=${poll_n} epoch=$(date +%s) runner=${RUNNER_NAME:-local}"
   fi
 
-  run_json="$(gh run list \
-    --repo "$REPO" \
-    --workflow ci.yml \
-    --commit "$SHA" \
-    --json databaseId,status,conclusion \
-    --limit 20)"
+  lookup_ci_runs
+  run_json="$RUN_JSON"
 
   run_id="$(printf '%s' "$run_json" | jq -r '
     ([.[] | select(.status != "completed")] | .[0].databaseId)
@@ -57,6 +96,14 @@ while (( SECONDS < deadline )); do
   ')"
 
   if [ -z "$run_id" ]; then
+    if (( SECONDS - start_secs >= NO_RUN_SEC )); then
+      dump_empty_lookup
+      echo "::error::No '${CI_WORKFLOW_FILE}' run found for head ${SHA} after ${NO_RUN_SEC}s. CI tests should start with this workflow; check that CI ran on this SHA (Actions tab) and re-push/re-run if it did not."
+      exit 1
+    fi
+    if (( poll_n == 1 || poll_n % 10 == 0 )); then
+      dump_empty_lookup
+    fi
     echo "No CI tests run for ${SHA:0:7} yet; sleeping ${POLL_SEC}s"
     sleep "$POLL_SEC"
     continue

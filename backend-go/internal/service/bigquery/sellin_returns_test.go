@@ -36,7 +36,7 @@ func TestAggregateSellInReturns_MonthlyNettingAndNegativesKept(t *testing.T) {
 		t.Fatalf("net: got %v want 130", rep.KPIs.NetValueEGP)
 	}
 	wantPct := round2((60.0 / 190.0) * 100)
-	if math.Abs(rep.KPIs.ReturnPctOfGross-wantPct) > 0.01 {
+	if rep.KPIs.ReturnPctOfGross == nil || math.Abs(*rep.KPIs.ReturnPctOfGross-wantPct) > 0.01 {
 		t.Fatalf("return %%: got %v want %v", rep.KPIs.ReturnPctOfGross, wantPct)
 	}
 
@@ -82,13 +82,8 @@ func TestAggregateSellInReturns_MonthlyNettingAndNegativesKept(t *testing.T) {
 		t.Fatalf("monthly returns sum %v != yearly %v", sumRet, rep.KPIs.ReturnsValueEGP)
 	}
 
-	// Advisories / alerts intentionally empty (UI cards removed; JSON keys kept).
-	if len(rep.Advisories) != 0 || len(rep.Alerts) != 0 {
-		t.Fatalf("expected empty advisories/alerts, got advisories=%+v alerts=%+v", rep.Advisories, rep.Alerts)
-	}
-
-	if len(rep.FilterOptions.Branches) != 2 || len(rep.FilterOptions.ProductGroups) != 2 {
-		t.Fatalf("filter options: %+v", rep.FilterOptions)
+	if len(rep.BranchOptions) != 2 || len(rep.ProductGroups) != 2 {
+		t.Fatalf("filter options: branches=%+v groups=%+v", rep.BranchOptions, rep.ProductGroups)
 	}
 }
 
@@ -159,10 +154,6 @@ func TestAggregateSellInReturns_NetsByStableIdentityNotDisplayName(t *testing.T)
 	if len(rep.TopReturnedProducts) != 1 || rep.TopReturnedProducts[0].ProductCode != "FG-1" {
 		t.Fatalf("expected one top product FG-1, got %+v", rep.TopReturnedProducts)
 	}
-	if len(rep.Advisories) != 0 || len(rep.Alerts) != 0 {
-		t.Fatalf("advisories/alerts must stay empty: %+v / %+v", rep.Advisories, rep.Alerts)
-	}
-
 	// Barcode-only identity (no ItemCode) should also net across renamed names.
 	byBarcode := []domain.SellInRecord{
 		{Year: 2026, MonthNum: 2, CustomerName: "فرع ب", CustomerBranchCode: "b-b", ItemName: "قديم", Barcode: "6220001", NetValueEGP: 50, NetQtyCases: 5},
@@ -189,7 +180,7 @@ func TestIsSellInReturn(t *testing.T) {
 	}
 }
 
-func TestAggregateSellInReturns_TopProductsNoAlerts(t *testing.T) {
+func TestAggregateSellInReturns_TopProducts(t *testing.T) {
 	recs := []domain.SellInRecord{
 		// P1: heavy returns → top #1
 		{Year: 2026, MonthNum: 4, CustomerName: "فرع أ", CustomerBranchCode: "b-a", ItemName: "صنف ثقيل", ItemCode: "P1", ItemGroup: "مجموعة1", NetValueEGP: 100, NetQtyCases: 10},
@@ -210,33 +201,27 @@ func TestAggregateSellInReturns_TopProductsNoAlerts(t *testing.T) {
 	if top.Rank != 1 || top.ProductCode != "P1" || math.Abs(top.ReturnsValueEGP-20) > 0.01 {
 		t.Fatalf("top product: %+v", top)
 	}
-	if top.ShareOfReturns < 70 {
+	if top.ShareOfReturns == nil || *top.ShareOfReturns < 70 {
 		t.Fatalf("P1 should dominate share of returns: %+v", top)
 	}
 
 	// Overall return % for April: returns 25 / gross 300 ≈ 8.3%
-	if math.Abs(rep.KPIs.ReturnPctOfGross-round2(25.0/300.0*100)) > 0.05 {
+	if rep.KPIs.ReturnPctOfGross == nil || math.Abs(*rep.KPIs.ReturnPctOfGross-round2(25.0/300.0*100)) > 0.05 {
 		t.Fatalf("kpi return pct: %v", rep.KPIs.ReturnPctOfGross)
 	}
 	if rep.KPIs.MomChangePct == nil || *rep.KPIs.MomChangePct < 100 {
 		t.Fatalf("expected MoM spike on KPI, got %+v", rep.KPIs)
 	}
-	if len(rep.Alerts) != 0 || len(rep.Advisories) != 0 {
-		t.Fatalf("alerts/advisories must be empty (cards removed), got alerts=%+v advisories=%+v", rep.Alerts, rep.Advisories)
-	}
 }
 
-func TestAggregateSellInReturns_HighReturnPctNoAlertPayload(t *testing.T) {
+func TestAggregateSellInReturns_HighReturnPct(t *testing.T) {
 	recs := []domain.SellInRecord{
 		{Year: 2026, MonthNum: 1, CustomerName: "فرع أ", CustomerBranchCode: "b-a", ItemName: "صنف", ItemCode: "X1", NetValueEGP: 100, NetQtyCases: 10},
 		{Year: 2026, MonthNum: 1, CustomerName: "فرع أ", CustomerBranchCode: "b-a", ItemName: "صنف", ItemCode: "X1", NetValueEGP: -15, NetQtyCases: -2, TransactionType: "مرتجع (Return)"},
 	}
 	rep := AggregateSellInReturns(recs, SellInReturnsFilter{Year: 2026, Month: 1})
-	if math.Abs(rep.KPIs.ReturnPctOfGross-15) > 0.05 {
+	if rep.KPIs.ReturnPctOfGross == nil || math.Abs(*rep.KPIs.ReturnPctOfGross-15) > 0.05 {
 		t.Fatalf("expected 15%% return pct on KPI, got %v", rep.KPIs.ReturnPctOfGross)
-	}
-	if len(rep.Alerts) != 0 {
-		t.Fatalf("threshold alerts omitted from payload, got %+v", rep.Alerts)
 	}
 }
 

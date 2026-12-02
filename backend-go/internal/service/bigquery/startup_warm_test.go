@@ -36,8 +36,7 @@ func TestWarmCommonTenantAnalytics_FillsKPIAndReturnsCache(t *testing.T) {
 		t.Fatalf("expected warmed YTD/MTD kpiCache entries, got %d keys=%v", kpiHits, keys)
 	}
 
-	year := time.Now().Year()
-	key := sellInReturnsCacheKey("tenant-adeco", SellInReturnsFilter{Year: year})
+	key := sellInReturnsCacheKey("tenant-adeco", SellInReturnsFilter{LatestYear: true}, time.Now())
 	c.returnsCacheMu.RLock()
 	ent, ok := c.returnsCache[key]
 	ver := ent.version
@@ -60,18 +59,18 @@ func TestGetSellInReturnsCached_HitAfterWarm(t *testing.T) {
 	})
 
 	filter := SellInReturnsFilter{Year: 2026}
-	first := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
-	second := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
+	first, err1 := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
+	second, err2 := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
+	if err1 != nil || err2 != nil {
+		t.Fatalf("errors: %v / %v", err1, err2)
+	}
 	if first.KPIs.ReturnsValueEGP != 8 || second.KPIs.ReturnsValueEGP != 8 {
 		t.Fatalf("first=%v second=%v", first.KPIs.ReturnsValueEGP, second.KPIs.ReturnsValueEGP)
 	}
-	if len(first.Alerts) != 0 || len(first.Advisories) != 0 {
-		t.Fatalf("empty alerts/advisories required")
-	}
 
 	c.invalidateKPICache()
-	third := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
-	if third.KPIs.ReturnsValueEGP != 8 {
+	third, err := c.GetSellInReturnsCached(context.Background(), "tenant-adeco", filter)
+	if err != nil || third.KPIs.ReturnsValueEGP != 8 {
 		t.Fatalf("after invalidate: %v", third.KPIs.ReturnsValueEGP)
 	}
 }
