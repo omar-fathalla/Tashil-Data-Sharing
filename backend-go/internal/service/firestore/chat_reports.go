@@ -327,6 +327,49 @@ func (c *Client) RecordQuestionLog(ctx context.Context, entry arabicqa.QuestionL
 	return nil
 }
 
+// ListQuestionLogsBetween returns question logs with from <= created_at < to, newest first, capped at
+// limit (<=0 means 20000). It serves the Super Admin AI-usage page; it is not tenant scoped.
+func (c *Client) ListQuestionLogsBetween(ctx context.Context, from, to time.Time, limit int) ([]arabicqa.QuestionLogEntry, error) {
+	if limit <= 0 {
+		limit = 20000
+	}
+	if c.fsClient != nil {
+		it := c.fsClient.Collection(questionLogsCollection).
+			Where("created_at", ">=", from.UTC()).
+			Where("created_at", "<", to.UTC()).
+			OrderBy("created_at", cloudFirestore.Desc).
+			Limit(limit).
+			Documents(ctx)
+		defer it.Stop()
+		var out []arabicqa.QuestionLogEntry
+		for {
+			snap, err := it.Next()
+			if err == iterator.Done {
+				break
+			}
+			if err != nil {
+				return nil, fmt.Errorf("firestore list question logs: %w", err)
+			}
+			var e arabicqa.QuestionLogEntry
+			if err := snap.DataTo(&e); err == nil {
+				out = append(out, e)
+			}
+		}
+		return out, nil
+	}
+	c.chatMu.Lock()
+	defer c.chatMu.Unlock()
+	mem := c.ensureChatMemLocked()
+	var out []arabicqa.QuestionLogEntry
+	for i := len(mem.logs) - 1; i >= 0 && len(out) < limit; i-- {
+		e := mem.logs[i]
+		if !e.CreatedAt.Before(from) && e.CreatedAt.Before(to) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 // ListQuestionLogsForTest returns recorded question logs in mock/emulator tests.
 func (c *Client) ListQuestionLogsForTest(ctx context.Context, tenantID string) ([]arabicqa.QuestionLogEntry, error) {
 	slug := normalizeFirestoreTenantSlug(tenantID)

@@ -76,7 +76,8 @@ The chat uses the Anthropic Messages API with tool use (same 11 fixed tools, SQL
 | `OOS_CHAT_FINAL_MAX_OUTPUT_TOKENS` | `4096` | `max_tokens` on every call that can carry the final JSON report (after tool results, forced final turn, repair turn). A reply cut off here is salvaged up to its last complete element instead of discarded |
 | `OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION` | `100000` | after this many input tokens the next call is forced to be the final report |
 | `OOS_CHAT_MONTHLY_BUDGET_USD` | `180` | estimated monthly ceiling; reaching it routes questions to Gemini |
-| `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK` | `3` / `15` | prices for the estimate; verify against the model's published rates |
+| `OOS_CHAT_PRICE_INPUT_USD_PER_MTOK` / `OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK` | `2` / `10` | USD per million tokens for the estimate; defaults are Claude Sonnet 5.5 base rates (docs.anthropic.com pricing, checked 2026-12-02), set both when `OOS_CHAT_MODEL` is another model |
+| `OOS_CHAT_MONTHLY_CREDIT_USD` | `200` | the provider credit shown (and its remainder) on the Super Admin AI-usage page; display only |
 
 Spend controls, in order: 50 questions/day/user, at most 3 tool rounds and 6 tool calls and one repair turn per question
 (so at most 5 model calls), `max_tokens`, the per-question input-token ceiling, and the monthly ledger

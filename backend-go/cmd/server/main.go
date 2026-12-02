@@ -372,6 +372,20 @@ func main() {
 	mux.HandleFunc("GET /api/v1/portal/{slug}/meta", portalHandler.HandleGetPortalMeta)
 
 	// Super Admin Tenant Provisioning & Management Routes
+	{
+		aiUsageHandler := handlers.NewAIUsageHandler(fsRepo, handlers.AIUsageConfig{
+			MonthlyCreditUSD: cfg.ChatMonthlyCreditUSD,
+			SwitchBudgetUSD:  cfg.ChatMonthlyBudgetUSD,
+			Pricing: arabicqa.AIUsagePricing{
+				Provider:        arabicqa.ProviderAnthropic,
+				Model:           cfg.ChatModel,
+				InputUSDPerMTok: cfg.ChatInputUSDPerMTok,
+				OutUSDPerMTok:   cfg.ChatOutputUSDPerMTok,
+				SourceURL:       "https://docs.anthropic.com/en/docs/about-claude/pricing",
+			},
+		})
+		mux.HandleFunc("GET /api/v1/admin/ai-usage", aiUsageHandler.HandleGetAIUsage)
+	}
 	mux.HandleFunc("GET /api/v1/admin/tenants", adminHandler.HandleListTenants)
 	mux.HandleFunc("POST /api/v1/admin/tenants", adminHandler.HandleCreateTenant)
 	mux.HandleFunc("PUT /api/v1/admin/tenants/{id}", adminHandler.HandleUpdateTenant)

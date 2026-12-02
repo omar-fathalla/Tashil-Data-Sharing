@@ -186,9 +186,13 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 
 	factStore := NewFactStore()
 	var rep *Report
+	tally.Outcome = "ok"
 
 	if provider := s.selectChatProvider(ctx, now); provider != nil {
 		meta.ModelUsed = provider.Model()
+		if provider.Name() != ProviderAnthropic && s.wantsAnthropic() {
+			tally.Outcome = "fallback" // Anthropic skipped (monthly budget spent or ledger unreadable)
+		}
 		aiRep, aiErr := s.runChatReportLoop(ctx, provider, tally, normTenant, question, factStore, meta)
 		if aiErr != nil && !errors.Is(aiErr, ErrDataServiceUnavailable) && ctx.Err() == nil &&
 			provider.Name() == ProviderAnthropic && s.geminiUsable() {
@@ -201,6 +205,7 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 			retryRep, retryErr := s.runChatReportLoop(ctx, gemini, tally, normTenant, question, retryStore, retryMeta)
 			if retryErr == nil && retryRep != nil {
 				factStore, meta, aiRep, aiErr = retryStore, retryMeta, retryRep, nil
+				tally.Outcome = "fallback"
 			} else {
 				log.Printf("[oos-chat-ai-retry-failed] tenant_id=%s report_id=%s provider=%s err=%v", normTenant, reportID, ProviderGemini, retryErr)
 				if errors.Is(retryErr, ErrDataServiceUnavailable) {
@@ -210,6 +215,7 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 			}
 		}
 		if errors.Is(aiErr, ErrDataServiceUnavailable) {
+			tally.Outcome = "error"
 			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now, tally)
 			return nil, quota, aiErr
 		}
@@ -221,8 +227,10 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 	}
 
 	if rep == nil {
+		tally.Outcome = "fallback"
 		if len(factStore.Sources()) == 0 {
 			if err := s.runDeterministicTools(ctx, normTenant, question, factStore); err != nil {
+				tally.Outcome = "error"
 				s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now, tally)
 				return nil, quota, fmt.Errorf("%w (deterministic fallback: %v)", ErrDataServiceUnavailable, err)
 			}
@@ -489,6 +497,8 @@ func selectMockToolsForQuestion(question string) []GeminiFunctionCall {
 	}
 }
 
+const questionLogWriteTimeout = 2 * time.Second
+
 func (s *Service) recordQuestionAudit(
 	ctx context.Context,
 	tenantID, userID, reportID, rawQuestion, status, modelUsed string,
@@ -522,6 +532,7 @@ func (s *Service) recordQuestionAudit(
 		InputTokens:      usage.InputTokens,
 		OutputTokens:     usage.OutputTokens,
 		CostMicroUSD:     usage.CostMicroUSD,
+		Outcome:          usage.Outcome,
 	}
 	// Structured Cloud Run log line — strictly NO email, name, or IP.
 	log.Printf("[oos-chat-question] tenant_id=%s user_id=%s report_id=%s status=%s model=%s provider=%s ai_calls=%d in=%d out=%d cost_usd=%.4f tools=%s bytes=%d duration_ms=%d question=%q",
@@ -540,7 +551,11 @@ func (s *Service) recordQuestionAudit(
 		entry.DurationMs,
 		entry.QuestionRedacted,
 	)
-	if err := s.store().RecordQuestionLog(ctx, entry); err != nil {
+	// Best-effort and bounded: usage telemetry must neither fail nor noticeably slow the answer, and a
+	// client that already disconnected must not drop the record (detach from the request context).
+	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), questionLogWriteTimeout)
+	defer cancel()
+	if err := s.store().RecordQuestionLog(logCtx, entry); err != nil {
 		log.Printf("[oos-chat-question-store-warn] tenant_id=%s user_id=%s err=%v", tenantID, userID, err)
 	}
 }

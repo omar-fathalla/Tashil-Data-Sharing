@@ -101,7 +101,7 @@ func TestLoadOOSChatProviderDefaultsAndOverrides(t *testing.T) {
 	t.Setenv("OOS_CHAT_MONTHLY_BUDGET_USD", "150.5")
 	t.Setenv("OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK", "bogus")
 	cfg = Load()
-	if cfg.ChatModel != "claude-opus-5-5" || cfg.ChatMaxOutputTokens != 900 || cfg.ChatMonthlyBudgetUSD != 150.5 || cfg.ChatOutputUSDPerMTok != 15 {
+	if cfg.ChatModel != "claude-opus-5-5" || cfg.ChatMaxOutputTokens != 900 || cfg.ChatMonthlyBudgetUSD != 150.5 || cfg.ChatOutputUSDPerMTok != 10 {
 		t.Fatalf("overrides: %+v", cfg)
 	}
 
