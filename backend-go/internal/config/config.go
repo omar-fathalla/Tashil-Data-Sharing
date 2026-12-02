@@ -31,6 +31,7 @@ type Config struct {
 	ChatFinalMaxOutputTokens      int
 	ChatMaxInputTokensPerQuestion int64
 	ChatMonthlyBudgetUSD          float64
+	ChatMonthlyCreditUSD          float64
 	ChatInputUSDPerMTok           float64
 	ChatOutputUSDPerMTok          float64
 	ChatBQEnabled                 bool
@@ -137,8 +138,9 @@ func Load() *Config {
 		ChatFinalMaxOutputTokens:      getIntEnv("OOS_CHAT_FINAL_MAX_OUTPUT_TOKENS", 4096),
 		ChatMaxInputTokensPerQuestion: getInt64Env("OOS_CHAT_MAX_INPUT_TOKENS_PER_QUESTION", 100_000),
 		ChatMonthlyBudgetUSD:          getFloatEnv("OOS_CHAT_MONTHLY_BUDGET_USD", 180),
-		ChatInputUSDPerMTok:           getFloatEnv("OOS_CHAT_PRICE_INPUT_USD_PER_MTOK", 3),
-		ChatOutputUSDPerMTok:          getFloatEnv("OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK", 15),
+		ChatMonthlyCreditUSD:          getFloatEnv("OOS_CHAT_MONTHLY_CREDIT_USD", 200),
+		ChatInputUSDPerMTok:           getFloatEnv("OOS_CHAT_PRICE_INPUT_USD_PER_MTOK", 2),
+		ChatOutputUSDPerMTok:          getFloatEnv("OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK", 10),
 		ChatBQEnabled:                 chatBQEnabled,
 		ChatBQProjectID:               chatBQProject,
 		ChatBQDataset:                 chatBQDataset,

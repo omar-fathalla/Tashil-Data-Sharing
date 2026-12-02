@@ -196,7 +196,7 @@ func TestAnthropicToolLoopHappyPath(t *testing.T) {
 	if len(store.logs) != 1 || store.logs[0].Provider != ProviderAnthropic || store.logs[0].InputTokens != 3200 || store.logs[0].OutputTokens != 230 {
 		t.Fatalf("question log token fields wrong: %+v", store.logs)
 	}
-	wantCost := int64(3200*3 + 230*15)
+	wantCost := int64(3200*DefaultInputUSDPerMTok + 230*DefaultOutputUSDPerMTok)
 	spent, _ := svc.usageLedger().GetAIUsageMicroUSD(context.Background(), monthKeyUTC(time.Now()))
 	if spent != wantCost || store.logs[0].CostMicroUSD != wantCost {
 		t.Fatalf("ledger=%d logged=%d, want %d", spent, store.logs[0].CostMicroUSD, wantCost)
@@ -490,7 +490,7 @@ func TestAnthropicMonthlyBudgetRoutesToGeminiWhenExhausted(t *testing.T) {
 	})
 	gem := newGeminiCounter(t)
 	// $5 budget; one Anthropic question costs 2M input tokens = $6 at $3/MTok.
-	svc := newBothProvidersService(gem, an.srv.URL, "anthropic", AnthropicConfig{MonthlyBudgetUSD: 5}).
+	svc := newBothProvidersService(gem, an.srv.URL, "anthropic", AnthropicConfig{MonthlyBudgetUSD: 5, InputUSDPerMTok: 3, OutputUSDPerMTok: 15}).
 		WithClock(func() time.Time { return now })
 
 	first, err := askOOS(t, svc)

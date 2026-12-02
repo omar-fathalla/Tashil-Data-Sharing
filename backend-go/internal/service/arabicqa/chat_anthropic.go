@@ -29,10 +29,12 @@ const (
 	// DefaultMonthlyBudgetUSD is deliberately below the owner's $200/month credit to leave headroom for
 	// in-flight questions, estimate error, and anything else billed to the same key.
 	DefaultMonthlyBudgetUSD = 180.0
-	// Default prices (USD per million tokens) for the budget estimate. Override with
-	// OOS_CHAT_PRICE_INPUT_USD_PER_MTOK / OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK to match the model's real rates.
-	DefaultInputUSDPerMTok  = 3.0
-	DefaultOutputUSDPerMTok = 15.0
+	// Default prices (USD per million tokens) for the cost estimate: Claude Sonnet 5.5 base input/output
+	// rates from https://docs.anthropic.com/en/docs/about-claude/pricing (checked 2026-12-02). Override with
+	// OOS_CHAT_PRICE_INPUT_USD_PER_MTOK / OOS_CHAT_PRICE_OUTPUT_USD_PER_MTOK when OOS_CHAT_MODEL is another
+	// model. Prompt caching is not used, so cache read/write rates do not apply.
+	DefaultInputUSDPerMTok  = 2.0
+	DefaultOutputUSDPerMTok = 10.0
 
 	anthropicSystemSuffix = "\n\nحافظ على إيجاز التقرير لأن طول الرد محدود: بحد أقصى ثلاث ملاحظات (findings) وتوصيتان (recommendations) وجدولان ورسمان بيانيان، وملخص من فقرة قصيرة. الجداول والرسوم تُبنى على الخادم من result_id، لذا لا تكرر الصفوف في النص؛ اذكر أهم ١٠ إلى ٢٠ صفًا فقط في الجداول (columns) ولا تتجاوز ستة أعمدة. عند استدعاء الأدوات استخدم limit بين 10 و20. أرجع كائن JSON واحدًا فقط بدون أي نص أو Markdown قبله أو بعده."
 )

@@ -62,6 +62,8 @@ type aiUsageTally struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	// Outcome is recorded on the question log (see QuestionLogEntry.Outcome).
+	Outcome string
 }
 
 func (t *aiUsageTally) add(provider string, resp *ChatTurnResponse, costMicro int64) {

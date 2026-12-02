@@ -91,6 +91,11 @@ func NewAdminHandler(fsRepo firestore.Repository) *AdminHandler {
 
 // checkSuperAdminAccess uses the verified token claims only; no header can grant super admin.
 func (h *AdminHandler) checkSuperAdminAccess(r *http.Request) bool {
+	return requestIsSuperAdmin(r)
+}
+
+// requestIsSuperAdmin is the shared Super Admin gate for /api/v1/admin/* handlers.
+func requestIsSuperAdmin(r *http.Request) bool {
 	claims, ok := middleware.WriteClaims(r.Context())
 	if !ok || claims == nil {
 		return false
