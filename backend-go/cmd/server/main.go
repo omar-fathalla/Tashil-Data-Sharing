@@ -300,10 +300,28 @@ func main() {
 	sellInAssistHandler := handlers.NewSellInAssistHandler(sellInAssistSvc)
 	uploadHandler.WithSellInAssist(sellInAssistSvc)
 	// Phase C Arabic Q&A + OOS BigQuery data-chat reports — read-only, tenant-scoped. Own package; no Excel/ingest hot paths.
+	// OOS_CHAT_MODEL overrides the Gemini chat model only when Gemini is the selected provider.
+	geminiChatModel := cfg.ChatGeminiModel
+	if cfg.ChatProvider == "gemini" && cfg.ChatModel != "" {
+		geminiChatModel = cfg.ChatModel
+	}
 	arabicQASvc := arabicqa.New(bqRepo, cfg.GeminiAPIKey, cfg.GeminiModel, cfg.GeminiAPIKey == "").
 		WithChatStore(fsRepo).
-		WithChatModels(cfg.ChatGeminiModel, cfg.ChatGeminiFallbackModel).
-		WithDailyQuestionCap(cfg.ChatDailyQuestionCap)
+		WithChatModels(geminiChatModel, cfg.ChatGeminiFallbackModel).
+		WithDailyQuestionCap(cfg.ChatDailyQuestionCap).
+		WithChatProvider(cfg.ChatProvider)
+	if !cfg.UseMockServices {
+		arabicQASvc.WithAnthropic(arabicqa.AnthropicConfig{
+			APIKey:                    cfg.AnthropicAPIKey,
+			Model:                     cfg.ChatModel,
+			FallbackModel:             cfg.AnthropicFallbackModel,
+			MaxOutputTokens:           cfg.ChatMaxOutputTokens,
+			MaxInputTokensPerQuestion: cfg.ChatMaxInputTokensPerQuestion,
+			MonthlyBudgetUSD:          cfg.ChatMonthlyBudgetUSD,
+			InputUSDPerMTok:           cfg.ChatInputUSDPerMTok,
+			OutputUSDPerMTok:          cfg.ChatOutputUSDPerMTok,
+		})
+	}
 	if cfg.ChatBQEnabled {
 		chatBQCfg := arabicqa.ChatBQConfig{
 			ProjectID:        cfg.ChatBQProjectID,
@@ -320,8 +338,10 @@ func main() {
 			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg))
 		}
 	}
-	log.Printf("[oos-chat] model=%s fallback=%q daily_cap=%d bq_enabled=%v bq_dataset=%s bq_location=%s target_sa=%s impersonate_sa=%q",
-		cfg.ChatGeminiModel, cfg.ChatGeminiFallbackModel, cfg.ChatDailyQuestionCap, cfg.ChatBQEnabled, cfg.ChatBQDataset, cfg.ChatBQLocation, cfg.ChatServiceAccount, cfg.ChatBQImpersonateSA)
+	log.Printf("[oos-chat] provider=%s anthropic_model=%s anthropic_key_set=%v monthly_budget_usd=%.2f max_output_tokens=%d max_input_tokens_per_question=%d",
+		cfg.ChatProvider, cfg.ChatModel, cfg.AnthropicAPIKey != "" && !cfg.UseMockServices, cfg.ChatMonthlyBudgetUSD, cfg.ChatMaxOutputTokens, cfg.ChatMaxInputTokensPerQuestion)
+	log.Printf("[oos-chat] gemini_model=%s fallback=%q daily_cap=%d bq_enabled=%v bq_dataset=%s bq_location=%s target_sa=%s impersonate_sa=%q",
+		geminiChatModel, cfg.ChatGeminiFallbackModel, cfg.ChatDailyQuestionCap, cfg.ChatBQEnabled, cfg.ChatBQDataset, cfg.ChatBQLocation, cfg.ChatServiceAccount, cfg.ChatBQImpersonateSA)
 	arabicQAHandler := handlers.NewArabicQAHandler(arabicQASvc)
 
 	// 5. Setup Mux Router (Go 1.22+ method + path patterns)
