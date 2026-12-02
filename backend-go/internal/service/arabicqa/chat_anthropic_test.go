@@ -269,14 +269,18 @@ func TestAnthropicMaxOutputTokensConfigurable(t *testing.T) {
 		}
 		writeAnthropicText(w, anthropicTestFinalJSON, 10, 5)
 	})
-	svc := newAnthropicTestService(fake.srv.URL, AnthropicConfig{MaxOutputTokens: 700, Model: "claude-custom"})
+	svc := newAnthropicTestService(fake.srv.URL, AnthropicConfig{MaxOutputTokens: 700, FinalMaxOutputTokens: 900, Model: "claude-custom"})
 	rep, err := askOOS(t, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, req := range fake.requests {
-		if req["max_tokens"] != float64(700) || req["model"] != "claude-custom" {
-			t.Fatalf("request %d max_tokens/model = %v/%v", i, req["max_tokens"], req["model"])
+		want := float64(900)
+		if i == 0 {
+			want = 700
+		}
+		if req["max_tokens"] != want || req["model"] != "claude-custom" {
+			t.Fatalf("request %d max_tokens/model = %v/%v, want %v", i, req["max_tokens"], req["model"], want)
 		}
 	}
 	if rep.ModelUsed != "claude-custom" {
@@ -478,7 +482,7 @@ func TestAnthropicMonthlyBudgetRoutesToGeminiWhenExhausted(t *testing.T) {
 	logs := captureLog(t)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	an := newAnthropicFake(t, func(n int, _ map[string]interface{}, w http.ResponseWriter) {
-		if n == 1 {
+		if n%2 == 1 {
 			writeAnthropicToolUse(w, 1_000_000, 0, [2]string{"toolu_01", ToolOOSZeroSalesCandidates})
 			return
 		}

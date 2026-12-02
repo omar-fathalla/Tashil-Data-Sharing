@@ -190,6 +190,25 @@ func (s *Service) AskReport(ctx context.Context, in AskReportInput) (*Report, Qu
 	if provider := s.selectChatProvider(ctx, now); provider != nil {
 		meta.ModelUsed = provider.Model()
 		aiRep, aiErr := s.runChatReportLoop(ctx, provider, tally, normTenant, question, factStore, meta)
+		if aiErr != nil && !errors.Is(aiErr, ErrDataServiceUnavailable) && ctx.Err() == nil &&
+			provider.Name() == ProviderAnthropic && s.geminiUsable() {
+			// A fresh FactStore: the failed attempt's partial results must not leak into the retry's report.
+			log.Printf("[oos-chat-ai-retry] tenant_id=%s report_id=%s from=%s to=%s err=%v", normTenant, reportID, provider.Name(), ProviderGemini, aiErr)
+			gemini := geminiProvider{s: s}
+			retryStore := NewFactStore()
+			retryMeta := meta
+			retryMeta.ModelUsed = gemini.Model()
+			retryRep, retryErr := s.runChatReportLoop(ctx, gemini, tally, normTenant, question, retryStore, retryMeta)
+			if retryErr == nil && retryRep != nil {
+				factStore, meta, aiRep, aiErr = retryStore, retryMeta, retryRep, nil
+			} else {
+				log.Printf("[oos-chat-ai-retry-failed] tenant_id=%s report_id=%s provider=%s err=%v", normTenant, reportID, ProviderGemini, retryErr)
+				if errors.Is(retryErr, ErrDataServiceUnavailable) {
+					aiErr = retryErr
+					factStore = retryStore
+				}
+			}
+		}
 		if errors.Is(aiErr, ErrDataServiceUnavailable) {
 			s.recordQuestionAudit(ctx, normTenant, userID, reportID, question, questionStatusDataUnavailable, meta.ModelUsed, factStore.ToolsUsed(), factStore.TotalBytesProcessed(), started, now, tally)
 			return nil, quota, aiErr
@@ -263,7 +282,7 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 	totalCalls := 0
 	failedCalls := 0
 	succeededCalls := 0
-	var finalRawText string
+	var finalRawText, finalStop string
 	nudgedToolCall := false
 
 	for round := 0; round <= maxToolRoundsPerReport; round++ {
@@ -282,6 +301,7 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 			Contents:          contents,
 			FunctionDecls:     turnDecls,
 			ForceJSONMime:     !allowTools,
+			FinalSynthesis:    round > 0 || !allowTools,
 		})
 		if err != nil {
 			return nil, err
@@ -295,7 +315,7 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 		if len(turnResp.FunctionCalls) == 0 {
 			if totalCalls == 0 && !nudgedToolCall && allowTools {
 				if bp, pErr := parseModelBlueprint(turnResp.Text); pErr == nil && strings.EqualFold(bp.Status, string(ReportStatusRefused)) {
-					finalRawText = turnResp.Text
+					finalRawText, finalStop = turnResp.Text, turnResp.StopReason
 					break
 				}
 				nudgedToolCall = true
@@ -303,7 +323,7 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 				contents = append(contents, nudgeMsg)
 				continue
 			}
-			finalRawText = turnResp.Text
+			finalRawText, finalStop = turnResp.Text, turnResp.StopReason
 			break
 		}
 
@@ -350,7 +370,10 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 	meta.ModelUsed = modelUsed
 	meta.MappingSource = sourceAI
 
-	bp, parseErr := parseModelBlueprint(finalRawText)
+	bp, salvaged, parseErr := parseModelBlueprintMaybeTruncated(finalRawText, finalStop)
+	if salvaged {
+		log.Printf("[oos-chat-salvage] tenant_id=%s provider=%s model=%s salvaged a truncated report (stop=%s)", tenantID, provider.Name(), modelUsed, finalStop)
+	}
 	if parseErr == nil {
 		rep, valErr := InjectAndValidateReport(bp, factStore, meta)
 		if valErr == nil {
@@ -372,6 +395,7 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 		SystemInstruction: sysPrompt,
 		Contents:          contents,
 		ForceJSONMime:     true,
+		FinalSynthesis:    true,
 	})
 	if repErr != nil {
 		return nil, parseErr
@@ -380,7 +404,10 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 	if repairResp.ModelUsed != "" {
 		meta.ModelUsed = repairResp.ModelUsed
 	}
-	bp2, err2 := parseModelBlueprint(repairResp.Text)
+	bp2, salvaged2, err2 := parseModelBlueprintMaybeTruncated(repairResp.Text, repairResp.StopReason)
+	if salvaged2 {
+		log.Printf("[oos-chat-salvage] tenant_id=%s provider=%s model=%s salvaged a truncated repair report (stop=%s)", tenantID, provider.Name(), meta.ModelUsed, repairResp.StopReason)
+	}
 	if err2 != nil {
 		return nil, err2
 	}

@@ -81,8 +81,12 @@ type AnthropicConfig struct {
 	Model         string
 	FallbackModel string
 	APIBase       string
-	// MaxOutputTokens caps max_tokens on every call.
+	// MaxOutputTokens caps max_tokens on tool-planning calls (the first call of a question, which only has
+	// to emit tool_use blocks).
 	MaxOutputTokens int
+	// FinalMaxOutputTokens caps max_tokens on calls that can carry the final JSON report: every call after
+	// the first tool results arrive, the forced final turn, and the repair turn.
+	FinalMaxOutputTokens int
 	// MaxInputTokensPerQuestion stops further tool rounds for a question once its calls have consumed this
 	// many input tokens (the next call is forced to produce the final report).
 	MaxInputTokensPerQuestion int64
@@ -107,6 +111,12 @@ func (c AnthropicConfig) withDefaults() AnthropicConfig {
 	c.APIBase = strings.TrimRight(strings.TrimSpace(c.APIBase), "/")
 	if c.MaxOutputTokens <= 0 {
 		c.MaxOutputTokens = DefaultAnthropicMaxOutputTokens
+	}
+	if c.FinalMaxOutputTokens <= 0 {
+		c.FinalMaxOutputTokens = DefaultAnthropicFinalMaxOutputTokens
+	}
+	if c.FinalMaxOutputTokens < c.MaxOutputTokens {
+		c.FinalMaxOutputTokens = c.MaxOutputTokens
 	}
 	if c.MaxInputTokensPerQuestion <= 0 {
 		c.MaxInputTokensPerQuestion = DefaultMaxInputTokensPerQuestion

@@ -316,6 +316,7 @@ func main() {
 			Model:                     cfg.ChatModel,
 			FallbackModel:             cfg.AnthropicFallbackModel,
 			MaxOutputTokens:           cfg.ChatMaxOutputTokens,
+			FinalMaxOutputTokens:      cfg.ChatFinalMaxOutputTokens,
 			MaxInputTokensPerQuestion: cfg.ChatMaxInputTokensPerQuestion,
 			MonthlyBudgetUSD:          cfg.ChatMonthlyBudgetUSD,
 			InputUSDPerMTok:           cfg.ChatInputUSDPerMTok,

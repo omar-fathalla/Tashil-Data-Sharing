@@ -24,6 +24,9 @@ type ChatTurnRequest struct {
 	Contents          []json.RawMessage
 	FunctionDecls     []map[string]interface{}
 	ForceJSONMime     bool
+	// FinalSynthesis marks a turn that may carry the final JSON report, as opposed to the first
+	// tool-planning turn. Providers use it to pick the output-token ceiling.
+	FinalSynthesis bool
 }
 
 // GeminiFunctionCall represents one tool invocation emitted by Gemini.
