@@ -21,8 +21,11 @@ import (
 )
 
 const (
-	// bigqueryReadonlyScope restricts OAuth2 / impersonated tokens strictly to read-only BigQuery operations.
-	bigqueryReadonlyScope = "https://www.googleapis.com/auth/bigquery.readonly"
+	// chatBigQueryScope is the OAuth2 scope for chat BigQuery tokens. Every tool query (and its dry-run)
+	// is a jobs.insert call, which rejects bigquery.readonly with 403 insufficient scopes. Read-only access
+	// is enforced by the tashil-chat-ro IAM roles (dataset READER + jobUser), ValidateReadOnlyParameterizedSQL,
+	// and the fixed vetted tool catalog — not by the token scope.
+	chatBigQueryScope = bigquery.Scope
 	// DefaultMaxBytesPerQuery caps BigQuery dry-run estimated scan size (512 MiB).
 	DefaultMaxBytesPerQuery int64 = 512 << 20
 	// DefaultQueryTimeout bounds each individual BigQuery tool query.
@@ -42,6 +45,9 @@ var (
 	ErrDisallowedTable = errors.New("query references table outside allowlist")
 	// ErrUnsafeSQL is returned if a SQL template violates read-only parameterized invariants.
 	ErrUnsafeSQL = errors.New("unsafe or non-read-only SQL rejected")
+	// ErrBigQueryExecution wraps failures returned by BigQuery itself (auth, scope, quota, network, timeout)
+	// as opposed to argument or guardrail rejections.
+	ErrBigQueryExecution = errors.New("bigquery execution failed")
 )
 
 // AllowlistedTables is the complete set of BigQuery tables in tashil_analytics that chat tools may read.
@@ -258,7 +264,15 @@ type cloudBQQueryClient struct {
 	location string
 }
 
-// NewCloudBQQueryClient creates a dedicated read-only BigQuery client (bigquery.ReadonlyScope, europe-west1).
+// chatImpersonationConfig builds the keyless impersonation config for the read-only chat service account.
+func chatImpersonationConfig(targetSA string) impersonate.CredentialsConfig {
+	return impersonate.CredentialsConfig{
+		TargetPrincipal: targetSA,
+		Scopes:          []string{chatBigQueryScope},
+	}
+}
+
+// NewCloudBQQueryClient creates a dedicated read-only BigQuery client (europe-west1).
 // When cfg.ImpersonateSA is set, it uses keyless IAM Credentials API impersonation (no service account keys).
 func NewCloudBQQueryClient(ctx context.Context, cfg ChatBQConfig) (BQQueryClient, error) {
 	projectID := strings.TrimSpace(cfg.ProjectID)
@@ -273,16 +287,13 @@ func NewCloudBQQueryClient(ctx context.Context, cfg ChatBQConfig) (BQQueryClient
 	var opts []option.ClientOption
 	impersonateSA := strings.TrimSpace(cfg.ImpersonateSA)
 	if impersonateSA != "" {
-		ts, err := impersonate.CredentialsTokenSource(ctx, impersonate.CredentialsConfig{
-			TargetPrincipal: impersonateSA,
-			Scopes:          []string{bigqueryReadonlyScope},
-		})
+		ts, err := impersonate.CredentialsTokenSource(ctx, chatImpersonationConfig(impersonateSA))
 		if err != nil {
 			return nil, fmt.Errorf("chat bigquery impersonate %s: %w", impersonateSA, err)
 		}
 		opts = append(opts, option.WithTokenSource(ts))
 	} else {
-		opts = append(opts, option.WithScopes(bigqueryReadonlyScope))
+		opts = append(opts, option.WithScopes(chatBigQueryScope))
 	}
 
 	client, err := bigquery.NewClient(ctx, projectID, opts...)
@@ -290,8 +301,8 @@ func NewCloudBQQueryClient(ctx context.Context, cfg ChatBQConfig) (BQQueryClient
 		return nil, fmt.Errorf("create chat bigquery client: %w", err)
 	}
 	client.Location = loc
-	log.Printf("[oos-chat-bq] initialized read-only BigQuery client project=%s dataset=%s location=%s impersonate_sa=%q",
-		projectID, cfg.Dataset, loc, impersonateSA)
+	log.Printf("[oos-chat-bq] initialized read-only BigQuery client project=%s dataset=%s location=%s impersonate_sa=%q scope=%s",
+		projectID, cfg.Dataset, loc, impersonateSA, chatBigQueryScope)
 	return &cloudBQQueryClient{client: client, location: loc}, nil
 }
 
