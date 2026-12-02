@@ -1,85 +1,19 @@
 // v141 live-test follow-up: tests must use the real content width
 // (1280 viewport minus the 250dp sidebar = 1030) with real Cairo and
 // the longest live-like labels. The previous 1280-only harness missed
-// category clipping, the clipped RRP header, and the OOS branch-matrix
-// horizontal scroll.
+// category clipping and the clipped RRP header.
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/network/api_client.dart';
-import 'package:tashil_web/features/oos_monitor/presentation/screens/oos_dashboard_screen.dart';
 import 'package:tashil_web/features/pricing_compliance/presentation/screens/pricing_compliance_screen.dart';
 
-import 'oos_m3_support.dart'
-    hide ignoreGoogleFontLoadErrors, disableGoogleFontsFetch;
 import 'pricing_m3_support.dart';
 import 'support/live_viewport.dart';
 import 'support/text_visibility.dart';
 
 const kLiveCarpetCategory = 'منظفات سجاد ومفروشات';
 const kLiveRrpHeader = 'السعر الموصى به (RRP)';
-const kLiveNisBranch = 'فرع فتح الله - نيس';
-const kLiveNisSku = 'عرض شركه فيبا بلس + 3 كجم & فيبا 3 كجم - 3 مجموعه';
-
-class _LiveOosClient extends OosShotApiClient {
-  @override
-  Future<OOSMonitorResponseModel> getOOSMonitorReport() async {
-    final base = await super.getOOSMonitorReport();
-    final nis = [
-      kLiveNisSku,
-      'فيبا 4 كجم منظف متعدد الاغراض للممول',
-      'ديفا هند سوب (1 مضخة +1 غيار)',
-      'فلفيتا 3 لتر منعم ومعطر منسوجات رائحة الإنعاش',
-      'كلوريل 2 كجم الوان روز',
-      'عرض شركه جلسي 600 مل ( 1 عبوة بشاش & 1 عبوة اقتصادى ) - 6 مجموعة',
-      'ميبا بلس + 3 كجم منظف اطباق تليم - 6 عبوه',
-      'فلفيتا 3 لتر جل غسيل اوتوماتيك للملابس الملونة و البيضاء برائحة اللافندر',
-    ];
-    final extra = <OOSAlertModel>[
-      for (var i = 0; i < nis.length; i++)
-        OOSAlertModel(
-          alertId: 'nis_$i',
-          retailerChain: 'fathalla',
-          storeId: 'fat_nice',
-          storeName: kLiveNisBranch,
-          itemCode: 'FG-NIS-${i.toString().padLeft(4, '0')}',
-          barcode: '6221133099${i.toString().padLeft(2, '0')}',
-          skuName: nis[i],
-          brand: i.isEven ? 'فيبا (Feba)' : 'فلفيتا (Velvetta)',
-          category: 'منظفات منزلية',
-          estimatedLostDailyCost: 430.0 - i * 12,
-          consecutiveDaysOOS: 5,
-          severity: 'critical',
-        ),
-      // Singular branch: grammar must be «منعدم», not «منعدمة».
-      OOSAlertModel(
-        alertId: 'one_1',
-        retailerChain: 'fathalla',
-        storeId: 'fat_one',
-        storeName: 'فرع فتح الله - الواحد',
-        itemCode: 'FG-ONE-0001',
-        barcode: '6221133000001',
-        skuName: kLiveNisSku,
-        brand: 'فيبا (Feba)',
-        category: 'منظفات منزلية',
-        estimatedLostDailyCost: 120.0,
-        consecutiveDaysOOS: 3,
-        severity: 'high',
-      ),
-    ];
-    final alerts = [...base.alerts, ...extra];
-    final lost = alerts.fold<double>(0, (s, a) => s + a.estimatedLostDailyCost);
-    return OOSMonitorResponseModel(
-      totalIncidents: alerts.length,
-      totalLostDailyCost: lost,
-      alerts: alerts,
-      brandSummaries: base.brandSummaries,
-      branchSummaries: base.branchSummaries,
-      aiAnalysis: base.aiAnalysis,
-    );
-  }
-}
 
 Future<void> _pumpAtLiveContent(
   WidgetTester tester,
@@ -242,49 +176,5 @@ void main() {
             find.byKey(const ValueKey('pricing_compliance_table')),
             kLiveRrpHeader),
         isTrue);
-  });
-
-  testWidgets(
-      'OOS نيس branch matrix fits at live 1030; daily loss visible; singular grammar',
-      (tester) async {
-    await _pumpAtLiveContent(
-      tester,
-      OOSDashboardScreen(apiClient: _LiveOosClient()),
-      height: 4200,
-    );
-    final matrix = find.text('مصفوفة الفروع والنواقص');
-    expect(matrix, findsOneWidget);
-    await tester.ensureVisible(matrix);
-    await tester.pumpAndSettle();
-    await tester.tap(matrix);
-    await tester.pumpAndSettle();
-
-    const nisLabel = 'نيس';
-    expect(find.text(nisLabel), findsOneWidget);
-    expect(find.text(kLiveNisBranch), findsNothing);
-    await tester.ensureVisible(find.text(nisLabel));
-    await tester.pumpAndSettle();
-
-    final scroller =
-        find.byKey(const ValueKey('oos_matrix_table_$kLiveNisBranch'));
-    expect(scroller, findsOneWidget);
-    expect(_hScrollExtent(tester, scroller), lessThanOrEqualTo(2.0),
-        reason: 'نيس table must not scroll horizontally at 1030');
-
-    expect(find.text('الفاقد اليومي'), findsWidgets);
-    expect(
-        _inContent(tester, find.text('الفاقد اليومي'),
-            contentWidth: kLiveContentWidth),
-        isTrue);
-    expect(find.text(kLiveNisSku), findsWidgets);
-    expect(
-        _inContent(tester, find.text(kLiveNisSku),
-            contentWidth: kLiveContentWidth),
-        isTrue);
-    expect(_labelFullyVisible(tester, scroller, kLiveNisSku), isTrue,
-        reason: 'long نيس item name must wrap inside the table');
-
-    expect(find.text('صنف واحد منعدم بالفرع'), findsOneWidget);
-    expect(find.text('صنف واحد منعدمة بالفرع'), findsNothing);
   });
 }

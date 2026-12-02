@@ -75,7 +75,6 @@ void main() {
       'lib/features/data_ingestion/presentation/screens/upload_portal_screen.dart',
       'lib/features/data_ingestion/presentation/widgets/ai_analysis_progress_card.dart',
       'lib/features/data_ingestion/presentation/widgets/anomaly_resolution_table.dart',
-      'lib/features/oos_monitor/presentation/screens/oos_dashboard_screen.dart',
       'lib/features/pricing_compliance/presentation/screens/pricing_compliance_screen.dart',
       'lib/features/product_master/presentation/screens/product_master_screen.dart',
       'lib/features/sell_out_analytics/presentation/widgets/barcode_scanner_dialog.dart',

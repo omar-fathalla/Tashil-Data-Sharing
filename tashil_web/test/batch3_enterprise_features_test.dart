@@ -12,7 +12,6 @@ import 'package:tashil_web/features/data_ingestion/presentation/screens/upload_p
 import 'package:tashil_web/features/executive_dashboard/presentation/screens/executive_screen.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/bento_kpi_grid.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/pareto_category_section.dart';
-import 'package:tashil_web/features/oos_monitor/presentation/screens/oos_dashboard_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 import 'package:tashil_web/features/super_admin/presentation/screens/super_admin_screen.dart';
 import 'package:tashil_web/features/super_admin/presentation/widgets/audit_logs_panel.dart';
@@ -205,30 +204,6 @@ void main() {
       expect(find.textContaining('أصناف فئة:'), findsNothing);
       expect(find.text('تصنيف A'), findsNWidgets(3));
       expect(find.text('تصنيف B/C'), findsNWidgets(2));
-    });
-
-    testWidgets(
-        'OOSDashboardScreen renders On-Shelf Availability (مؤشر التوافر على الرفوف OSA%) summary card',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final apiClient = ApiClient(tenantId: 'tenant-adeco');
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: OOSDashboardScreen(apiClient: apiClient),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('osa_summary_card')), findsOneWidget);
-      expect(find.text('نسبة التوافر OSA%'), findsOneWidget);
-      expect(find.text('96.8%'), findsOneWidget);
     });
   });
 

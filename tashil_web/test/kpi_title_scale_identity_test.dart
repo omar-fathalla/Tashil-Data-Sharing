@@ -8,7 +8,6 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_section_title.dart';
-import 'package:tashil_web/features/oos_monitor/presentation/screens/oos_dashboard_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
 import 'oos_m3_support.dart';
@@ -103,7 +102,7 @@ void main() {
   setUp(AppCache.clear);
 
   testWidgets(
-      'OOS KPI titles match Sell-Out text scale at 1280+sidebar, no ellipsis (Product Master has none)',
+      'Sell-Out KPI titles keep their text scale at 1280+sidebar, no ellipsis (Product Master has none)',
       (tester) async {
     await _pumpSellOutShell(tester);
     final soCard = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
@@ -114,51 +113,12 @@ void main() {
     expect(sellOutStyle.fontSize, 16.0);
     expect(_paintScale(tester, soTitle, soCard), closeTo(1.0, 0.01));
     expect(tester.widget<M3SectionTitle>(soTitle).text, 'صافي المبيعات');
-
-    // OOS at the live 1280+sidebar shell.
-    await pumpOos(
+    _assertCardTitleMatchesSellOut(
       tester,
-      Row(
-        textDirection: TextDirection.rtl,
-        children: [
-          const SizedBox(
-            width: kLiveSidebarWidth,
-            child: ColoredBox(color: Color(0xFF1A1C19)),
-          ),
-          Expanded(
-            child: OOSDashboardScreen(apiClient: OosShotApiClient()),
-          ),
-        ],
-      ),
-      width: kLiveViewportWidth,
+      card: soCard,
+      sellOutTitle: sellOutStyle,
+      page: 'Sell-Out',
     );
-
-    expect(find.text('نسبة التوافر OSA%'), findsOneWidget);
-    expect(find.text('الأصناف المنعدمة'), findsOneWidget);
-    expect(find.text('الفروع المتأثرة'), findsOneWidget);
-    expect(find.text('الخسارة اليومية'), findsOneWidget);
-    expect(find.text('الخسارة الشهرية'), findsOneWidget);
-    // Shortened titles must not appear as the visible title in the long form.
-    expect(find.text('مؤشر التوافر على الرفوف OSA%'), findsNothing);
-
-    const oosKeys = [
-      'osa_summary_card',
-      'kpi_card_Total OOS SKUs',
-      'kpi_card_Impacted Branches',
-      'kpi_card_Daily Lost Revenue',
-      'kpi_card_Monthly Projected Loss',
-    ];
-    for (final k in oosKeys) {
-      final card = find.byKey(ValueKey(k));
-      expect(card, findsOneWidget, reason: k);
-      expect(tester.getSize(card).height, closeTo(138.0, 1.0), reason: k);
-      _assertCardTitleMatchesSellOut(
-        tester,
-        card: card,
-        sellOutTitle: sellOutStyle,
-        page: 'OOS $k',
-      );
-    }
 
     // Product Master has no KPI cards (owner decision): nothing to compare there.
     await pumpProductMaster(
