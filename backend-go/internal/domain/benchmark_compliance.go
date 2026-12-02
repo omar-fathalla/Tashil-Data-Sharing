@@ -1,18 +1,281 @@
 package domain
 
-import "math"
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
 
 // StoreBenchmarkItem represents comparative matrix benchmarking for a retail branch.
 type StoreBenchmarkItem struct {
 	StoreID             string  `json:"store_id"`
 	StoreName           string  `json:"store_name"`
 	RetailerChain       string  `json:"retailer_chain"`
+	RetailerChainName   string  `json:"retailer_chain_name,omitempty"`
 	Region              string  `json:"region"` // شرق الإسكندرية, غرب الإسكندرية, القاهرة الكبرى
-	Tier                string  `json:"tier"`   // 'Tier A', 'Tier B', 'Tier C'
+	Tier                string  `json:"tier"`   // 'Tier A', 'Tier B', 'Tier C' (see DetermineStoreTierMonthly)
 	TotalRevenue        float64 `json:"total_revenue"`
 	TotalUnits          int     `json:"total_units"`
 	VelocityUnitsPerDay float64 `json:"velocity_units_per_day"`
 	Rank                int     `json:"rank"`
+	// MonthlyAvgRevenue is the revenue the tier is computed from: all own-brand
+	// revenue of the store in the period divided by MonthsWithData.
+	MonthlyAvgRevenue float64 `json:"monthly_avg_revenue"`
+	MonthsWithData    int     `json:"months_with_data"`
+	// DaysCovered is the calendar-day count of the months with data (clipped to
+	// the period's start/end date); velocity = TotalUnits / DaysCovered.
+	DaysCovered int `json:"days_covered"`
+}
+
+// Store tier thresholds in EGP per month (see DetermineStoreTierMonthly).
+const (
+	StoreTierAMonthlyMin = 600000.0
+	StoreTierBMonthlyMin = 300000.0
+)
+
+// UnallocatedBranchName is the synthetic branch used when a wide Sell-Out sheet's
+// الاجمالى differs from the sum of its branch columns. It is not a branch.
+const UnallocatedBranchName = "غير موزع على فرع"
+
+// StoreMatrixUnallocated sums the «غير موزع على فرع» rows of the selected
+// period/chain scope. They are excluded from ranking, tiers and counts.
+type StoreMatrixUnallocated struct {
+	TotalRevenue float64 `json:"total_revenue"`
+	TotalUnits   int     `json:"total_units"`
+	// Items is one bucket per chain (Rank 0, no Tier) for callers that still
+	// want the rows, e.g. chain totals that must match the uploaded file.
+	Items []StoreBenchmarkItem `json:"items"`
+}
+
+// StoreMatrixPeriod describes the resolved period and the period options that have data.
+type StoreMatrixPeriod struct {
+	Year            int      `json:"year"`  // 0 = all years
+	Month           int      `json:"month"` // 0 = all months
+	StartDate       string   `json:"start_date,omitempty"`
+	EndDate         string   `json:"end_date,omitempty"`
+	Months          []string `json:"months"` // YYYY-MM with data in the scope
+	AvailableYears  []int    `json:"available_years"`
+	AvailableMonths []int    `json:"available_months"` // months with data in Year (any year when Year == 0)
+}
+
+// StoreMatrixChainOption is one chain that has own-brand Sell-Out data.
+type StoreMatrixChainOption struct {
+	Key         string `json:"key"`
+	DisplayName string `json:"display_name"`
+}
+
+// StoreMatrixTierSummary is one tier's count and revenue in the scope before the tier filter.
+type StoreMatrixTierSummary struct {
+	Tier         string  `json:"tier"`
+	Stores       int     `json:"stores"`
+	TotalRevenue float64 `json:"total_revenue"`
+}
+
+// StoreMatrixTierRule documents how tiers are assigned, so clients never re-derive it.
+type StoreMatrixTierRule struct {
+	Basis      string  `json:"basis"`
+	TierAMin   float64 `json:"tier_a_min"`
+	TierBMin   float64 `json:"tier_b_min"`
+	DescribeAR string  `json:"describe_ar"`
+}
+
+// StoreMatrixResult is the store-matrix response envelope.
+type StoreMatrixResult struct {
+	Stores      []StoreBenchmarkItem     `json:"stores"`
+	Unallocated StoreMatrixUnallocated   `json:"unallocated"`
+	Period      StoreMatrixPeriod        `json:"period"`
+	Total       int                      `json:"total"`
+	Chains      []StoreMatrixChainOption `json:"chains"`
+	Tiers       []StoreMatrixTierSummary `json:"tiers"`
+	TierRule    StoreMatrixTierRule      `json:"tier_rule"`
+}
+
+// StoreTierRule is the rule DetermineStoreTierMonthly applies.
+func StoreTierRule() StoreMatrixTierRule {
+	return StoreMatrixTierRule{
+		Basis:    "monthly_average_revenue",
+		TierAMin: StoreTierAMonthlyMin,
+		TierBMin: StoreTierBMonthlyMin,
+		DescribeAR: "الفئة حسب متوسط المبيعات الشهري للفرع في الفترة (إجمالي مبيعات أصناف الشركة ÷ عدد الشهور اللي فيها بيانات للفرع): " +
+			"فئة أ من 600 ألف ج.م، فئة ب من 300 ألف ج.م، وفئة ج أقل من ذلك. فلتر السلسلة أو العلامة التجارية لا يغيّر فئة الفرع.",
+	}
+}
+
+// DetermineStoreTierMonthly classifies a store from its monthly average revenue:
+// totalRevenue / monthsWithData (months of the period in which the store has data).
+// Tier A ≥ 600,000 EGP/month, Tier B ≥ 300,000 EGP/month, otherwise Tier C.
+func DetermineStoreTierMonthly(totalRevenue float64, monthsWithData int) string {
+	return DetermineStoreTier(MonthlyAverage(totalRevenue, monthsWithData))
+}
+
+// MonthlyAverage is total / months, or 0 when there are no months.
+func MonthlyAverage(total float64, months int) float64 {
+	if months <= 0 {
+		return 0
+	}
+	return total / float64(months)
+}
+
+// DaysInMonth returns the calendar days of month (1..12) in year (Feb 28/29, 30, 31).
+func DaysInMonth(year, month int) int {
+	if month < 1 || month > 12 {
+		return 0
+	}
+	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
+// CalendarDaysCovered sums the calendar days of the YYYY-MM months, each clipped
+// to [startDate, endDate] (YYYY-MM-DD, either may be empty). Bad keys are skipped.
+func CalendarDaysCovered(months []string, startDate, endDate string) int {
+	start, hasStart := parseISODate(startDate)
+	end, hasEnd := parseISODate(endDate)
+	total := 0
+	for _, m := range months {
+		t, err := time.ParseInLocation("2006-01", m, time.UTC)
+		if err != nil {
+			continue
+		}
+		first := t
+		last := t.AddDate(0, 1, -1)
+		if hasStart && start.After(first) {
+			first = start
+		}
+		if hasEnd && end.Before(last) {
+			last = end
+		}
+		if last.Before(first) {
+			continue
+		}
+		total += int(last.Sub(first).Hours()/24) + 1
+	}
+	return total
+}
+
+func parseISODate(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	if len(s) < 10 {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation("2006-01-02", s[:10], time.UTC)
+	return t, err == nil
+}
+
+// VelocityPerDay is units / days rounded to one decimal, 0 when days <= 0.
+func VelocityPerDay(units, days int) float64 {
+	if days <= 0 {
+		return 0
+	}
+	return math.Round(float64(units)/float64(days)*10) / 10
+}
+
+// foldArabicKey unifies spellings for identity checks: hamza seats, ى/ي, ة/ه,
+// tatweel and spaces.
+func foldArabicKey(s string) string {
+	r := strings.NewReplacer(
+		"أ", "ا", "إ", "ا", "آ", "ا",
+		"ى", "ي", "ة", "ه", "ـ", "",
+		" ", "", "\u00a0", "",
+	)
+	return strings.ToLower(r.Replace(strings.TrimSpace(s)))
+}
+
+// IsUnallocatedStore reports whether a Sell-Out store is the synthetic
+// «غير موزع على فرع» reconciliation bucket (ID `<prefix>_unallocated` or the name,
+// in any of its spellings such as «غير موزع علي فرع»).
+func IsUnallocatedStore(storeID, storeName string) bool {
+	id := strings.ToLower(strings.TrimSpace(storeID))
+	if id == "unallocated" || strings.HasSuffix(id, "_unallocated") {
+		return true
+	}
+	return storeName != "" && foldArabicKey(storeName) == foldArabicKey(UnallocatedBranchName)
+}
+
+// CanonicalChainKey makes "beet_elgomla", "beet-elgomla", "Beet ElGomla " and
+// "beet elgomla" the same key. Filter sentinels ("all", "الكل") become "".
+func CanonicalChainKey(chain string) string {
+	k := strings.ToLower(strings.TrimSpace(chain))
+	k = strings.NewReplacer("_", "-", " ", "-").Replace(k)
+	for strings.Contains(k, "--") {
+		k = strings.ReplaceAll(k, "--", "-")
+	}
+	k = strings.Trim(k, "-")
+	if k == "all" || k == "الكل" {
+		return ""
+	}
+	return k
+}
+
+var latinParenthetical = regexp.MustCompile(`\s*\([^)]*[A-Za-z][^)]*\)`)
+
+// ArabicChainLabel drops Latin parentheticals ("بيت الجملة (Beet El Gomla)" →
+// "بيت الجملة"). A label that is only Latin stays as it is.
+func ArabicChainLabel(display string) string {
+	cleaned := strings.TrimSpace(latinParenthetical.ReplaceAllString(display, ""))
+	if cleaned == "" {
+		return strings.TrimSpace(display)
+	}
+	return cleaned
+}
+
+// RankStores sorts stores by revenue desc, then units desc, then store ID asc,
+// and assigns ranks 1..n. Ties therefore always rank the same way.
+func RankStores(stores []StoreBenchmarkItem) {
+	sort.SliceStable(stores, func(i, j int) bool {
+		a, b := stores[i], stores[j]
+		if a.TotalRevenue != b.TotalRevenue {
+			return a.TotalRevenue > b.TotalRevenue
+		}
+		if a.TotalUnits != b.TotalUnits {
+			return a.TotalUnits > b.TotalUnits
+		}
+		return a.StoreID < b.StoreID
+	})
+	for i := range stores {
+		stores[i].Rank = i + 1
+	}
+}
+
+// SummarizeTiers counts stores and revenue per tier (A, B, C order).
+func SummarizeTiers(stores []StoreBenchmarkItem) []StoreMatrixTierSummary {
+	out := []StoreMatrixTierSummary{{Tier: "Tier A"}, {Tier: "Tier B"}, {Tier: "Tier C"}}
+	for _, s := range stores {
+		for i := range out {
+			if strings.EqualFold(out[i].Tier, s.Tier) {
+				out[i].Stores++
+				out[i].TotalRevenue += s.TotalRevenue
+			}
+		}
+	}
+	for i := range out {
+		out[i].TotalRevenue = math.Round(out[i].TotalRevenue*100) / 100
+	}
+	return out
+}
+
+// ValidateStoreMatrixPeriod checks year (0 = all, else 2000..2100), month (0..12)
+// and same-months year. The returned message is Arabic for the client.
+func ValidateStoreMatrixPeriod(year, month, sameMonthsAs int, startDate, endDate string) error {
+	if year != 0 && (year < 2000 || year > 2100) {
+		return fmt.Errorf("السنة غير صحيحة: %d", year)
+	}
+	if month < 0 || month > 12 {
+		return fmt.Errorf("الشهر غير صحيح: %d", month)
+	}
+	if sameMonthsAs != 0 && (sameMonthsAs < 2000 || sameMonthsAs > 2100) {
+		return fmt.Errorf("سنة المقارنة غير صحيحة: %d", sameMonthsAs)
+	}
+	for _, d := range []string{startDate, endDate} {
+		if d == "" {
+			continue
+		}
+		if _, ok := parseISODate(d); !ok || len(strings.TrimSpace(d)) != 10 {
+			return fmt.Errorf("التاريخ غير صحيح: %s", d)
+		}
+	}
+	return nil
 }
 
 // PricingComplianceItem represents SKU-level price monitoring and promotional uplift.
@@ -61,11 +324,13 @@ type PriceElasticitySummary struct {
 	NetRevenueGrowthPct float64 `json:"net_revenue_growth_pct"`
 }
 
-// DetermineStoreTier classifies a store into Tier A, Tier B, or Tier C based on revenue.
+// DetermineStoreTier applies the tier thresholds to one month of revenue. The
+// store matrix passes a monthly average (DetermineStoreTierMonthly), never a
+// multi-month total.
 func DetermineStoreTier(revenue float64) string {
-	if revenue >= 600000.0 {
+	if revenue >= StoreTierAMonthlyMin {
 		return "Tier A"
-	} else if revenue >= 300000.0 {
+	} else if revenue >= StoreTierBMonthlyMin {
 		return "Tier B"
 	}
 	return "Tier C"

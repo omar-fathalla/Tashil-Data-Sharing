@@ -182,6 +182,9 @@ void main() {
     await tester.tap(find.text('Store Matrix'));
     await tester.pumpAndSettle();
     expect(find.byType(StoreMatrixScreen), findsOneWidget);
-    expect(find.textContaining('Store Matrix Benchmarking'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(StoreMatrixScreen), matching: find.text('مصفوفة الفروع')),
+      findsOneWidget,
+    );
   });
 }

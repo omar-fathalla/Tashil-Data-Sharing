@@ -1414,6 +1414,16 @@ class StoreBenchmarkItem {
   final double velocityUnitsPerDay;
   final int rank;
 
+  /// Arabic chain label from the backend (no Latin parentheses). Empty on old backends.
+  final String retailerChainName;
+
+  /// Revenue ÷ [monthsWithData] — the basis of [tier].
+  final double monthlyAvgRevenue;
+  final int monthsWithData;
+
+  /// Calendar days of the months with data — the denominator of [velocityUnitsPerDay].
+  final int daysCovered;
+
   StoreBenchmarkItem({
     required this.storeId,
     required this.storeName,
@@ -1424,6 +1434,10 @@ class StoreBenchmarkItem {
     required this.totalUnits,
     required this.velocityUnitsPerDay,
     required this.rank,
+    this.retailerChainName = '',
+    this.monthlyAvgRevenue = 0,
+    this.monthsWithData = 0,
+    this.daysCovered = 0,
   });
 
   factory StoreBenchmarkItem.fromJson(Map<String, dynamic> json) {
@@ -1434,9 +1448,13 @@ class StoreBenchmarkItem {
       region: json['region'] as String? ?? '',
       tier: json['tier'] as String? ?? 'Tier C',
       totalRevenue: (json['total_revenue'] as num?)?.toDouble() ?? 0.0,
-      totalUnits: json['total_units'] as int? ?? 0,
+      totalUnits: (json['total_units'] as num?)?.toInt() ?? 0,
       velocityUnitsPerDay: (json['velocity_units_per_day'] as num?)?.toDouble() ?? 0.0,
-      rank: json['rank'] as int? ?? 1,
+      rank: (json['rank'] as num?)?.toInt() ?? 1,
+      retailerChainName: json['retailer_chain_name'] as String? ?? '',
+      monthlyAvgRevenue: (json['monthly_avg_revenue'] as num?)?.toDouble() ?? 0.0,
+      monthsWithData: (json['months_with_data'] as num?)?.toInt() ?? 0,
+      daysCovered: (json['days_covered'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -1450,7 +1468,184 @@ class StoreBenchmarkItem {
         'total_units': totalUnits,
         'velocity_units_per_day': velocityUnitsPerDay,
         'rank': rank,
+        if (retailerChainName.isNotEmpty) 'retailer_chain_name': retailerChainName,
+        'monthly_avg_revenue': monthlyAvgRevenue,
+        'months_with_data': monthsWithData,
+        'days_covered': daysCovered,
       };
+}
+
+/// Same rule as backend `domain.CanonicalChainKey`: `beet_elgomla` == `beet-elgomla`.
+String canonicalStoreMatrixChainKey(String raw) {
+  var k = raw.trim().toLowerCase().replaceAll(RegExp(r'[_\s]+'), '-').replaceAll(RegExp(r'-{2,}'), '-');
+  k = k.replaceAll(RegExp(r'^-+|-+$'), '');
+  if (k == 'all' || k == 'الكل') return '';
+  return k;
+}
+
+/// Same rule as backend `domain.IsUnallocatedStore` («غير موزع على فرع»).
+bool isUnallocatedStoreMatrixRow(String storeId, String storeName) {
+  final id = storeId.trim().toLowerCase();
+  if (id == 'unallocated' || id.endsWith('_unallocated')) return true;
+  String fold(String s) => s
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ـ', '')
+      .replaceAll(RegExp(r'\s+'), '');
+  final name = fold(storeName.trim());
+  return name.isNotEmpty && name == fold('غير موزع على فرع');
+}
+
+class StoreMatrixPeriod {
+  /// 0 = all years.
+  final int year;
+
+  /// 0 = all months.
+  final int month;
+
+  /// `YYYY-MM` months with data in the scope.
+  final List<String> months;
+  final List<int> availableYears;
+  final List<int> availableMonths;
+
+  const StoreMatrixPeriod({
+    this.year = 0,
+    this.month = 0,
+    this.months = const [],
+    this.availableYears = const [],
+    this.availableMonths = const [],
+  });
+
+  static List<int> _ints(Object? raw) =>
+      raw is List ? raw.whereType<num>().map((e) => e.toInt()).toList() : const <int>[];
+
+  factory StoreMatrixPeriod.fromJson(Map<String, dynamic> json) => StoreMatrixPeriod(
+        year: (json['year'] as num?)?.toInt() ?? 0,
+        month: (json['month'] as num?)?.toInt() ?? 0,
+        months: json['months'] is List ? (json['months'] as List).whereType<String>().toList() : const [],
+        availableYears: _ints(json['available_years']),
+        availableMonths: _ints(json['available_months']),
+      );
+}
+
+class StoreMatrixChainOption {
+  final String key;
+  final String displayName;
+  const StoreMatrixChainOption({required this.key, required this.displayName});
+}
+
+class StoreMatrixTierSummary {
+  /// `Tier A` / `Tier B` / `Tier C`.
+  final String tier;
+  final int stores;
+  final double totalRevenue;
+  const StoreMatrixTierSummary({required this.tier, required this.stores, required this.totalRevenue});
+}
+
+class StoreMatrixUnallocated {
+  final double totalRevenue;
+  final int totalUnits;
+
+  /// One bucket per chain; never ranked or tiered.
+  final List<StoreBenchmarkItem> items;
+  const StoreMatrixUnallocated({this.totalRevenue = 0, this.totalUnits = 0, this.items = const []});
+}
+
+/// `GET /analytics/store-matrix` envelope: `{stores, unallocated, period, total, chains, tiers, tier_rule}`.
+/// Also accepts the legacy bare list.
+class StoreMatrixResponse {
+  final List<StoreBenchmarkItem> stores;
+  final StoreMatrixUnallocated unallocated;
+  final StoreMatrixPeriod period;
+  final int total;
+  final List<StoreMatrixChainOption> chains;
+
+  /// Tier counts before the tier filter (region / chain / period applied).
+  final List<StoreMatrixTierSummary> tiers;
+  final String tierRuleAr;
+
+  const StoreMatrixResponse({
+    required this.stores,
+    this.unallocated = const StoreMatrixUnallocated(),
+    this.period = const StoreMatrixPeriod(),
+    required this.total,
+    this.chains = const [],
+    this.tiers = const [],
+    this.tierRuleAr = '',
+  });
+
+  static const empty = StoreMatrixResponse(stores: [], total: 0);
+
+  static List<StoreMatrixTierSummary> summarize(List<StoreBenchmarkItem> stores) => [
+        for (final t in const ['Tier A', 'Tier B', 'Tier C'])
+          StoreMatrixTierSummary(
+            tier: t,
+            stores: stores.where((s) => s.tier == t).length,
+            totalRevenue: stores.where((s) => s.tier == t).fold<double>(0, (a, s) => a + s.totalRevenue),
+          ),
+      ];
+
+  static List<StoreBenchmarkItem> _items(Object? raw) => raw is List
+      ? raw.whereType<Map>().map((e) => StoreBenchmarkItem.fromJson(Map<String, dynamic>.from(e))).toList()
+      : <StoreBenchmarkItem>[];
+
+  factory StoreMatrixResponse.fromDecoded(Object? decoded) {
+    if (decoded is List) {
+      final rows = _items(decoded);
+      final stores = rows.where((s) => !isUnallocatedStoreMatrixRow(s.storeId, s.storeName)).toList();
+      final unalloc = rows.where((s) => isUnallocatedStoreMatrixRow(s.storeId, s.storeName)).toList();
+      return StoreMatrixResponse(
+        stores: stores,
+        total: stores.length,
+        tiers: summarize(stores),
+        unallocated: StoreMatrixUnallocated(
+          totalRevenue: unalloc.fold<double>(0, (a, s) => a + s.totalRevenue),
+          totalUnits: unalloc.fold<int>(0, (a, s) => a + s.totalUnits),
+          items: unalloc,
+        ),
+      );
+    }
+    if (decoded is! Map) return StoreMatrixResponse.empty;
+    final json = Map<String, dynamic>.from(decoded);
+    final stores = _items(json['stores']);
+    final un = json['unallocated'] is Map ? Map<String, dynamic>.from(json['unallocated'] as Map) : const <String, dynamic>{};
+    final tiersRaw = json['tiers'];
+    final rule = json['tier_rule'] is Map ? json['tier_rule'] as Map : const {};
+    return StoreMatrixResponse(
+      stores: stores,
+      total: (json['total'] as num?)?.toInt() ?? stores.length,
+      period: json['period'] is Map
+          ? StoreMatrixPeriod.fromJson(Map<String, dynamic>.from(json['period'] as Map))
+          : const StoreMatrixPeriod(),
+      unallocated: StoreMatrixUnallocated(
+        totalRevenue: (un['total_revenue'] as num?)?.toDouble() ?? 0,
+        totalUnits: (un['total_units'] as num?)?.toInt() ?? 0,
+        items: _items(un['items']),
+      ),
+      chains: json['chains'] is List
+          ? (json['chains'] as List)
+              .whereType<Map>()
+              .map((c) => StoreMatrixChainOption(
+                    key: c['key']?.toString() ?? '',
+                    displayName: c['display_name']?.toString() ?? '',
+                  ))
+              .where((c) => c.key.isNotEmpty)
+              .toList()
+          : const [],
+      tiers: tiersRaw is List
+          ? tiersRaw
+              .whereType<Map>()
+              .map((t) => StoreMatrixTierSummary(
+                    tier: t['tier']?.toString() ?? '',
+                    stores: (t['stores'] as num?)?.toInt() ?? 0,
+                    totalRevenue: (t['total_revenue'] as num?)?.toDouble() ?? 0,
+                  ))
+              .toList()
+          : summarize(stores),
+      tierRuleAr: rule['describe_ar']?.toString() ?? '',
+    );
+  }
 }
 
 /// Pricing Compliance Item Model
@@ -3720,7 +3915,101 @@ class ApiClient {
     return raw.whereType<num>().map((e) => e.toInt()).where((m) => m >= 1 && m <= 12).toList()..sort();
   }
 
-  /// Analytics: Get store benchmark matrix
+  bool _isAllValue(String? v) => v == null || v.trim().isEmpty || v == 'الكل' || v == 'all';
+
+  /// RLS: a Chain KAM is pinned to their chain, a Field Supervisor to their region.
+  ({String? chain, String? region}) _storeMatrixScope(String? chain, String? region) {
+    final user = currentUser;
+    final kamChain = user?.role == 'chain_kam' ? user?.assignedChain : null;
+    final supRegion = user?.role == 'field_supervisor' ? user?.assignedRegion : null;
+    return (
+      chain: (kamChain != null && kamChain.isNotEmpty) ? kamChain : chain,
+      region: (supRegion != null && supRegion.isNotEmpty) ? supRegion : region,
+    );
+  }
+
+  Map<String, String> _storeMatrixParams({
+    String? region,
+    String? tier,
+    String? chain,
+    String? brand,
+    int? year,
+    bool latestYear = false,
+    int? month,
+    String? startDate,
+    String? endDate,
+    int? sameMonthsAs,
+  }) {
+    final params = <String, String>{};
+    if (!_isAllValue(region)) params['region'] = region!;
+    if (!_isAllValue(tier)) params['tier'] = tier!;
+    if (!_isAllValue(chain)) params['chain'] = chain!;
+    if (!_isAllValue(brand) && brand != 'كل العلامات التجارية') params['brand'] = brand!;
+    if (year != null && year > 0) {
+      params['year'] = year.toString();
+    } else if (latestYear) {
+      params['year'] = 'latest';
+    }
+    if (month != null && month > 0) params['month'] = month.toString();
+    if (startDate != null && startDate.isNotEmpty) params['start_date'] = startDate;
+    if (endDate != null && endDate.isNotEmpty) params['end_date'] = endDate;
+    if (sameMonthsAs != null && sameMonthsAs > 0 && (month == null || month <= 0)) {
+      params['same_months_as'] = sameMonthsAs.toString();
+    }
+    return params;
+  }
+
+  /// Store Matrix page: the full envelope. Never falls back to mock data — a
+  /// failure throws [ServerConnectionException] so the page shows an error state.
+  ///
+  /// [year] null with [latestYear] asks the backend for the latest year with
+  /// data (`period.year` tells which); null without it means all years.
+  Future<StoreMatrixResponse> getStoreMatrix({
+    String? region,
+    String? tier,
+    String? chain,
+    int? year,
+    bool latestYear = false,
+    int? month,
+  }) async {
+    final scope = _storeMatrixScope(chain, region);
+    final params = _storeMatrixParams(
+      region: scope.region,
+      tier: tier,
+      chain: scope.chain,
+      year: year,
+      latestYear: latestYear,
+      month: month,
+    );
+    final uri = Uri.parse(ApiEndpoints.storeMatrix).replace(queryParameters: params.isEmpty ? null : params);
+    final http.Response resp;
+    try {
+      resp = await BackendHttp.get(uri, headers: _headers).timeout(const Duration(seconds: 60));
+    } catch (e) {
+      isServerOnline.value = false;
+      lastConnectionError = e.toString();
+      throw ServerConnectionException('تعذّر تحميل البيانات من الخادم. حاول مرة أخرى بعد قليل.', e);
+    }
+    if (resp.statusCode != 200) {
+      var message = 'تعذّر تحميل البيانات من الخادم. حاول مرة أخرى بعد قليل.';
+      if (resp.statusCode == 400) {
+        try {
+          final body = jsonDecode(resp.body);
+          if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
+            message = body['error'] as String;
+          }
+        } catch (_) {}
+      }
+      throw ServerConnectionException(message, 'HTTP ${resp.statusCode}');
+    }
+    isServerOnline.value = true;
+    lastConnectionError = null;
+    return StoreMatrixResponse.fromDecoded(jsonDecode(resp.body));
+  }
+
+  /// Analytics: store benchmark rows for branch-level breakdowns (Sell-Out
+  /// explorer). Ranked branches first, then the «غير موزع على فرع» buckets so
+  /// chain totals still match the uploaded file.
   Future<List<StoreBenchmarkItem>> getStoreBenchmarkMatrix({
     String? region,
     String? tier,
@@ -3734,69 +4023,51 @@ class ApiClient {
     // year (previous-year matrix compared on the same months).
     int? sameMonthsAs,
   }) async {
-    final effectiveChain = (currentUser?.role == 'chain_kam' &&
-            currentUser?.assignedChain != null &&
-            currentUser!.assignedChain!.isNotEmpty)
-        ? currentUser!.assignedChain
-        : chain;
-    final effectiveRegion = (currentUser?.role == 'field_supervisor' &&
-            currentUser?.assignedRegion != null &&
-            currentUser!.assignedRegion!.isNotEmpty)
-        ? currentUser!.assignedRegion
-        : region;
+    final scope = _storeMatrixScope(chain, region);
+    final effectiveChain = scope.chain;
+    final effectiveRegion = scope.region;
     try {
-      final params = <String, String>{};
-      if (effectiveRegion != null && effectiveRegion.isNotEmpty && effectiveRegion != 'الكل' && effectiveRegion != 'all') {
-        params['region'] = effectiveRegion;
-      }
-      if (tier != null && tier.isNotEmpty && tier != 'الكل' && tier != 'all') {
-        params['tier'] = tier;
-      }
-      if (effectiveChain != null && effectiveChain.isNotEmpty && effectiveChain != 'الكل' && effectiveChain != 'all') {
-        params['chain'] = effectiveChain;
-      }
-      if (brand != null &&
-          brand.isNotEmpty &&
-          brand != 'الكل' &&
-          brand != 'all' &&
-          brand != 'كل العلامات التجارية') {
-        params['brand'] = brand;
-      }
-      if (year != null && year > 0) {
-        params['year'] = year.toString();
-      }
-      if (month != null && month > 0) {
-        params['month'] = month.toString();
-      }
-      if (startDate != null && startDate.isNotEmpty) {
-        params['start_date'] = startDate;
-      }
-      if (endDate != null && endDate.isNotEmpty) {
-        params['end_date'] = endDate;
-      }
-      if (sameMonthsAs != null && sameMonthsAs > 0 && (month == null || month <= 0)) {
-        params['same_months_as'] = sameMonthsAs.toString();
-      }
-
+      final params = _storeMatrixParams(
+        region: effectiveRegion,
+        tier: tier,
+        chain: effectiveChain,
+        brand: brand,
+        year: year,
+        month: month,
+        startDate: startDate,
+        endDate: endDate,
+        sameMonthsAs: sameMonthsAs,
+      );
       final uri = Uri.parse(ApiEndpoints.storeMatrix).replace(queryParameters: params.isEmpty ? null : params);
       final resp = await BackendHttp.get(uri, headers: _headers).timeout(const Duration(seconds: 60));
       if (resp.statusCode == 200) {
         isServerOnline.value = true;
         lastConnectionError = null;
-        final decoded = jsonDecode(resp.body);
-        List<StoreBenchmarkItem> items = [];
-        if (decoded is List) {
-          items = decoded.map((e) => StoreBenchmarkItem.fromJson(e as Map<String, dynamic>)).toList();
-        } else if (decoded is Map && decoded['stores'] is List) {
-          items = (decoded['stores'] as List).map((e) => StoreBenchmarkItem.fromJson(e as Map<String, dynamic>)).toList();
+        final res = StoreMatrixResponse.fromDecoded(jsonDecode(resp.body));
+        var items = <StoreBenchmarkItem>[
+          ...res.stores,
+          for (final (i, u) in res.unallocated.items.indexed)
+            StoreBenchmarkItem(
+              storeId: u.storeId,
+              storeName: u.storeName,
+              retailerChain: u.retailerChain,
+              region: u.region,
+              tier: u.tier,
+              totalRevenue: u.totalRevenue,
+              totalUnits: u.totalUnits,
+              velocityUnitsPerDay: u.velocityUnitsPerDay,
+              rank: res.stores.length + i + 1,
+              retailerChainName: u.retailerChainName,
+              monthlyAvgRevenue: u.monthlyAvgRevenue,
+              monthsWithData: u.monthsWithData,
+              daysCovered: u.daysCovered,
+            ),
+        ];
+        if (!_isAllValue(effectiveChain)) {
+          final key = canonicalStoreMatrixChainKey(effectiveChain!);
+          items = items.where((s) => canonicalStoreMatrixChainKey(s.retailerChain) == key).toList();
         }
-        if (effectiveChain != null && effectiveChain.isNotEmpty && effectiveChain != 'الكل' && effectiveChain != 'all') {
-          items = items.where((s) => s.retailerChain.toLowerCase() == effectiveChain.toLowerCase()).toList();
-          if (items.isEmpty && !isCurrentTenantCleared && allowMockFallback) {
-            return _mockStoreMatrix(region: effectiveRegion, tier: tier, chain: effectiveChain, year: year);
-          }
-        }
-        if (effectiveRegion != null && effectiveRegion.isNotEmpty && effectiveRegion != 'الكل' && effectiveRegion != 'all') {
+        if (!_isAllValue(effectiveRegion)) {
           items = items.where((s) => s.region == effectiveRegion).toList();
         }
         return items;

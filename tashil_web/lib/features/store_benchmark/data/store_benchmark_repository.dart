@@ -16,21 +16,38 @@ class StoreBenchmarkRepository {
 
   void invalidateAll() => cache.invalidatePrefix(CacheStore.prefix(api.tenantId, feature));
 
-  Future<Result<List<StoreBenchmarkItem>>> loadMatrix({
+  /// [year] null + [latestYear] = the latest year with data (see `period.year`).
+  Future<Result<StoreMatrixResponse>> loadMatrix({
     String? region,
     String? tier,
     String? chain,
     int? year,
+    bool latestYear = false,
     int? month,
     bool forceRefresh = false,
   }) {
     final u = api.currentUser;
-    final k = CacheStore.key(api.tenantId, feature,
-        [u?.role, u?.assignedChain, u?.assignedRegion, region, tier, chain, year, month]);
+    final k = CacheStore.key(api.tenantId, feature, [
+      u?.role,
+      u?.assignedChain,
+      u?.assignedRegion,
+      region,
+      tier,
+      chain,
+      year ?? (latestYear ? 'latest' : null),
+      month,
+    ]);
     if (forceRefresh) cache.invalidate(k);
-    return Result.guard(() => cache.getOrLoad<List<StoreBenchmarkItem>>(
+    return Result.guard(() => cache.getOrLoad<StoreMatrixResponse>(
           k,
-          () => api.getStoreBenchmarkMatrix(region: region, tier: tier, chain: chain, year: year, month: month),
+          () => api.getStoreMatrix(
+            region: region,
+            tier: tier,
+            chain: chain,
+            year: year,
+            latestYear: latestYear,
+            month: month,
+          ),
         ));
   }
 }

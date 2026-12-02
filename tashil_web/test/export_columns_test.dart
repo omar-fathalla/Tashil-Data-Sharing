@@ -100,6 +100,19 @@ void main() {
       'نسبة المرتجع من الإجمالي %',
       'حصة من إجمالي المرتجعات %',
     ],
+    'storeMatrix': [
+      'الترتيب',
+      'الفرع',
+      'السلسلة',
+      'المنطقة',
+      'الفئة',
+      'المبيعات (ج.م)',
+      'متوسط المبيعات الشهري (ج.م)',
+      'الوحدات',
+      'متوسط البيع اليومي (وحدة)',
+      'عدد الشهور',
+      'عدد الأيام',
+    ],
   };
   final actual = <String, List<String>>{
     'cpfrReplenishment': ExportColumns.cpfrReplenishment,
@@ -108,6 +121,7 @@ void main() {
     'sellOutRecords': ExportColumns.sellOutRecords,
     'sellInReturnsMatrix': ExportColumns.sellInReturnsMatrix,
     'sellInReturnsTopProducts': ExportColumns.sellInReturnsTopProducts,
+    'storeMatrix': ExportColumns.storeMatrix,
   };
 
   for (final name in expected.keys) {

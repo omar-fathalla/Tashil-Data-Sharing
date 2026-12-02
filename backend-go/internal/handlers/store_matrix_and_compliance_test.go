@@ -44,10 +44,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 		t.Fatalf("expected HTTP 200, got %d", rec.Code)
 	}
 
-	var allStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(rec.Body).Decode(&allStores); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
+	allStores := decodeStoreMatrixStores(t, rec)
 
 	if len(allStores) == 0 {
 		t.Fatal("expected store benchmark items, got 0")
@@ -78,10 +75,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 		t.Fatalf("expected HTTP 200, got %d", recRegion.Code)
 	}
 
-	var eastAlexStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recRegion.Body).Decode(&eastAlexStores); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
+	eastAlexStores := decodeStoreMatrixStores(t, recRegion)
 
 	for _, s := range eastAlexStores {
 		if s.Region != "شرق الإسكندرية" {
@@ -94,10 +88,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	recTier := httptest.NewRecorder()
 	handler.HandleStoreMatrix(recTier, reqTier)
 
-	var tierAStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recTier.Body).Decode(&tierAStores); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
+	tierAStores := decodeStoreMatrixStores(t, recTier)
 
 	for _, s := range tierAStores {
 		if s.Tier != "Tier A" {
@@ -110,10 +101,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	recChain := httptest.NewRecorder()
 	handler.HandleStoreMatrix(recChain, reqChain)
 
-	var carrefourStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recChain.Body).Decode(&carrefourStores); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
+	carrefourStores := decodeStoreMatrixStores(t, recChain)
 
 	for _, s := range carrefourStores {
 		if s.RetailerChain != "carrefour" {
@@ -136,10 +124,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	if recNorm.Code != http.StatusOK {
 		t.Fatalf("expected HTTP 200, got %d", recNorm.Code)
 	}
-	var normStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recNorm.Body).Decode(&normStores); err != nil {
-		t.Fatalf("failed to decode: %v", err)
-	}
+	normStores := decodeStoreMatrixStores(t, recNorm)
 	if len(normStores) != len(allStores) {
 		t.Errorf("expected %d stores for normalized adeco, got %d", len(allStores), len(normStores))
 	}
@@ -151,10 +136,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	if recUnilever.Code != http.StatusOK {
 		t.Fatalf("expected HTTP 200, got %d", recUnilever.Code)
 	}
-	var unileverStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recUnilever.Body).Decode(&unileverStores); err != nil {
-		t.Fatalf("failed to decode: %v", err)
-	}
+	unileverStores := decodeStoreMatrixStores(t, recUnilever)
 	if len(unileverStores) == 0 {
 		t.Errorf("expected seeded stores for tenant-unilever, got 0")
 	}
@@ -165,10 +147,7 @@ func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	if recUnknown.Code != http.StatusOK {
 		t.Fatalf("expected HTTP 200, got %d", recUnknown.Code)
 	}
-	var unknownStores []domain.StoreBenchmarkItem
-	if err := json.NewDecoder(recUnknown.Body).Decode(&unknownStores); err != nil {
-		t.Fatalf("failed to decode: %v", err)
-	}
+	unknownStores := decodeStoreMatrixStores(t, recUnknown)
 	if len(unknownStores) != 0 {
 		t.Errorf("expected 0 stores for unknown foreign tenant, got %d", len(unknownStores))
 	}

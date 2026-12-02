@@ -45,13 +45,25 @@
 
 ## Store Matrix
 
-- `store_matrix_screen.dart`: كل `M3Spacing.*` بقى `TashilSpacing/TashilInsets/TashilGap` بالـ codemod، والأوزان `w800/w900` بقت `w700` و`w600` بقت `w500`. أرقام `12/16` الحرفية في حشو كارت الجدول بقت `TashilSpacing.md/lg`.
-- التغيير المرئي: عناوين الكروت والجدول أخف شوية (الحد الأقصى `w700`). الشكل والتخطيط زي ما هم.
-- فلاتر المنطقة والفئة (`M3SegmentedButtonGroup`/chips) كانت بتفوّض لـ Tashil من Phase 1، فمفيش تغيير فيها هنا.
+الصفحة اتبنت من جديد بمكونات الـ playground بس (`main_playground.dart` + `features/playground/tabs`). أي حاجة مش في الـ playground اتشالت.
 
-### مؤجل
-- كارتين الفلتر والجدول بيستخدموا `Card` بسطح tonal (`surfaceContainerLow`) ونص قطر `radiusLg`؛ `TashilCard.outlined` مختلفة (سطح وقطر مختلفين) فمش هنبدّل قبل قرار تصميمي على سطح الكروت.
-- `ReturnsTopProductsTable`-style: جدول الترتيب لسه مخصص (مش `TashilDataTable`).
+- **الهيدر**: `Text` بـ `headlineSmall` + وصف `bodyMedium` (زي الـ playground، مفيش مكون هيدر). الأزرار `TashilButtonGroup`: تحديث، تصدير إكسل (`ExcelExportService` + `ExportColumns.storeMatrix`)، مسح الفلاتر.
+- **الفلاتر** في `TashilCard`: السنة والفئة `TashilConnectedButtonGroup` (pill)، الشهر والسلسلة والمنطقة `TashilFilterChipGroup` (اختيار واحد)، والبحث `TashilSearchField`. السنين والشهور والسلاسل جاية من الباك إند (اللي فيها بيانات بس)، والسنة الافتراضية آخر سنة فيها بيانات (`year=latest`). مدير حساب السلسلة مش بيشوف فلتر السلسلة، ومشرف المنطقة مش بيشوف فلتر المنطقة.
+- **البحث** بيوحّد الكتابة (أ/إ/آ→ا، ة→ه، ى→ي، من غير تطويل ولا تشكيل) وبيدوّر في الاسم والسلسلة والمنطقة والفئة بالعربي بس. الأقواس اللاتيني في أسماء السلاسل اتشالت من العرض ومن البحث. كروت الفئات مش بتتغير مع البحث.
+- **كروت الفئات**: 3 × `TashilCard` + `TashilStatusTag` + `TashilMoneyText` (بدل `M3SummaryKpiCard`)، والأرقام من ملخص `tiers` في رد الباك إند (قبل فلتر الفئة).
+- **الجدول**: `TashilDataTable` + `TashilTableCells`، صفوف 48dp، كل الأعمدة قابلة للترتيب، والأعمدة الرقمية `numeric`. الفئة `TashilStatusTag` (أ success، ب info، ج neutral) والمبالغ `TashilTableCells.money`. الضغط على اسم الفرع بيفتح `showTashilSideSheet` بتفاصيله (متوسط المبيعات الشهري، الشهور والأيام المحسوبة).
+- **الحالات**: التحميل `TashilDataTable(isLoading)` (من غير صفوف قديمة ولا عدد قديم)، الخطأ `TashilErrorState` مع إعادة المحاولة، والفراغ `TashilEmptyState` بزر مسح الفلاتر. كل طلب ليه رقم تسلسل، فالرد القديم مايكتبش فوق الجديد.
+- **غير موزع على فرع**: مش فرع، فمش بيدخل في الترتيب ولا الفئات ولا العدد. إجماليه بيظهر في `TashilBanner`.
+- **اتشال**: `M3PageHeader`، `M3SectionTitle`، `M3ChipSurface`، `M3Button`، `M3ContentBoundary`، `M3FadeThroughSwitcher`، `M3SummaryKpiCard`، `M3Dropdown`، الـ `Card`/`DataTable`/`CircularProgressIndicator` الخام، `withOpacity`، أحجام الخط الحرفية و`w800`، قائمة الكروت المضغوطة، الميداليات، نقط ألوان السلاسل، شريط الفئة، وشارة «ترتيب».
+- الملف خرج من allowlist الـ `fontSize` في `m3_conventions_test`، واتضافت قاعدة للصفحة بتمنع المكونات القديمة والقيم الحرفية.
+
+### قاعدة الفئة (الباك إند)
+
+- الفئة حسب **متوسط المبيعات الشهري** للفرع في الفترة: إجمالي مبيعات أصناف الشركة ÷ عدد الشهور (YYYY-MM) اللي فيها بيانات للفرع. فئة أ من 600 ألف ج.م في الشهر، فئة ب من 300 ألف، وفئة ج أقل من كده.
+- فلتر العلامة التجارية والسلسلة مش بيغيّر فئة الفرع (المقام بتاع كل فرع لوحده).
+- متوسط البيع اليومي = الوحدات ÷ أيام الشهور اللي فيها بيانات (أيام التقويم الحقيقية، فبراير 28 أو 29)، ولو في فلتر تاريخ بيتقص على أوله وآخره.
+- الترتيب 1، 2، 3… جوه الفلتر الحالي: المبيعات تنازلي، بعدين الوحدات، بعدين كود الفرع.
+- الرد: `{stores, unallocated, period, total, chains, tiers, tier_rule}`. الـ client لسه بيقبل القائمة القديمة.
 
 ## Dashboard (executive)
 
@@ -71,7 +83,7 @@
 ### مؤجل
 - شبكة التصنيف (`FilterChip` متعدد الأسطر داخل `LayoutBuilder`) محتاجة نسخة Tashil تدعم label من 3 أسطر قبل ما تتبدّل؛ اختبارات الـ fit (`pricing_fit_1280_test`) بتحميها.
 - `showDialog(Dialog.fullscreen)` لكارتة الأصناف لسه raw؛ هيتحول لـ `showTashilFullScreenDialog` لو اتعمل.
-- كارتين الفلتر والجدول (`Card` بسطح خاص) زي Store Matrix.
+- كارتين الفلتر والجدول (`Card` بسطح خاص).
 
 ## Sell-Out و Sell-In و Targets
 
@@ -150,7 +162,7 @@
 
 ## ملخص ما تبقى بعد Phase 3
 
-- **جداول**: Returns top-products، Store Matrix، Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
+- **جداول**: Returns top-products، Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
 - **حوارات**: نماذج Upload وTrade Marketing وCompare ومساعد الحوارات (`titleWidget` + محتوى نموذج في `TashilDialog`).
 - **كروت** ذات السطح الخاص (`surfaceContainerLow` + `radiusLg`): قرار تصميمي على سطح الكروت قبل التحويل لـ `TashilCard`.
 - **حقول**: `TextField` في الصفحات (login وبحث) → `TashilTextField` / `TashilSearchField`.
