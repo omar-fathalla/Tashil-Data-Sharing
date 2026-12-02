@@ -105,6 +105,9 @@ class ApiEndpoints {
   static String get adminTenants => '$baseUrl/api/v1/admin/tenants';
   static String adminResetPassword(String tenantId) => '$baseUrl/api/v1/admin/tenants/$tenantId/reset-password';
   static String get adminChains => '$baseUrl/api/v1/admin/chains';
+  static String adminAiUsage({String? month, int recent = 50}) =>
+      '$baseUrl/api/v1/admin/ai-usage?recent=$recent'
+      '${month == null || month.isEmpty ? '' : '&month=${Uri.encodeQueryComponent(month)}'}';
   static String get auditLogs => '$baseUrl/api/v1/audit/logs';
 
   // Trade Marketing ROI (expenses persisted in Firestore, ROI from ingested sell-out/sell-in)
