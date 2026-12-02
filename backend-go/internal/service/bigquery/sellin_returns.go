@@ -1,149 +1,183 @@
 package bigquery
 
 import (
-	"fmt"
 	"math"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
+	"github.com/tashil/data-sharing/backend/internal/service/branchnorm"
 )
 
-// SellInReturnsFilter scopes the Phase-1 المرتجعات report.
+// Return-rate thresholds (returns ÷ gross, %) used to tag cells, rows and KPIs.
+// Error is the long-standing 10% "high returns" line; warning starts at half of it.
+const (
+	ReturnRateWarningPct = 5.0
+	ReturnRateErrorPct   = 10.0
+)
+
+// TopReturnedProductsLimit caps the top returned products in the response.
+const TopReturnedProductsLimit = 10
+
+// SellInReturnsFilter scopes the المرتجعات report. Branch, Product and
+// ProductGroup are exact keys from the option lists, never substrings.
 type SellInReturnsFilter struct {
-	Year         int
-	Month        int    // 0 = all months in year
-	Chain        string // optional retailer chain
-	Branch       string // customer name / branch code contains (case-insensitive)
-	Product      string // item name / code / barcode contains
-	ProductGroup string // ItemGroup / ProductFamily / SubCategory exact-or-contains
+	// Year must be > 0 unless LatestYear is set (then the latest year with data in scope).
+	Year       int
+	LatestYear bool
+	Month      int    // 0 = every month of Year
+	Chain      string // canonical chain key (domain.CanonicalChainKey)
+	// ScopeChain limits rows and options to one chain (Chain KAM RLS).
+	ScopeChain string
+	// Region limits rows to one region (field supervisor RLS); unallocated rows have no region.
+	Region       string
+	Branch       string // branch key (customer branch code, else customer name)
+	Product      string // product key (item code, else barcode, else item name)
+	ProductGroup string // product group name (see productGroupNameOf)
+	// Now decides whether a month is still running; zero means time.Now().
+	Now time.Time
 }
 
-// SellInReturnsCell is one branch×month (or monthly total) bucket.
+// SellInReturnsCell is one bucket (branch × month, month, total).
+//
+// Net is signed: gross − returns, where invoice reversals and the sale copies they cancel
+// net to zero. ReturnPctOfGross is returns ÷ gross × 100, nil when gross is 0.
 type SellInReturnsCell struct {
-	GrossValueEGP    float64 `json:"gross_value_egp"`
-	ReturnsValueEGP  float64 `json:"returns_value_egp"` // positive display amount
-	ReturnsQty       float64 `json:"returns_qty"`       // positive display qty
-	NetValueEGP      float64 `json:"net_value_egp"`     // gross − returns (signed sum)
-	ReturnPctOfGross float64 `json:"return_pct_of_gross"`
-	// ReversalsValueEGP / ReversalsQty are invoice reversals (إلغاء فاتورة): credit notes that cancel a
-	// duplicated invoice. They are not returns and are excluded from returns and gross; net is unchanged.
+	GrossValueEGP    float64  `json:"gross_value_egp"`
+	ReturnsValueEGP  float64  `json:"returns_value_egp"` // positive amount
+	ReturnsQty       float64  `json:"returns_qty"`       // positive cases, 2 decimals
+	NetValueEGP      float64  `json:"net_value_egp"`
+	ReturnPctOfGross *float64 `json:"return_pct_of_gross"`
+	// Invoice reversals (إلغاء فاتورة) cancel a duplicated invoice. They are not returns and are
+	// excluded from returns and gross.
 	ReversalsValueEGP float64 `json:"reversals_value_egp"`
 	ReversalsQty      float64 `json:"reversals_qty"`
 }
 
-// SellInReturnsBranchRow is one branch across dynamic months.
+// SellInReturnsBranchRow is one branch across the visible months.
 type SellInReturnsBranchRow struct {
 	BranchKey  string                       `json:"branch_key"`
 	BranchName string                       `json:"branch_name"`
-	Chain      string                       `json:"retailer_chain,omitempty"`
-	ByMonth    map[string]SellInReturnsCell `json:"by_month"` // key = "1".."12"
+	Chain      string                       `json:"retailer_chain"`
+	ChainName  string                       `json:"retailer_chain_name"`
+	Region     string                       `json:"region"`
+	ByMonth    map[string]SellInReturnsCell `json:"by_month"` // key = "1".."12"; absent = no data
 	Total      SellInReturnsCell            `json:"total"`
 }
 
-// SellInReturnsMonthPoint is the monthly chart series (gross / returns / net).
+// SellInReturnsMonthPoint is one month of the monthly table (all filters except month).
 type SellInReturnsMonthPoint struct {
-	MonthNum         int     `json:"month_num"`
-	MonthAR          string  `json:"month_ar"`
-	MonthEN          string  `json:"month_en"`
-	GrossValueEGP    float64 `json:"gross_value_egp"`
-	ReturnsValueEGP  float64 `json:"returns_value_egp"`
-	ReturnsQty       float64 `json:"returns_qty"`
-	NetValueEGP      float64 `json:"net_value_egp"`
-	ReturnPctOfGross float64 `json:"return_pct_of_gross"`
-
-	ReversalsValueEGP float64 `json:"reversals_value_egp"`
-	ReversalsQty      float64 `json:"reversals_qty"`
+	Year     int    `json:"year"`
+	MonthNum int    `json:"month_num"`
+	MonthAR  string `json:"month_ar"`
+	// Partial is true while the calendar month has not ended yet.
+	Partial bool `json:"partial"`
+	SellInReturnsCell
 }
 
-// SellInReturnsKPI is the top KPI strip.
+// SellInReturnsKPI is the KPI strip for the selected period.
 type SellInReturnsKPI struct {
-	ReturnsValueEGP   float64  `json:"returns_value_egp"`
-	ReturnsQty        float64  `json:"returns_qty"`
-	GrossValueEGP     float64  `json:"gross_value_egp"`
-	NetValueEGP       float64  `json:"net_value_egp"`
-	ReturnPctOfGross  float64  `json:"return_pct_of_gross"`
-	ReversalsValueEGP float64  `json:"reversals_value_egp"`
-	ReversalsQty      float64  `json:"reversals_qty"`
-	MomChangePct      *float64 `json:"mom_change_pct"` // nil when prior month unavailable
-	MomDirection      string   `json:"mom_direction"`  // up | down | flat | n/a
-	FocusMonth        int      `json:"focus_month"`    // month used for MoM (0 if none)
+	SellInReturnsCell
+	// MoM compares the returns value of the focus month with the previous calendar month
+	// (January is compared with December of the year before). Nil when either month has no
+	// data or the previous month has no returns.
+	MomChangePct        *float64 `json:"mom_change_pct"`
+	MomDirection        string   `json:"mom_direction"` // up | down | flat | n/a
+	FocusYear           int      `json:"focus_year"`
+	FocusMonth          int      `json:"focus_month"`   // 0 when there is no data
+	FocusPartial        bool     `json:"focus_partial"` // focus month has not ended
+	FocusReturnsEGP     float64  `json:"focus_returns_value_egp"`
+	PrevYear            int      `json:"prev_year"`
+	PrevMonth           int      `json:"prev_month"`
+	PrevHasData         bool     `json:"prev_has_data"`
+	PrevReturnsValueEGP float64  `json:"prev_returns_value_egp"`
 }
 
-// SellInReturnsAdvisory warns when product×branch×month nets negative (kept, not hidden).
-type SellInReturnsAdvisory struct {
-	Year        int     `json:"year"`
-	MonthNum    int     `json:"month_num"`
-	BranchName  string  `json:"branch_name"`
-	ProductCode string  `json:"product_code,omitempty"`
-	ProductName string  `json:"product_name"`
-	NetValueEGP float64 `json:"net_value_egp"`
-	NetQty      float64 `json:"net_qty"`
-	MessageAR   string  `json:"message_ar"`
-}
-
-// SellInReturnsTopProduct is one of the top returned products (Phase 2).
+// SellInReturnsTopProduct is one of the top returned products of the period.
 type SellInReturnsTopProduct struct {
-	Rank             int     `json:"rank"`
-	ProductCode      string  `json:"product_code,omitempty"`
-	ProductName      string  `json:"product_name"`
-	ProductGroup     string  `json:"product_group,omitempty"`
-	ReturnsValueEGP  float64 `json:"returns_value_egp"`
-	ReturnsQty       float64 `json:"returns_qty"`
-	GrossValueEGP    float64 `json:"gross_value_egp"`
-	NetValueEGP      float64 `json:"net_value_egp"`
-	ReturnPctOfGross float64 `json:"return_pct_of_gross"`
-	ShareOfReturns   float64 `json:"share_of_returns"` // % of period returns value
+	Rank             int      `json:"rank"`
+	ProductCode      string   `json:"product_code"`
+	ProductName      string   `json:"product_name"`
+	ProductGroup     string   `json:"product_group"`
+	ReturnsValueEGP  float64  `json:"returns_value_egp"`
+	ReturnsQty       float64  `json:"returns_qty"`
+	GrossValueEGP    float64  `json:"gross_value_egp"`
+	NetValueEGP      float64  `json:"net_value_egp"`
+	ReturnPctOfGross *float64 `json:"return_pct_of_gross"`
+	ShareOfReturns   *float64 `json:"share_of_returns"` // % of the period's returns value
 }
 
-// SellInReturnsAlert flags when returns exceed a normal threshold (Phase 2).
-// Separate from net-negative Advisories.
-type SellInReturnsAlert struct {
-	Severity  string  `json:"severity"` // warning | critical
-	Code      string  `json:"code"`     // return_pct | mom_spike | branch_pct | product_pct
-	MessageAR string  `json:"message_ar"`
-	Value     float64 `json:"value"`
-	Threshold float64 `json:"threshold"`
-	Context   string  `json:"context,omitempty"` // branch / product / month label
+// SellInReturnsUnallocated sums rows with no branch («غير موزع على فرع» or a blank branch).
+// They count in the KPIs and the monthly table but are not a branch row.
+type SellInReturnsUnallocated struct {
+	Rows    int                          `json:"rows"`
+	ByMonth map[string]SellInReturnsCell `json:"by_month"`
+	Total   SellInReturnsCell            `json:"total"`
 }
 
-// TopReturnedProductsLimit caps Phase-2 top returned products in the response.
-const TopReturnedProductsLimit = 10
+// SellInReturnsOption is one value of a filter list.
+type SellInReturnsOption struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Group string `json:"group,omitempty"` // product options only
+	Chain string `json:"chain,omitempty"` // branch options only
+}
 
-// SellInReturnsFilterOptions lists distinct values for the UI filters (from year-scoped data).
-type SellInReturnsFilterOptions struct {
-	Years         []int    `json:"years"`
-	Branches      []string `json:"branches"`
-	Products      []string `json:"products"`
-	ProductGroups []string `json:"product_groups"`
+// SellInReturnsAppliedFilters echoes the filters that produced the report. A requested
+// value that is not an option in the new scope is dropped here (and from the data).
+type SellInReturnsAppliedFilters struct {
+	Month        int    `json:"month"`
+	Chain        string `json:"chain"`
+	Branch       string `json:"branch"`
+	Product      string `json:"product"`
+	ProductGroup string `json:"product_group"`
+}
+
+// SellInReturnsThresholds are the return-rate tag thresholds (%).
+type SellInReturnsThresholds struct {
+	WarningPct float64 `json:"warning_pct"`
+	ErrorPct   float64 `json:"error_pct"`
 }
 
 // SellInReturnsReport is GET /api/v1/analytics/sell-in-returns.
 type SellInReturnsReport struct {
-	Year                int                          `json:"year"`
-	Month               int                          `json:"month"`
-	Months              []int                        `json:"months"` // dynamic months present after filters
-	KPIs                SellInReturnsKPI             `json:"kpis"`
-	Monthly             []SellInReturnsMonthPoint    `json:"monthly"`
-	Branches            []SellInReturnsBranchRow     `json:"branches"`
-	ColumnTotals        map[string]SellInReturnsCell `json:"column_totals"`
-	GrandTotal          SellInReturnsCell            `json:"grand_total"`
-	FilterOptions       SellInReturnsFilterOptions   `json:"filter_options"`
-	Advisories          []SellInReturnsAdvisory      `json:"advisories"`
-	TopReturnedProducts []SellInReturnsTopProduct    `json:"top_returned_products"`
-	Alerts              []SellInReturnsAlert         `json:"alerts"`
+	DataReady           bool                            `json:"data_ready"`
+	Year                int                             `json:"year"`
+	Month               int                             `json:"month"`
+	Months              []int                           `json:"months"` // pivot columns
+	KPIs                SellInReturnsKPI                `json:"kpis"`
+	Monthly             []SellInReturnsMonthPoint       `json:"monthly"`
+	Branches            []SellInReturnsBranchRow        `json:"branches"`
+	ColumnTotals        map[string]SellInReturnsCell    `json:"column_totals"` // branch rows only
+	GrandTotal          SellInReturnsCell               `json:"grand_total"`   // branch rows only
+	Unallocated         SellInReturnsUnallocated        `json:"unallocated"`
+	TopReturnedProducts []SellInReturnsTopProduct       `json:"top_returned_products"`
+	AvailableYears      []int                           `json:"available_years"`
+	AvailableMonths     []int                           `json:"available_months"`
+	Chains              []domain.StoreMatrixChainOption `json:"chains"`
+	BranchOptions       []SellInReturnsOption           `json:"branch_options"`
+	ProductGroups       []SellInReturnsOption           `json:"product_groups"`
+	ProductOptions      []SellInReturnsOption           `json:"product_options"` // limited to the applied group
+	Applied             SellInReturnsAppliedFilters     `json:"applied_filters"`
+	Thresholds          SellInReturnsThresholds         `json:"thresholds"`
+	ReturnRuleAR        string                          `json:"return_rule"`
 }
 
 var arabicMonthNamesReturns = []string{
 	"", "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
 	"يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
 }
-var englishMonthNamesReturns = []string{
-	"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-}
 
-// IsSellInReturn reports whether a Sell-In row is a return (negative TO/QTY or مرتجع type).
-// Return rows are stored as-is; callers must not drop them.
+const sellInReturnRuleAR = "المرتجع = أي سطر Sell-In كميته أو قيمته بالسالب أو نوعه «مرتجع». " +
+	"إلغاء الفاتورة المكررة (موقع ‎*-SHIP DT‎) مش مرتجع وبيتشال هو والفاتورة اللي بيلغيها من الإجمالي. " +
+	"الصافي = الإجمالي − المرتجعات، ونسبة المرتجع = المرتجعات ÷ الإجمالي."
+
+// IsSellInReturn is what counts as a return: a Sell-In row with a negative quantity or value,
+// or whose transaction type is «مرتجع» / "return". Return rows are stored as-is; callers must
+// not drop them. Invoice reversals among them are split off by classifySellInRows.
 func IsSellInReturn(r domain.SellInRecord) bool {
 	if r.NetQtyCases < 0 || r.NetValueEGP < 0 {
 		return true
@@ -155,13 +189,12 @@ func IsSellInReturn(r domain.SellInRecord) bool {
 	return false
 }
 
-func productGroupOf(r domain.SellInRecord) string {
-	for _, c := range []string{r.ItemGroup, r.ProductFamily, r.SubCategory, r.CanonicalFamilyKey} {
-		if s := strings.TrimSpace(c); s != "" {
-			return s
-		}
+// sellInChainOf is the chain of a row; rows without one belong to the default chain (fathalla).
+func sellInChainOf(r domain.SellInRecord) string {
+	if c := strings.TrimSpace(r.RetailerChain); c != "" {
+		return c
 	}
-	return ""
+	return "fathalla"
 }
 
 func branchKeyOf(r domain.SellInRecord) string {
@@ -171,8 +204,12 @@ func branchKeyOf(r domain.SellInRecord) string {
 	return strings.TrimSpace(r.CustomerName)
 }
 
-// productKeyOf is the stable product identity for netting advisories.
-// Prefer ItemCode, then Barcode; display names are never used as the key.
+// isUnallocatedSellIn reports rows with no branch: blank code and name, or «غير موزع على فرع».
+func isUnallocatedSellIn(r domain.SellInRecord) bool {
+	return branchKeyOf(r) == "" || domain.IsUnallocatedStore(r.CustomerBranchCode, r.CustomerName)
+}
+
+// productKeyOf is the stable product identity: item code, then barcode, then item name.
 func productKeyOf(r domain.SellInRecord) string {
 	if c := strings.TrimSpace(r.ItemCode); c != "" {
 		return c
@@ -183,18 +220,71 @@ func productKeyOf(r domain.SellInRecord) string {
 	return strings.TrimSpace(r.ItemName)
 }
 
-func finalizeCell(c *SellInReturnsCell) {
-	c.GrossValueEGP = round2(c.GrossValueEGP)
-	c.ReturnsValueEGP = round2(c.ReturnsValueEGP)
-	c.ReturnsQty = round2(c.ReturnsQty)
-	c.NetValueEGP = round2(c.NetValueEGP)
-	c.ReversalsValueEGP = round2(c.ReversalsValueEGP)
-	c.ReversalsQty = round2(c.ReversalsQty)
-	if c.GrossValueEGP > 0 {
-		c.ReturnPctOfGross = round2((c.ReturnsValueEGP / c.GrossValueEGP) * 100)
-	} else if c.ReturnsValueEGP > 0 {
-		c.ReturnPctOfGross = 100
+func productNameOf(r domain.SellInRecord) string {
+	for _, s := range []string{r.OfficialItemName, r.ItemName} {
+		if t := strings.TrimSpace(s); t != "" {
+			return t
+		}
 	}
+	return productKeyOf(r)
+}
+
+var itemCodeLike = regexp.MustCompile(`^[A-Za-z]{2,}-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
+
+func isCodeLike(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	if itemCodeLike.MatchString(s) && strings.ContainsAny(s, "0123456789") {
+		return true
+	}
+	return domain.CleanBarcode(s) == s && len(s) >= 8
+}
+
+// productGroupNameOf is the product group shown and filtered on. The GP SOP parser stores the
+// item number in ItemGroup (e.g. FGCC-0001-0002), which is a code, not a group, so a code-like
+// ItemGroup is skipped for the Product Master department (القسم), the department of the item
+// code prefix, the file's family / sub-category, and only then the raw code.
+func productGroupNameOf(r domain.SellInRecord) string {
+	if g := strings.TrimSpace(r.ItemGroup); g != "" && !isCodeLike(g) {
+		return g
+	}
+	if d := strings.TrimSpace(r.DepartmentAr); d != "" {
+		return d
+	}
+	for _, code := range []string{r.ItemCode, r.ItemGroup} {
+		code = strings.TrimSpace(code)
+		if itemCodeLike.MatchString(code) {
+			return domain.InferDepartmentArFromPrefix(strings.SplitN(code, "-", 2)[0])
+		}
+	}
+	for _, s := range []string{r.ProductFamily, r.SubCategory} {
+		if t := strings.TrimSpace(s); t != "" && !isCodeLike(t) {
+			return t
+		}
+	}
+	for _, s := range []string{r.ItemGroup, r.ItemCode} {
+		if t := strings.TrimSpace(s); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// sellInRegionOf prefers the branch catalog, then the row's governorate, then the name guess
+// used by the Store Matrix.
+func sellInRegionOf(r domain.SellInRecord) string {
+	name := strings.TrimSpace(r.CustomerName)
+	if res := branchnorm.Resolve(name); res.MatchKind != branchnorm.KindUnknown {
+		if region := regionFromGovernorate(res.Governorate, res.City); region != "" {
+			return region
+		}
+	}
+	if region := regionFromGovernorate(r.Governorate, name); region != "" {
+		return region
+	}
+	return getStoreRegion(r.CustomerBranchCode, name)
 }
 
 // rowClass is how a Sell-In row is treated by the returns report.
@@ -240,7 +330,7 @@ func reversalKeyOf(r domain.SellInRecord) reversalKey {
 //     (copies − 1) such credit lines per sale are reversals so one copy of the sale always remains.
 //
 // Each reversal nets out one matching sale copy from gross, so the duplicate sale and its reversal drop
-// out of both gross and returns while net sales (the signed sum) stays the same.
+// out of both gross and returns while net sales stay the same.
 func classifySellInRows(recs []domain.SellInRecord) []rowClass {
 	out := make([]rowClass, len(recs))
 	sales := map[reversalKey][]int{}
@@ -278,412 +368,505 @@ func classifySellInRows(recs []domain.SellInRecord) []rowClass {
 	return out
 }
 
-func addToCell(c *SellInReturnsCell, r domain.SellInRecord, cls rowClass) {
+// returnsAcc accumulates unrounded amounts; finalize rounds once.
+type returnsAcc struct {
+	gross, returns, qty, net, reversals, reversalsQty float64
+	rows                                              int
+}
+
+// add books one row. Signs are forced by class so a return stored with a positive value (type
+// «مرتجع») still lowers net: sale +|v|, return −|v|, reversal −|v|, reversed sale +|v|.
+func (a *returnsAcc) add(r domain.SellInRecord, cls rowClass) {
+	v, q := math.Abs(r.NetValueEGP), math.Abs(r.NetQtyCases)
+	a.rows++
 	switch cls {
 	case classReturn:
-		c.ReturnsValueEGP += math.Abs(r.NetValueEGP)
-		c.ReturnsQty += math.Abs(r.NetQtyCases)
-		c.NetValueEGP += r.NetValueEGP // typically negative
-		return
+		a.returns += v
+		a.qty += q
+		a.net -= v
 	case classReversal:
-		c.ReversalsValueEGP += math.Abs(r.NetValueEGP)
-		c.ReversalsQty += math.Abs(r.NetQtyCases)
-		c.NetValueEGP += r.NetValueEGP
-		return
+		a.reversals += v
+		a.reversalsQty += q
+		a.net -= v
 	case classReversedSale:
-		c.NetValueEGP += r.NetValueEGP
-		return
+		a.net += v
+	default:
+		a.gross += v
+		a.net += v
 	}
-	if r.NetValueEGP > 0 {
-		c.GrossValueEGP += r.NetValueEGP
-	}
-	c.NetValueEGP += r.NetValueEGP
 }
 
-func matchesReturnsFilter(r domain.SellInRecord, f SellInReturnsFilter, applyMonth bool) bool {
-	if f.Year > 0 && r.Year != f.Year {
+func (a *returnsAcc) merge(b *returnsAcc) {
+	a.gross += b.gross
+	a.returns += b.returns
+	a.qty += b.qty
+	a.net += b.net
+	a.reversals += b.reversals
+	a.reversalsQty += b.reversalsQty
+	a.rows += b.rows
+}
+
+// returnPct is returns ÷ gross × 100 (2 decimals), nil when gross is 0.
+func returnPct(returns, gross float64) *float64 {
+	if gross <= 0.005 {
+		return nil
+	}
+	p := round2(returns / gross * 100)
+	return &p
+}
+
+func (a *returnsAcc) cell() SellInReturnsCell {
+	return SellInReturnsCell{
+		GrossValueEGP:     round2(a.gross),
+		ReturnsValueEGP:   round2(a.returns),
+		ReturnsQty:        round2(a.qty),
+		NetValueEGP:       round2(a.net),
+		ReturnPctOfGross:  returnPct(a.returns, a.gross),
+		ReversalsValueEGP: round2(a.reversals),
+		ReversalsQty:      round2(a.reversalsQty),
+	}
+}
+
+var cairoLocation = func() *time.Location {
+	if loc, err := time.LoadLocation("Africa/Cairo"); err == nil {
+		return loc
+	}
+	return time.FixedZone("EET", 2*60*60)
+}()
+
+// monthIsPartial reports whether (year, month) has not ended yet at now (Cairo time).
+func monthIsPartial(year, month int, now time.Time) bool {
+	if year <= 0 || month < 1 || month > 12 {
 		return false
 	}
-	if applyMonth && f.Month > 0 && r.MonthNum != f.Month {
-		return false
+	end := time.Date(year, time.Month(month)+1, 1, 0, 0, 0, 0, cairoLocation)
+	return now.In(cairoLocation).Before(end)
+}
+
+func previousMonth(year, month int) (int, int) {
+	if month <= 1 {
+		return year - 1, 12
 	}
-	chain := strings.ToLower(strings.TrimSpace(f.Chain))
-	if chain == "all" || chain == "الكل" {
+	return year, month - 1
+}
+
+func monthKey(m int) string { return strconv.Itoa(m) }
+
+func isAllValue(v string) bool {
+	v = strings.TrimSpace(v)
+	return v == "" || strings.EqualFold(v, "all") || v == "الكل"
+}
+
+func cleanFilterValue(v string) string {
+	if isAllValue(v) {
+		return ""
+	}
+	return strings.TrimSpace(v)
+}
+
+// emptySellInReturnsReport is a well-formed report with no rows (all lists non-nil).
+func emptySellInReturnsReport(year int) SellInReturnsReport {
+	return SellInReturnsReport{
+		DataReady:           true,
+		Year:                year,
+		Months:              []int{},
+		KPIs:                SellInReturnsKPI{MomDirection: "n/a"},
+		Monthly:             []SellInReturnsMonthPoint{},
+		Branches:            []SellInReturnsBranchRow{},
+		ColumnTotals:        map[string]SellInReturnsCell{},
+		Unallocated:         SellInReturnsUnallocated{ByMonth: map[string]SellInReturnsCell{}},
+		TopReturnedProducts: []SellInReturnsTopProduct{},
+		AvailableYears:      []int{},
+		AvailableMonths:     []int{},
+		Chains:              []domain.StoreMatrixChainOption{},
+		BranchOptions:       []SellInReturnsOption{},
+		ProductGroups:       []SellInReturnsOption{},
+		ProductOptions:      []SellInReturnsOption{},
+		Thresholds:          SellInReturnsThresholds{WarningPct: ReturnRateWarningPct, ErrorPct: ReturnRateErrorPct},
+		ReturnRuleAR:        sellInReturnRuleAR,
+	}
+}
+
+// AggregateSellInReturns builds the returns report from in-memory Sell-In rows of one tenant.
+// Rows keep their sign; months come from each row's Year/MonthNum.
+//
+// Scope (RLS chain / region) limits everything. Options are computed in the scope for the
+// selected year: chains; then, within the applied chain, months, branches, groups; products
+// also within the applied group. A requested value missing from its options is dropped.
+func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter) SellInReturnsReport {
+	now := f.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	scopeChain := domain.CanonicalChainKey(f.ScopeChain)
+	region := cleanFilterValue(f.Region)
+	regionMemo := map[string]string{}
+	inScope := func(r domain.SellInRecord) bool {
+		if scopeChain != "" && domain.CanonicalChainKey(sellInChainOf(r)) != scopeChain {
+			return false
+		}
+		if region == "" {
+			return true
+		}
+		if isUnallocatedSellIn(r) {
+			return false
+		}
+		bk := branchKeyOf(r)
+		reg, ok := regionMemo[bk]
+		if !ok {
+			reg = sellInRegionOf(r)
+			regionMemo[bk] = reg
+		}
+		return reg == region
+	}
+
+	scoped := make([]domain.SellInRecord, 0, len(records))
+	yearSet := map[int]bool{}
+	for _, r := range records {
+		if r.Year <= 0 || r.MonthNum < 1 || r.MonthNum > 12 || !inScope(r) {
+			continue
+		}
+		scoped = append(scoped, r)
+		yearSet[r.Year] = true
+	}
+	years := sortedInts(yearSet)
+
+	year := f.Year
+	if f.LatestYear {
+		year = 0
+		if len(years) > 0 {
+			year = years[len(years)-1]
+		}
+	}
+	rep := emptySellInReturnsReport(year)
+	rep.AvailableYears = years
+	if year <= 0 {
+		return rep
+	}
+
+	// Chains in the scope and year.
+	chainNames := map[string]string{}
+	for _, r := range scoped {
+		if r.Year != year {
+			continue
+		}
+		raw := sellInChainOf(r)
+		k := domain.CanonicalChainKey(raw)
+		if _, ok := chainNames[k]; !ok {
+			chainNames[k] = domain.ArabicChainLabel(getRetailChainDisplayName(raw))
+		}
+	}
+	for _, k := range sortedKeys(chainNames) {
+		rep.Chains = append(rep.Chains, domain.StoreMatrixChainOption{Key: k, DisplayName: chainNames[k]})
+	}
+	chain := domain.CanonicalChainKey(f.Chain)
+	if _, ok := chainNames[chain]; !ok {
 		chain = ""
 	}
-	if chain != "" && !strings.EqualFold(strings.TrimSpace(r.RetailerChain), chain) {
-		return false
-	}
-	if br := strings.TrimSpace(f.Branch); br != "" && br != "all" && br != "الكل" {
-		bl := strings.ToLower(br)
-		if !strings.Contains(strings.ToLower(r.CustomerName), bl) &&
-			!strings.Contains(strings.ToLower(r.CustomerBranchCode), bl) {
-			return false
-		}
-	}
-	if p := strings.TrimSpace(f.Product); p != "" && p != "all" && p != "الكل" {
-		if !domain.MatchesProductSearchQuery(p, r.ItemCode, r.Barcode, r.ItemName, r.ItemName, r.SubCategory, r.Brand) {
-			return false
-		}
-	}
-	if g := strings.TrimSpace(f.ProductGroup); g != "" && g != "all" && g != "الكل" {
-		gl := strings.ToLower(g)
-		pg := strings.ToLower(productGroupOf(r))
-		if pg == "" || (!strings.EqualFold(pg, gl) && !strings.Contains(pg, gl)) {
-			return false
-		}
-	}
-	return true
-}
 
-// AggregateSellInReturns builds the Phase-1 returns report from in-memory Sell-In rows.
-// Negatives are kept; monthly netting uses each row's Document Date month (Year/MonthNum).
-func AggregateSellInReturns(records []domain.SellInRecord, f SellInReturnsFilter) SellInReturnsReport {
-	yearSet := map[int]bool{}
-	branchSet := map[string]bool{}
-	productSet := map[string]bool{}
-	groupSet := map[string]bool{}
-
-	for _, r := range records {
-		if r.Year > 0 {
-			yearSet[r.Year] = true
-		}
-		if f.Year > 0 && r.Year != f.Year {
-			continue
-		}
-		chain := strings.ToLower(strings.TrimSpace(f.Chain))
-		if chain == "all" || chain == "الكل" {
-			chain = ""
-		}
-		if chain != "" && !strings.EqualFold(strings.TrimSpace(r.RetailerChain), chain) {
-			continue
-		}
-		if name := strings.TrimSpace(r.CustomerName); name != "" {
-			branchSet[name] = true
-		}
-		if name := strings.TrimSpace(r.ItemName); name != "" {
-			productSet[name] = true
-		} else if code := strings.TrimSpace(r.ItemCode); code != "" {
-			productSet[code] = true
-		}
-		if g := productGroupOf(r); g != "" {
-			groupSet[g] = true
-		}
-	}
-
-	years := sortedInts(yearSet)
-	branchesOpt := sortedStrings(branchSet)
-	productsOpt := sortedStrings(productSet)
-	groupsOpt := sortedStrings(groupSet)
-
-	// Dimensional filters (not month) for monthly chart + MoM continuity.
-	dimFiltered := make([]domain.SellInRecord, 0, len(records))
-	for _, r := range records {
-		if matchesReturnsFilter(r, f, false) {
-			dimFiltered = append(dimFiltered, r)
-		}
-	}
-
+	// Months, branches, groups and products within the applied chain.
 	monthSet := map[int]bool{}
-	branchRows := map[string]*SellInReturnsBranchRow{}
-	colTotals := map[int]*SellInReturnsCell{}
-	var grand SellInReturnsCell
-	monthlyCells := map[int]*SellInReturnsCell{}
-
-	// Phase-2 top returned products: aggregate by stable product identity.
-	// Advisories (net-negative) and threshold alerts are no longer computed —
-	// Flutter removed those cards; skipping the per product×branch×month netAgg
-	// map is a major win on large Sell-In years (~42s request path).
-	type prodAgg struct {
-		returnsVal, returnsQty, grossVal, netVal float64
-		name, code, group                        string
-	}
-	productAgg := map[string]*prodAgg{}
-
-	classes := classifySellInRows(dimFiltered)
-	for idx, r := range dimFiltered {
-		cls := classes[idx]
-		if r.MonthNum < 1 || r.MonthNum > 12 {
+	branchNames := map[string]string{}
+	branchChains := map[string]string{}
+	groupSet := map[string]bool{}
+	type productOpt struct{ name, group string }
+	products := map[string]productOpt{}
+	for _, r := range scoped {
+		if r.Year != year || (chain != "" && domain.CanonicalChainKey(sellInChainOf(r)) != chain) {
 			continue
 		}
 		monthSet[r.MonthNum] = true
-		mk := r.MonthNum
-
-		// Period-scoped product rollup (respect month filter for top-10).
-		if f.Month <= 0 || r.MonthNum == f.Month {
-			pk := productKeyOf(r)
-			pa := productAgg[pk]
-			if pa == nil {
-				pa = &prodAgg{
-					name:  strings.TrimSpace(r.ItemName),
-					code:  strings.TrimSpace(r.ItemCode),
-					group: productGroupOf(r),
-				}
-				if pa.name == "" {
-					pa.name = pk
-				}
-				if pa.code == "" {
-					pa.code = strings.TrimSpace(r.Barcode)
-				}
-				productAgg[pk] = pa
+		if !isUnallocatedSellIn(r) {
+			bk := branchKeyOf(r)
+			name := strings.TrimSpace(r.CustomerName)
+			if name == "" {
+				name = bk
 			}
-			if name := strings.TrimSpace(r.ItemName); name != "" {
-				pa.name = name
-			}
-			if g := productGroupOf(r); g != "" {
-				pa.group = g
-			}
-			switch cls {
-			case classReturn:
-				pa.returnsVal += math.Abs(r.NetValueEGP)
-				pa.returnsQty += math.Abs(r.NetQtyCases)
-				pa.netVal += r.NetValueEGP
-			case classReversal, classReversedSale:
-				pa.netVal += r.NetValueEGP
-			default:
-				if r.NetValueEGP > 0 {
-					pa.grossVal += r.NetValueEGP
-				}
-				pa.netVal += r.NetValueEGP
+			if cur, ok := branchNames[bk]; !ok || name < cur {
+				branchNames[bk] = name
+				branchChains[bk] = domain.CanonicalChainKey(sellInChainOf(r))
 			}
 		}
-
-		bk := branchKeyOf(r)
-		br := branchRows[bk]
-		if br == nil {
-			br = &SellInReturnsBranchRow{
-				BranchKey:  bk,
-				BranchName: strings.TrimSpace(r.CustomerName),
-				Chain:      strings.TrimSpace(r.RetailerChain),
-				ByMonth:    map[string]SellInReturnsCell{},
+		g := productGroupNameOf(r)
+		if g != "" {
+			groupSet[g] = true
+		}
+		if pk := productKeyOf(r); pk != "" {
+			name := productNameOf(r)
+			if cur, ok := products[pk]; !ok || name < cur.name {
+				products[pk] = productOpt{name: name, group: g}
 			}
-			if br.BranchName == "" {
-				br.BranchName = bk
-			}
-			branchRows[bk] = br
-		}
-		cell := br.ByMonth[fmt.Sprintf("%d", mk)]
-		addToCell(&cell, r, cls)
-		br.ByMonth[fmt.Sprintf("%d", mk)] = cell
-
-		if colTotals[mk] == nil {
-			colTotals[mk] = &SellInReturnsCell{}
-		}
-		addToCell(colTotals[mk], r, cls)
-
-		if monthlyCells[mk] == nil {
-			monthlyCells[mk] = &SellInReturnsCell{}
-		}
-		addToCell(monthlyCells[mk], r, cls)
-	}
-
-	// Period-scoped KPIs / matrix visibility when a month filter is set:
-	// rebuild branch totals & grand from selected month(s) only.
-	visibleMonths := sortedInts(monthSet)
-	if f.Month > 0 {
-		visibleMonths = []int{}
-		if monthSet[f.Month] {
-			visibleMonths = []int{f.Month}
-		} else if f.Month >= 1 && f.Month <= 12 {
-			visibleMonths = []int{f.Month}
 		}
 	}
+	rep.AvailableMonths = sortedInts(monthSet)
+	for _, k := range sortedKeys(branchNames) {
+		rep.BranchOptions = append(rep.BranchOptions, SellInReturnsOption{Key: k, Name: branchNames[k], Chain: branchChains[k]})
+	}
+	sort.SliceStable(rep.BranchOptions, func(i, j int) bool { return rep.BranchOptions[i].Name < rep.BranchOptions[j].Name })
+	for _, g := range sortedStrings(groupSet) {
+		rep.ProductGroups = append(rep.ProductGroups, SellInReturnsOption{Key: g, Name: g})
+	}
 
-	outBranches := make([]SellInReturnsBranchRow, 0, len(branchRows))
-	for _, br := range branchRows {
-		var total SellInReturnsCell
-		filteredMonths := map[string]SellInReturnsCell{}
-		for _, m := range visibleMonths {
-			key := fmt.Sprintf("%d", m)
-			cell, ok := br.ByMonth[key]
-			if !ok {
-				continue
-			}
-			finalizeCell(&cell)
-			filteredMonths[key] = cell
-			total.GrossValueEGP += cell.GrossValueEGP
-			total.ReturnsValueEGP += cell.ReturnsValueEGP
-			total.ReturnsQty += cell.ReturnsQty
-			total.NetValueEGP += cell.NetValueEGP
-			total.ReversalsValueEGP += cell.ReversalsValueEGP
-			total.ReversalsQty += cell.ReversalsQty
-		}
-		if f.Month > 0 && len(filteredMonths) == 0 {
+	group := cleanFilterValue(f.ProductGroup)
+	if !groupSet[group] {
+		group = ""
+	}
+	for _, k := range sortedKeys(products) {
+		p := products[k]
+		if group != "" && p.group != group {
 			continue
 		}
-		finalizeCell(&total)
-		br.ByMonth = filteredMonths
-		br.Total = total
-		outBranches = append(outBranches, *br)
-		grand.GrossValueEGP += total.GrossValueEGP
-		grand.ReturnsValueEGP += total.ReturnsValueEGP
-		grand.ReturnsQty += total.ReturnsQty
-		grand.NetValueEGP += total.NetValueEGP
-		grand.ReversalsValueEGP += total.ReversalsValueEGP
-		grand.ReversalsQty += total.ReversalsQty
+		rep.ProductOptions = append(rep.ProductOptions, SellInReturnsOption{Key: k, Name: p.name, Group: p.group})
 	}
-	sort.Slice(outBranches, func(i, j int) bool {
-		if outBranches[i].Total.ReturnsValueEGP != outBranches[j].Total.ReturnsValueEGP {
-			return outBranches[i].Total.ReturnsValueEGP > outBranches[j].Total.ReturnsValueEGP
+	sort.SliceStable(rep.ProductOptions, func(i, j int) bool { return rep.ProductOptions[i].Name < rep.ProductOptions[j].Name })
+
+	branch := cleanFilterValue(f.Branch)
+	if _, ok := branchNames[branch]; !ok {
+		branch = ""
+	}
+	product := cleanFilterValue(f.Product)
+	if p, ok := products[product]; !ok || (group != "" && p.group != group) {
+		product = ""
+	}
+	month := f.Month
+	if month < 0 || month > 12 || (month > 0 && !monthSet[month]) {
+		month = 0
+	}
+	rep.Month = month
+	rep.Applied = SellInReturnsAppliedFilters{Month: month, Chain: chain, Branch: branch, Product: product, ProductGroup: group}
+
+	matches := func(r domain.SellInRecord) bool {
+		if chain != "" && domain.CanonicalChainKey(sellInChainOf(r)) != chain {
+			return false
 		}
-		return outBranches[i].BranchName < outBranches[j].BranchName
+		if branch != "" && (isUnallocatedSellIn(r) || branchKeyOf(r) != branch) {
+			return false
+		}
+		if product != "" && productKeyOf(r) != product {
+			return false
+		}
+		if group != "" && productGroupNameOf(r) != group {
+			return false
+		}
+		return true
+	}
+	rows := make([]domain.SellInRecord, 0, len(scoped)/2+1)
+	latestMonth := 0
+	for _, r := range scoped {
+		if r.Year == year && matches(r) {
+			rows = append(rows, r)
+			latestMonth = max(latestMonth, r.MonthNum)
+		}
+	}
+	// MoM focus: the selected month, else the latest month with data under the filters. Its
+	// previous calendar month may be December of the year before.
+	focusYear, focusMonth := year, month
+	if focusMonth == 0 {
+		focusMonth = latestMonth
+	}
+	prevYear, prevMonth := previousMonth(focusYear, focusMonth)
+	if focusMonth > 0 && prevYear != year {
+		for _, r := range scoped {
+			if r.Year == prevYear && r.MonthNum == prevMonth && matches(r) {
+				rows = append(rows, r)
+			}
+		}
+	}
+	classes := classifySellInRows(rows)
+
+	monthly := map[int]*returnsAcc{}
+	var prevAcc returnsAcc
+	branchAcc := map[string]map[int]*returnsAcc{}
+	branchInfo := map[string]*SellInReturnsBranchRow{}
+	unalloc := map[int]*returnsAcc{}
+	type prodAgg struct {
+		acc               returnsAcc
+		name, code, group string
+	}
+	productAgg := map[string]*prodAgg{}
+
+	for i, r := range rows {
+		cls := classes[i]
+		if r.Year != year {
+			prevAcc.add(r, cls)
+			continue
+		}
+		if r.Year == prevYear && r.MonthNum == prevMonth {
+			prevAcc.add(r, cls)
+		}
+		m := r.MonthNum
+		if monthly[m] == nil {
+			monthly[m] = &returnsAcc{}
+		}
+		monthly[m].add(r, cls)
+		if month > 0 && m != month {
+			continue
+		}
+
+		pk := productKeyOf(r)
+		pa := productAgg[pk]
+		if pa == nil {
+			pa = &prodAgg{name: productNameOf(r), code: pk, group: productGroupNameOf(r)}
+			productAgg[pk] = pa
+		}
+		pa.acc.add(r, cls)
+
+		if isUnallocatedSellIn(r) {
+			if unalloc[m] == nil {
+				unalloc[m] = &returnsAcc{}
+			}
+			unalloc[m].add(r, cls)
+			continue
+		}
+		bk := branchKeyOf(r)
+		if branchAcc[bk] == nil {
+			branchAcc[bk] = map[int]*returnsAcc{}
+			raw := sellInChainOf(r)
+			branchInfo[bk] = &SellInReturnsBranchRow{
+				BranchKey:  bk,
+				BranchName: branchNames[bk],
+				Chain:      domain.CanonicalChainKey(raw),
+				ChainName:  domain.ArabicChainLabel(getRetailChainDisplayName(raw)),
+				Region:     sellInRegionOf(r),
+			}
+			if branchInfo[bk].BranchName == "" {
+				branchInfo[bk].BranchName = bk
+			}
+		}
+		if branchAcc[bk][m] == nil {
+			branchAcc[bk][m] = &returnsAcc{}
+		}
+		branchAcc[bk][m].add(r, cls)
+	}
+
+	// Pivot columns: the selected month, else every month with data under the filters.
+	if month > 0 {
+		rep.Months = []int{month}
+	} else {
+		rep.Months = sortedIntKeys(monthly)
+	}
+
+	colAcc := map[int]*returnsAcc{}
+	var grandAcc returnsAcc
+	for bk, byMonth := range branchAcc {
+		row := branchInfo[bk]
+		row.ByMonth = map[string]SellInReturnsCell{}
+		var total returnsAcc
+		for m, a := range byMonth {
+			row.ByMonth[monthKey(m)] = a.cell()
+			total.merge(a)
+			if colAcc[m] == nil {
+				colAcc[m] = &returnsAcc{}
+			}
+			colAcc[m].merge(a)
+		}
+		row.Total = total.cell()
+		grandAcc.merge(&total)
+		rep.Branches = append(rep.Branches, *row)
+	}
+	sort.SliceStable(rep.Branches, func(i, j int) bool {
+		a, b := rep.Branches[i], rep.Branches[j]
+		if a.Total.ReturnsValueEGP != b.Total.ReturnsValueEGP {
+			return a.Total.ReturnsValueEGP > b.Total.ReturnsValueEGP
+		}
+		if a.BranchName != b.BranchName {
+			return a.BranchName < b.BranchName
+		}
+		return a.BranchKey < b.BranchKey
 	})
-	finalizeCell(&grand)
-
-	colOut := map[string]SellInReturnsCell{}
-	for _, m := range visibleMonths {
-		if c := colTotals[m]; c != nil {
-			cp := *c
-			finalizeCell(&cp)
-			colOut[fmt.Sprintf("%d", m)] = cp
-		} else {
-			colOut[fmt.Sprintf("%d", m)] = SellInReturnsCell{}
+	for _, m := range rep.Months {
+		if a := colAcc[m]; a != nil {
+			rep.ColumnTotals[monthKey(m)] = a.cell()
 		}
 	}
+	rep.GrandTotal = grandAcc.cell()
 
-	// Monthly chart: always full year under dimensional filters (so MoM/chart stay coherent).
-	chartMonths := sortedInts(monthSet)
-	monthly := make([]SellInReturnsMonthPoint, 0, len(chartMonths))
-	for _, m := range chartMonths {
-		c := SellInReturnsCell{}
-		if monthlyCells[m] != nil {
-			c = *monthlyCells[m]
-		}
-		finalizeCell(&c)
-		monthly = append(monthly, SellInReturnsMonthPoint{
-			MonthNum:         m,
-			MonthAR:          arabicMonthNamesReturns[m],
-			MonthEN:          englishMonthNamesReturns[m],
-			GrossValueEGP:    c.GrossValueEGP,
-			ReturnsValueEGP:  c.ReturnsValueEGP,
-			ReturnsQty:       c.ReturnsQty,
-			NetValueEGP:      c.NetValueEGP,
-			ReturnPctOfGross: c.ReturnPctOfGross,
+	var unallocTotal returnsAcc
+	for m, a := range unalloc {
+		rep.Unallocated.ByMonth[monthKey(m)] = a.cell()
+		unallocTotal.merge(a)
+	}
+	rep.Unallocated.Rows = unallocTotal.rows
+	rep.Unallocated.Total = unallocTotal.cell()
 
-			ReversalsValueEGP: c.ReversalsValueEGP,
-			ReversalsQty:      c.ReversalsQty,
+	// Monthly table and KPIs (branch rows + unallocated).
+	var periodAcc returnsAcc
+	for _, m := range sortedIntKeys(monthly) {
+		a := monthly[m]
+		rep.Monthly = append(rep.Monthly, SellInReturnsMonthPoint{
+			Year:              year,
+			MonthNum:          m,
+			MonthAR:           arabicMonthNamesReturns[m],
+			Partial:           monthIsPartial(year, m, now),
+			SellInReturnsCell: a.cell(),
 		})
-	}
-
-	kpis := SellInReturnsKPI{
-		ReturnsValueEGP:   grand.ReturnsValueEGP,
-		ReturnsQty:        grand.ReturnsQty,
-		GrossValueEGP:     grand.GrossValueEGP,
-		NetValueEGP:       grand.NetValueEGP,
-		ReturnPctOfGross:  grand.ReturnPctOfGross,
-		ReversalsValueEGP: grand.ReversalsValueEGP,
-		ReversalsQty:      grand.ReversalsQty,
-		MomDirection:      "n/a",
-	}
-
-	focus := f.Month
-	if focus <= 0 {
-		if len(chartMonths) > 0 {
-			focus = chartMonths[len(chartMonths)-1]
+		if month == 0 || m == month {
+			periodAcc.merge(a)
 		}
 	}
-	kpis.FocusMonth = focus
-	if focus > 0 {
-		var cur, prev float64
-		var hasCur, hasPrev bool
-		for _, p := range monthly {
-			if p.MonthNum == focus {
-				cur, hasCur = p.ReturnsValueEGP, true
-			}
-			if p.MonthNum == focus-1 {
-				prev, hasPrev = p.ReturnsValueEGP, true
-			}
-		}
-		if hasCur && hasPrev {
-			var pct float64
-			if prev == 0 {
-				if cur == 0 {
-					pct = 0
-				} else {
-					pct = 100
-				}
-			} else {
-				pct = round2(((cur - prev) / prev) * 100)
-			}
-			kpis.MomChangePct = &pct
+
+	k := SellInReturnsKPI{SellInReturnsCell: periodAcc.cell(), MomDirection: "n/a"}
+	if focus := monthly[focusMonth]; focusMonth > 0 && focus != nil {
+		k.FocusYear, k.FocusMonth = focusYear, focusMonth
+		k.FocusPartial = monthIsPartial(focusYear, focusMonth, now)
+		k.FocusReturnsEGP = round2(focus.returns)
+		k.PrevYear, k.PrevMonth = prevYear, prevMonth
+		k.PrevHasData = prevAcc.rows > 0
+		k.PrevReturnsValueEGP = round2(prevAcc.returns)
+		if k.PrevHasData && prevAcc.returns > 0.005 {
+			pct := round2((focus.returns - prevAcc.returns) / prevAcc.returns * 100)
+			k.MomChangePct = &pct
 			switch {
 			case pct > 0.05:
-				kpis.MomDirection = "up"
+				k.MomDirection = "up"
 			case pct < -0.05:
-				kpis.MomDirection = "down"
+				k.MomDirection = "down"
 			default:
-				kpis.MomDirection = "flat"
+				k.MomDirection = "flat"
 			}
 		}
 	}
+	rep.KPIs = k
 
-	// Phase-2: top returned products (by returns value).
-	topProducts := make([]SellInReturnsTopProduct, 0, len(productAgg))
 	for _, pa := range productAgg {
-		if pa.returnsVal <= 0.005 {
+		if pa.acc.returns <= 0.005 {
 			continue
 		}
-		pct := 0.0
-		if pa.grossVal > 0 {
-			pct = round2((pa.returnsVal / pa.grossVal) * 100)
-		} else if pa.returnsVal > 0 {
-			pct = 100
+		var share *float64
+		if periodAcc.returns > 0.005 {
+			s := round2(pa.acc.returns / periodAcc.returns * 100)
+			share = &s
 		}
-		share := 0.0
-		if grand.ReturnsValueEGP > 0 {
-			share = round2((pa.returnsVal / grand.ReturnsValueEGP) * 100)
-		}
-		topProducts = append(topProducts, SellInReturnsTopProduct{
+		c := pa.acc.cell()
+		rep.TopReturnedProducts = append(rep.TopReturnedProducts, SellInReturnsTopProduct{
 			ProductCode:      pa.code,
 			ProductName:      pa.name,
 			ProductGroup:     pa.group,
-			ReturnsValueEGP:  round2(pa.returnsVal),
-			ReturnsQty:       round2(pa.returnsQty),
-			GrossValueEGP:    round2(pa.grossVal),
-			NetValueEGP:      round2(pa.netVal),
-			ReturnPctOfGross: pct,
+			ReturnsValueEGP:  c.ReturnsValueEGP,
+			ReturnsQty:       c.ReturnsQty,
+			GrossValueEGP:    c.GrossValueEGP,
+			NetValueEGP:      c.NetValueEGP,
+			ReturnPctOfGross: c.ReturnPctOfGross,
 			ShareOfReturns:   share,
 		})
 	}
-	sort.Slice(topProducts, func(i, j int) bool {
-		if topProducts[i].ReturnsValueEGP != topProducts[j].ReturnsValueEGP {
-			return topProducts[i].ReturnsValueEGP > topProducts[j].ReturnsValueEGP
+	sort.SliceStable(rep.TopReturnedProducts, func(i, j int) bool {
+		a, b := rep.TopReturnedProducts[i], rep.TopReturnedProducts[j]
+		if a.ReturnsValueEGP != b.ReturnsValueEGP {
+			return a.ReturnsValueEGP > b.ReturnsValueEGP
 		}
-		return topProducts[i].ProductName < topProducts[j].ProductName
+		if a.ProductName != b.ProductName {
+			return a.ProductName < b.ProductName
+		}
+		return a.ProductCode < b.ProductCode
 	})
-	if len(topProducts) > TopReturnedProductsLimit {
-		topProducts = topProducts[:TopReturnedProductsLimit]
+	if len(rep.TopReturnedProducts) > TopReturnedProductsLimit {
+		rep.TopReturnedProducts = rep.TopReturnedProducts[:TopReturnedProductsLimit]
 	}
-	for i := range topProducts {
-		topProducts[i].Rank = i + 1
+	for i := range rep.TopReturnedProducts {
+		rep.TopReturnedProducts[i].Rank = i + 1
 	}
-
-	monthsOut := visibleMonths
-	if len(monthsOut) == 0 && f.Month <= 0 {
-		monthsOut = chartMonths
-	}
-
-	// Advisories / Alerts intentionally empty (backward-compatible JSON keys).
-	// UI cards removed; computing them dominated large-year latency.
-	return SellInReturnsReport{
-		Year:         f.Year,
-		Month:        f.Month,
-		Months:       monthsOut,
-		KPIs:         kpis,
-		Monthly:      monthly,
-		Branches:     outBranches,
-		ColumnTotals: colOut,
-		GrandTotal:   grand,
-		FilterOptions: SellInReturnsFilterOptions{
-			Years:         years,
-			Branches:      branchesOpt,
-			Products:      productsOpt,
-			ProductGroups: groupsOpt,
-		},
-		Advisories:          []SellInReturnsAdvisory{},
-		TopReturnedProducts: topProducts,
-		Alerts:              []SellInReturnsAlert{},
-	}
+	return rep
 }
 
 func sortedInts(m map[int]bool) []int {
@@ -692,6 +875,24 @@ func sortedInts(m map[int]bool) []int {
 		out = append(out, k)
 	}
 	sort.Ints(out)
+	return out
+}
+
+func sortedIntKeys[V any](m map[int]V) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
 	return out
 }
 
