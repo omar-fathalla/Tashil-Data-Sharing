@@ -79,7 +79,6 @@ void main() {
       'lib/features/product_master/presentation/screens/product_master_screen.dart',
       'lib/features/sell_out_analytics/presentation/widgets/barcode_scanner_dialog.dart',
       'lib/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart',
-      'lib/features/store_benchmark/presentation/screens/store_matrix_screen.dart',
       'lib/features/super_admin/presentation/screens/super_admin_screen.dart',
       'lib/features/trade_marketing/presentation/screens/trade_marketing_roi_screen.dart',
     ];
@@ -149,5 +148,35 @@ void main() {
     }
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
-}
 
+  test('Store Matrix uses only design-system playground components and tokens', () {
+    final files = Directory('lib/features/store_benchmark/presentation')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
+    final rules = <String, RegExp>{
+      'Color literal': RegExp(r'Color\(0x'),
+      'Material swatch': RegExp(r'(?<![A-Za-z])Colors\.(?!transparent\b|white\b|black\b)[a-z]'),
+      'M3Palette direct': RegExp(r'M3Palette\.'),
+      'numeric fontSize': RegExp(r'fontSize:\s*[0-9]'),
+      'heavy weight': RegExp(r'FontWeight\.w[89]00'),
+      'withOpacity': RegExp(r'\.withOpacity\('),
+      'legacy M3 widget': RegExp(
+          r'\b(M3PageHeader|M3SectionTitle|M3ChipSurface|M3Button|M3ContentBoundary|M3FadeThroughSwitcher|'
+          r'M3SummaryKpiCard|M3Dropdown|M3SegmentedButtonGroup|M3SearchField|M3Feedback|M3ToolbarButton)\b'),
+      'raw Card / DataTable / spinner': RegExp(r'(?<![A-Za-z])(Card|DataTable|CircularProgressIndicator)\('),
+      'legacy menu/dropdown': RegExp(r'PopupMenuButton|PopupMenuItem|DropdownButton|DropdownMenu'),
+      'snackbar': RegExp(r'SnackBar|showSnackBar'),
+    };
+    final violations = <String>[];
+    for (final f in files) {
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        rules.forEach((name, re) {
+          if (re.hasMatch(lines[i])) violations.add('${f.path}:${i + 1} $name');
+        });
+      }
+    }
+    expect(violations, isEmpty, reason: violations.join('\n'));
+  });
+}
