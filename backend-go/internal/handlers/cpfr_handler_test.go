@@ -123,3 +123,54 @@ func TestHandleCPFRDashboardScopesByRole(t *testing.T) {
 		t.Fatalf("national sales manager sees financials")
 	}
 }
+
+func TestHandleCPFRDashboardChainParamDrivesKPIs(t *testing.T) {
+	h := NewAnalyticsHandler(cpfrHandlerClient(t))
+	admin := &domain.UserClaims{UserID: "a", TenantID: "tenant-cpfrh", Role: domain.RoleAdmin}
+	want := map[string]struct {
+		total float64
+		skus  int
+	}{"": {5100, 3}, "all": {5100, 3}, "fathalla": {3000, 1}, "kazyon": {2100, 2}}
+	for chain, w := range want {
+		_, p := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026&month=0&chain="+chain, admin))
+		if p.Summary.SellInNetEGP != w.total || p.Summary.ActiveSKUs != w.skus || p.YTD2026SellInEGP != w.total {
+			t.Errorf("chain=%q: net supply %.0f skus %d, want %.0f / %d", chain, p.Summary.SellInNetEGP, p.Summary.ActiveSKUs, w.total, w.skus)
+		}
+		if len(p.ChainBreakdown) != 2 {
+			t.Errorf("chain=%q: breakdown always lists both chains, got %d", chain, len(p.ChainBreakdown))
+		}
+	}
+	// Sector and region move the totals too.
+	_, p := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026&month=0&chain=kazyon&region=BRG", admin))
+	if p.Summary.SellInNetEGP != 1500 {
+		t.Fatalf("chain + region: %.0f", p.Summary.SellInNetEGP)
+	}
+	_, p = cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026&month=0&sector=CC", admin))
+	if p.Summary.SellInNetEGP != 0 {
+		t.Fatalf("no CC rows in the fixture: %.0f", p.Summary.SellInNetEGP)
+	}
+}
+
+func TestHandleCPFRDashboardSections(t *testing.T) {
+	h := NewAnalyticsHandler(cpfrHandlerClient(t))
+	admin := &domain.UserClaims{UserID: "a", TenantID: "tenant-cpfrh", Role: domain.RoleAdmin}
+	_, stock := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026&sections=stock", admin))
+	if len(stock.InventoryAndPOItems) != 3 || len(stock.SalesRepScorecards) != 0 || len(stock.Sections) != 1 {
+		t.Fatalf("sections=stock: po %d reps %d sections %v", len(stock.InventoryAndPOItems), len(stock.SalesRepScorecards), stock.Sections)
+	}
+	_, brk := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026&sections=breakdown", admin))
+	if len(brk.InventoryAndPOItems) != 0 || len(brk.SalesRepScorecards) == 0 || brk.POTotalItems != 3 {
+		t.Fatalf("sections=breakdown: po %d reps %d total %d", len(brk.InventoryAndPOItems), len(brk.SalesRepScorecards), brk.POTotalItems)
+	}
+	if stock.Summary.SellInNetEGP != brk.Summary.SellInNetEGP || len(stock.MonthlyReconciliation) != len(brk.MonthlyReconciliation) {
+		t.Fatalf("every section carries the same summary and monthly rows")
+	}
+	_, full := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?year=2026", admin))
+	if len(full.InventoryAndPOItems) != 3 || len(full.SalesRepScorecards) == 0 || len(full.Sections) != 0 {
+		t.Fatalf("no sections = every list")
+	}
+	w, _ := cpfrServe(t, h, cpfrRequestAs("/api/v1/analytics/cpfr?sections=bogus", admin))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("unknown section: want 400, got %d", w.Code)
+	}
+}

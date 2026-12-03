@@ -54,7 +54,8 @@ type cpfrPOAcc struct {
 	rec                                        domain.SellInRecord
 	brand, sector, rep                         string
 	upc                                        int
-	supply                                     map[cpfrYM]float64
+	supply                                     map[cpfrYM]float64 // net cases per month, every chain
+	mSupply                                    map[cpfrYM]float64 // net cases per month, chain-months with Cashier
 	siCases, siEGP, siUnits, siGrossIncl, tons float64
 	retC, retEGP                               float64
 	matchedC, matchedEGP, pendingC, pendingEGP float64
@@ -68,15 +69,21 @@ type cpfrPOAcc struct {
 // row of that family by its share of the family's matched net supply; the split rows add back up
 // to the family's actual Sell-Out. Stock = matched net supply − allocated Sell-Out (all years up
 // to the end of the period). The daily rate uses the last three matched months of the year.
+//
+// Matching is per chain and month (soCM marks chain-months with Cashier): supply counts only where
+// its own chain has Cashier that month, and soFam holds only Cashier from chain-months with Sell-In.
 func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam map[cpfrFamYM]*cpfrSellOutAcc,
-	soMonth map[cpfrYM]*cpfrSellOutAcc, year int, end cpfrYM, regionF string, lead, safety int, hide bool,
+	soCM map[cpfrChainYM]bool, year int, end cpfrYM, regionF string, lead, safety int, hide bool,
 	prof domain.ChainDiscountProfile, hasProf bool, notes *cpfrNoteSet) []domain.SKUBranchInventoryItem {
 
-	siAny := map[cpfrYM]bool{}
+	matchedYM := map[cpfrYM]bool{}
 	for _, i := range base {
-		siAny[snap.sellIn[i].ym] = true
+		r := &snap.sellIn[i]
+		if soCM[cpfrChainYM{r.chainKey, r.ym}] {
+			matchedYM[r.ym] = true
+		}
 	}
-	matched := func(ym cpfrYM) bool { return siAny[ym] && soMonth[ym].has() }
+	matched := func(ym cpfrYM) bool { return matchedYM[ym] }
 
 	accs := map[string]*cpfrPOAcc{}
 	var order []string
@@ -89,7 +96,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 		a := accs[key]
 		if a == nil {
 			a = &cpfrPOAcc{key: key, product: r.product, region: r.region, fam: r.famKey, rec: r.rec, brand: r.brand, sector: r.sector,
-				upc: r.upc, supply: map[cpfrYM]float64{}}
+				upc: r.upc, supply: map[cpfrYM]float64{}, mSupply: map[cpfrYM]float64{}}
 			accs[key] = a
 			order = append(order, key)
 		}
@@ -105,7 +112,11 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 		cls := classes[i]
 		s := classSign(cls)
 		v, q := math.Abs(r.rec.NetValueEGP), math.Abs(r.rec.NetQtyCases)
+		rowMatched := soCM[cpfrChainYM{r.chainKey, r.ym}]
 		a.supply[r.ym] += s * q
+		if rowMatched {
+			a.mSupply[r.ym] += s * q
+		}
 		a.derived = a.derived || r.derived
 		if r.ym.year != year {
 			continue
@@ -119,7 +130,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 			a.retC += q
 			a.retEGP += v
 		}
-		if matched(r.ym) {
+		if rowMatched {
 			a.matchedC += s * q
 			a.matchedEGP += s * v
 		} else {
@@ -162,7 +173,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 	for _, key := range order {
 		a := accs[key]
 		for _, ym := range allMatched {
-			if q := a.supply[ym]; q != 0 {
+			if q := a.mSupply[ym]; q != 0 {
 				keyMatchedSupply[key] += q
 			}
 		}
@@ -360,6 +371,95 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 			return out[i].SKUName < out[j].SKUName
 		}
 		return out[i].RegionCode < out[j].RegionCode
+	})
+	return out
+}
+
+// cpfrChainBreakdown splits the period across chains under every filter except the chain pick
+// (the role scope still applies). Sell-through per chain uses only that chain's matched months.
+func cpfrChainBreakdown(snap *cpfrSnapshot, classes []rowClass, scopeOK func(string) bool,
+	siRowOK func(*cpfrSellInRow) bool, soRowOK func(*cpfrSellOutRow) bool, inPeriod func(cpfrYM) bool,
+	regionF, selectedKey string) []domain.CPFRChainBreakdownItem {
+
+	type acc struct {
+		chain          string
+		siNet, siCases float64
+		so, soCases    float64
+		hasSO          bool
+		siYM           map[cpfrYM]float64 // net cases
+		soYM           map[cpfrYM]float64 // cases
+		soYMHas        map[cpfrYM]bool
+	}
+	byKey := map[string]*acc{}
+	get := func(key, chain string) *acc {
+		a := byKey[key]
+		if a == nil {
+			a = &acc{chain: chain, siYM: map[cpfrYM]float64{}, soYM: map[cpfrYM]float64{}, soYMHas: map[cpfrYM]bool{}}
+			byKey[key] = a
+		}
+		return a
+	}
+	for i := range snap.sellIn {
+		r := &snap.sellIn[i]
+		if !inPeriod(r.ym) || !scopeOK(r.chainKey) || !cpfrRegionMatches(r.region, regionF) || !siRowOK(r) {
+			continue
+		}
+		a := get(r.chainKey, r.chain)
+		s := classSign(classes[i])
+		a.siNet += s * math.Abs(r.rec.NetValueEGP)
+		a.siYM[r.ym] += s * math.Abs(r.rec.NetQtyCases)
+	}
+	if regionF == "" {
+		for i := range snap.sellOut {
+			r := &snap.sellOut[i]
+			if !inPeriod(r.ym) || !scopeOK(r.chainKey) || !soRowOK(r) || !(r.units > 0 || r.revenue > 0) {
+				continue
+			}
+			a := get(r.chainKey, r.chain)
+			a.hasSO = true
+			a.so += r.revenue
+			a.soYM[r.ym] += r.cases
+			a.soYMHas[r.ym] = true
+		}
+	}
+	var totSI, totSO float64
+	for _, a := range byKey {
+		totSI += a.siNet
+		totSO += a.so
+	}
+	out := make([]domain.CPFRChainBreakdownItem, 0, len(byKey))
+	for key, a := range byKey {
+		it := domain.CPFRChainBreakdownItem{
+			Chain: a.chain, Label: cpfrChainLabel(a.chain), SellInNetEGP: round2(a.siNet),
+			Selected: selectedKey != "" && key == selectedKey,
+		}
+		if totSI > 0 {
+			it.SellInSharePct = pctPtr(a.siNet, totSI)
+		}
+		if regionF == "" {
+			it.SellOutEGP = f64Ptr(a.so)
+			if totSO > 0 {
+				it.SellOutSharePct = pctPtr(a.so, totSO)
+			}
+		}
+		var mSI, mSO float64
+		for ym, q := range a.siYM {
+			if a.soYMHas[ym] {
+				it.MatchedMonths++
+				mSI += q
+				mSO += a.soYM[ym]
+			}
+		}
+		if mSI > 0 && mSO > 0 {
+			it.SellThroughPct = pctPtr(mSO, mSI)
+		}
+		out = append(out, it)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SellInNetEGP != out[j].SellInNetEGP {
+			return out[i].SellInNetEGP > out[j].SellInNetEGP
+		}
+		return out[i].Label < out[j].Label
 	})
 	return out
 }

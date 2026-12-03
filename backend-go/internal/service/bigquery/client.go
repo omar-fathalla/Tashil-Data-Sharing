@@ -203,6 +203,9 @@ type Client struct {
 	kpiCacheMu sync.RWMutex
 	kpiCache   map[string]*domain.ExecutiveKPIs
 
+	cpfrSnapMu sync.Mutex
+	cpfrSnaps  map[string]cpfrSnapEntry // normTenant -> enriched CPFR rows at a source version
+
 	returnsCacheMu    sync.RWMutex
 	returnsCache      map[string]sellInReturnsCacheEntry
 	returnsCacheOrder []string // insertion order, for eviction (sellin_returns_cache.go)

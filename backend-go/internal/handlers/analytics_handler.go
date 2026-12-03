@@ -788,6 +788,12 @@ func (h *AnalyticsHandler) HandleCPFRDashboard(w http.ResponseWriter, r *http.Re
 		return
 	}
 	applyCPFRRoleScope(r, &filter)
+	// sections only trims the response: every section shares one cached computation per filter.
+	sections, ok := bigquery.ParseCPFRSections(r.URL.Query().Get("sections"))
+	if !ok {
+		writeCPFRError(w, http.StatusBadRequest, "القسم المطلوب غير معروف")
+		return
+	}
 
 	var payload *domain.CPFRDashboardPayload
 	if cached, ok := h.bqRepo.(precomputedAnalytics); ok {
@@ -802,6 +808,7 @@ func (h *AnalyticsHandler) HandleCPFRDashboard(w http.ResponseWriter, r *http.Re
 		writeCPFRError(w, http.StatusInternalServerError, "تعذر حساب بيانات التوريد والتصريف. حاول تاني بعد شوية.")
 		return
 	}
+	payload = bigquery.TrimCPFRPayload(payload, sections)
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(payload)

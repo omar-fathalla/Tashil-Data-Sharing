@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
 )
@@ -154,13 +155,20 @@ func validCPFRYearMonth(y, m int) (int, int, bool) {
 
 // cpfrFold folds Arabic letter variants, diacritics and Latin case so region / chain names
 // typed differently still match.
+var cpfrHarakatRE = regexp.MustCompile("[\u064B-\u065F\u0670\u0640]")
+
 func cpfrFold(s string) string {
-	s = regexp.MustCompile("[\u064B-\u065F\u0670\u0640]").ReplaceAllString(s, "")
+	s = cpfrHarakatRE.ReplaceAllString(s, "")
 	s = strings.NewReplacer("أ", "ا", "إ", "ا", "آ", "ا", "ٱ", "ا", "ة", "ه", "ى", "ي").Replace(s)
 	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
 }
 
 type cpfrYM struct{ year, month int }
+
+type cpfrChainYM struct {
+	chain string // canonical chain key
+	ym    cpfrYM
+}
 
 type cpfrFamYM struct {
 	ym  cpfrYM
@@ -177,6 +185,7 @@ func daysInMonth(year, month int) int {
 
 type cpfrSellOutRow struct {
 	chain         string
+	chainKey      string
 	ym            cpfrYM
 	units         int
 	revenue       float64
@@ -200,16 +209,17 @@ type cpfrSellOutRow struct {
 }
 
 type cpfrSellInRow struct {
-	rec     domain.SellInRecord
-	chain   string
-	ym      cpfrYM
-	region  string
-	sector  string
-	brand   string
-	product string
-	famKey  string
-	upc     int
-	derived bool
+	rec      domain.SellInRecord
+	chain    string
+	chainKey string
+	ym       cpfrYM
+	region   string
+	sector   string
+	brand    string
+	product  string
+	famKey   string
+	upc      int
+	derived  bool
 }
 
 type cpfrSnapshot struct {
@@ -217,16 +227,112 @@ type cpfrSnapshot struct {
 	filename        string
 	sellOut         []cpfrSellOutRow
 	sellIn          []cpfrSellInRow
+	classes         []rowClass // per sellIn row (sale / return / reversal), as on the Returns page
 	rejectedSellOut int
 }
 
+type cpfrSnapEntry struct {
+	version int64
+	print   cpfrSourcePrint
+	snap    *cpfrSnapshot
+}
+
+// cpfrSourcePrint is a cheap fingerprint of the stores a snapshot reads, a second guard next to
+// the source version for writers that replace a slice without bumping it.
+type cpfrSourcePrint struct {
+	records, sellIn   int
+	recordsP, sellInP *byte
+	pm                *domain.ProductMasterSummaryResponse
+	filename          string
+}
+
+func (c *Client) cpfrSourcePrint(normTenant string) cpfrSourcePrint {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	si := c.sellInRecords[normTenant]
+	p := cpfrSourcePrint{records: len(c.records), sellIn: len(si), pm: c.productMaster[normTenant],
+		filename: c.sellInFilename[normTenant]}
+	if len(c.records) > 0 {
+		p.recordsP = (*byte)(unsafe.Pointer(&c.records[0]))
+	}
+	if len(si) > 0 {
+		p.sellInP = (*byte)(unsafe.Pointer(&si[0]))
+	}
+	return p
+}
+
+// cpfrSnapshotCached returns the tenant's enriched rows, rebuilt only when a source changed
+// (uploads, Product Master and chain terms all bump the source version). Every filter
+// combination aggregates over the same immutable snapshot, so a chip change never re-enriches.
+func (c *Client) cpfrSnapshotCached(normTenant string) *cpfrSnapshot {
+	v := c.precompute.sourceVersion.Load()
+	fp := c.cpfrSourcePrint(normTenant)
+	c.cpfrSnapMu.Lock()
+	defer c.cpfrSnapMu.Unlock()
+	if e, ok := c.cpfrSnaps[normTenant]; ok && e.version == v && e.print == fp {
+		return e.snap
+	}
+	snap := c.cpfrSnapshot(normTenant)
+	if c.precompute.sourceVersion.Load() == v && c.cpfrSourcePrint(normTenant) == fp {
+		if c.cpfrSnaps == nil {
+			c.cpfrSnaps = map[string]cpfrSnapEntry{}
+		}
+		c.cpfrSnaps[normTenant] = cpfrSnapEntry{version: v, print: fp, snap: snap}
+	}
+	return snap
+}
+
+type cpfrPMKey struct{ itemCode, barcode, sku string }
+
+type cpfrPMHit struct {
+	pm  domain.ProductMasterItem
+	ok  bool
+	fam string
+}
+
+type cpfrBrandKey struct{ sku, category string }
+
+type cpfrBrandHit struct{ brand, sector string }
+
 // cpfrSnapshot copies and enriches the tenant's rows under the read lock; the aggregation runs
-// afterwards without holding c.mu.
+// afterwards without holding c.mu. Product Master matches, family keys and brand inference are
+// memoized per distinct SKU: a tenant has hundreds of SKUs but hundreds of thousands of rows.
 func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	pmMemo := map[cpfrPMKey]cpfrPMHit{}
+	brandMemo := map[cpfrBrandKey]cpfrBrandHit{}
+	inferBrand := func(sku, category string) (string, string) {
+		k := cpfrBrandKey{sku, category}
+		h, ok := brandMemo[k]
+		if !ok {
+			h.brand, h.sector = inferBrandAndSectorFromSKU(sku, category)
+			brandMemo[k] = h
+		}
+		return h.brand, h.sector
+	}
+	siMemo := sellInMatchMemo{}
+	chainKeys := map[string]string{}
+	chainLabels := map[string]string{}
+	label := func(ch string) string {
+		l, ok := chainLabels[ch]
+		if !ok {
+			l = cpfrChainLabel(ch)
+			chainLabels[ch] = l
+		}
+		return l
+	}
+	canon := func(ch string) string {
+		k, ok := chainKeys[ch]
+		if !ok {
+			k = domain.CanonicalChainKey(ch)
+			chainKeys[ch] = k
+		}
+		return k
+	}
 
-	snap := &cpfrSnapshot{tenant: normTenant, filename: c.sellInFilename[normTenant]}
+	snap := &cpfrSnapshot{tenant: normTenant, filename: c.sellInFilename[normTenant],
+		sellIn: make([]cpfrSellInRow, 0, len(c.sellInRecords[normTenant]))}
 	qa := map[string]bool{}
 	isQA := func(k string) bool {
 		v, ok := qa[k]
@@ -251,11 +357,13 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 		}
 		rec := r
 		if rec.TotalUnitsSupplied == 0 || rec.CanonicalFamilyKey == "" {
-			c.enrichSellInRecordLocked(&rec)
+			c.enrichSellInRecordMemoLocked(&rec, siMemo)
 		}
 		rec.RetailerChain = ch
 		chainsWithSellIn[ch] = true
-		snap.sellIn = append(snap.sellIn, newCPFRSellInRow(rec, false))
+		row := newCPFRSellInRowWith(rec, false, inferBrand)
+		row.chainKey = canon(ch)
+		snap.sellIn = append(snap.sellIn, row)
 	}
 
 	type profEntry struct {
@@ -293,7 +401,18 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 			snap.rejectedSellOut++
 			continue
 		}
-		pm, pmOk := c.lookupProductMasterLocked(normTenant, r.ItemCode, r.Barcode, r.SKUName)
+		pk := cpfrPMKey{r.ItemCode, r.Barcode, r.SKUName}
+		hit, seenPM := pmMemo[pk]
+		if !seenPM {
+			hit.pm, hit.ok = c.lookupProductMasterLocked(normTenant, r.ItemCode, r.Barcode, r.SKUName)
+			if hit.ok {
+				hit.fam = CanonicalSellInFamilyKey(&hit.pm, r.SKUName)
+			} else {
+				hit.fam = CanonicalSellInFamilyKey(nil, r.SKUName)
+			}
+			pmMemo[pk] = hit
+		}
+		pm, pmOk := hit.pm, hit.ok
 		upc := r.UnitsPerCarton
 		guessed := false
 		if upc <= 0 {
@@ -312,15 +431,10 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 		}
 		unitCostIncl, _, missingReason := resolveFactoryUnitCostForChain(r.FactoryUnitCost, pm, pmOk, pe.p, pe.ok)
 		vat := chainVATRate(pe.p, pe.ok, pm, pmOk)
-		brand, sector := inferBrandAndSectorFromSKU(r.SKUName, r.Category)
-		var fam string
-		if pmOk {
-			fam = CanonicalSellInFamilyKey(&pm, r.SKUName)
-		} else {
-			fam = CanonicalSellInFamilyKey(nil, r.SKUName)
-		}
+		brand, sector := inferBrand(r.SKUName, r.Category)
+		fam := hit.fam
 		snap.sellOut = append(snap.sellOut, cpfrSellOutRow{
-			chain: ch, ym: cpfrYM{y, m}, units: r.QuantitySold, revenue: r.NetRevenue,
+			chain: ch, chainKey: canon(ch), ym: cpfrYM{y, m}, units: r.QuantitySold, revenue: r.NetRevenue,
 			cases: float64(r.QuantitySold) / float64(upc), upcGuessed: guessed, famKey: fam,
 			brand: brand, sector: sector,
 			costIncl: float64(r.QuantitySold) * unitCostIncl, costExcl: float64(r.QuantitySold) * unitCostIncl / (1.0 + vat),
@@ -344,34 +458,41 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 
 	for _, dk := range derivedOrder {
 		acc := derived[dk]
-		brand, sector := inferBrandAndSectorFromSKU(dk.sku, acc.category)
+		brand, sector := inferBrand(dk.sku, acc.category)
 		cases := float64(acc.units) / float64(acc.upc) / cpfrDerivedSellThrough
 		rec := domain.SellInRecord{
 			TenantID: normTenant, RetailerChain: dk.chain, Year: dk.ym.year, MonthNum: dk.ym.month,
 			PeriodWeek: "Full Month", Sector: sector, Brand: brand, SubCategory: acc.category,
-			CustomerName: cpfrChainLabel(dk.chain), CustomerBranchCode: dk.store,
+			CustomerName: label(dk.chain), CustomerBranchCode: dk.store,
 			ItemCode: acc.itemCode, Barcode: acc.barcode, ItemName: dk.sku, UnitsPerCarton: acc.upc,
 			PromotionType: "عادي", NetQtyCases: cases, NetValueEGP: acc.rev / cpfrDerivedSellThrough,
 			TransactionType: "مسحوبات بيع (Sale)",
 		}
-		c.enrichSellInRecordLocked(&rec)
+		c.enrichSellInRecordMemoLocked(&rec, siMemo)
 		rec.RetailerChain = dk.chain
-		snap.sellIn = append(snap.sellIn, newCPFRSellInRow(rec, true))
+		row := newCPFRSellInRowWith(rec, true, inferBrand)
+		row.chainKey = canon(dk.chain)
+		snap.sellIn = append(snap.sellIn, row)
 	}
+	recs := make([]domain.SellInRecord, len(snap.sellIn))
+	for i := range snap.sellIn {
+		recs[i] = snap.sellIn[i].rec
+	}
+	snap.classes = classifySellInRows(recs)
 	return snap
 }
 
-func newCPFRSellInRow(rec domain.SellInRecord, derived bool) cpfrSellInRow {
+func newCPFRSellInRowWith(rec domain.SellInRecord, derived bool, infer func(string, string) (string, string)) cpfrSellInRow {
 	brand, sector := rec.Brand, strings.ToUpper(strings.TrimSpace(rec.Sector))
 	if brand == "" || brand == "عام" || strings.EqualFold(brand, "other") || strings.EqualFold(brand, "general") || brand == "منتجات الشركة" {
-		ib, is := inferBrandAndSectorFromSKU(rec.ItemName, rec.SubCategory)
+		ib, is := infer(rec.ItemName, rec.SubCategory)
 		brand = ib
 		if sector == "" || sector == "عام" {
 			sector = is
 		}
 	}
 	if sector == "" {
-		_, sector = inferBrandAndSectorFromSKU(rec.ItemName, rec.SubCategory)
+		_, sector = infer(rec.ItemName, rec.SubCategory)
 	}
 	fam := rec.CanonicalFamilyKey
 	if fam == "" {
@@ -390,7 +511,7 @@ func newCPFRSellInRow(rec domain.SellInRecord, derived bool) cpfrSellInRow {
 func (c *Client) GetCPFRDashboard(ctx context.Context, tenantID string, filter CPFRFilter) (*domain.CPFRDashboardPayload, error) {
 	_ = ctx
 	normTenant := normalizeTenantKey(tenantID)
-	snap := c.cpfrSnapshot(normTenant)
+	snap := c.cpfrSnapshotCached(normTenant)
 	chain := cpfrEffectiveChain(filter)
 	var prof domain.ChainDiscountProfile
 	var hasProf bool
@@ -578,19 +699,38 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	}
 	hide := filter.HideFinancials
 
-	chainOK := func(ch string) bool {
-		return chainF == "" || domain.CanonicalChainKey(ch) == domain.CanonicalChainKey(chainF)
-	}
+	chainFKey := domain.CanonicalChainKey(chainF)
+	chainOK := func(key string) bool { return chainFKey == "" || key == chainFKey }
+	scopeKey := domain.CanonicalChainKey(cpfrCleanChain(filter.ScopeChain))
+	scopeOK := func(key string) bool { return scopeKey == "" || key == scopeKey }
 	scopeRegion := strings.TrimSpace(filter.ScopeRegion)
 
 	var notes cpfrNoteSet
 
-	// Row classes (sale / return / reversal) follow the Returns page.
-	recs := make([]domain.SellInRecord, len(snap.sellIn))
-	for i := range snap.sellIn {
-		recs[i] = snap.sellIn[i].rec
+	classes := snap.classes
+
+	// Row filters other than chain and region (shared by the page and the per-chain breakdown).
+	siRowOK := func(r *cpfrSellInRow) bool {
+		if sectorF != "" && !strings.EqualFold(r.sector, sectorF) {
+			return false
+		}
+		if brandF != "" && !strings.EqualFold(r.brand, brandF) {
+			return false
+		}
+		if repF != "" && !strings.EqualFold(strings.TrimSpace(r.rec.SalesRep), repF) {
+			return false
+		}
+		return searchQ == "" || domain.MatchesProductSearchQuery(searchQ, r.rec.ItemCode, r.rec.Barcode, r.rec.ItemName, r.rec.DepartmentAr, r.rec.SubCategory, r.brand)
 	}
-	classes := classifySellInRows(recs)
+	soRowOK := func(r *cpfrSellOutRow) bool {
+		if sectorF != "" && !strings.EqualFold(r.sector, sectorF) {
+			return false
+		}
+		if brandF != "" && !strings.EqualFold(r.brand, brandF) {
+			return false
+		}
+		return searchQ == "" || domain.MatchesProductSearchQuery(searchQ, r.itemCode, r.barcode, r.sku, r.rawSKU, r.category, r.brand)
+	}
 
 	// base = chain / sector / brand / rep / search; the region filter is applied separately
 	// because Sell-Out allocation needs every region's supply.
@@ -601,10 +741,10 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	optSectors := map[string]bool{}
 	for i := range snap.sellIn {
 		r := &snap.sellIn[i]
-		if scopeOK := cpfrScopeChainOK(filter, r.chain); scopeOK && cpfrRegionMatches(r.region, scopeRegion) {
+		if scopeOK(r.chainKey) && cpfrRegionMatches(r.region, scopeRegion) {
 			optChains[r.chain] = true
 		}
-		if !chainOK(r.chain) {
+		if !chainOK(r.chainKey) {
 			continue
 		}
 		if cpfrRegionMatches(r.region, scopeRegion) {
@@ -617,16 +757,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 				optSectors[r.sector] = true
 			}
 		}
-		if sectorF != "" && !strings.EqualFold(r.sector, sectorF) {
-			continue
-		}
-		if brandF != "" && !strings.EqualFold(r.brand, brandF) {
-			continue
-		}
-		if repF != "" && !strings.EqualFold(strings.TrimSpace(r.rec.SalesRep), repF) {
-			continue
-		}
-		if searchQ != "" && !domain.MatchesProductSearchQuery(searchQ, r.rec.ItemCode, r.rec.Barcode, r.rec.ItemName, r.rec.DepartmentAr, r.rec.SubCategory, r.brand) {
+		if !siRowOK(r) {
 			continue
 		}
 		base = append(base, i)
@@ -638,10 +769,10 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	var soBase []int
 	for i := range snap.sellOut {
 		r := &snap.sellOut[i]
-		if cpfrScopeChainOK(filter, r.chain) && scopeRegion == "" {
+		if scopeOK(r.chainKey) && scopeRegion == "" {
 			optChains[r.chain] = true
 		}
-		if !chainOK(r.chain) {
+		if !chainOK(r.chainKey) {
 			continue
 		}
 		if scopeRegion == "" {
@@ -654,13 +785,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 				optSectors[r.sector] = true
 			}
 		}
-		if sectorF != "" && !strings.EqualFold(r.sector, sectorF) {
-			continue
-		}
-		if brandF != "" && !strings.EqualFold(r.brand, brandF) {
-			continue
-		}
-		if searchQ != "" && !domain.MatchesProductSearchQuery(searchQ, r.itemCode, r.barcode, r.sku, r.rawSKU, r.category, r.brand) {
+		if !soRowOK(r) {
 			continue
 		}
 		soBase = append(soBase, i)
@@ -703,64 +828,111 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		return month == 0 || ym.month == month
 	}
 
-	// Monthly Sell-In (region-filtered).
-	siMonth := map[cpfrYM]*cpfrSellInAcc{}
+	// Like-for-like matching: Sell-In and Cashier Sell-Out are compared only for a chain in a
+	// month where that chain has both. Without this, «all chains» set one chain's supply against
+	// every chain's cashier (chains supplied through a distributor have cashier files but no
+	// Sell-In), which inflated sell-through and froze or shrank the balance.
+	siCM := map[cpfrChainYM]bool{}
 	for _, i := range base {
 		r := &snap.sellIn[i]
-		if cpfrRegionMatches(r.region, regionF) {
-			acc := siMonth[r.ym]
-			if acc == nil {
-				acc = &cpfrSellInAcc{}
-				siMonth[r.ym] = acc
-			}
-			acc.add(r, classes[i])
+		siCM[cpfrChainYM{r.chainKey, r.ym}] = true
+	}
+	soCM := map[cpfrChainYM]bool{}
+	for _, i := range soBase {
+		r := &snap.sellOut[i]
+		if r.units > 0 || r.revenue > 0 {
+			soCM[cpfrChainYM{r.chainKey, r.ym}] = true
 		}
 	}
 
-	// Monthly Sell-Out (chain / sector / brand / search) and per family.
+	// Monthly Sell-In (region-filtered): every row, and the rows whose chain has Cashier that month.
+	siMonth := map[cpfrYM]*cpfrSellInAcc{}
+	siMatched := map[cpfrYM]*cpfrSellInAcc{}
+	for _, i := range base {
+		r := &snap.sellIn[i]
+		if !cpfrRegionMatches(r.region, regionF) {
+			continue
+		}
+		acc := siMonth[r.ym]
+		if acc == nil {
+			acc = &cpfrSellInAcc{}
+			siMonth[r.ym] = acc
+		}
+		acc.add(r, classes[i])
+		if soCM[cpfrChainYM{r.chainKey, r.ym}] {
+			m := siMatched[r.ym]
+			if m == nil {
+				m = &cpfrSellInAcc{}
+				siMatched[r.ym] = m
+			}
+			m.add(r, classes[i])
+		}
+	}
+
+	// Monthly Sell-Out (chain / sector / brand / search) and per family: every row, and the rows
+	// whose chain has Sell-In that month.
 	soMonthAll := map[cpfrYM]*cpfrSellOutAcc{}
 	soFam := map[cpfrFamYM]*cpfrSellOutAcc{}
+	soMonthMatchedAll := map[cpfrYM]*cpfrSellOutAcc{}
+	soFamMatched := map[cpfrFamYM]*cpfrSellOutAcc{}
+	addSO := func(m map[cpfrYM]*cpfrSellOutAcc, ym cpfrYM, r *cpfrSellOutRow) {
+		a := m[ym]
+		if a == nil {
+			a = &cpfrSellOutAcc{}
+			m[ym] = a
+		}
+		a.addRow(r)
+	}
+	addFam := func(m map[cpfrFamYM]*cpfrSellOutAcc, r *cpfrSellOutRow) {
+		k := cpfrFamYM{r.ym, r.famKey}
+		a := m[k]
+		if a == nil {
+			a = &cpfrSellOutAcc{}
+			m[k] = a
+		}
+		a.addRow(r)
+	}
+	unmatchedChains := map[string]bool{}
 	for _, i := range soBase {
 		r := &snap.sellOut[i]
-		acc := soMonthAll[r.ym]
-		if acc == nil {
-			acc = &cpfrSellOutAcc{}
-			soMonthAll[r.ym] = acc
+		addSO(soMonthAll, r.ym, r)
+		addFam(soFam, r)
+		if siCM[cpfrChainYM{r.chainKey, r.ym}] {
+			addSO(soMonthMatchedAll, r.ym, r)
+			addFam(soFamMatched, r)
+		} else if inPeriod(r.ym) && (r.units > 0 || r.revenue > 0) {
+			unmatchedChains[r.chain] = true
 		}
-		acc.addRow(r)
-		fk := cpfrFamYM{r.ym, r.famKey}
-		fa := soFam[fk]
-		if fa == nil {
-			fa = &cpfrSellOutAcc{}
-			soFam[fk] = fa
-		}
-		fa.addRow(r)
 	}
-	soMonth := soMonthAll
+	soMonth, soMatched := soMonthAll, soMonthMatchedAll
 	if regionF != "" {
 		// Cashier rows carry no region: each family's Sell-Out goes to the region by the
 		// region's share of that family's positive net supply up to the end of the period.
 		famAll, famRegion := cpfrFamilyRegionSupply(snap, base, classes, windowEnd, regionF)
-		soMonth = map[cpfrYM]*cpfrSellOutAcc{}
-		for fk, fa := range soFam {
-			all := famAll[fk.fam]
-			if all <= 0 {
-				continue
+		allocate := func(src map[cpfrFamYM]*cpfrSellOutAcc) map[cpfrYM]*cpfrSellOutAcc {
+			out := map[cpfrYM]*cpfrSellOutAcc{}
+			for fk, fa := range src {
+				all := famAll[fk.fam]
+				if all <= 0 {
+					continue
+				}
+				share := famRegion[fk.fam] / all
+				if share <= 0 {
+					continue
+				}
+				acc := out[fk.ym]
+				if acc == nil {
+					acc = &cpfrSellOutAcc{}
+					out[fk.ym] = acc
+				}
+				acc.addScaled(fa, share)
 			}
-			share := famRegion[fk.fam] / all
-			if share <= 0 {
-				continue
-			}
-			acc := soMonth[fk.ym]
-			if acc == nil {
-				acc = &cpfrSellOutAcc{}
-				soMonth[fk.ym] = acc
-			}
-			acc.addScaled(fa, share)
+			return out
 		}
+		soMonth, soMatched = allocate(soFam), allocate(soFamMatched)
 	}
 
-	// Chronological months with any data; the running balance moves only on matched months.
+	// Chronological months with any data; the running balance moves only on matched Sell-In / Sell-Out.
 	ymSet := map[cpfrYM]bool{}
 	for ym := range siMonth {
 		ymSet[ym] = true
@@ -777,10 +949,13 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	sort.Slice(allYMs, func(i, j int) bool { return allYMs[i].before(allYMs[j]) })
 
 	type monthCalc struct {
-		item    domain.ReconciliationMonthItem
-		matched bool
-		si      *cpfrSellInAcc
-		so      *cpfrSellOutAcc
+		item         domain.ReconciliationMonthItem
+		matched      bool
+		si, siM      *cpfrSellInAcc
+		so, soM      *cpfrSellOutAcc
+		unmatchedSO  float64
+		unmatchedSIC float64
+		unmatchedSIV float64
 	}
 	calcs := make([]monthCalc, 0, len(allYMs))
 	var runCases, cumNetEGP, cumNetCases float64
@@ -794,9 +969,17 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		if so == nil {
 			so = &cpfrSellOutAcc{}
 		}
+		siM := siMatched[ym]
+		if siM == nil {
+			siM = &cpfrSellInAcc{}
+		}
+		soM := soMatched[ym]
+		if soM == nil {
+			soM = &cpfrSellOutAcc{}
+		}
 		hasSI := si.rows > 0
 		hasSO := so.has()
-		matched := hasSI && hasSO
+		matched := siM.rows > 0 && soM.has()
 		partial := si.weekly || monthIsPartial(ym.year, ym.month, now)
 		it := domain.ReconciliationMonthItem{
 			Year: ym.year, MonthNum: ym.month, MonthEN: cpfrMonthNamesEN[ym.month-1], MonthAR: cpfrMonthAR(ym.month),
@@ -835,18 +1018,18 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 			}
 		}
 		if matched {
-			if si.netCases > 0 && so.cases > 0 {
-				it.SellThroughRatePct = round2(so.cases / si.netCases * 100)
+			if siM.netCases > 0 && soM.cases > 0 {
+				it.SellThroughRatePct = round2(soM.cases / siM.netCases * 100)
 				it.SellThroughDefined = true
 			}
-			it.MonthlyNetCases = round2(si.netCases - so.cases)
+			it.MonthlyNetCases = round2(siM.netCases - soM.cases)
 			if !hide {
-				it.MonthlyNetValueEGP = round2(si.netEGP - so.costExcl)
+				it.MonthlyNetValueEGP = round2(siM.netEGP - soM.costExcl)
 				it.InventoryGapEGP = it.MonthlyNetValueEGP
 			}
-			runCases += si.netCases - so.cases
-			cumNetEGP += si.netEGP
-			cumNetCases += si.netCases
+			runCases += siM.netCases - soM.cases
+			cumNetEGP += siM.netEGP
+			cumNetCases += siM.netCases
 			hasRun = true
 			it.ClosingKnown = true
 			it.ClosingStockCases = round2(runCases)
@@ -868,7 +1051,8 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		default:
 			it.StockHealthStatus, it.StockHealthLabelAr = "accumulation", "تراكم مخزون"
 		}
-		calcs = append(calcs, monthCalc{item: it, matched: matched, si: si, so: so})
+		calcs = append(calcs, monthCalc{item: it, matched: matched, si: si, siM: siM, so: so, soM: soM,
+			unmatchedSO: so.revenue - soM.revenue, unmatchedSIC: si.netCases - siM.netCases, unmatchedSIV: si.netEGP - siM.netEGP})
 	}
 	// Same-month last-year Sell-Out (YoY), from the unallocated monthly totals.
 	for i := range calcs {
@@ -893,13 +1077,16 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		}
 	}
 
-	// Period summary and the legacy matched / YTD fields.
+	// Period summary and the legacy matched / YTD fields. Amounts shown both on a KPI card and
+	// in the monthly table are summed from the same rounded month values, so a one-month KPI
+	// equals its table row and a year KPI equals the sum of its rows.
 	var sum domain.CPFRPeriodSummary
 	var periodSI cpfrSellInAcc
 	var matchedSI cpfrSellInAcc
 	var matchedSO cpfrSellOutAcc
 	var periodSOAny bool
 	var periodSO cpfrSellOutAcc
+	var rNet, rGross, rReturns, rCases, rSOEGP, rSOCases, unmatchedSO float64
 	var yoyCur, yoyPrev, yoyCurUnits, yoyPrevUnits float64
 	var matchedFirst, matchedLast, pendingFirst, pendingLast int
 	var pendingMonths []int
@@ -918,19 +1105,26 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 			continue
 		}
 		mergeSellInAcc(&periodSI, mc.si)
+		rNet += mc.item.SellInValueEGP
+		rGross += mc.item.SellInGrossEGP
+		rReturns += mc.item.SellInReturnsEGP
+		rCases += mc.item.SellInCases
 		for k := range mc.si.skus {
 			periodSKUs[k] = true
 		}
 		if mc.so.has() {
 			periodSOAny = true
 			periodSO.addScaled(mc.so, 1)
+			rSOEGP += mc.item.SellOutValueEGP
+			rSOCases += mc.item.SellOutEstCases
 		}
+		unmatchedSO += mc.unmatchedSO
 		if mc.item.Estimated {
 			sum.Estimated = true
 		}
 		if mc.matched {
-			mergeSellInAcc(&matchedSI, mc.si)
-			matchedSO.addScaled(mc.so, 1)
+			mergeSellInAcc(&matchedSI, mc.siM)
+			matchedSO.addScaled(mc.soM, 1)
 			sum.MatchedMonths++
 			if matchedFirst == 0 {
 				matchedFirst = ym.month
@@ -941,6 +1135,10 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 				yoyPrev += mc.item.PrevYearSellOutValueEGP
 				yoyCurUnits += float64(mc.item.SellOutUnits)
 				yoyPrevUnits += float64(mc.item.PrevYearSellOutUnits)
+			}
+			if mc.siM.rows < mc.si.rows {
+				pendingCases += mc.unmatchedSIC
+				pendingEGP += mc.unmatchedSIV
 			}
 		} else if mc.si.rows > 0 {
 			sum.PendingMonths++
@@ -953,18 +1151,18 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 			pendingLast = ym.month
 		}
 	}
-	sum.SellInNetEGP = round2(periodSI.netEGP)
-	sum.SellInGrossEGP = round2(periodSI.gross)
-	sum.SellInReturnsEGP = round2(periodSI.returns)
-	sum.SellInCases = round2(periodSI.netCases)
+	sum.SellInNetEGP = round2(rNet)
+	sum.SellInGrossEGP = round2(rGross)
+	sum.SellInReturnsEGP = round2(rReturns)
+	sum.SellInCases = round2(rCases)
 	sum.MTNetEGP = round2(periodSI.mt)
 	sum.CCNetEGP = round2(periodSI.cc)
 	sum.ActiveSKUs = len(periodSKUs)
 	sum.PendingSellInEGP = round2(pendingEGP)
 	sum.ReturnRatePct = returnPct(periodSI.returns, periodSI.gross)
 	if periodSOAny {
-		sum.SellOutEGP = f64Ptr(periodSO.revenue)
-		sum.SellOutCases = f64Ptr(periodSO.cases)
+		sum.SellOutEGP = f64Ptr(rSOEGP)
+		sum.SellOutCases = f64Ptr(rSOCases)
 	}
 	if matchedSI.netCases > 0 && matchedSO.cases > 0 {
 		sum.SellThroughPct = pctPtr(matchedSO.cases, matchedSI.netCases)
@@ -981,6 +1179,13 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	if yoyPrev > 0 {
 		sum.YoYSellOutPct = f64Ptr((yoyCur - yoyPrev) / yoyPrev * 100)
 	}
+	if unmatchedSO > 0.5 {
+		sum.UnmatchedSellOutEGP = f64Ptr(unmatchedSO)
+		for ch := range unmatchedChains {
+			sum.UnmatchedSellOutChains = append(sum.UnmatchedSellOutChains, cpfrChainLabel(ch))
+		}
+		sort.Strings(sum.UnmatchedSellOutChains)
+	}
 	if sum.Estimated {
 		if periodSI.derived {
 			notes.add(cpfrNoteDerived)
@@ -995,6 +1200,8 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 			notes.add(cpfrNoteRegion)
 		}
 	}
+
+	chainBreakdown := cpfrChainBreakdown(snap, classes, scopeOK, siRowOK, soRowOK, inPeriod, regionF, chainFKey)
 
 	// Forecast month: the selected month, else the latest month of the year with Sell-In.
 	fc := domain.CPFRForecast{Year: year, Basis: "none", BasisLabel: "مفيش توريد في الفترة"}
@@ -1307,7 +1514,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	promo.TotalReturnValueEGP = round2(promo.TotalReturnValueEGP)
 
 	// SKU × region replenishment.
-	po := buildCPFRPOItems(snap, base, classes, soFam, soMonthAll, year, windowEnd, regionF, lead, safety, hide, poProf, poHasProf, &notes)
+	po := buildCPFRPOItems(snap, base, classes, soFamMatched, soCM, year, windowEnd, regionF, lead, safety, hide, poProf, poHasProf, &notes)
 
 	counts := domain.CPFRStockCounts{OverstockDOIDays: cpfrOverstockDOI(lead, safety)}
 	urgentSKUs, distinctSKUs := map[string]bool{}, map[string]bool{}
@@ -1362,7 +1569,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	regionSet := map[string]bool{}
 	for i := range snap.sellIn {
 		r := &snap.sellIn[i]
-		if r.region == "" || !chainOK(r.chain) || r.ym.year != year || !cpfrRegionMatches(r.region, scopeRegion) {
+		if r.region == "" || !chainOK(r.chainKey) || r.ym.year != year || !cpfrRegionMatches(r.region, scopeRegion) {
 			continue
 		}
 		regionSet[r.region] = true
@@ -1470,6 +1677,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		SellThroughThresholdPct: cpfrSellThroughThresholdPct,
 		RejectedSellOutRows:     snap.rejectedSellOut,
 		PendingSellOutMonths:    pendingMonths,
+		ChainBreakdown:          chainBreakdown,
 	}
 	if sum.SellThroughPct != nil {
 		p.Jan2026SellThroughPct = *sum.SellThroughPct
@@ -1509,12 +1717,6 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		p.AvailableYears = []int{}
 	}
 	return p
-}
-
-// cpfrScopeChainOK: chain options honour the role scope but not the user's own chain pick.
-func cpfrScopeChainOK(f CPFRFilter, chain string) bool {
-	s := cpfrCleanChain(f.ScopeChain)
-	return s == "" || domain.CanonicalChainKey(chain) == domain.CanonicalChainKey(s)
 }
 
 func mergeSellInAcc(a, b *cpfrSellInAcc) {

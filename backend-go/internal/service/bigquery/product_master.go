@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -526,6 +528,28 @@ func ComputeProductMasterDiff(prev *domain.ProductMasterSummaryResponse, next *d
 	return diffSummary
 }
 
+var fmcgTokenReplacer = strings.NewReplacer(
+	"أ", "ا",
+	"إ", "ا",
+	"آ", "ا",
+	"ى", "ي",
+	"ة", "ه",
+	"ؤ", "و",
+	"ئ", "ي",
+	"ڤ", "ف",
+	"ـ", "",
+	"(", " ",
+	")", " ",
+	"[", " ",
+	"]", " ",
+	"/", " ",
+	"-", " ",
+	"_", " ",
+	"*", " ",
+	"،", " ",
+	",", " ",
+)
+
 // normalizeArabicFMCGTokens splits stuck numbers/letters, normalizes Arabic spelling & English transliterations,
 // and standardizes weights/volumes (e.g. 650جم -> 650 جم, 1000 جم -> 1 كجم, بلاك -> اسود).
 func normalizeArabicFMCGTokens(raw string) []string {
@@ -533,28 +557,7 @@ func normalizeArabicFMCGTokens(raw string) []string {
 	if s == "" {
 		return nil
 	}
-	replacer := strings.NewReplacer(
-		"أ", "ا",
-		"إ", "ا",
-		"آ", "ا",
-		"ى", "ي",
-		"ة", "ه",
-		"ؤ", "و",
-		"ئ", "ي",
-		"ڤ", "ف",
-		"ـ", "",
-		"(", " ",
-		")", " ",
-		"[", " ",
-		"]", " ",
-		"/", " ",
-		"-", " ",
-		"_", " ",
-		"*", " ",
-		"،", " ",
-		",", " ",
-	)
-	s = replacer.Replace(s)
+	s = fmcgTokenReplacer.Replace(s)
 
 	// Separate digits from letters (e.g., "650جم" -> "650 جم", "4كجم" -> "4 كجم", "2لتر" -> "2 لتر")
 	var separated strings.Builder
@@ -825,6 +828,40 @@ func BuildCanonicalProductFamilyKey(pm *domain.ProductMasterItem, rawName string
 // of the same product family (same Brand, ERP Prefix, ItemType, Weight/Volume, Sub-Line, UnitsPerCarton, and CartonPrice)
 // so that all 281 Sell-Out barcode variants map cleanly into the 153 Sell-In product families.
 func CanonicalSellInFamilyKey(pm *domain.ProductMasterItem, rawName string) string {
+	var k familyKeyMemoKey
+	if pm != nil && pm.ItemCode != "" {
+		k = familyKeyMemoKey{pm: true, name: pm.OfficialName, brand: pm.Brand, prefix: pm.ItemCodePrefix,
+			itemType: pm.ItemType, upc: pm.UnitsPerCarton, price: pm.CartonPriceExclVAT}
+	} else {
+		k = familyKeyMemoKey{name: rawName}
+	}
+	if v, ok := familyKeyMemo.Load(k); ok {
+		return v.(string)
+	}
+	key := canonicalSellInFamilyKey(pm, rawName)
+	if familyKeyMemoSize.Add(1) <= familyKeyMemoMax {
+		familyKeyMemo.Store(k, key)
+	}
+	return key
+}
+
+// The family key is a pure function of these fields; Sell-In and Cashier rows repeat a few
+// hundred SKUs across hundreds of thousands of rows, so the tokenizing runs once per SKU.
+type familyKeyMemoKey struct {
+	pm                            bool
+	name, brand, prefix, itemType string
+	upc                           int
+	price                         float64
+}
+
+const familyKeyMemoMax = 100_000
+
+var (
+	familyKeyMemo     sync.Map
+	familyKeyMemoSize atomic.Int64
+)
+
+func canonicalSellInFamilyKey(pm *domain.ProductMasterItem, rawName string) string {
 	if pm != nil && pm.ItemCode != "" {
 		tokens := normalizeArabicFMCGTokens(pm.OfficialName)
 		brand := extractCanonicalBrand(pm.Brand, tokens)
