@@ -351,16 +351,21 @@ class _SummaryRow extends StatelessWidget {
     // Defensive empty-state UI. Backend row totals when Runs are missing are
     // fixed in PR #86 / TDS-76 — keep this guard so 0 rows never show 100%.
     final hasRows = summary.totalRows > 0;
+    // Cleanliness = (total − rows with any open issue) / total. A summary with
+    // open issues but no issue_rows predates that formula; its 100% would
+    // contradict «مفتوحة», so it shows «—» until the next run.
+    final staleFormula = summary.open > 0 && summary.issueRows == 0;
+    final showPct = hasRows && !staleFormula;
     final cleanlinessValue =
-        hasRows ? '${summary.cleanlinessPct.toStringAsFixed(1)}%' : '—';
-    // Display-only clarification: formula is critical-rows only
-    // ((total − critical) / total). Open warnings do not lower it.
+        showPct ? '${summary.cleanlinessPct.toStringAsFixed(1)}%' : '—';
     // Short on-card (≤1 line at 1024/4-col); full wording in tooltip.
-    final cleanlinessSubtitle = hasRows
-        ? 'حرجة فقط — ${summary.criticalRows} حرجة'
-        : 'مفيش صفوف اتفحصت';
-    final cleanlinessSubtitleTooltip = hasRows
-        ? 'محسوبة على الأخطاء الحرجة فقط — ${summary.criticalRows} حرجة'
+    final cleanlinessSubtitle = !hasRows
+        ? 'مفيش صفوف اتفحصت'
+        : staleFormula
+            ? 'محتاجة فحص جديد — ${summary.open} مفتوحة'
+            : '${CurrencyFormatter.formatNumber(summary.issueRows)} صف بأخطاء مفتوحة';
+    final cleanlinessSubtitleTooltip = showPct
+        ? 'محسوبة على كل الأخطاء المفتوحة (حرجة وتحذيرات) — ${summary.issueRows} صف من ${summary.totalRows}، منها ${summary.criticalRows} حرجة'
         : null;
     final openSubtitle = countError(summary.open);
 
@@ -389,7 +394,8 @@ class _SummaryRow extends StatelessWidget {
                   value: cleanlinessValue,
                   subtitle: cleanlinessSubtitle,
                   subtitleTooltip: cleanlinessSubtitleTooltip,
-                  icon: AppIcons.verified,                  color: !hasRows
+                  icon: AppIcons.verified,
+                  color: !showPct
                       ? cs.onSurfaceVariant
                       : (summary.cleanlinessPct >= 95
                           ? cs.primary

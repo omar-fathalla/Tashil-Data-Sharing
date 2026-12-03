@@ -569,6 +569,7 @@ void main() {
             types: kErrorsLiveSummary.types,
             totalRows: kErrorsLiveSummary.totalRows,
             criticalRows: kErrorsLiveSummary.criticalRows,
+            issueRows: kErrorsLiveSummary.issueRows,
             cleanlinessPct: kErrorsLiveSummary.cleanlinessPct,
             open: 1,
             resolved: 0,

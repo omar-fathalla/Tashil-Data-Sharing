@@ -162,6 +162,10 @@ class DataQualitySummary {
   final List<DataQualityTypeSummary> types;
   final int totalRows;
   final int criticalRows;
+
+  /// Rows with any open issue, critical or warning (backend `issue_rows`);
+  /// cleanliness is (total − issueRows) / total.
+  final int issueRows;
   final double cleanlinessPct;
   final int open;
   final int resolved;
@@ -171,6 +175,7 @@ class DataQualitySummary {
     this.types = const [],
     this.totalRows = 0,
     this.criticalRows = 0,
+    this.issueRows = 0,
     this.cleanlinessPct = 100,
     this.open = 0,
     this.resolved = 0,
@@ -184,6 +189,7 @@ class DataQualitySummary {
             .toList(),
         totalRows: (j['total_rows'] as num?)?.toInt() ?? 0,
         criticalRows: (j['critical_rows'] as num?)?.toInt() ?? 0,
+        issueRows: (j['issue_rows'] as num?)?.toInt() ?? 0,
         cleanlinessPct: _num(j['cleanliness_pct']) ?? 100,
         open: (j['open'] as num?)?.toInt() ?? 0,
         resolved: (j['resolved'] as num?)?.toInt() ?? 0,

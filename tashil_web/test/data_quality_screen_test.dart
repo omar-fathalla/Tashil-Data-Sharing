@@ -52,6 +52,7 @@ DataQualitySummary _s(int open, double pct, DateTime at) => DataQualitySummary(
       ],
       totalRows: 389,
       criticalRows: 38,
+      issueRows: 38,
       cleanlinessPct: pct,
       open: open,
       updatedAt: at,
@@ -87,6 +88,7 @@ void main() {
       types: broken.types,
       totalRows: 389,
       criticalRows: 38,
+      issueRows: 38,
       cleanlinessPct: 90.2,
       open: 79,
       resolved: 4,
@@ -101,8 +103,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('90.2%'), findsOneWidget);
-    expect(find.textContaining('حرجة فقط'), findsOneWidget);
-    expect(find.textContaining('38 حرجة'), findsOneWidget);
+    expect(find.text('38 صف بأخطاء مفتوحة'), findsOneWidget);
     expect(find.byKey(const ValueKey('dq_value_open')), findsOneWidget);
     expect(find.text('79'), findsOneWidget);
     expect(find.text('0 من 0 صف بدون أخطاء حرجة'), findsNothing);

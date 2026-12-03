@@ -107,12 +107,45 @@ void main() {
     expect(find.text('مسحوب'), findsWidgets);
   });
 
-  testWidgets(
-      'cleanliness stays 100% when open>0 but criticalRows=0 (warnings-only)',
+  testWidgets('cleanliness counts every open issue row (warnings too)',
       (tester) async {
-    // Root cause (backend, out of scope for this PR): cleanliness =
-    // (totalRows - criticalRows) / totalRows. Open *warning* issues do not
-    // increment CriticalRows, so the gauge can read 100.0% beside «مفتوحة 80».
+    // Live: 75 open unknown_item warnings showed 100.0% because the gauge
+    // only subtracted critical rows. It now uses issue_rows.
+    await errors_support.pumpErrors(
+      tester,
+      DataQualityScreen(
+        dataSource: errors_support.ErrorsShotSource(
+          sum: const DataQualitySummary(
+            types: [],
+            totalRows: 1974,
+            criticalRows: 0,
+            issueRows: 75,
+            cleanlinessPct: 96.2,
+            open: 75,
+            resolved: 0,
+            ignored: 0,
+          ),
+          list: const [],
+        ),
+        pollInterval: const Duration(hours: 1),
+      ),
+      width: 1280,
+    );
+    expect(find.text('96.2%'), findsOneWidget);
+    expect(find.text('100.0%'), findsNothing);
+    expect(find.text('75 صف بأخطاء مفتوحة'), findsOneWidget);
+    final card = tester.widget<M3SummaryKpiCard>(
+      find.byKey(const ValueKey('dq_cleanliness_card')),
+    );
+    expect(card.subtitleTooltip, contains('كل الأخطاء المفتوحة'));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('dq_value_open'))).data,
+      '75',
+    );
+  });
+
+  testWidgets('summary without issue_rows never shows 100% beside open issues',
+      (tester) async {
     await errors_support.pumpErrors(
       tester,
       DataQualityScreen(
@@ -123,8 +156,6 @@ void main() {
             criticalRows: 0,
             cleanlinessPct: 100,
             open: 80,
-            resolved: 0,
-            ignored: 0,
           ),
           list: const [],
         ),
@@ -132,18 +163,8 @@ void main() {
       ),
       width: 1280,
     );
-    expect(find.text('100.0%'), findsOneWidget);
-    // Display-only: critical-only formula clarified under the KPI.
-    expect(find.textContaining('حرجة فقط'), findsOneWidget);
-    expect(find.textContaining('0 حرجة'), findsOneWidget);
-    final card = tester.widget<M3SummaryKpiCard>(
-      find.byKey(const ValueKey('dq_cleanliness_card')),
-    );
-    expect(card.subtitleTooltip, contains('محسوبة على الأخطاء الحرجة فقط'));
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('dq_value_open'))).data,
-      '80',
-    );
+    expect(find.text('100.0%'), findsNothing);
+    expect(find.text('محتاجة فحص جديد — 80 مفتوحة'), findsOneWidget);
   });
 
   testWidgets(
