@@ -17,11 +17,10 @@ class BentoKpiGrid extends StatelessWidget {
   /// Shown on the detail line when there is no last-year data to compare.
   static const String noLastYearLabel = 'لا توجد بيانات للعام السابق';
 
-  /// Shown when OOS has no basis in the selected period (no stores / incidents).
-  static const String noOosDataLabel = 'لا توجد بيانات نفاد لهذه الفترة';
+  /// Shown when no OOS source covers the selected period.
+  static const String noOosDataLabel = 'مفيش بيانات نفاد للفترة دي';
 
-  static bool _oosEmpty(ExecutiveKPIsModel kpis) =>
-      kpis.activeStoresCount == 0 && kpis.totalOOSIncidents == 0;
+  static bool _oosEmpty(ExecutiveKPIsModel kpis) => !kpis.oosAvailable;
 
   static String _formatSignedPct(double pct) =>
       CurrencyFormatter.formatSignedPct(pct);
@@ -140,8 +139,8 @@ class BentoKpiGrid extends StatelessWidget {
               valueKey: const ValueKey('kpi_value_exec_oos'),
               subtitleKey: const ValueKey('kpi_subtitle_exec_oos'),
               title: 'نسبة النفاد',
-              // No active stores and no OOS incidents → honest «—», never
-              // advertise a fabricated 0.0% / 100.0% OSA (Pricing / Errors).
+              // No OOS source for the period → «—», never a fabricated
+              // 0.0% / 100.0% OSA.
               value: _oosEmpty(kpis)
                   ? '—'
                   : '${kpis.oosRatePct.toStringAsFixed(1)}%',

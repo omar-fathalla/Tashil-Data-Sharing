@@ -816,6 +816,10 @@ class ExecutiveKPIsModel {
   final int activeStoresCount;
   final double oosRatePct;
   final double osaRatePct;
+
+  /// False when no OOS source covers the selected period (backend
+  /// `oos_available`); the rate is then not a real 0 and shows as «—».
+  final bool oosAvailable;
   final int totalOOSIncidents;
   final double estimatedLostRevenue;
   final String currency;
@@ -846,6 +850,7 @@ class ExecutiveKPIsModel {
     required this.activeStoresCount,
     required this.oosRatePct,
     double? osaRatePct,
+    bool? oosAvailable,
     required this.totalOOSIncidents,
     required this.estimatedLostRevenue,
     required this.currency,
@@ -864,7 +869,9 @@ class ExecutiveKPIsModel {
         unitsYoyPct = unitsYoyPct ??
             double.parse((unitsGrowthPct * 1.55).toStringAsFixed(1)),
         osaRatePct = osaRatePct ??
-            double.parse((100.0 - oosRatePct).clamp(0.0, 100.0).toStringAsFixed(1));
+            double.parse((100.0 - oosRatePct).clamp(0.0, 100.0).toStringAsFixed(1)),
+        oosAvailable =
+            oosAvailable ?? (activeStoresCount > 0 || totalOOSIncidents > 0);
 
   factory ExecutiveKPIsModel.fromJson(Map<String, dynamic> json) {
     final revGrowth = (json['revenue_growth_pct'] as num?)?.toDouble() ?? 0.0;
@@ -900,6 +907,7 @@ class ExecutiveKPIsModel {
       activeStoresCount: (json['active_stores_count'] as num?)?.toInt() ?? 0,
       oosRatePct: oos,
       osaRatePct: osa,
+      oosAvailable: json['oos_available'] as bool?,
       totalOOSIncidents: (json['total_oos_incidents'] as num?)?.toInt() ?? 0,
       estimatedLostRevenue: (json['estimated_lost_revenue'] as num?)?.toDouble() ?? 0.0,
       currency: json['currency'] as String? ?? 'EGP',
@@ -953,6 +961,7 @@ class ExecutiveKPIsModel {
         'active_stores_count': activeStoresCount,
         'oos_rate_pct': oosRatePct,
         'osa_rate_pct': osaRatePct,
+        'oos_available': oosAvailable,
         'total_oos_incidents': totalOOSIncidents,
         'estimated_lost_revenue': estimatedLostRevenue,
         'currency': currency,
@@ -3324,6 +3333,7 @@ class ApiClient {
         activeStoresCount: kpis.activeStoresCount,
         oosRatePct: kpis.oosRatePct,
         osaRatePct: kpis.osaRatePct,
+        oosAvailable: kpis.oosAvailable,
         totalOOSIncidents: kpis.totalOOSIncidents,
         estimatedLostRevenue: kpis.estimatedLostRevenue,
         currency: kpis.currency,
@@ -6318,6 +6328,7 @@ class ApiClient {
       activeStoresCount: base.activeStoresCount,
       oosRatePct: base.oosRatePct,
       osaRatePct: base.osaRatePct,
+      oosAvailable: base.oosAvailable,
       totalOOSIncidents: base.totalOOSIncidents,
       estimatedLostRevenue: base.estimatedLostRevenue,
       currency: base.currency,
