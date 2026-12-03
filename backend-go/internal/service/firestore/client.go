@@ -724,7 +724,7 @@ func (c *Client) seedMetadata() {
 		TenantID:       "adeco",
 		DisplayName:    "شركة ادكو للصناعات الغذائية (Adeco)",
 		Slug:           "adeco",
-		PortalURL:      "http://localhost:3000/portal/adeco",
+		PortalURL:      "https://www.data.sw-point.com/portal/adeco",
 		BrandSeedColor: "#35A211",
 		LogoURL:        "https://images.unsplash.com/photo-1542838132-92c53300491e?w=128&auto=format&fit=crop",
 		AdminEmail:     "admin@adeco-retail.com",
@@ -736,7 +736,7 @@ func (c *Client) seedMetadata() {
 		TenantID:       "unilever",
 		DisplayName:    "شركة يونيليفر مشرق (Unilever)",
 		Slug:           "unilever",
-		PortalURL:      "http://localhost:3000/portal/unilever",
+		PortalURL:      "https://www.data.sw-point.com/portal/unilever",
 		BrandSeedColor: "#0D9488",
 		LogoURL:        "https://images.unsplash.com/photo-1583947215259-38e31be8751f?w=128&auto=format&fit=crop",
 		AdminEmail:     "admin@unilever-retail.com",
@@ -748,7 +748,7 @@ func (c *Client) seedMetadata() {
 		TenantID:       "pepsi",
 		DisplayName:    "شركة بيبسي كولا مصر (PepsiCo)",
 		Slug:           "pepsi",
-		PortalURL:      "http://localhost:3000/portal/pepsi",
+		PortalURL:      "https://www.data.sw-point.com/portal/pepsi",
 		BrandSeedColor: "#B91C1C",
 		LogoURL:        "https://images.unsplash.com/photo-1629203851122-3726ecdf080e?w=128&auto=format&fit=crop",
 		AdminEmail:     "admin@pepsico-retail.com",
@@ -2366,6 +2366,8 @@ func (c *Client) UpdateUserPassword(ctx context.Context, userID string, password
 	next.PasswordHash = passwordHash
 	next.ResetToken = ""
 	next.TokenExpiry = time.Time{}
+	// Millisecond precision survives the Firestore round trip and matches the JWT pwd_changed_at claim.
+	next.PasswordChangedAt = time.Now().UTC().Truncate(time.Millisecond)
 	c.mu.Unlock()
 
 	if err := c.persistTenantUser(ctx, next); err != nil {

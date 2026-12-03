@@ -100,7 +100,6 @@ func (l *IngestRateLimiter) Handler(next http.Handler) http.Handler {
 			// so Flutter can back off instead of showing "file rejected".
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.Header().Set("Retry-After", "15")
-			applyCORS(w.Header())
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":"rate_limited","message":"` + IngestRateLimitMsg + `"}`))
 			return

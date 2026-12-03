@@ -232,7 +232,14 @@ func main() {
 		log.Fatal(demoErr)
 	}
 	log.Printf("[Tashil Cloud Run] Demo tokens allowed: %v", allowDemoTokens)
-	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, allowDemoTokens)
+	authMiddleware := middleware.NewAuthMiddleware(cfg.JWTSecret, allowDemoTokens).
+		WithPasswordChangedLookup(func(userID string) (time.Time, bool) {
+			u, err := fsRepo.GetUserByID(context.Background(), userID)
+			if err != nil || u == nil {
+				return time.Time{}, false
+			}
+			return u.PasswordChangedAt, true
+		})
 	uploadHandler := handlers.NewUploadHandler(ingestProcessor)
 	// Phase C monthly narrative: deterministic facts from executive KPIs; optional Gemini
 	// rewrite only when a live key is present and UseMockServices is false. Ungrounded AI falls back.
@@ -256,9 +263,9 @@ func main() {
 	}
 	oosHandler := handlers.NewOOSHandler(fsRepo).WithBigQueryRepo(bqRepo)
 	storeHandler := handlers.NewStoreHandler(fsRepo)
-	authHandler := handlers.NewAuthHandler(fsRepo, authMiddleware)
+	authHandler := handlers.NewAuthHandler(fsRepo, authMiddleware).WithPublicBaseURL(cfg.PublicBaseURL)
 	portalHandler := handlers.NewPortalHandler(fsRepo)
-	adminHandler := handlers.NewAdminHandler(fsRepo).WithReferencedChains(func(tenantID string) []string {
+	adminHandler := handlers.NewAdminHandler(fsRepo).WithPublicBaseURL(cfg.PublicBaseURL).WithReferencedChains(func(tenantID string) []string {
 		// Read-only: chains named by SELLIN_CUSTOMER_CHAIN_MAP rules and chains present in Sell-In memory.
 		seen := map[string]bool{}
 		var out []string
@@ -371,6 +378,7 @@ func main() {
 	mux.HandleFunc("POST /api/v1/auth/reset-password", authHandler.HandleResetPassword)
 	mux.HandleFunc("POST /api/v1/auth/change-password", authHandler.HandleChangePassword)
 	mux.HandleFunc("GET /api/v1/me", authHandler.HandleMe)
+	mux.HandleFunc("PUT /api/v1/me", authHandler.HandleUpdateMe)
 	mux.HandleFunc("GET /api/v1/portal/{slug}/meta", portalHandler.HandleGetPortalMeta)
 
 	// Super Admin Tenant Provisioning & Management Routes
@@ -504,7 +512,7 @@ func main() {
 	// OPTIONS is answered by CORS (and also exempt inside the limiter) so preflights never 429.
 	protectedHandler := authMiddleware.Handler(middleware.ETag(newAsyncJobs(archDir).wrap(snapshotOnMutation(mux, ingestProcessor))))
 	gated := waitForData(protectedHandler, dataReady, archiveReady)
-	corsHandler := middleware.CORS(middleware.NewIngestRateLimiter().Handler(gated))
+	corsHandler := middleware.CORS(middleware.NewIngestRateLimiter().Handler(gated), cfg.CORSExtraOrigins...)
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
