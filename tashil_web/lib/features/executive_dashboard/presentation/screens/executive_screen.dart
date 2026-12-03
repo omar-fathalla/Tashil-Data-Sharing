@@ -322,7 +322,6 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
       final res = await widget.apiClient.fetchCPFRDashboard(
         chain: selectedChain,
         year: selectedYear,
-        allowLocalFallback: false, // real data only
       );
       if (!mounted || id != _cpfrRequestId) return;
       setState(() {
