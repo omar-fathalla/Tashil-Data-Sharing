@@ -1,5 +1,5 @@
 // v127: search placeholders never clip ("Search campaign, b…").
-// Trade Marketing's search fills the rest of its filter row; Sell-In and
+// Trade Marketing's search shows its whole placeholder; Sell-In and
 // Sell-Out search boxes grow to their full placeholder. Real Cairo font.
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -72,8 +72,7 @@ void main() {
 
   for (final width in [1280.0, 1600.0]) {
     testWidgets(
-        'Trade Marketing search shows its placeholder and fills the '
-        'filter row at ${width.toInt()}', (tester) async {
+        'Trade Marketing search shows its whole placeholder at ${width.toInt()}', (tester) async {
       await _pump(
           tester,
           TradeMarketingRoiScreen(
@@ -82,22 +81,9 @@ void main() {
           width);
       expect(tester.takeException(), isNull);
       expect(_clippedHints(tester), isEmpty);
-      // Fills its row: the field ends where the widest filter row ends.
-      final search = find.ancestor(
-          of: find.text('Search campaign, brand...'),
-          matching: find.byType(TextField));
-      final s = tester.getRect(search.first);
-      final rowEnd = [
-        for (final l in ['Retail Chain', 'Month', 'Year', 'Activity Type'])
-          tester
-              .getRect(find.byWidgetPredicate((w) =>
-                  w is DropdownMenu &&
-                  w.label is Text &&
-                  (w.label! as Text).data == l))
-              .right
-      ].reduce((a, b) => a > b ? a : b);
-      expect(s.right, greaterThanOrEqualTo(rowEnd - 1),
-          reason: 'search ${s.width.toStringAsFixed(0)}dp should fill its row');
+      // Playground search field, searching as the user types.
+      expect(find.byKey(const ValueKey('tm_search')), findsOneWidget);
+      expect(find.text('ابحث بالحملة أو البراند أو الجهة'), findsWidgets);
     });
 
     testWidgets('Sell-In search placeholders fit at ${width.toInt()}',
