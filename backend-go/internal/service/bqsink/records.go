@@ -91,11 +91,23 @@ func isAllValue(s string) bool {
 	return s == "" || strings.EqualFold(s, "all") || s == "الكل"
 }
 
+// NotQATestSQL is TRUE for rows whose columns are not QA test names (domain.IsQATestName).
+func NotQATestSQL(cols ...string) string {
+	parts := make([]string, 0, len(cols))
+	for _, c := range cols {
+		parts = append(parts, "NOT REGEXP_CONTAINS(LOWER(IFNULL("+c+", '')), r'"+domain.QANameSQLPattern+"')")
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
+}
+
 // RecordsFilterSQL returns the WHERE clause (over the serving view) and parameters, mirroring the
 // in-memory GetSellOutRecords filter: own SKUs by default, chain equality, loose store match, dates.
 func RecordsFilterSQL(q RecordsQuery) (string, []bigquery.QueryParameter) {
 	conds := []string{"TRUE"}
 	params := []bigquery.QueryParameter{{Name: "tenant_id", Value: NormalizeTenant(q.TenantID)}}
+	if domain.HidesQATestData(NormalizeTenant(q.TenantID)) {
+		conds = append(conds, NotQATestSQL("retailer_chain", "sku_name", "retailer_raw_sku_name"))
+	}
 	sup := strings.TrimSpace(q.Supplier)
 	switch {
 	case sup == "" || strings.EqualFold(sup, "own") || sup == "أصناف الشركة فقط":

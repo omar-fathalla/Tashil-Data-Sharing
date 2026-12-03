@@ -130,20 +130,25 @@ var (
 	monthParamRE = regexp.MustCompile(`^\d{4}-\d{2}$`)
 )
 
+// qaVisibleSQL hides QA test chains/items for tenant-adeco (domain.HidesQATestData) over a view.
+func qaVisibleSQL(view string, cols ...string) string {
+	return "SELECT * FROM (" + view + ") WHERE (@tenant_id != 'tenant-adeco' OR " + bqsink.NotQATestSQL(cols...) + ")"
+}
+
 func sellOutServingView(ref string) string {
 	s := bqsink.SellOutReadSQL(ref)
 	if idx := strings.LastIndex(s, " ORDER BY "); idx > 0 {
-		return s[:idx]
+		s = s[:idx]
 	}
-	return s
+	return qaVisibleSQL(s, "retailer_chain", "sku_name", "retailer_raw_sku_name")
 }
 
 func sellInServingView(ref string) string {
 	s := bqsink.SellInReadSQL(ref)
 	if idx := strings.LastIndex(s, " ORDER BY "); idx > 0 {
-		return s[:idx]
+		s = s[:idx]
 	}
-	return s
+	return qaVisibleSQL(s, "retailer_chain", "item_name")
 }
 
 func argString(args map[string]interface{}, key string) string {

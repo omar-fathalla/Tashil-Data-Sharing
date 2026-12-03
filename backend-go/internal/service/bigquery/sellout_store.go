@@ -9,6 +9,18 @@ import (
 	"github.com/tashil/data-sharing/backend/internal/domain"
 )
 
+// withoutQATestSellOutRows drops QA chain/item rows of tenants that hide QA test data (rows of a
+// mixed-tenant batch are checked against their own tenant).
+func withoutQATestSellOutRows(facts []domain.SellOutFact) []domain.SellOutFact {
+	out := facts[:0:0]
+	for _, f := range facts {
+		if !(domain.HidesQATestData(normalizeTenantKey(f.TenantID)) && domain.IsQATestSellOut(f)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // ReplaceSellOutFacts swaps a tenant's whole Sell-Out fact set for facts loaded from the durable store
 // (BigQuery), keeping other tenants untouched. Facts are kept exactly as stored: they were enriched at
 // ingest time, and re-enriching against today's product master would change factory costs relative to
@@ -28,7 +40,7 @@ func (c *Client) ReplaceSellOutFacts(tenantID string, facts []domain.SellOutFact
 			kept = append(kept, r)
 		}
 	}
-	kept = append(kept, facts...)
+	kept = append(kept, domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)...)
 	c.records = kept
 }
 

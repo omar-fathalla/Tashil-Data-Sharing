@@ -80,6 +80,11 @@ func TestRecordsSQLTenantScopedAndPaged(t *testing.T) {
 	if !strings.Contains(dated, "SUM(IF(SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= '2026-08', quantity_sold, 0)), 0) costed_units") {
 		t.Errorf("costed units must start at the price list month: %s", dated)
 	}
+	adeco, _ := RecordsFilterSQL(RecordsQuery{TenantID: "tenant-adeco"})
+	other, _ := RecordsFilterSQL(RecordsQuery{TenantID: "tenant-unilever"})
+	if !strings.Contains(adeco, NotQATestSQL("retailer_chain", "sku_name", "retailer_raw_sku_name")) || strings.Contains(other, "REGEXP_CONTAINS") {
+		t.Errorf("QA rows must be hidden for tenant-adeco only: adeco=%s other=%s", adeco, other)
+	}
 	if _, injected, _ := RecordsSQL("`p.d.sell_out_facts`", "TRUE", "x' OR 1=1 --"); strings.Contains(injected, "1=1") {
 		t.Errorf("cost_from must be validated")
 	}

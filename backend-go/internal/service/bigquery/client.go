@@ -1172,6 +1172,7 @@ func (c *Client) InsertSellOutFacts(ctx context.Context, facts []domain.SellOutF
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.invalidateKPICache()
+	facts = withoutQATestSellOutRows(facts)
 
 	hasRealBatch := len(facts) >= 500
 	if !hasRealBatch {
@@ -1230,6 +1231,7 @@ func (c *Client) ReplaceTenantFacts(ctx context.Context, tenantID string, facts 
 
 	slug := normalizeBQTenantSlug(tenantID)
 	c.cleanedTenants[slug] = true
+	facts = domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)
 
 	chainsInFacts := make(map[string]bool)
 	chainMonthsInFacts := make(map[string]bool)

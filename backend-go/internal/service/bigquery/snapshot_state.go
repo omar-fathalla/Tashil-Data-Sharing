@@ -80,7 +80,7 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 		return fmt.Errorf("bigquery snapshot decode: %w", err)
 	}
 	c.mu.Lock()
-	c.records = st.Records
+	c.records = withoutQATestSellOutRows(st.Records)
 	c.pricingItems = st.PricingItems
 	c.workbookMeta = st.WorkbookMeta
 	c.sellInRecords = st.SellInRecords
@@ -89,9 +89,10 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 	// A snapshot written before Plan rows were separated may hold them among the Sell-In rows.
 	for tenant, recs := range c.sellInRecords {
 		if real, plan := splitSellInPlan("", recs); len(plan) > 0 {
-			c.sellInRecords[tenant] = real
+			recs = real
 			c.putSellInPlanLocked(tenant, plan)
 		}
+		c.sellInRecords[tenant] = domain.WithoutQATestSellIn(tenant, recs)
 	}
 	c.targets = st.Targets
 	c.productMaster = st.ProductMaster
