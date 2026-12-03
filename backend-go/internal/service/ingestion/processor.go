@@ -192,6 +192,42 @@ func (p *Processor) notifyCommitted(tenantID string) {
 	}
 }
 
+// oosPairs counts the distinct own-brand (store, SKU) listings in the upload (tracked: any pair sold
+// in any of its periods, plus alerted pairs) and how many have an out-of-stock alert. Their ratio is
+// the OOS rate; there is no default. latestDate only gates that the upload has a period at all.
+func oosPairs(facts []domain.SellOutFact, alerts []domain.OOSAlert, latestDate string) (alertPairs, trackedPairs int) {
+	if latestDate == "" {
+		return 0, 0
+	}
+	key := func(store, itemCode, barcode string) string {
+		sku := domain.NormalizeItemCode(itemCode)
+		if bc := domain.CleanBarcode(barcode); bc != "" {
+			sku = bc
+		}
+		if store = strings.TrimSpace(store); store == "" || sku == "" {
+			return ""
+		}
+		return store + "|" + sku
+	}
+	tracked := map[string]bool{}
+	for _, f := range facts {
+		if !(f.IsOwnBrand || strings.TrimSpace(f.Supplier) == "") {
+			continue
+		}
+		if k := key(f.StoreID, f.ItemCode, f.Barcode); k != "" {
+			tracked[k] = true
+		}
+	}
+	alerted := map[string]bool{}
+	for _, a := range alerts {
+		if k := key(a.StoreID, a.ItemCode, a.Barcode); k != "" {
+			alerted[k] = true
+			tracked[k] = true
+		}
+	}
+	return len(alerted), len(tracked)
+}
+
 func (p *Processor) priceListEffectiveFrom(tenantID string) string {
 	if d, ok := p.bqRepo.(interface{ ProductMasterEffectiveFrom(string) string }); ok {
 		return d.ProductMasterEffectiveFrom(tenantID)
@@ -773,13 +809,10 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		for _, a := range payload.ComputedOOSAlerts {
 			lostRev += a.EstimatedLostDailyCost * float64(a.ConsecutiveDaysOOS)
 		}
-		oosRatePct := 2.4
-		if len(discoveredStores) > 0 && len(payload.ComputedOOSAlerts) > 0 {
-			rawOos := float64(len(payload.ComputedOOSAlerts)) / float64(len(discoveredStores)*10) * 100
-			if rawOos > 12.0 {
-				rawOos = 4.2
-			}
-			oosRatePct = math.Round(rawOos*10) / 10
+		alertPairs, trackedPairs := oosPairs(validFacts, payload.ComputedOOSAlerts, latestDate)
+		var oosMonths []string
+		if trackedPairs > 0 && len(latestDate) >= 7 {
+			oosMonths = []string{latestDate[:7]}
 		}
 
 		wbMeta = bigquery.TenantWorkbookAnalytics{
@@ -789,7 +822,10 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			PricingItems:         payload.ComputedPricingItems,
 			OOSIncidents:         len(payload.ComputedOOSAlerts),
 			EstimatedLostRevenue: lostRev,
-			OOSRatePct:           oosRatePct,
+			OOSRatePct:           bigquery.OOSRatePct(alertPairs, trackedPairs),
+			OOSAlertPairs:        alertPairs,
+			OOSTrackedPairs:      trackedPairs,
+			OOSMonths:            oosMonths,
 			RevenueMoMPct:        payload.RevenueMoMPct,
 			RevenueYoYPct:        payload.RevenueYoYPct,
 			UnitsMoMPct:          payload.UnitsMoMPct,

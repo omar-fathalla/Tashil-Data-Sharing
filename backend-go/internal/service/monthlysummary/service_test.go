@@ -23,6 +23,7 @@ func fixtureKPIs() *domain.ExecutiveKPIs {
 		UnitsMoMPct:          6.5,
 		ActiveStoresCount:    37,
 		OOSRatePct:           11.2,
+		OOSAvailable:         true,
 		EstimatedLostRevenue: 15000,
 		Currency:             "EGP",
 		ReportingPeriod:      "CUSTOM",

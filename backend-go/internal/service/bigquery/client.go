@@ -25,10 +25,50 @@ type TenantWorkbookAnalytics struct {
 	OOSIncidents         int
 	EstimatedLostRevenue float64
 	OOSRatePct           float64
-	RevenueMoMPct        float64
-	RevenueYoYPct        float64
-	UnitsMoMPct          float64
-	UnitsYoYPct          float64
+	// OOSAlertPairs / OOSTrackedPairs are the (store, SKU) listings with an OOS alert and all listings;
+	// merges sum them so the rate is never an average of rates. OOSMonths (YYYY-MM) are the periods
+	// the OOS figures describe; other periods have no OOS source.
+	OOSAlertPairs   int
+	OOSTrackedPairs int
+	OOSMonths       []string
+	RevenueMoMPct   float64
+	RevenueYoYPct   float64
+	UnitsMoMPct     float64
+	UnitsYoYPct     float64
+}
+
+func mergeMonths(a, b []string) []string {
+	set := map[string]bool{}
+	for _, m := range append(append([]string{}, a...), b...) {
+		set[m] = true
+	}
+	out := make([]string, 0, len(set))
+	for m := range set {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// oosCoversMonths reports whether the OOS figures describe at least one selected month.
+func oosCoversMonths(oosMonths []string, selected map[string]float64) bool {
+	for _, m := range oosMonths {
+		if _, ok := selected[m]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// OOSRatePct is alerted ÷ tracked listings in percent (1 decimal), 0 when nothing is tracked.
+func OOSRatePct(alertPairs, trackedPairs int) float64 {
+	if trackedPairs <= 0 || alertPairs <= 0 {
+		return 0
+	}
+	if alertPairs > trackedPairs {
+		alertPairs = trackedPairs
+	}
+	return math.Round(float64(alertPairs)/float64(trackedPairs)*1000) / 10
 }
 
 // Repository defines analytical queries executed against Google BigQuery OLAP.
@@ -1346,16 +1386,19 @@ func (c *Client) SetTenantWorkbookAnalytics(ctx context.Context, tenantID string
 			}
 
 			// Merge or preserve OOS metrics
-			if meta.OOSIncidents == 0 && prev.OOSIncidents > 0 {
+			if meta.OOSTrackedPairs == 0 && prev.OOSTrackedPairs > 0 {
 				meta.OOSIncidents = prev.OOSIncidents
 				meta.EstimatedLostRevenue = prev.EstimatedLostRevenue
-				meta.OOSRatePct = prev.OOSRatePct
-			} else if nonOverlappingMultiPeriod && prev.OOSIncidents > 0 && meta.OOSIncidents > 0 {
+				meta.OOSAlertPairs, meta.OOSTrackedPairs = prev.OOSAlertPairs, prev.OOSTrackedPairs
+				meta.OOSMonths = prev.OOSMonths
+				meta.OOSRatePct = OOSRatePct(meta.OOSAlertPairs, meta.OOSTrackedPairs)
+			} else if nonOverlappingMultiPeriod && prev.OOSTrackedPairs > 0 && meta.OOSTrackedPairs > 0 {
 				meta.OOSIncidents += prev.OOSIncidents
 				meta.EstimatedLostRevenue = math.Round((meta.EstimatedLostRevenue+prev.EstimatedLostRevenue)*100) / 100
-				if prev.OOSRatePct > 0 && meta.OOSRatePct > 0 {
-					meta.OOSRatePct = math.Round(((meta.OOSRatePct+prev.OOSRatePct)/2.0)*10) / 10
-				}
+				meta.OOSAlertPairs += prev.OOSAlertPairs
+				meta.OOSTrackedPairs += prev.OOSTrackedPairs
+				meta.OOSMonths = mergeMonths(prev.OOSMonths, meta.OOSMonths)
+				meta.OOSRatePct = OOSRatePct(meta.OOSAlertPairs, meta.OOSTrackedPairs)
 			}
 		}
 		c.workbookMeta[slug] = meta
@@ -2073,86 +2116,28 @@ func (c *Client) GetExecutiveKPIs(ctx context.Context, tenantID, period string, 
 		return empty, nil
 	}
 
-	revMoM := 14.8
-	revYoY := 26.4
-	unitsMoM := 9.2
-	unitsYoY := 18.5
-	// Demo tenants keep their illustrative YoY; real data sets this from
-	// whether any selected month has a same-month value last year.
-	yoyAvailable := true
-	oosRate := 4.2
-	oosIncidents := 18
-	lostRev := 148500.0
-
-	if hasWBMeta && (chainFilter == "" || strings.Contains(strings.ToLower(chainFilter), "fathalla")) {
+	// MoM/YoY come from the data below (or the workbook's own figures); OOS only from an OOS source
+	// that covers a selected month. Nothing is illustrative: no source means 0 / unavailable.
+	var revMoM, revYoY, unitsMoM, unitsYoY float64
+	yoyAvailable := false
+	oosRate, oosIncidents, lostRev := 0.0, 0, 0.0
+	oosAvailable := false
+	wbChainMatches := hasWBMeta && (chainFilter == "" || strings.Contains(strings.ToLower(chainFilter), "fathalla"))
+	if wbChainMatches {
 		revMoM = wbMeta.RevenueMoMPct
 		revYoY = wbMeta.RevenueYoYPct
 		unitsMoM = wbMeta.UnitsMoMPct
 		unitsYoY = wbMeta.UnitsYoYPct
 		yoyAvailable = wbMeta.RevenueYoYPct != 0 || wbMeta.UnitsYoYPct != 0
-		oosRate = math.Round(wbMeta.OOSRatePct*10) / 10
-		oosIncidents = wbMeta.OOSIncidents
-		lostRev = wbMeta.EstimatedLostRevenue
-	} else if isCleared || hasWBMeta {
-		revMoM = 0.0
-		revYoY = 0.0
-		unitsMoM = 0.0
-		unitsYoY = 0.0
-		yoyAvailable = false
-		oosRate = 0.0
-		oosIncidents = 0
-		lostRev = 0.0
-	} else {
-		switch slug {
-		case "unilever":
-			revMoM = 18.4
-			revYoY = 31.2
-			unitsMoM = 12.6
-			unitsYoY = 22.8
-			oosRate = 2.8
-			oosIncidents = 9
-			lostRev = 94200.0
-		case "pepsi":
-			revMoM = 21.5
-			revYoY = 36.8
-			unitsMoM = 16.3
-			unitsYoY = 28.4
-			oosRate = 3.1
-			oosIncidents = 12
-			lostRev = 112000.0
-		default:
-			if slug != "adeco" {
-				revMoM = 16.2
-				revYoY = 24.6
-				unitsMoM = 11.4
-				unitsYoY = 19.2
-				oosRate = 3.5
-				oosIncidents = 7
-				lostRev = 68400.0
-			}
-		}
-
-		periodFactor := 1.0
-		switch strings.ToUpper(strings.TrimSpace(period)) {
-		case "TODAY":
-			periodFactor = 0.85
-		case "WEEKLY":
-			periodFactor = 0.95
-		case "YTD":
-			periodFactor = 1.15
-		case "CUSTOM":
-			periodFactor = 1.05
-		}
-
-		if totalRevenue > 0 {
-			revMoM = math.Round(revMoM*periodFactor*10) / 10
-			revYoY = math.Round(revYoY*periodFactor*10) / 10
-			unitsMoM = math.Round(unitsMoM*periodFactor*10) / 10
-			unitsYoY = math.Round(unitsYoY*periodFactor*10) / 10
+		if wbMeta.OOSTrackedPairs > 0 && oosCoversMonths(wbMeta.OOSMonths, filteredOwnMonthRev) {
+			oosAvailable = true
+			oosRate = OOSRatePct(wbMeta.OOSAlertPairs, wbMeta.OOSTrackedPairs)
+			oosIncidents = wbMeta.OOSIncidents
+			lostRev = wbMeta.EstimatedLostRevenue
 		}
 	}
 
-	if (isCleared || hasWBMeta) && len(filteredOwnMonthRev) > 0 {
+	if len(filteredOwnMonthRev) > 0 {
 		var filtMonths []string
 		for m := range filteredOwnMonthRev {
 			filtMonths = append(filtMonths, m)
@@ -2221,11 +2206,14 @@ func (c *Client) GetExecutiveKPIs(ctx context.Context, tenantID, period string, 
 		}
 	}
 
-	osaRate := math.Round((100.0-oosRate)*10) / 10
-	if osaRate < 0 {
-		osaRate = 0
-	} else if osaRate > 100 {
-		osaRate = 100
+	osaRate := 0.0
+	if oosAvailable {
+		osaRate = math.Round((100.0-oosRate)*10) / 10
+		if osaRate < 0 {
+			osaRate = 0
+		} else if osaRate > 100 {
+			osaRate = 100
+		}
 	}
 
 	result := &domain.ExecutiveKPIs{
@@ -2245,6 +2233,7 @@ func (c *Client) GetExecutiveKPIs(ctx context.Context, tenantID, period string, 
 		YoYAvailable:          yoyAvailable,
 		ActiveStoresCount:     len(storeMap),
 		OOSRatePct:            oosRate,
+		OOSAvailable:          oosAvailable,
 		OSARatePct:            osaRate,
 		TotalOOSIncidents:     oosIncidents,
 		EstimatedLostRevenue:  lostRev,

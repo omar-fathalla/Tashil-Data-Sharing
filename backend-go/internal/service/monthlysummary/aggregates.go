@@ -201,7 +201,7 @@ func notableDeltas(agg domain.MonthlySummaryAggregates, kpis *domain.ExecutiveKP
 		addPct("revenue_yoy", "تغير الإيراد سنوياً", agg.RevenueYoYPct)
 	}
 
-	if kpis != nil && kpis.OOSRatePct >= 10 {
+	if kpis != nil && kpis.OOSAvailable && kpis.OOSRatePct >= 10 {
 		out = append(out, domain.MonthlySummaryDelta{
 			Code: "oos_rate", LabelAR: "معدل انعدام المخزون", Value: round1(kpis.OOSRatePct),
 			Unit: "pct", Direction: "up",

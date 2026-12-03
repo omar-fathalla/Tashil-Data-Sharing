@@ -632,6 +632,9 @@ type ExecutiveKPIs struct {
 	YoYAvailable          bool                   `json:"yoy_available"`
 	ActiveStoresCount     int                    `json:"active_stores_count"`
 	OOSRatePct            float64                `json:"oos_rate_pct"`
+	// OOSAvailable is false when no OOS source covers the selected period; the OOS/OSA rates,
+	// incidents and lost revenue are then 0 and must be shown as "—", not as 0%.
+	OOSAvailable          bool                   `json:"oos_available"`
 	OSARatePct            float64                `json:"osa_rate_pct"`
 	TotalOOSIncidents     int                    `json:"total_oos_incidents"`
 	EstimatedLostRevenue  float64                `json:"estimated_lost_revenue"`
