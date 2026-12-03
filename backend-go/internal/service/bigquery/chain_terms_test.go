@@ -72,9 +72,13 @@ func newChainTermsFixture(t *testing.T) chainTermsFixture {
 	t.Setenv("TASHIL_PRODUCT_MASTER_DIR", t.TempDir())
 	c := NewClient("test-project", "test-dataset", true)
 	ctx := context.Background()
-	if _, err := c.UpsertProductMasterItem(ctx, ctTenant, domain.ProductMasterItem{
-		ItemCode: "FGCL-0550-0001", OfficialName: "Test SKU", UnitsPerCarton: 12, VATRate: 0.14,
-		UnitPriceExclVAT: 100, InvoiceDiscountPct: 0.10,
+	// An undated price list applies to every month (one created by an in-app edit is dated today).
+	if _, err := c.SetProductMaster(ctx, ctTenant, &domain.ProductMasterSummaryResponse{
+		TenantID: ctTenant, DefaultDiscountPct: 0.10, DefaultVATRate: 0.14,
+		Items: []domain.ProductMasterItem{{
+			SerialNo: 1, ItemCode: "FGCL-0550-0001", OfficialName: "Test SKU", UnitsPerCarton: 12, VATRate: 0.14,
+			UnitPriceExclVAT: 100, UnitPriceInclVAT: 114, InvoiceDiscountPct: 0.10,
+		}},
 	}); err != nil {
 		t.Fatal(err)
 	}
