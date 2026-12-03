@@ -1806,7 +1806,9 @@ func (c *Client) GetExecutiveKPIs(ctx context.Context, tenantID, period string, 
 
 		totalRevenue += r.NetRevenue
 		totalUnits += r.QuantitySold
-		storeMap[r.StoreID] = true
+		if k := domain.ActiveStoreKey(r.StoreID, r.StoreName); k != "" {
+			storeMap[k] = true
+		}
 		chainShareGrandTotal += r.NetRevenue
 		if chainSum, ok := chainShareMap[r.RetailerChain]; ok {
 			chainSum.TotalRevenue += r.NetRevenue

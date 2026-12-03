@@ -196,6 +196,18 @@ func IsUnallocatedStore(storeID, storeName string) bool {
 	return storeName != "" && foldArabicKey(storeName) == foldArabicKey(UnallocatedBranchName)
 }
 
+// ActiveStoreKey is the key a Sell-Out row's branch counts under in "active branches": the store ID,
+// else its name. "" for a blank store and for the «غير موزع على فرع» bucket, which is not a branch.
+func ActiveStoreKey(storeID, storeName string) string {
+	if IsUnallocatedStore(storeID, storeName) {
+		return ""
+	}
+	if id := strings.TrimSpace(storeID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(storeName)
+}
+
 // CanonicalChainKey makes "beet_elgomla", "beet-elgomla", "Beet ElGomla " and
 // "beet elgomla" the same key. Filter sentinels ("all", "الكل") become "".
 func CanonicalChainKey(chain string) string {

@@ -108,6 +108,8 @@ type PaginatedRecordsResponse struct {
 	TopBranchName            string                     `json:"top_branch_name"`
 	TopBranchRevenue         float64                    `json:"top_branch_revenue"`
 	SKUSummaries             []domain.SellOutSKUSummary `json:"sku_summaries"`
+	// CostAvailableFrom (YYYY-MM-DD) is the price list's effective date; earlier months have no cost.
+	CostAvailableFrom string `json:"cost_available_from,omitempty"`
 }
 
 // HandleRecords serves GET /api/v1/analytics/records.
@@ -204,8 +206,10 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 		if storeKey == "" {
 			storeKey = rec.StoreName
 		}
+		if k := domain.ActiveStoreKey(rec.StoreID, rec.StoreName); k != "" {
+			storesSet[k] = true
+		}
 		if storeKey != "" {
-			storesSet[storeKey] = true
 			branchRev[storeKey] += rec.NetRevenue
 			if rec.StoreName != "" {
 				branchNames[storeKey] = rec.StoreName
@@ -294,10 +298,12 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 			b.summary.TotalUnitsSold += rec.QuantitySold
 			b.summary.TotalCartonsSold += rec.CartonsSold
 			b.summary.TotalNetRevenue += rec.NetRevenue
-			b.summary.TotalFactoryCost += rec.TotalFactoryCost
-			b.summary.RetailerGrossProfit += rec.RetailerGrossProfit
-			if storeKey != "" {
-				b.stores[storeKey] = true
+			if rec.FactoryUnitCost > 0 {
+				b.summary.CostedUnitsSold += rec.QuantitySold
+				b.summary.CostedNetRevenue += rec.NetRevenue
+			}
+			if k := domain.ActiveStoreKey(rec.StoreID, rec.StoreName); k != "" {
+				b.stores[k] = true
 			}
 		}
 	}
@@ -359,6 +365,9 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 		TopBranchName:            topBranchName,
 		TopBranchRevenue:         math.Round(topBranchRev*100) / 100,
 		SKUSummaries:             skuSummaries,
+	}
+	if cs, ok := h.bqRepo.(sellOutCostSource); ok {
+		resp.CostAvailableFrom = cs.ProductMasterEffectiveFrom(tenantID)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

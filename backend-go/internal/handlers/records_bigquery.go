@@ -39,9 +39,10 @@ func (h *AnalyticsHandler) recordsFromBigQuery(ctx context.Context, tenantID str
 	}
 	c, cancel := context.WithTimeout(ctx, recordsBQTimeout)
 	defer cancel()
+	cost := h.sellOutCost(tenantID)
 	res, err := h.records.QuerySellOutRecords(c, bqsink.RecordsQuery{
 		TenantID: tenantID, Chain: f.RetailerChain, Store: f.StoreID, Category: f.Category, Supplier: f.Supplier,
-		StartDate: f.StartDate, EndDate: f.EndDate, Limit: limit, Offset: offset,
+		StartDate: f.StartDate, EndDate: f.EndDate, Limit: limit, Offset: offset, CostFrom: cost.effectiveFrom,
 	})
 	if err != nil {
 		log.Printf("WARN [records] BigQuery path failed, serving from memory: %v", err)
@@ -50,12 +51,38 @@ func (h *AnalyticsHandler) recordsFromBigQuery(ctx context.Context, tenantID str
 	if res.Totals.TotalCount == 0 {
 		return nil, false
 	}
-	return buildRecordsResponseFromBQ(res, limit, offset), true
+	return buildRecordsResponseFromBQ(res, limit, offset, cost), true
 }
 
-func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int) *PaginatedRecordsResponse {
+// sellOutCostSource prices Sell-Out rows from the current price list (net unit cost excl. VAT), so
+// the explorer does not depend on cost columns materialised in BigQuery with an older formula.
+type sellOutCostSource interface {
+	SellOutUnitCostExclVAT(tenantID, itemCode string) (float64, bool)
+	ProductMasterEffectiveFrom(tenantID string) string
+}
+
+// recordsCost reprices BigQuery Sell-Out rows. A zero value keeps the stored cost columns.
+type recordsCost struct {
+	effectiveFrom string
+	unitCost      func(itemCode string) (float64, bool)
+}
+
+func (h *AnalyticsHandler) sellOutCost(tenantID string) recordsCost {
+	cs, ok := h.bqRepo.(sellOutCostSource)
+	if !ok {
+		return recordsCost{}
+	}
+	return recordsCost{
+		effectiveFrom: cs.ProductMasterEffectiveFrom(tenantID),
+		unitCost:      func(code string) (float64, bool) { return cs.SellOutUnitCostExclVAT(tenantID, code) },
+	}
+}
+
+func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, cost recordsCost) *PaginatedRecordsResponse {
 	t := res.Totals
 	summaries := make([]domain.SellOutSKUSummary, 0, len(res.SKUs))
+	repriced := false
+	var skuCost, skuGP, skuCostedRev float64
 	for _, b := range res.SKUs {
 		s := domain.SellOutSKUSummary{
 			ItemCode:             b.ItemCode,
@@ -74,12 +101,29 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int) *P
 			TotalUnitsSold:       int(b.UnitsSold),
 			TotalCartonsSold:     b.CartonsSold,
 			TotalNetRevenue:      b.NetRevenue,
-			TotalFactoryCost:     b.FactoryCost,
-			RetailerGrossProfit:  b.GrossProfit,
 			ActiveStoresCount:    b.Stores,
+			CostedUnitsSold:      int(b.CostedUnits),
+			CostedNetRevenue:     b.CostedRevenue,
+		}
+		if cost.effectiveFrom == "" {
+			s.CostedUnitsSold, s.CostedNetRevenue = s.TotalUnitsSold, s.TotalNetRevenue
+		}
+		if cost.unitCost != nil {
+			if uc, loaded := cost.unitCost(b.ItemCode); loaded {
+				s.FactoryUnitCost = uc
+				repriced = true
+			}
 		}
 		finalizeSKUSummary(&s)
+		if s.CostAvailable {
+			skuCost += s.TotalFactoryCost
+			skuGP += s.RetailerGrossProfit
+			skuCostedRev += s.CostedNetRevenue
+		}
 		summaries = append(summaries, s)
+	}
+	if repriced {
+		t.FactoryCost, t.GrossProfit, t.MatchedRevForMargin = skuCost, skuGP, skuCostedRev
 	}
 	sort.Slice(summaries, func(i, j int) bool {
 		if summaries[i].TotalNetRevenue != summaries[j].TotalNetRevenue {
@@ -93,6 +137,10 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int) *P
 	}
 	for i := range page {
 		page[i].Category = domain.NormalizeProductCategory(page[i].Category)
+		if repriced {
+			uc, _ := cost.unitCost(page[i].ItemCode)
+			domain.ApplySellOutCost(&page[i], uc, cost.effectiveFrom)
+		}
 	}
 	avgMargin := 0.0
 	if t.MatchedRevForMargin > 0 {
@@ -117,6 +165,7 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int) *P
 		TopBranchName:            t.TopBranchName,
 		TopBranchRevenue:         math.Round(t.TopBranchRevenue*100) / 100,
 		SKUSummaries:             summaries,
+		CostAvailableFrom:        cost.effectiveFrom,
 	}
 }
 
@@ -135,21 +184,23 @@ func finalizeSKUSummary(s *domain.SellOutSKUSummary) {
 		s.TotalCartonsSold = math.Round(s.TotalCartonsSold*100) / 100
 	}
 	s.TotalNetRevenue = math.Round(s.TotalNetRevenue*100) / 100
-	if s.FactoryUnitCost > 0 && s.TotalUnitsSold > 0 {
-		s.TotalFactoryCost = math.Round((float64(s.TotalUnitsSold)*s.FactoryUnitCost)*100) / 100
-		s.RetailerGrossProfit = math.Round((s.TotalNetRevenue-s.TotalFactoryCost)*100) / 100
-		if s.TotalNetRevenue > 0 {
-			s.RetailerMarginPct = math.Round(((s.RetailerGrossProfit/s.TotalNetRevenue)*100)*100) / 100
+	s.TotalFactoryCost, s.RetailerGrossProfit, s.RetailerMarginPct, s.CostAvailable = 0, 0, 0, false
+	costedAvgPrice := 0.0
+	if s.FactoryUnitCost > 0 && s.CostedUnitsSold > 0 {
+		s.CostAvailable = true
+		s.TotalFactoryCost = math.Round((float64(s.CostedUnitsSold)*s.FactoryUnitCost)*100) / 100
+		s.RetailerGrossProfit = math.Round((s.CostedNetRevenue-s.TotalFactoryCost)*100) / 100
+		if s.CostedNetRevenue > 0 {
+			s.RetailerMarginPct = math.Round(((s.RetailerGrossProfit/s.CostedNetRevenue)*100)*100) / 100
 		}
-	} else {
-		s.TotalFactoryCost = math.Round(s.TotalFactoryCost*100) / 100
-		s.RetailerGrossProfit = math.Round(s.RetailerGrossProfit*100) / 100
+		costedAvgPrice = s.CostedNetRevenue / float64(s.CostedUnitsSold)
 	}
+	s.CostedNetRevenue = math.Round(s.CostedNetRevenue*100) / 100
 	if s.OfficialConsumerRSP > 0 && s.AvgSellingPrice > 0 {
 		s.PriceDeltaPct = math.Round((((s.AvgSellingPrice-s.OfficialConsumerRSP)/s.OfficialConsumerRSP)*100)*100) / 100
 	}
 	switch {
-	case s.FactoryUnitCost > 0 && s.AvgSellingPrice > 0 && s.AvgSellingPrice < s.FactoryUnitCost:
+	case s.CostAvailable && costedAvgPrice > 0 && costedAvgPrice < s.FactoryUnitCost:
 		s.PriceStatus = "below_cost"
 	case s.PriceDeltaPct <= -5.0:
 		s.PriceStatus = "promo_discount"

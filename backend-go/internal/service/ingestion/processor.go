@@ -192,6 +192,13 @@ func (p *Processor) notifyCommitted(tenantID string) {
 	}
 }
 
+func (p *Processor) priceListEffectiveFrom(tenantID string) string {
+	if d, ok := p.bqRepo.(interface{ ProductMasterEffectiveFrom(string) string }); ok {
+		return d.ProductMasterEffectiveFrom(tenantID)
+	}
+	return ""
+}
+
 // NewProcessor constructs a new ingestion processor.
 func NewProcessor(agent gemini.Agent, bqRepo bigquery.Repository, fsRepo firestore.Repository) *Processor {
 	archDir := strings.TrimSpace(os.Getenv("TASHIL_ARCHIVE_DIR"))
@@ -627,16 +634,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 				if pm.InvoiceDiscountPct > 0 {
 					fact.InvoiceDiscountPct = math.Round(pm.InvoiceDiscountPct*10000) / 10000
 				}
-				if pm.NetUnitInvoiceCost > 0 {
-					fact.FactoryUnitCost = math.Round(pm.NetUnitInvoiceCost*1000) / 1000
-					if fact.QuantitySold > 0 {
-						fact.TotalFactoryCost = math.Round((float64(fact.QuantitySold)*fact.FactoryUnitCost)*100) / 100
-						fact.RetailerGrossProfit = math.Round((fact.NetRevenue-fact.TotalFactoryCost)*100) / 100
-						if fact.NetRevenue > 0 {
-							fact.RetailerMarginPct = math.Round(((fact.RetailerGrossProfit/fact.NetRevenue)*100)*100) / 100
-						}
-					}
-				}
+				domain.ApplySellOutCost(&fact, pm.NetUnitCostExclVAT(), p.priceListEffectiveFrom(tenantID))
 				if pm.UnitPriceInclVAT > 0 {
 					fact.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
 					cleanRec.RecommendedPrice = fact.RecommendedPrice

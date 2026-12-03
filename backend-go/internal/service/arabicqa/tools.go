@@ -638,7 +638,7 @@ func toolSellOutOverviewMonthlySpec() ToolSpec {
 				" ROUND(IFNULL(SUM(net_revenue), 0), 2) AS net_revenue," +
 				" IFNULL(SUM(quantity_sold), 0) AS units_sold," +
 				" ROUND(IFNULL(SUM(cartons_sold), 0), 2) AS cartons_sold," +
-				" COUNT(DISTINCT COALESCE(NULLIF(store_id, ''), NULLIF(store_name, ''))) AS active_stores," +
+				" COUNT(DISTINCT " + bqsink.ActiveStoreKeySQL + ") AS active_stores," +
 				" COUNT(DISTINCT COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(sku_name, ''))) AS active_skus," +
 				" ROUND(IFNULL(SUM(IF(total_factory_cost > 0, retailer_gross_profit, 0)), 0), 2) AS retailer_gross_profit," +
 				" MAX(ingested_at) AS ts," +
@@ -893,7 +893,7 @@ func toolSellOutTopSKUsSpec() ToolSpec {
 				" ROUND(IFNULL(SUM(net_revenue), 0), 2) AS net_revenue," +
 				" IFNULL(SUM(quantity_sold), 0) AS units_sold," +
 				" ROUND(IFNULL(SAFE_DIVIDE(SUM(net_revenue), NULLIF(SUM(quantity_sold), 0)), 0), 2) AS avg_unit_price," +
-				" COUNT(DISTINCT COALESCE(NULLIF(store_id, ''), NULLIF(store_name, ''))) AS active_stores," +
+				" COUNT(DISTINCT " + bqsink.ActiveStoreKeySQL + ") AS active_stores," +
 				" MAX(ingested_at) AS ts, MIN(transaction_date) AS min_d, MAX(transaction_date) AS max_d" +
 				" FROM m WHERE COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(sku_name, '')) IS NOT NULL GROUP BY 1" +
 				")" +

@@ -3,6 +3,7 @@ package bqsink
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,9 @@ type RecordsQuery struct {
 	EndDate   string
 	Limit     int
 	Offset    int
+	// CostFrom (YYYY-MM-DD) is the price list's effective date: only months from it on count toward
+	// costed units/revenue. "" counts every month.
+	CostFrom string
 }
 
 // RecordsTotals are the KPI totals over every matched row.
@@ -65,6 +69,8 @@ type RecordsSKU struct {
 	FactoryCost          float64 `bigquery:"factory_cost"`
 	GrossProfit          float64 `bigquery:"gross_profit"`
 	Stores               int     `bigquery:"stores"`
+	CostedUnits          int64   `bigquery:"costed_units"`
+	CostedRevenue        float64 `bigquery:"costed_revenue"`
 }
 
 // RecordsResult is the BigQuery answer for one explorer request.
@@ -137,11 +143,27 @@ const (
 	storeKeySQL = "COALESCE(NULLIF(store_id, ''), NULLIF(store_name, ''))"
 	skuKeySQL   = "COALESCE(NULLIF(barcode, ''), NULLIF(item_code, ''), NULLIF(sku_name, ''))"
 	groupKeySQL = "COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(sku_name, ''))"
+	// ActiveStoreKeySQL mirrors domain.ActiveStoreKey: the «غير موزع على فرع» bucket is not a branch.
+	ActiveStoreKeySQL = "IF(LOWER(TRIM(IFNULL(store_id, ''))) = 'unallocated' OR ENDS_WITH(LOWER(TRIM(IFNULL(store_id, ''))), '_unallocated')" +
+		" OR REGEXP_CONTAINS(IFNULL(store_name, ''), r'^\\s*غير\\s*موزع\\s*عل[يى]\\s*فرع\\s*$'), NULL, " +
+		"COALESCE(NULLIF(TRIM(store_id), ''), NULLIF(TRIM(store_name), '')))"
 	recordOrder = "transaction_date DESC, net_revenue DESC"
 )
 
+var costFromRe = regexp.MustCompile(`^\d{4}-\d{2}`)
+
+// costedSQL is TRUE for rows in months the price list prices (from costFrom's month on).
+func costedSQL(costFrom string) string {
+	m := costFromRe.FindString(strings.TrimSpace(costFrom))
+	if m == "" {
+		return "TRUE"
+	}
+	return "SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= '" + m + "'"
+}
+
 // RecordsSQL builds the totals, SKU-summary and page queries over the filtered serving view.
-func RecordsSQL(tableRef, where string) (totals, skus, page string) {
+func RecordsSQL(tableRef, where, costFrom string) (totals, skus, page string) {
+	costed := costedSQL(costFrom)
 	base := "WITH m AS (SELECT * FROM (" + servingView(tableRef) + ") WHERE " + where + ")"
 	totals = base + ", br AS (SELECT " + storeKeySQL + " k, SUM(net_revenue) rev," +
 		" ARRAY_AGG(NULLIF(store_name, '') IGNORE NULLS LIMIT 1)[SAFE_OFFSET(0)] nm FROM m WHERE " + storeKeySQL + " IS NOT NULL GROUP BY 1)" +
@@ -150,7 +172,7 @@ func RecordsSQL(tableRef, where string) (totals, skus, page string) {
 		" IFNULL(SUM(IF(total_factory_cost > 0, total_factory_cost, 0)), 0) factory_cost," +
 		" IFNULL(SUM(IF(total_factory_cost > 0, retailer_gross_profit, 0)), 0) gross_profit," +
 		" IFNULL(SUM(IF(total_factory_cost > 0, net_revenue, 0)), 0) matched_rev," +
-		" COUNT(DISTINCT " + storeKeySQL + ") stores, COUNT(DISTINCT " + skuKeySQL + ") skus," +
+		" COUNT(DISTINCT " + ActiveStoreKeySQL + ") stores, COUNT(DISTINCT " + skuKeySQL + ") skus," +
 		" COUNT(DISTINCT IF(IFNULL(item_code, '') != '', " + skuKeySQL + ", NULL)) matched_skus," +
 		" IFNULL(MIN(NULLIF(transaction_date, '')), '') min_date, IFNULL(MAX(NULLIF(transaction_date, '')), '') max_date," +
 		" IFNULL((SELECT IFNULL(nm, k) FROM br WHERE rev > 0 ORDER BY rev DESC LIMIT 1), '') top_branch_name," +
@@ -173,7 +195,9 @@ func RecordsSQL(tableRef, where string) (totals, skus, page string) {
 		"IFNULL(ARRAY_AGG(IFNULL(invoice_discount_pct, 0) ORDER BY " + recordOrder + " LIMIT 1)[SAFE_OFFSET(0)], 0) invoice_discount_pct, " +
 		"IFNULL(SUM(quantity_sold), 0) units_sold, IFNULL(SUM(cartons_sold), 0) cartons_sold, IFNULL(SUM(net_revenue), 0) net_revenue, " +
 		"IFNULL(SUM(total_factory_cost), 0) factory_cost, IFNULL(SUM(retailer_gross_profit), 0) gross_profit, " +
-		"COUNT(DISTINCT " + storeKeySQL + ") stores FROM m WHERE " + groupKeySQL + " IS NOT NULL GROUP BY " + groupKeySQL
+		"COUNT(DISTINCT " + ActiveStoreKeySQL + ") stores, " +
+		"IFNULL(SUM(IF(" + costed + ", quantity_sold, 0)), 0) costed_units, IFNULL(SUM(IF(" + costed + ", net_revenue, 0)), 0) costed_revenue " +
+		"FROM m WHERE " + groupKeySQL + " IS NOT NULL GROUP BY " + groupKeySQL
 	page = base + " SELECT * FROM m ORDER BY " + recordOrder + ", record_id LIMIT @limit OFFSET @offset"
 	return totals, skus, page
 }
@@ -182,7 +206,7 @@ func RecordsSQL(tableRef, where string) (totals, skus, page string) {
 func (s *BigQuerySink) QuerySellOutRecords(ctx context.Context, rq RecordsQuery) (*RecordsResult, error) {
 	start := time.Now()
 	where, params := RecordsFilterSQL(rq)
-	totalsSQL, skusSQL, pageSQL := RecordsSQL(s.ref(TableSellOut), where)
+	totalsSQL, skusSQL, pageSQL := RecordsSQL(s.ref(TableSellOut), where, rq.CostFrom)
 	run := func(sql string, extra ...bigquery.QueryParameter) (*bigquery.RowIterator, error) {
 		q := s.client.Query(sql)
 		q.Parameters = append(append([]bigquery.QueryParameter{}, params...), extra...)
