@@ -17,6 +17,10 @@ class CpfrQuery {
   final int leadTimeDays;
   final int safetyStockDays;
 
+  /// Page section whose lists to load (reconciliation, stock, forecast, breakdown); null = all.
+  /// Summary, monthly rows, options and banners come with every section.
+  final String? section;
+
   const CpfrQuery({
     this.year,
     this.month,
@@ -26,9 +30,10 @@ class CpfrQuery {
     this.stockStatus,
     this.leadTimeDays = 4,
     this.safetyStockDays = 7,
+    this.section,
   });
 
-  List<Object?> get parts => [year, month, chain, sector, region, stockStatus, leadTimeDays, safetyStockDays];
+  List<Object?> get parts => [year, month, chain, sector, region, stockStatus, leadTimeDays, safetyStockDays, section];
 }
 
 /// Loads the CPFR page payload with every SKU × region row. Injectable for widget tests.
@@ -62,6 +67,7 @@ class ApiCpfrRepository implements CpfrRepository {
             poLimit: -1,
             leadTimeDays: q.leadTimeDays,
             safetyStockDays: q.safetyStockDays,
+            sections: q.section,
           ),
         ));
   }

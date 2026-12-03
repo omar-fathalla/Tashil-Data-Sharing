@@ -102,7 +102,14 @@ Map<String, dynamic> cpfrPayloadJson({
   bool dataReady = true,
   List<Map<String, dynamic>>? items,
   int rejected = 0,
+  List<Map<String, dynamic>> chainBreakdown = const [],
+  double? unmatchedSellOut,
+  List<String> unmatchedChains = const [],
+  double sellInNet = 500000.0,
+  String? section,
 }) {
+  // Like the server: a section request carries only that section's lists.
+  bool has(String s) => section == null || section == s;
   final rows = items ??
       [
         cpfrItemJson(
@@ -177,7 +184,7 @@ Map<String, dynamic> cpfrPayloadJson({
       'show_financials': showFinancials,
     },
     'summary': {
-      'sell_in_net_egp': 500000.0,
+      'sell_in_net_egp': sellInNet,
       'sell_in_gross_egp': 550000.0,
       'sell_in_returns_egp': 50000.0,
       'sell_in_cases': 2000.0,
@@ -197,6 +204,8 @@ Map<String, dynamic> cpfrPayloadJson({
       'mt_net_egp': 500000.0,
       'cc_net_egp': 0.0,
       'estimated': estimated,
+      'unmatched_sell_out_egp': unmatchedSellOut,
+      'unmatched_sell_out_chains': unmatchedChains,
     },
     'forecast': {
       'year': year,
@@ -230,9 +239,9 @@ Map<String, dynamic> cpfrPayloadJson({
       for (var m = 1; m <= 4; m++) cpfrMonthJson(m),
       cpfrMonthJson(5, matched: false),
     ],
-    'inventory_and_po_items': rows,
+    'inventory_and_po_items': has('stock') ? rows : const <Map<String, dynamic>>[],
     'po_total_items': rows.length,
-    'brand_forecasts': [
+    'brand_forecasts': !has('forecast') ? const <Map<String, dynamic>>[] : [
       {
         'sector': 'MT',
         'sector_name_ar': 'المنظفات والعناية المنزلية',
@@ -256,12 +265,12 @@ Map<String, dynamic> cpfrPayloadJson({
         'share_of_total_pct': 40.0,
       },
     ],
-    'region_performances': [
+    'region_performances': !has('breakdown') ? const <Map<String, dynamic>>[] : [
       {'region_code': 'ALX', 'region_label': 'الإسكندرية', 'actual_value_egp': 300000.0, 'share_pct': 60.0},
       {'region_code': 'BRG', 'region_label': 'برج العرب', 'actual_value_egp': 150000.0, 'share_pct': 30.0},
       {'region_code': 'LXR', 'region_label': 'الأقصر', 'actual_value_egp': 50000.0, 'share_pct': 10.0},
     ],
-    'sales_rep_scorecards': showFinancials
+    'sales_rep_scorecards': showFinancials && has('breakdown')
         ? [
             {
               'sales_rep': kCpfrLongRep,
@@ -282,7 +291,7 @@ Map<String, dynamic> cpfrPayloadJson({
       'total_return_cases': 200.0,
       'overall_return_pct': 9.09,
       'gross_sales_value_egp': 550000.0,
-      'top_return_items': [
+      'top_return_items': !has('breakdown') ? const <Map<String, dynamic>>[] : [
         {
           'item_name': '=HYPERLINK("x")',
           'brand': 'فيبا (Feba)',
@@ -306,8 +315,24 @@ Map<String, dynamic> cpfrPayloadJson({
     'estimate_notes': estimated ? ['مبيعات الكاشير مش متسجلة بالمنطقة، فمبيعات المنطقة متوزعة حسب نصيبها من التوريد لكل عائلة أصناف.'] : <String>[],
     'rejected_sell_out_rows': rejected,
     'pending_sell_out_months': [5],
+    'chain_breakdown': chainBreakdown,
+    'sections': [if (section != null) section],
   };
 }
+
+/// One row of `chain_breakdown`.
+Map<String, dynamic> cpfrChainJson(String chain, String label,
+        {double sellIn = 0, double? share, double? sellOut, int matched = 0, double? st, bool selected = false}) =>
+    {
+      'chain': chain,
+      'label': label,
+      'sell_in_net_egp': sellIn,
+      'sell_in_share_pct': share,
+      'sell_out_egp': sellOut,
+      'matched_months': matched,
+      'sell_through_pct': st,
+      'selected': selected,
+    };
 
 /// Injectable repository: records each query and answers with [respond] (or throws [error]).
 class FakeCpfrRepository implements CpfrRepository {
@@ -337,6 +362,7 @@ class FakeCpfrRepository implements CpfrRepository {
               chain: q.chain ?? '',
               region: q.region ?? '',
               stockStatus: q.stockStatus ?? '',
+              section: q.section,
             ))(q);
     return Success(CPFRDashboardModel.fromJson(json));
   }
@@ -376,6 +402,7 @@ class MockCPFRApiClient extends Fake implements ApiClient {
     int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
+    String? sections,
   }) async =>
       CPFRDashboardModel.fromJson(cpfrPayloadJson(year: year ?? 2026, month: month ?? 5));
 }

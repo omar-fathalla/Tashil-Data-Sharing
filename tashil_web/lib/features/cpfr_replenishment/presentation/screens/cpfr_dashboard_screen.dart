@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/data/data_refresh_mixin.dart';
@@ -46,6 +48,12 @@ const _defaultSafety = 7;
 
 /// Rows shown per table before «عرض المزيد».
 const cpfrPageSize = 50;
+
+/// Quiet time after a filter chip before the page reloads, so a run of taps sends one request.
+const cpfrFilterDebounce = Duration(milliseconds: 300);
+
+/// A chain holding at least this share of the period's supply gets the «all supply is here» banner.
+const cpfrWholeSupplySharePct = 99.95;
 
 /// «بيت الجملة (Beet El Gomla)» → «بيت الجملة». Latin-only labels stay.
 String cpfrArabicLabel(String label) {
@@ -116,8 +124,9 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
   String? _error;
   CPFRDashboardModel? _data;
 
-  /// Bumped per request so an older response never overwrites a newer one.
+  /// Bumped per request and per filter change so an older response never overwrites a newer one.
   int _requestSeq = 0;
+  Timer? _debounce;
 
   final TextEditingController _search = TextEditingController();
   String _query = '';
@@ -152,9 +161,21 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
+
+  /// Skeletons only before the first response; a refetch keeps the page and shows a progress bar.
+  bool get _showSkeleton => _isLoading && _data == null;
+  bool get _refreshing => _isLoading && _data != null;
+
+  /// The reconciliation section uses only what every response carries.
+  bool _sectionReady(CpfrSection s) =>
+      _data != null && (s == CpfrSection.reconciliation || _data!.hasSection(s.name));
+
+  /// A table shows skeletons while its own rows are not loaded yet.
+  bool get _tableLoading => _isLoading && !_sectionReady(_section);
 
   String get _role => widget.apiClient.currentUser?.role ?? '';
   CPFRScopeModel get _scope => _data?.scope ?? const CPFRScopeModel();
@@ -197,9 +218,11 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         stockStatus: _status.isEmpty ? null : _status,
         leadTimeDays: _lead,
         safetyStockDays: _safety,
+        section: _section.name,
       );
 
   Future<void> _load({bool forceRefresh = false}) async {
+    _debounce?.cancel();
     final seq = ++_requestSeq;
     setState(() {
       _isLoading = true;
@@ -246,9 +269,21 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
 
   void _set(VoidCallback change) => setState(change);
 
+  /// Applies a filter at once on screen and reloads after [cpfrFilterDebounce] of quiet.
   void _setFilter(VoidCallback change) {
-    setState(change);
-    _load();
+    _requestSeq++;
+    setState(() {
+      change();
+      _isLoading = true;
+      _error = null;
+    });
+    _debounce?.cancel();
+    _debounce = Timer(cpfrFilterDebounce, _load);
+  }
+
+  void _setSection(CpfrSection s) {
+    setState(() => _section = s);
+    if (!_sectionReady(s) && _debounce?.isActive != true) _load();
   }
 
   void _clearFilters() {
@@ -289,7 +324,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
 
   Widget _moreButtons(String table, int total) {
     final visible = _visibleCount(table, total);
-    if (_isLoading || visible >= total) return const SizedBox.shrink();
+    if (_tableLoading || visible >= total) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: TashilSpacing.md),
       child: TashilButtonGroup(
@@ -384,7 +419,12 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
           _header(theme),
           TashilGap.md,
           _sourceLine(theme),
-          TashilGap.xl,
+          TashilGap.lg,
+          SizedBox(
+            height: TashilSpacing.xs,
+            child: _refreshing ? const TashilLoadingState(key: ValueKey('cpfr_refreshing'), linear: true) : null,
+          ),
+          TashilGap.lg,
           if (_error != null)
             TashilCard(
               key: const ValueKey('cpfr_error'),
@@ -426,7 +466,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
                 for (final s in CpfrSection.values) TashilSegment(value: s, label: _sectionLabels[s]!),
               ],
               selected: _section,
-              onChanged: (s) => setState(() => _section = s),
+              onChanged: _setSection,
             ),
             TashilGap.xl,
             switch (_section) {
@@ -676,7 +716,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
 
   List<Widget> _banners() {
     final d = _data;
-    if (d == null || _isLoading) return const [];
+    if (d == null) return const [];
     final out = <Widget>[];
     void add(Widget w) => out
       ..add(w)
@@ -689,6 +729,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         message: d.estimateNotes.join('\n'),
       ));
     }
+    _chainBanners(d).forEach(add);
     if (d.pendingSellOutMonths.isNotEmpty) {
       final names = d.pendingSellOutMonths.map(arabicMonth).join('، ');
       add(TashilBanner(
@@ -725,6 +766,51 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         key: ValueKey('cpfr_financials_hidden_banner'),
         tone: TashilStatusTone.info,
         message: 'التكلفة والهامش وأسماء المندوبين ظاهرة للإدارة بس.',
+      ));
+    }
+    return out;
+  }
+
+  /// Where the period's supply is recorded when it explains why a chain's figures look the way
+  /// they do: one chain holds all of it, the picked chain has none, or some Cashier has no Sell-In.
+  List<Widget> _chainBanners(CPFRDashboardModel d) {
+    final out = <Widget>[];
+    final breakdown = d.chainBreakdown;
+    if (!_chainLocked && _chain.isNotEmpty && breakdown.length > 1) {
+      CPFRChainBreakdownModel? picked;
+      for (final b in breakdown) {
+        if (b.selected) picked = b;
+      }
+      final label = _optionLabel(d.chainOptions, _chain);
+      final suppliers = breakdown.where((b) => b.sellInNetEgp > 0).toList();
+      if (picked != null && (picked.sellInSharePct ?? 0) >= cpfrWholeSupplySharePct) {
+        out.add(TashilBanner(
+          key: const ValueKey('cpfr_chain_all_supply_banner'),
+          tone: TashilStatusTone.info,
+          title: 'كل التوريد في الفترة دي متسجل على $label',
+          message: 'السلاسل التانية مالهاش شيت توريد في الفترة دي، فصافي التوريد هنا هو نفسه بتاع كل السلاسل. '
+              'مبيعات الكاشير ونسبة التصريف والرصيد والهامش محسوبين على $label بس.',
+        ));
+      } else if ((picked == null || picked.sellInNetEgp == 0) && suppliers.isNotEmpty) {
+        final where = suppliers.map((b) => '${cpfrArabicLabel(b.label)} (${cpfrPctText(b.sellInSharePct)})').join('، ');
+        out.add(TashilBanner(
+          key: const ValueKey('cpfr_chain_no_supply_banner'),
+          tone: TashilStatusTone.info,
+          title: 'مفيش توريد متسجل على $label في الفترة دي',
+          message: 'التوريد متسجل على: $where. عشان كده نسبة التصريف والرصيد مش معروفين للسلسلة دي.',
+        ));
+      }
+    }
+    final unmatched = d.summary.unmatchedSellOutEgp;
+    if (_chain.isEmpty && unmatched != null && unmatched > 0) {
+      final chains = d.summary.unmatchedSellOutChains.map(cpfrArabicLabel).join('، ');
+      out.add(TashilBanner(
+        key: const ValueKey('cpfr_unmatched_sell_out_banner'),
+        tone: TashilStatusTone.info,
+        title: 'مبيعات كاشير من غير توريد في نفس الشهر',
+        message: '${TashilMoneyText.format(unmatched)} مبيعات كاشير${chains.isEmpty ? '' : ' لـ $chains'} '
+            'داخلة في إجمالي الكاشير بس، ومش داخلة في نسبة التصريف والرصيد والهامش '
+            'لأن مفيش توريد متسجل على نفس السلسلة في نفس الشهر.',
       ));
     }
     return out;

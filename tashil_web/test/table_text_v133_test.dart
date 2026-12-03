@@ -115,6 +115,7 @@ class _MatchedApi extends ApiClient {
     int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
+    String? sections,
   }) async =>
       CPFRDashboardModel.fromJson({
         'tenant_id': 'tenant-adeco',

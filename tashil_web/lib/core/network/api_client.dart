@@ -9371,6 +9371,8 @@ class ApiClient {
     int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
+    // Comma-separated page sections whose lists to include; null = every list.
+    String? sections,
   }) async {
     const fallback = 'تعذّر تحميل بيانات CPFR من الخادم. جرّب تاني بعد شوية.';
     final params = <String, String>{
@@ -9382,6 +9384,7 @@ class ApiClient {
       if (!_isAllValue(brand)) 'brand': brand,
       if (!_isAllValue(rep)) 'rep': rep,
       if (!_isAllValue(stockStatus)) 'stock_status': stockStatus,
+      if (sections != null && sections.isNotEmpty) 'sections': sections,
     };
     if (year != null && year > 0) {
       params['year'] = '$year';
