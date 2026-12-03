@@ -67,6 +67,8 @@ type LoginRequest struct {
 	TenantID string `json:"tenant_id"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	// RememberMe ("تذكرني") asks for a long-lived token so the session survives browser restarts.
+	RememberMe bool `json:"remember_me,omitempty"`
 }
 
 // LoginResponse returns the issued JWT token and user/tenant profile.

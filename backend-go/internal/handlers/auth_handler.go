@@ -26,7 +26,18 @@ const (
 	authLoginWindow       = time.Minute
 	authForgotMaxAttempts = 5
 	authForgotWindow      = 15 * time.Minute
+
+	authTokenTTL           = 24 * time.Hour
+	authRememberMeTokenTTL = 30 * 24 * time.Hour
 )
+
+// loginTokenTTL is the JWT lifetime for a login: 30 days with "Remember Me", else 24 hours.
+func loginTokenTTL(rememberMe bool) time.Duration {
+	if rememberMe {
+		return authRememberMeTokenTTL
+	}
+	return authTokenTTL
+}
 
 // AuthHandler coordinates authentication and password recovery endpoints.
 // Rate-limit maps are in-memory only (acceptable while Cloud Run maxScale=1).
@@ -211,7 +222,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		RoleDisplayAr:  user.RoleDisplayAr,
 		AssignedChain:  user.AssignedChain,
 		AssignedRegion: user.AssignedRegion,
-	}, 24*time.Hour)
+	}, loginTokenTTL(req.RememberMe))
 
 	if err != nil {
 		http.Error(w, `{"error":"failed to generate access token"}`, http.StatusInternalServerError)
