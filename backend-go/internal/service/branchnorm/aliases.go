@@ -49,6 +49,15 @@ var catalog = []Entry{
 	{"المعادي", "Maadi", "maadi", "القاهرة", "المعادي"},
 	{"الدقي", "Dokki", "dokki", "الجيزة", "الدقي"},
 	{"مدينة نصر", "Nasr City", "nasr_city", "القاهرة", "مدينة نصر"},
+	{"مدينة بدر", "Badr City", "badr_city", "القاهرة", "مدينة بدر"},
+}
+
+// legacyStoreIDs maps auto-generated store IDs that were stored before the branch
+// joined the catalog onto its frozen catalog ID. The auto ID is
+// <prefix>_auto_<fnv32a(branch key)>, so each entry here is verified against the
+// branch name in the gemini package tests.
+var legacyStoreIDs = map[string]string{
+	"fat_auto_e6d66810": "fat_badr_city", // فرع فتح الله - مدينة بدر
 }
 
 // aliasRaw maps extra raw spellings (not already Key(entry.CanonicalAR) or EN)
@@ -135,6 +144,10 @@ var aliasRaw = []struct {
 	{"الابراهيمية", "الإبراهيمية"},
 	{"ibrahimia mini", "الإبراهيمية ميني"},
 
+	// Badr City
+	{"بدر", "مدينة بدر"},
+	{"badr", "مدينة بدر"},
+
 	// Dekheila mini 2 spelling
 	{"الدخيلة ميني 2", "الدخيلة مينى 2"},
 	{"dekheila mini 2", "الدخيلة مينى 2"},
@@ -142,13 +155,16 @@ var aliasRaw = []struct {
 
 var (
 	byKey    map[string]Entry
+	bySlug   map[string]Entry
 	aliasKey map[string]string // Key(raw) → CanonicalAR
 )
 
 func init() {
 	byKey = make(map[string]Entry, len(catalog)*3)
 	aliasKey = make(map[string]string, len(aliasRaw)+len(catalog)*2)
+	bySlug = make(map[string]Entry, len(catalog))
 	for _, e := range catalog {
+		bySlug[e.Slug] = e
 		k := Key(e.CanonicalAR)
 		byKey[k] = e
 		aliasKey[k] = e.CanonicalAR

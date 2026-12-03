@@ -2699,8 +2699,19 @@ func matchTenant(entityTenant, reqTenant string) bool {
 	return normEntity == normReq
 }
 
+// RegionUnknown is the neutral region of a branch that is neither in the branch catalog
+// nor recognisable from its name. It is never guessed into a real region.
+const RegionUnknown = "غير محدد"
+
 // getStoreRegion maps a store ID or name to Egyptian retail geographic regions across Alexandria, Delta, Cairo, and North Coast.
 func getStoreRegion(storeID, storeName string) string {
+	// A store ID built from the branch catalog (fat_badr_city) or a legacy auto ID that
+	// the catalog now covers (fat_auto_e6d66810) maps through the catalog, never by guess.
+	if e, ok := branchnorm.BySlugOfStoreID(storeID); ok {
+		if region := regionFromGovernorate(e.Governorate, e.City); region != "" {
+			return region
+		}
+	}
 	sID := strings.ToLower(storeID)
 	sName := strings.ToLower(storeName)
 
@@ -2747,11 +2758,11 @@ func getStoreRegion(storeID, storeName string) string {
 		strings.Contains(storeName, "ستانلي") || strings.Contains(storeName, "ستانلى") ||
 		strings.Contains(storeName, "ملك حفنى") || strings.Contains(storeName, "ملك حفني") ||
 		strings.Contains(storeName, "سيتي سكوير") || strings.Contains(storeName, "نيس") ||
-		strings.Contains(storeName, "سان ستيفانو") || strings.Contains(sID, "fat_") {
+		strings.Contains(storeName, "سان ستيفانو") {
 		return "شرق الإسكندرية"
 	}
 
-	return "القاهرة الكبرى"
+	return RegionUnknown
 }
 
 // ownMonthSetLocked returns the "-MM" calendar months that have own-brand
@@ -2967,15 +2978,16 @@ func (c *Client) GetStoreMatrix(ctx context.Context, tenantID string, filter Sto
 			continue
 		}
 
-		agg, exists := storeMap[r.StoreID]
+		storeID := branchnorm.CanonicalStoreID(r.StoreID)
+		agg, exists := storeMap[storeID]
 		if !exists {
 			agg = &storeAgg{
-				id:     r.StoreID,
+				id:     storeID,
 				name:   r.StoreName,
 				chain:  r.RetailerChain,
 				months: make(map[string]bool),
 			}
-			storeMap[r.StoreID] = agg
+			storeMap[storeID] = agg
 		}
 		agg.tierRevenue += r.NetRevenue
 		if len(r.TransactionDate) >= 7 {
@@ -3023,6 +3035,9 @@ func (c *Client) GetStoreMatrix(ctx context.Context, tenantID string, filter Sto
 			MonthlyAvgRevenue:   math.Round(monthlyAvg*100) / 100,
 			MonthsWithData:      len(months),
 			DaysCovered:         days,
+		}
+		if len(months) > 0 {
+			item.FirstMonth = months[0]
 		}
 		if domain.IsUnallocatedStore(agg.id, agg.name) {
 			// The bucket belongs to no region, so a region-scoped view does not report it.

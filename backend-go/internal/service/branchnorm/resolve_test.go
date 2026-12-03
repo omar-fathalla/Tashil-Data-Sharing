@@ -172,3 +172,31 @@ func TestCatalogSizePositive(t *testing.T) {
 		t.Fatalf("catalog too small: %d", CatalogSize())
 	}
 }
+
+func TestBadrCityIsInTheCatalog(t *testing.T) {
+	for _, raw := range []string{"مدينة بدر", "مدينه بدر", "فرع فتح الله - مدينة بدر", "فتح الله - مدينة بدر", "Badr City", "بدر", "badr"} {
+		r := Resolve(raw)
+		if r.MatchKind == KindUnknown || r.Slug != "badr_city" || r.CanonicalAR != "مدينة بدر" || r.Governorate != "القاهرة" {
+			t.Errorf("%q: %+v", raw, r)
+		}
+	}
+}
+
+func TestCatalogSlugsAreUniqueAndLookupBySlug(t *testing.T) {
+	seen := map[string]string{}
+	for _, e := range catalog {
+		if prev, dup := seen[e.Slug]; dup {
+			t.Fatalf("slug %s used by %s and %s", e.Slug, prev, e.CanonicalAR)
+		}
+		seen[e.Slug] = e.CanonicalAR
+		if got, ok := BySlugOfStoreID("fat_" + e.Slug); !ok || got.CanonicalAR != e.CanonicalAR {
+			t.Errorf("fat_%s: %+v", e.Slug, got)
+		}
+	}
+	if e, ok := BySlugOfStoreID("fat_auto_e6d66810"); !ok || e.Slug != "badr_city" {
+		t.Fatalf("legacy ID: %+v", e)
+	}
+	if _, ok := BySlugOfStoreID("fat_auto_12345678"); ok {
+		t.Fatal("an unknown auto ID is not a catalog branch")
+	}
+}
