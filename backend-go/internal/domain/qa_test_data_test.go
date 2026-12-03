@@ -24,3 +24,15 @@ func TestIsQATestName(t *testing.T) {
 		t.Fatal("QA hiding is tenant-adeco only")
 	}
 }
+
+func TestQATestSellInAndChains(t *testing.T) {
+	if !IsQATestSellIn(SellInRecord{RetailerChain: "fathalla", CustomerName: "QA عميل تجريبي", ItemName: "فيبا"}) {
+		t.Fatal("a QA customer's Sell-In row is QA test data")
+	}
+	if IsQATestSellIn(SellInRecord{RetailerChain: "fathalla", CustomerName: "أسواق فتح الله", ItemName: "فيبا"}) {
+		t.Fatal("a real row is not QA")
+	}
+	if !IsQATestChain("qatest", "QA Test") || IsQATestChain("kazyon", "كازيون") {
+		t.Fatal("IsQATestChain checks every name")
+	}
+}

@@ -163,6 +163,16 @@ func (h *AdminHandler) HandleListChains(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, `{"error":"failed to list retail chains"}`, http.StatusInternalServerError)
 		return
 	}
+	hideQA := domain.HidesQATestData(tenantID)
+	if hideQA {
+		visible := chains[:0:0]
+		for _, c := range chains {
+			if !domain.IsQATestChain(c.Code, c.DisplayName, c.ChainID) {
+				visible = append(visible, c)
+			}
+		}
+		chains = visible
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Query().Get("include_referenced") != "1" || h.referencedChains == nil {
@@ -189,6 +199,9 @@ func (h *AdminHandler) HandleListChains(w http.ResponseWriter, r *http.Request) 
 		name := code
 		if n, ok := domain.GetCustomChainDisplayName(code); ok && n != "" {
 			name = n
+		}
+		if hideQA && domain.IsQATestChain(code, name) {
+			continue
 		}
 		out = append(out, listedChain{RetailChain: domain.RetailChain{ChainID: code, Code: code, DisplayName: name, TenantID: chainTenantSlug(tenantID)}})
 	}

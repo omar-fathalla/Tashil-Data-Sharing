@@ -27,9 +27,19 @@ func IsQATestSellOut(f SellOutFact) bool {
 	return IsQATestName(f.RetailerChain) || IsQATestName(f.SKUName) || IsQATestName(f.RetailerRawSKUName)
 }
 
-// IsQATestSellIn reports whether a Sell-In row belongs to a QA chain or QA item.
+// IsQATestSellIn reports whether a Sell-In row belongs to a QA chain, QA customer or QA item.
 func IsQATestSellIn(r SellInRecord) bool {
-	return IsQATestName(r.RetailerChain) || IsQATestName(r.ItemName)
+	return IsQATestName(r.RetailerChain) || IsQATestName(r.CustomerName) || IsQATestName(r.ItemName)
+}
+
+// IsQATestChain reports whether a chain is QA test data by any of its names (code, display name…).
+func IsQATestChain(names ...string) bool {
+	for _, n := range names {
+		if IsQATestName(n) {
+			return true
+		}
+	}
+	return false
 }
 
 // WithoutQATestSellOut drops QA rows for tenants that hide them; other tenants are returned as is.

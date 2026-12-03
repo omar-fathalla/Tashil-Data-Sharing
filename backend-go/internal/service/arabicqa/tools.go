@@ -167,7 +167,7 @@ func sellInServingView(ref string) string {
 	if idx := strings.LastIndex(s, " ORDER BY "); idx > 0 {
 		s = s[:idx]
 	}
-	return qaVisibleSQL(s, "retailer_chain", "item_name")
+	return qaVisibleSQL(s, "retailer_chain", "customer_name", "item_name")
 }
 
 func argString(args map[string]interface{}, key string) string {

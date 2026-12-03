@@ -226,7 +226,7 @@ func sqlFloat(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 func sellInWhere(q SellInTotalsQuery, params *[]bigquery.QueryParameter) string {
 	conds := []string{"TRUE"}
 	if domain.HidesQATestData(NormalizeTenant(q.TenantID)) {
-		conds = append(conds, NotQATestSQL("chain_r", "retailer_chain", "item_name"))
+		conds = append(conds, NotQATestSQL("chain_r", "retailer_chain", "customer_name", "item_name"))
 	}
 	if !isAllValue(q.Chain) {
 		conds = append(conds, "chain_r = LOWER(TRIM(@chain))")
