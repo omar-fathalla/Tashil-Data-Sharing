@@ -148,6 +148,9 @@ type ReconciliationMonthItem struct {
 	SellOutValueWithCostEGP    float64 `json:"sell_out_value_with_cost_egp"`     // مبيعات الكاشير التي لها تكلفة مصنع حقيقية (أساس حساب الربح)
 	SellOutMissingCostValueEGP float64 `json:"sell_out_missing_cost_value_egp"`  // مبيعات بدون تكلفة حقيقية (مستبعدة من الربح)
 	SellOutMissingCostUnits    int     `json:"sell_out_missing_cost_units"`      // قطع مباعة بدون تكلفة حقيقية
+	// CostAvailable is false when none of the month's Sell-Out has a cost (e.g. the month predates the
+	// price list); cost and margin then show «—» instead of 0.
+	CostAvailable bool `json:"cost_available"`
 	MonthlyNetCases      float64 `json:"monthly_net_cases"`       // صافي حركة الشهر بالكرتونة (Sell-In - Sell-Out)
 	MonthlyNetValueEGP   float64 `json:"monthly_net_value_egp"`   // صافي حركة الشهر بالجنيه (Sell-In - Sell-Out)
 	ClosingStockCases    float64 `json:"closing_stock_cases"`     // الرصيد المتبقي التراكمي آخر الشهر بالكرتونة
@@ -356,6 +359,11 @@ type CPFRPeriodSummary struct {
 	ClosingMonth       int      `json:"closing_month"` // month the closing balance belongs to
 	ChainMarginEGP     *float64 `json:"chain_margin_egp"`
 	ChainMarginPct     *float64 `json:"chain_margin_pct"`
+	// ChainMarginFrom/To (YYYY-MM) are the first and last matched months whose Sell-Out has a cost:
+	// the margin covers only those months (e.g. Aug–Oct when the price list starts in August).
+	ChainMarginFrom   string `json:"chain_margin_from,omitempty"`
+	ChainMarginTo     string `json:"chain_margin_to,omitempty"`
+	ChainMarginMonths int    `json:"chain_margin_months,omitempty"`
 	ReturnRatePct      *float64 `json:"return_rate_pct"`
 	YoYSellOutPct      *float64 `json:"yoy_sell_out_pct"`
 	MatchedMonths      int      `json:"matched_months"`

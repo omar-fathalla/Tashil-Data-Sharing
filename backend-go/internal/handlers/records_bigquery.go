@@ -122,8 +122,10 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, co
 		}
 		summaries = append(summaries, s)
 	}
+	coverage := domain.CostCoverage{From: t.CostFrom, To: t.CostTo}
 	if repriced {
 		t.FactoryCost, t.GrossProfit, t.MatchedRevForMargin = skuCost, skuGP, skuCostedRev
+		coverage = repricedCoverage(cost.effectiveFrom, t.MinDate, t.MaxDate, skuCost > 0)
 	}
 	sort.Slice(summaries, func(i, j int) bool {
 		if summaries[i].TotalNetRevenue != summaries[j].TotalNetRevenue {
@@ -166,7 +168,26 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, co
 		TopBranchRevenue:         math.Round(t.TopBranchRevenue*100) / 100,
 		SKUSummaries:             summaries,
 		CostAvailableFrom:        cost.effectiveFrom,
+		CostCoverageFrom:         coverage.From,
+		CostCoverageTo:           coverage.To,
 	}
+}
+
+// repricedCoverage is the month range a read-time repricing covers: from the later of the price
+// list's month and the first sale month, to the last sale month.
+func repricedCoverage(effectiveFrom, minDate, maxDate string, hasCost bool) domain.CostCoverage {
+	var c domain.CostCoverage
+	if !hasCost || len(minDate) < 7 || len(maxDate) < 7 {
+		return c
+	}
+	from := minDate[:7]
+	if len(effectiveFrom) >= 7 && effectiveFrom[:7] > from {
+		from = effectiveFrom[:7]
+	}
+	if from > maxDate[:7] {
+		return c
+	}
+	return domain.CostCoverage{From: from, To: maxDate[:7]}
 }
 
 func setRecordsSource(w http.ResponseWriter, source string) {

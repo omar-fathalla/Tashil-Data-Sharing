@@ -113,3 +113,28 @@ func ApplySellOutCost(f *SellOutFact, unitCostExclVAT float64, effectiveFrom str
 		}
 	}
 }
+
+// CostCoverage tracks the first and last month (YYYY-MM) that carry a real cost, so margin totals
+// can say which months they cover (e.g. 2026-08 … 2026-10) instead of implying the whole period.
+type CostCoverage struct{ From, To string }
+
+// Add records a costed row's date (YYYY-MM-DD or YYYY-MM); shorter values are ignored.
+func (c *CostCoverage) Add(date string) {
+	date = strings.TrimSpace(date)
+	if len(date) < 7 {
+		return
+	}
+	m := date[:7]
+	if c.From == "" || m < c.From {
+		c.From = m
+	}
+	if m > c.To {
+		c.To = m
+	}
+}
+
+// Merge widens c to cover o.
+func (c *CostCoverage) Merge(o CostCoverage) {
+	c.Add(o.From)
+	c.Add(o.To)
+}

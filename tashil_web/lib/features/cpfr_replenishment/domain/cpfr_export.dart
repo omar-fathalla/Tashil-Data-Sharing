@@ -77,7 +77,7 @@ List<List<Object>> cpfrMonthlyCsvRows(List<ReconciliationMonthModel> months, {re
           m.sellThroughDefined ? _pct(m.sellThroughRatePct) : '',
           m.closingKnown ? _qty(m.closingStockCases) : '',
           m.closingKnown && showFinancials ? _money(m.closingStockValueEgp) : '',
-          showFinancials && m.hasActualSellOut ? _money(m.chainGrossMarginEgp) : '',
+          showFinancials && m.marginKnown ? _money(m.chainGrossMarginEgp) : '',
           m.yoyDefined ? _pct(m.yoySellOutGrowthPct) : '',
           m.stockHealthLabelAr,
           m.estimated ? 'تقديري' : 'فعلي',

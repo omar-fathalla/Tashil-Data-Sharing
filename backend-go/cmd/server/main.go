@@ -345,7 +345,8 @@ func main() {
 			log.Printf("[oos-chat-bq] warning: could not initialize dedicated read-only BigQuery client (%v); falling back to in-memory DataReader", err)
 		} else {
 			defer chatBQClient.Close()
-			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg))
+			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg).
+				WithPriceListEffectiveFrom(bqRepo.ProductMasterEffectiveFrom))
 		}
 	}
 	log.Printf("[oos-chat] provider=%s anthropic_model=%s anthropic_key_set=%v monthly_budget_usd=%.2f max_output_tokens=%d max_input_tokens_per_question=%d",

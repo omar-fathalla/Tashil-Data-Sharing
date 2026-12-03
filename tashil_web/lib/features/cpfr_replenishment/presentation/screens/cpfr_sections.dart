@@ -85,7 +85,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         (m) => m.sellThroughDefined ? m.sellThroughRatePct : null,
         (m) => m.closingKnown ? m.closingStockCases : null,
         if (_showFinancials) (m) => m.closingKnown ? m.closingStockValueEgp : null,
-        if (_showFinancials) (m) => m.hasActualSellOut ? m.chainGrossMarginEgp : null,
+        if (_showFinancials) (m) => m.marginKnown ? m.chainGrossMarginEgp : null,
         (m) => m.yoyDefined ? m.yoySellOutGrowthPct : null,
         (m) => m.stockHealthLabelAr,
         null,
@@ -160,7 +160,12 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           value: _moneyValue(theme, s.chainMarginEgp, 'cpfr_kpi_margin_value', signed: true),
           note: _note(
             theme,
-            s.chainMarginPct == null ? 'مفيش مبيعات كاشير بتكلفة معروفة' : 'نسبة الهامش ${cpfrPctText(s.chainMarginPct)}',
+            s.chainMarginPct == null
+                ? 'مفيش مبيعات كاشير بتكلفة معروفة'
+                : [
+                    'نسبة الهامش ${cpfrPctText(s.chainMarginPct)}',
+                    costCoverageLabel(s.chainMarginFrom, s.chainMarginTo),
+                  ].where((p) => p.isNotEmpty).join(' • '),
           ),
         ),
       CpfrKpiCard(
@@ -251,7 +256,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
                   m.closingKnown ? TashilTableCells.number(cpfrQtyText(m.closingStockCases)) : _dash(),
                   if (fin) m.closingKnown ? TashilTableCells.money(m.closingStockValueEgp) : _dash(),
                   if (fin)
-                    m.hasActualSellOut
+                    m.marginKnown
                         ? TashilTableCells.money(m.chainGrossMarginEgp, negativeIsError: true)
                         : _dash(),
                   m.yoyDefined ? TashilTableCells.number(CurrencyFormatter.formatSignedPct(m.yoySellOutGrowthPct)) : _dash(),
@@ -355,9 +360,9 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           ('رصيد أول الشهر (كرتونة)', t(m.closingKnown ? cpfrQtyText(m.openingStockCases) : cpfrNoValue)),
           ('الرصيد آخر الشهر (كرتونة)', t(m.closingKnown ? cpfrQtyText(m.closingStockCases) : cpfrNoValue)),
           if (fin) ('قيمة الرصيد', m.closingKnown ? money(m.closingStockValueEgp) : t(cpfrNoValue)),
-          if (fin) ('تكلفة المصنع للمبيعات', m.hasActualSellOut ? money(m.sellOutFactoryCostExclVatEgp) : t(cpfrNoValue)),
-          if (fin) ('هامش السلسلة', m.hasActualSellOut ? money(m.chainGrossMarginEgp, signed: true) : t(cpfrNoValue)),
-          if (fin) ('نسبة الهامش', t(m.hasActualSellOut ? cpfrPctText(m.chainGrossMarginPct) : cpfrNoValue)),
+          if (fin) ('تكلفة المصنع للمبيعات', m.marginKnown ? money(m.sellOutFactoryCostExclVatEgp) : t(cpfrNoValue)),
+          if (fin) ('هامش السلسلة', m.marginKnown ? money(m.chainGrossMarginEgp, signed: true) : t(cpfrNoValue)),
+          if (fin) ('نسبة الهامش', t(m.marginKnown ? cpfrPctText(m.chainGrossMarginPct) : cpfrNoValue)),
           ('مبيعات الكاشير السنة اللي فاتت', m.yoyDefined ? money(m.prevYearSellOutValueEgp) : t(cpfrNoValue)),
           ('النمو السنوي', t(m.yoyDefined ? CurrencyFormatter.formatSignedPct(m.yoySellOutGrowthPct) : cpfrNoValue)),
           ('حالة الشهر', TashilStatusTag(label: m.stockHealthLabelAr, tone: _healthTone(m.stockHealthStatus))),
