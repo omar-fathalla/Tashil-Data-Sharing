@@ -151,7 +151,11 @@ func TestDerivedSellInValueIsQuantityTimesCost(t *testing.T) {
 	dsiSellOutTarget(t, c, 2026, 0, 1000, 14000)
 	it := derivedSummary(t, c).Items[0]
 
-	want := map[string]float64{"FGCL-0001": 10, "FGCL-0002": 5, "FGCL-0003": 20}
+	// Sell-In actuals are excl. VAT, so the fixture's incl.-VAT invoice cost is valued excl. VAT.
+	exVAT := func(invoiceInclVAT float64) float64 {
+		return domain.ProductMasterItem{NetUnitInvoiceCost: invoiceInclVAT}.NetUnitCostExclVAT()
+	}
+	want := map[string]float64{"FGCL-0001": exVAT(10), "FGCL-0002": exVAT(5), "FGCL-0003": exVAT(20)}
 	var total float64
 	for code, cost := range want {
 		r := skuByCode(it.ChainSKUTotals, code)
@@ -420,5 +424,39 @@ func TestDerivedSellInWithoutHistoryKeepsFullQuantityUnallocated(t *testing.T) {
 	it := s.Items[0]
 	if it.TargetUnits != 400 || len(it.Branches) != 0 || len(it.ChainSKUTotals) != 1 || it.Brands[0].Brand != NoBrandLabelAr {
 		t.Fatalf("full Sell-Out quantity kept without a SKU split: %+v", it)
+	}
+}
+
+func TestTargetsSummaryWarnsOnOverlappingYearlyTargets(t *testing.T) {
+	c := newDerivedFixture(t)
+	dsiSellOutTarget(t, c, 2026, 0, 1000, 14000)
+	if _, err := c.UpsertTarget(context.Background(), dsiTenant, domain.TargetRecord{
+		TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, BranchName: "فتح الله - الرحاب",
+		Origin: "market_share", TargetUnits: 500, TargetRevenueEGP: 9000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dsiSellOutTarget(t, c, 2026, 3, 100, 1000)
+
+	so, err := c.GetTargetsSummary(context.Background(), dsiTenant, "sell_out", "fathalla", 2026)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(so.OverlapWarnings) != 1 || len(so.OverlapWarnings[0].TargetIDs) != 2 || so.OverlapWarnings[0].TotalTargetRevenueEGP != 23000 {
+		t.Fatalf("sell-out summary warns once about the two yearly targets: %+v", so.OverlapWarnings)
+	}
+	if si := derivedSummary(t, c); len(si.OverlapWarnings) != 1 {
+		t.Fatalf("derived sell-in summary carries the same warning: %+v", si.OverlapWarnings)
+	}
+
+	c2 := newDerivedFixture(t)
+	dsiSellOutTarget(t, c2, 2026, 0, 1000, 14000)
+	dsiSellOutTarget(t, c2, 2027, 0, 1000, 14000)
+	so, err = c2.GetTargetsSummary(context.Background(), dsiTenant, "sell_out", "fathalla", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(so.OverlapWarnings) != 0 {
+		t.Fatalf("different years never overlap: %+v", so.OverlapWarnings)
 	}
 }

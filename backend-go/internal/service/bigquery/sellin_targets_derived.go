@@ -223,7 +223,12 @@ func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity stri
 	} else {
 		info.identity = rawIdentity
 	}
-	cost, _, _ := resolveRealFactoryUnitCost(0, pm, ok)
+	// Sell-In actuals are net excl. VAT, so the target is valued at the net price excl. VAT
+	// (pieces × net unit = cartons × net carton price excl. VAT).
+	cost := 0.0
+	if ok {
+		cost = pm.NetUnitCostExclVAT()
+	}
 	if cost > 0 {
 		info.unitCost = cost
 	} else {
@@ -913,6 +918,11 @@ func (c *Client) buildDerivedSummary(ctx context.Context, normTenant string, tar
 		AppliedBrands:       append([]string{}, opts.Brands...),
 		Items:               []domain.TargetComparisonItem{},
 	}
+	sources := make([]domain.TargetRecord, 0, len(targets))
+	for _, dt := range targets {
+		sources = append(sources, dt.t)
+	}
+	sum.OverlapWarnings = domain.TargetOverlapWarnings(sources)
 
 	var (
 		totUnits, totActUnits, totRev, totActRev, totTons, totActTons float64

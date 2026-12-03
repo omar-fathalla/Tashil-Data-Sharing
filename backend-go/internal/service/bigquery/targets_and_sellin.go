@@ -438,6 +438,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 	var totalTargetTons, totalActualTons, totalExpRev, totalExpUnits, totalGrossRev, totalGrossUnits float64
 	branchesSet := make(map[string]bool)
 	skusSet := make(map[string]bool)
+	var inScope []domain.TargetRecord
 
 	for _, t := range savedTargets {
 		if t.TargetType != tType {
@@ -450,6 +451,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 			continue
 		}
 
+		inScope = append(inScope, t)
 		item := c.buildComprehensiveTargetItemLocked(normTenant, t)
 		items = append(items, item)
 
@@ -532,6 +534,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 		NoDataTargetsCount:         noDataCount,
 		NoDataTargetRevenueEGP:     round2(noDataTargetRev),
 		NoDataTargetUnits:          round2(noDataTargetUnits),
+		OverlapWarnings:            domain.TargetOverlapWarnings(inScope),
 		Items:                      items,
 	}, nil
 }

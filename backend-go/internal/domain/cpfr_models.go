@@ -821,6 +821,7 @@ type TargetsSummaryResponse struct {
 	PackSizeMissingSKUsCount  int      `json:"pack_size_missing_skus_count,omitempty"`
 	CostMissingSKUsCount      int      `json:"cost_missing_skus_count,omitempty"`
 	ExcludedFromTotalsCount   int      `json:"excluded_from_totals_count,omitempty"`
+	OverlapWarnings           []TargetOverlapWarning `json:"overlap_warnings,omitempty"`
 	Items                     []TargetComparisonItem `json:"items"`
 }
 
