@@ -81,6 +81,36 @@ class SessionStorage {
     platformStorageRemove(_sessionKey);
   }
 
+  /// Email kept by "Remember Me" (never the password). Survives logout so the
+  /// login form opens prefilled with the box still ticked.
+  static const String _rememberedLoginKey = 'tashil_remembered_login_v1';
+
+  static void saveRememberedEmail(String email) {
+    final clean = email.trim();
+    if (clean.isEmpty) {
+      clearRememberedEmail();
+      return;
+    }
+    platformStorageSet(_rememberedLoginKey, jsonEncode({'email': clean}));
+  }
+
+  static String? loadRememberedEmail() {
+    final raw = platformStorageGet(_rememberedLoginKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final email = (decoded['email'] ?? '').toString().trim();
+        return email.isEmpty ? null : email;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static void clearRememberedEmail() {
+    platformStorageRemove(_rememberedLoginKey);
+  }
+
   static void saveProvisionedTenants(List<Map<String, dynamic>> tenants) {
     platformStorageSet(_provisionedTenantsKey, jsonEncode(tenants));
   }

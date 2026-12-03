@@ -8243,11 +8243,15 @@ class ApiClient {
     return raw;
   }
 
-  /// Login for dedicated tenant portal or admin
+  /// Login for dedicated tenant portal or admin.
+  ///
+  /// [rememberMe] asks the backend for a long-lived (30-day) token instead of
+  /// the default 24-hour one, so the stored session survives browser restarts.
   Future<LoginResultModel> login({
     required String tenantId,
     required String email,
     required String password,
+    bool rememberMe = false,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
     final isSuperAdminEmail = ZeroTrustDigest.isSuperAdminEmail(normalizedEmail);
@@ -8278,6 +8282,7 @@ class ApiClient {
           'tenant_id': effectiveTenant,
           'email': normalizedEmail,
           'password': password,
+          'remember_me': rememberMe,
         }),
       ).timeout(const Duration(seconds: 4));
     } catch (e) {

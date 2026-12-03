@@ -3,6 +3,7 @@ import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/session_storage.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../main.dart';
 import '../widgets/forgot_password_dialog.dart';
@@ -90,8 +91,10 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
   }
 
   void _fillDefaultCredentials() {
-    _emailController.text = '';
+    final rememberedEmail = SessionStorage.loadRememberedEmail();
+    _emailController.text = rememberedEmail ?? '';
     _passwordController.text = '';
+    _rememberMe = rememberedEmail != null;
   }
 
   bool get _isArabic => appLocaleNotifier.value.languageCode == 'ar';
@@ -135,7 +138,14 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
         tenantId: resolvedTenant,
         email: email,
         password: password,
+        rememberMe: _rememberMe,
       );
+
+      if (_rememberMe) {
+        SessionStorage.saveRememberedEmail(email);
+      } else {
+        SessionStorage.clearRememberedEmail();
+      }
 
       if (mounted) {
         setState(() => _isLoading = false);
