@@ -425,8 +425,13 @@ func TestCrosswalkDisambiguationAndCPFRReconciliation(t *testing.T) {
 	if math.Abs(cpfr.TotalEstimatedStockCases-5.0) > 0.01 {
 		t.Errorf("expected TotalEstimatedStockCases=5.0 (reconciled without Oct pending inflation), got %.2f", cpfr.TotalEstimatedStockCases)
 	}
-	if len(cpfr.MonthlyReconciliation) == 2 && math.Abs(cpfr.MonthlyReconciliation[1].ClosingStockCases-5.0) > 0.01 {
-		t.Errorf("expected Oct awaiting_sell_out row ClosingStockCases to stay at reconciled 5.0, got %.2f", cpfr.MonthlyReconciliation[1].ClosingStockCases)
+	for _, m := range cpfr.MonthlyReconciliation {
+		if m.Year == 2026 && m.MonthNum == 10 && (m.ClosingKnown || m.StockHealthStatus != "awaiting_sell_out") {
+			t.Errorf("Oct has no Sell-Out: closing must be unknown (not frozen at Jan's), got %+v", m)
+		}
+		if m.Year == 2026 && m.MonthNum == 1 && (!m.ClosingKnown || math.Abs(m.ClosingStockCases-5.0) > 0.01) {
+			t.Errorf("Jan closing must be the reconciled 5.0, got %+v", m)
+		}
 	}
 	if len(cpfr.InventoryAndPOItems) != 1 || math.Abs(cpfr.InventoryAndPOItems[0].EstimatedStockCases-5.0) > 0.01 {
 		t.Errorf("expected SKU EstimatedStockCases=5.0 (reconciled without Oct pending inflation), got %+v", cpfr.InventoryAndPOItems)

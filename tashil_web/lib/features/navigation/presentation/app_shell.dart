@@ -377,6 +377,7 @@ class _AppShellState extends State<AppShell> {
       CPFRDashboardScreen(
         key: ValueKey('cpfr_$stateKey'),
         apiClient: widget.apiClient,
+        onOpenUpload: () => _selectPage(10),
       ),
       UploadPortalScreen(
         key: ValueKey('upload_$stateKey'),

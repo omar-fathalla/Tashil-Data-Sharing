@@ -1,9 +1,15 @@
-// Data models for CPFR (Collaborative Planning, Forecasting & Replenishment):
-// - Sell-In vs. Sell-Out Reconciliation
-// - Estimated On-Hand Inventory & Suggested Replenishment PO
-// - W1 + W2 -> EXP Month-End Forecasting
-// - Promotions (عادي vs عرض) & Returns (مرتجعات) Analytics
-// - Field Sales Reps & Key Account Tracking (MT vs CC)
+// Data models for the CPFR page (GET /api/v1/analytics/cpfr): Sell-In vs. Cashier Sell-Out per
+// month, the running stock balance, SKU × region replenishment, the month-end forecast, brands,
+// regions, reps, promotions and returns. Missing numbers stay missing: no field falls back to a
+// fabricated constant, and undefined rates are null (shown as «—»).
+
+double _d(Object? v) => (v as num?)?.toDouble() ?? 0.0;
+double? _dn(Object? v) => (v as num?)?.toDouble();
+int _i(Object? v) => (v as num?)?.toInt() ?? 0;
+String _s(Object? v) => v as String? ?? '';
+bool _b(Object? v) => v as bool? ?? false;
+List<Map<String, dynamic>> _maps(Object? v) => (v as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+List<int> _ints(Object? v) => (v as List<dynamic>? ?? const []).whereType<num>().map((e) => e.toInt()).toList();
 
 class ReconciliationMonthModel {
   final int year;
@@ -48,14 +54,25 @@ class ReconciliationMonthModel {
   final double expectedCases;
   final double expectedValueEgp;
 
+  /// False when either side of the month is 0: sell-through is «—».
+  final bool sellThroughDefined;
+
+  /// False for months without both Sell-In and Sell-Out: closing is «—», never frozen.
+  final bool closingKnown;
+  final bool yoyDefined;
+  final bool partial;
+  final bool estimated;
+  final double sellInGrossEgp;
+  final double sellInReturnsEgp;
+
   const ReconciliationMonthModel({
     required this.year,
     required this.monthNum,
-    required this.monthEn,
-    required this.monthAr,
-    required this.periodStatus,
+    this.monthEn = '',
+    this.monthAr = '',
+    this.periodStatus = '',
     this.hasActualSellOut = false,
-    required this.activeSkusCount,
+    this.activeSkusCount = 0,
     this.openingStockCases = 0.0,
     this.openingStockValueEgp = 0.0,
     required this.sellInCases,
@@ -63,9 +80,9 @@ class ReconciliationMonthModel {
     required this.sellInValueEgp,
     this.sellInGrossInclVatEgp = 0.0,
     this.sellInVatAmountEgp = 0.0,
-    required this.sellOutUnits,
+    this.sellOutUnits = 0,
     this.sellOutEstCases = 0.0,
-    required this.sellOutValueEgp,
+    this.sellOutValueEgp = 0.0,
     this.sellOutFactoryCostExclVatEgp = 0.0,
     this.sellOutFactoryCostInclVatEgp = 0.0,
     this.sellOutValueWithCostEgp = 0.0,
@@ -76,86 +93,74 @@ class ReconciliationMonthModel {
     this.monthlyNetValueEgp = 0.0,
     this.closingStockCases = 0.0,
     this.closingStockValueEgp = 0.0,
-    required this.inventoryGapEgp,
-    required this.sellThroughRatePct,
+    this.inventoryGapEgp = 0.0,
+    this.sellThroughRatePct = 0.0,
     this.prevYearSellOutUnits = 0,
     this.prevYearSellOutValueEgp = 0.0,
     this.yoySellOutGrowthPct = 0.0,
-    this.stockHealthStatus = 'optimal',
-    this.stockHealthLabelAr = 'رصيد آمن ومتوازن',
-    required this.weightTons,
-    required this.expectedCases,
-    required this.expectedValueEgp,
+    this.stockHealthStatus = '',
+    this.stockHealthLabelAr = '',
+    this.weightTons = 0.0,
+    this.expectedCases = 0.0,
+    this.expectedValueEgp = 0.0,
+    this.sellThroughDefined = false,
+    this.closingKnown = false,
+    this.yoyDefined = false,
+    this.partial = false,
+    this.estimated = false,
+    this.sellInGrossEgp = 0.0,
+    this.sellInReturnsEgp = 0.0,
   });
 
   factory ReconciliationMonthModel.fromJson(Map<String, dynamic> json) {
-    final sellInVal = (json['sell_in_value_egp'] as num?)?.toDouble() ?? 0.0;
-    final sellOutVal = (json['sell_out_value_egp'] as num?)?.toDouble() ?? 0.0;
-    final sellOutUnits = (json['sell_out_units'] as num?)?.toInt() ?? 0;
-    final gapVal =
-        (json['inventory_gap_egp'] as num?)?.toDouble() ?? (sellInVal - sellOutVal);
+    final str = _d(json['sell_through_rate_pct']);
+    final closing = _d(json['closing_stock_cases']);
     return ReconciliationMonthModel(
-      year: (json['year'] as num?)?.toInt() ?? 2026,
-      monthNum: (json['month_num'] as num?)?.toInt() ?? 1,
-      monthEn: json['month_en'] as String? ?? '',
-      monthAr: json['month_ar'] as String? ?? '',
-      periodStatus: json['period_status'] as String? ?? '',
-      hasActualSellOut: json['has_actual_sell_out'] as bool? ??
-          (sellOutVal > 0 || sellOutUnits > 0),
-      activeSkusCount: (json['active_skus_count'] as num?)?.toInt() ?? 0,
-      openingStockCases:
-          (json['opening_stock_cases'] as num?)?.toDouble() ?? 0.0,
-      openingStockValueEgp:
-          (json['opening_stock_value_egp'] as num?)?.toDouble() ?? 0.0,
-      sellInCases: (json['sell_in_cases'] as num?)?.toDouble() ?? 0.0,
-      sellInUnits: (json['sell_in_units'] as num?)?.toInt() ?? 0,
-      sellInValueEgp: sellInVal,
-      sellInGrossInclVatEgp:
-          (json['sell_in_gross_incl_vat_egp'] as num?)?.toDouble() ??
-              double.parse((sellInVal * 1.14).toStringAsFixed(2)),
-      sellInVatAmountEgp:
-          (json['sell_in_vat_amount_egp'] as num?)?.toDouble() ??
-              double.parse((sellInVal * 0.14).toStringAsFixed(2)),
-      sellOutUnits: sellOutUnits,
-      sellOutEstCases:
-          (json['sell_out_est_cases'] as num?)?.toDouble() ?? 0.0,
-      sellOutValueEgp: sellOutVal,
-      sellOutFactoryCostExclVatEgp:
-          (json['sell_out_factory_cost_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      sellOutFactoryCostInclVatEgp:
-          (json['sell_out_factory_cost_incl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      sellOutValueWithCostEgp:
-          (json['sell_out_value_with_cost_egp'] as num?)?.toDouble() ?? 0.0,
-      sellOutMissingCostValueEgp:
-          (json['sell_out_missing_cost_value_egp'] as num?)?.toDouble() ?? 0.0,
-      chainGrossMarginEgp:
-          (json['chain_gross_margin_egp'] as num?)?.toDouble() ?? 0.0,
-      chainGrossMarginPct:
-          (json['chain_gross_margin_pct'] as num?)?.toDouble() ?? 0.0,
-      monthlyNetCases:
-          (json['monthly_net_cases'] as num?)?.toDouble() ?? 0.0,
-      monthlyNetValueEgp:
-          (json['monthly_net_value_egp'] as num?)?.toDouble() ?? (sellInVal - sellOutVal),
-      closingStockCases:
-          (json['closing_stock_cases'] as num?)?.toDouble() ?? 0.0,
-      closingStockValueEgp:
-          (json['closing_stock_value_egp'] as num?)?.toDouble() ?? gapVal,
-      inventoryGapEgp: gapVal,
-      sellThroughRatePct:
-          (json['sell_through_rate_pct'] as num?)?.toDouble() ?? 0.0,
-      prevYearSellOutUnits:
-          (json['prev_year_sell_out_units'] as num?)?.toInt() ?? 0,
-      prevYearSellOutValueEgp:
-          (json['prev_year_sell_out_value_egp'] as num?)?.toDouble() ?? 0.0,
-      yoySellOutGrowthPct:
-          (json['yoy_sell_out_growth_pct'] as num?)?.toDouble() ?? 0.0,
-      stockHealthStatus: json['stock_health_status'] as String? ?? 'optimal',
-      stockHealthLabelAr:
-          json['stock_health_label_ar'] as String? ?? 'رصيد آمن ومتوازن',
-      weightTons: (json['weight_tons'] as num?)?.toDouble() ?? 0.0,
-      expectedCases: (json['expected_cases'] as num?)?.toDouble() ?? 0.0,
-      expectedValueEgp:
-          (json['expected_value_egp'] as num?)?.toDouble() ?? 0.0,
+      year: _i(json['year']),
+      monthNum: _i(json['month_num']),
+      monthEn: _s(json['month_en']),
+      monthAr: _s(json['month_ar']),
+      periodStatus: _s(json['period_status']),
+      hasActualSellOut: _b(json['has_actual_sell_out']),
+      activeSkusCount: _i(json['active_skus_count']),
+      openingStockCases: _d(json['opening_stock_cases']),
+      openingStockValueEgp: _d(json['opening_stock_value_egp']),
+      sellInCases: _d(json['sell_in_cases']),
+      sellInUnits: _i(json['sell_in_units']),
+      sellInValueEgp: _d(json['sell_in_value_egp']),
+      sellInGrossInclVatEgp: _d(json['sell_in_gross_incl_vat_egp']),
+      sellInVatAmountEgp: _d(json['sell_in_vat_amount_egp']),
+      sellOutUnits: _i(json['sell_out_units']),
+      sellOutEstCases: _d(json['sell_out_est_cases']),
+      sellOutValueEgp: _d(json['sell_out_value_egp']),
+      sellOutFactoryCostExclVatEgp: _d(json['sell_out_factory_cost_excl_vat_egp']),
+      sellOutFactoryCostInclVatEgp: _d(json['sell_out_factory_cost_incl_vat_egp']),
+      sellOutValueWithCostEgp: _d(json['sell_out_value_with_cost_egp']),
+      sellOutMissingCostValueEgp: _d(json['sell_out_missing_cost_value_egp']),
+      chainGrossMarginEgp: _d(json['chain_gross_margin_egp']),
+      chainGrossMarginPct: _d(json['chain_gross_margin_pct']),
+      monthlyNetCases: _d(json['monthly_net_cases']),
+      monthlyNetValueEgp: _d(json['monthly_net_value_egp']),
+      closingStockCases: closing,
+      closingStockValueEgp: _d(json['closing_stock_value_egp']),
+      inventoryGapEgp: _d(json['inventory_gap_egp']),
+      sellThroughRatePct: str,
+      prevYearSellOutUnits: _i(json['prev_year_sell_out_units']),
+      prevYearSellOutValueEgp: _d(json['prev_year_sell_out_value_egp']),
+      yoySellOutGrowthPct: _d(json['yoy_sell_out_growth_pct']),
+      stockHealthStatus: _s(json['stock_health_status']),
+      stockHealthLabelAr: _s(json['stock_health_label_ar']),
+      weightTons: _d(json['weight_tons']),
+      expectedCases: _d(json['expected_cases']),
+      expectedValueEgp: _d(json['expected_value_egp']),
+      // Older payloads without the flags: a non-zero figure is defined.
+      sellThroughDefined: json['sell_through_defined'] as bool? ?? str != 0,
+      closingKnown: json['closing_known'] as bool? ?? closing != 0,
+      yoyDefined: json['yoy_defined'] as bool? ?? _d(json['prev_year_sell_out_value_egp']) > 0,
+      partial: _b(json['partial']),
+      estimated: _b(json['estimated']),
+      sellInGrossEgp: _d(json['sell_in_gross_egp']),
+      sellInReturnsEgp: _d(json['sell_in_returns_egp']),
     );
   }
 }
@@ -213,11 +218,21 @@ class SKUBranchInventoryModel {
   final double suggestedPoValueEgp;
   final double suggestedPoGrossInclVatEgp;
   final double suggestedPoTons;
+  final String productKey;
+  final String regionLabel;
+  final String sectorLabel;
+  final bool sellThroughDefined;
+
+  /// False when the row has no Cashier Sell-Out (no daily rate): cover days are «—».
+  final bool doiDefined;
+  final bool oversold;
+  final bool estimated;
+  final String estimateReason;
 
   const SKUBranchInventoryModel({
     this.itemCode = '',
     this.barcode = '',
-    this.itemType = 'عادي',
+    this.itemType = '',
     this.departmentAr = '',
     this.factoryCartonCost = 0.0,
     this.officialCartonExclVatEgp = 0.0,
@@ -226,128 +241,122 @@ class SKUBranchInventoryModel {
     this.avgRetailPosPriceEgp = 0.0,
     this.retailerMarginPct = 0.0,
     required this.skuName,
-    required this.brand,
-    required this.sector,
-    required this.subCategory,
-    required this.regionCode,
-    required this.governorate,
-    required this.salesRep,
-    this.unitsPerCarton = 12,
-    required this.sellInCases,
+    this.brand = '',
+    this.sector = '',
+    this.subCategory = '',
+    this.regionCode = '',
+    this.governorate = '',
+    this.salesRep = '',
+    this.unitsPerCarton = 0,
+    this.sellInCases = 0.0,
     this.sellInUnits = 0,
-    required this.sellInValueEgp,
+    this.sellInValueEgp = 0.0,
     this.sellInGrossInclVatEgp = 0.0,
     this.matchedSellInCases = 0.0,
     this.matchedSellInValueEgp = 0.0,
     this.pendingSellInCases = 0.0,
     this.pendingSellInValueEgp = 0.0,
     this.sellOutUnits = 0,
-    required this.sellOutEstCases,
-    required this.sellOutValueEgp,
+    this.sellOutEstCases = 0.0,
+    this.sellOutValueEgp = 0.0,
     this.sellOutFactoryCostEgp = 0.0,
     this.chainGrossMarginEgp = 0.0,
     this.factoryCostMissing = false,
-    required this.returnCases,
-    required this.returnValueEgp,
-    required this.estimatedStockCases,
+    this.returnCases = 0.0,
+    this.returnValueEgp = 0.0,
+    this.estimatedStockCases = 0.0,
     this.estimatedStockUnits = 0,
-    required this.estimatedStockValueEgp,
+    this.estimatedStockValueEgp = 0.0,
     this.matchedRemainingCases = 0.0,
     this.matchedRemainingValueEgp = 0.0,
     this.sellThroughPct = 0.0,
-    required this.dailyRunRateCases,
-    required this.daysOfInventory,
-    required this.stockStatus,
-    required this.stockStatusAr,
-    required this.casePriceEgp,
-    required this.weightTons,
-    required this.suggestedPoCases,
-    required this.suggestedPoValueEgp,
+    this.dailyRunRateCases = 0.0,
+    this.daysOfInventory = 0.0,
+    this.stockStatus = '',
+    this.stockStatusAr = '',
+    this.casePriceEgp = 0.0,
+    this.weightTons = 0.0,
+    this.suggestedPoCases = 0,
+    this.suggestedPoValueEgp = 0.0,
     this.suggestedPoGrossInclVatEgp = 0.0,
-    required this.suggestedPoTons,
+    this.suggestedPoTons = 0.0,
+    this.productKey = '',
+    this.regionLabel = '',
+    this.sectorLabel = '',
+    this.sellThroughDefined = false,
+    this.doiDefined = false,
+    this.oversold = false,
+    this.estimated = false,
+    this.estimateReason = '',
   });
 
   factory SKUBranchInventoryModel.fromJson(Map<String, dynamic> json) {
-    final upc = (json['units_per_carton'] as num?)?.toInt() ?? 12;
-    final sellInC = (json['sell_in_cases'] as num?)?.toDouble() ?? 0.0;
-    final sellInV = (json['sell_in_value_egp'] as num?)?.toDouble() ?? 0.0;
-    final estStockC = (json['estimated_stock_cases'] as num?)?.toDouble() ?? 0.0;
-    final estStockV = (json['estimated_stock_value_egp'] as num?)?.toDouble() ?? 0.0;
-    final poValExcl = (json['suggested_po_value_egp'] as num?)?.toDouble() ?? 0.0;
+    final sku = _s(json['sku_name']);
+    final str = _d(json['sell_through_pct']);
+    final doi = _d(json['days_of_inventory']);
     return SKUBranchInventoryModel(
-      itemCode: json['item_code'] as String? ?? '',
-      barcode: json['barcode'] as String? ?? '',
-      itemType: json['item_type'] as String? ?? 'عادي',
-      departmentAr: json['department_ar'] as String? ?? '',
-      factoryCartonCost: (json['factory_carton_cost'] as num?)?.toDouble() ?? 0.0,
-      officialCartonExclVatEgp:
-          (json['official_carton_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      officialCartonInclVatEgp:
-          (json['official_carton_incl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      officialUnitInclVatEgp:
-          (json['official_unit_incl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      avgRetailPosPriceEgp:
-          (json['avg_retail_pos_price_egp'] as num?)?.toDouble() ?? 0.0,
-      retailerMarginPct:
-          (json['retailer_margin_pct'] as num?)?.toDouble() ?? 0.0,
-      skuName: json['sku_name'] as String? ?? '',
+      itemCode: _s(json['item_code']),
+      barcode: _s(json['barcode']),
+      itemType: _s(json['item_type']),
+      departmentAr: _s(json['department_ar']),
+      factoryCartonCost: _d(json['factory_carton_cost']),
+      officialCartonExclVatEgp: _d(json['official_carton_excl_vat_egp']),
+      officialCartonInclVatEgp: _d(json['official_carton_incl_vat_egp']),
+      officialUnitInclVatEgp: _d(json['official_unit_incl_vat_egp']),
+      avgRetailPosPriceEgp: _d(json['avg_retail_pos_price_egp']),
+      retailerMarginPct: _d(json['retailer_margin_pct']),
+      skuName: sku,
       brand: SmartBrandExtractor.inferBrand(
-        json['sku_name'] as String? ?? '',
+        sku,
         existingBrand: json['brand'] as String?,
         subCategory: json['sub_category'] as String?,
       ),
-      sector: json['sector'] as String? ?? 'MT',
-      subCategory: json['sub_category'] as String? ?? '',
-      regionCode: json['region_code'] as String? ?? '',
-      governorate: json['governorate'] as String? ?? '',
-      salesRep: json['sales_rep'] as String? ?? '',
-      unitsPerCarton: upc,
-      sellInCases: sellInC,
-      sellInUnits: (json['sell_in_units'] as num?)?.toInt() ?? (sellInC * upc).round(),
-      sellInValueEgp: sellInV,
-      sellInGrossInclVatEgp:
-          (json['sell_in_gross_incl_vat_egp'] as num?)?.toDouble() ??
-              double.parse((sellInV * 1.14).toStringAsFixed(2)),
-      matchedSellInCases:
-          (json['matched_sell_in_cases'] as num?)?.toDouble() ?? sellInC,
-      matchedSellInValueEgp:
-          (json['matched_sell_in_value_egp'] as num?)?.toDouble() ?? sellInV,
-      pendingSellInCases:
-          (json['pending_sell_in_cases'] as num?)?.toDouble() ?? 0.0,
-      pendingSellInValueEgp:
-          (json['pending_sell_in_value_egp'] as num?)?.toDouble() ?? 0.0,
-      sellOutUnits: (json['sell_out_units'] as num?)?.toInt() ?? 0,
-      sellOutEstCases: (json['sell_out_est_cases'] as num?)?.toDouble() ?? 0.0,
-      sellOutValueEgp: (json['sell_out_value_egp'] as num?)?.toDouble() ?? 0.0,
-      sellOutFactoryCostEgp:
-          (json['sell_out_factory_cost_egp'] as num?)?.toDouble() ?? 0.0,
-      chainGrossMarginEgp:
-          (json['chain_gross_margin_egp'] as num?)?.toDouble() ?? 0.0,
-      factoryCostMissing: json['factory_cost_missing'] as bool? ?? false,
-      returnCases: (json['return_cases'] as num?)?.toDouble() ?? 0.0,
-      returnValueEgp: (json['return_value_egp'] as num?)?.toDouble() ?? 0.0,
-      estimatedStockCases: estStockC,
-      estimatedStockUnits: (json['estimated_stock_units'] as num?)?.toInt() ??
-          (estStockC * upc).round(),
-      estimatedStockValueEgp: estStockV,
-      matchedRemainingCases:
-          (json['matched_remaining_cases'] as num?)?.toDouble() ?? estStockC,
-      matchedRemainingValueEgp:
-          (json['matched_remaining_value_egp'] as num?)?.toDouble() ?? estStockV,
-      sellThroughPct: (json['sell_through_pct'] as num?)?.toDouble() ?? 0.0,
-      dailyRunRateCases:
-          (json['daily_run_rate_cases'] as num?)?.toDouble() ?? 0.0,
-      daysOfInventory: (json['days_of_inventory'] as num?)?.toDouble() ?? 0.0,
-      stockStatus: json['stock_status'] as String? ?? 'optimal',
-      stockStatusAr: json['stock_status_ar'] as String? ?? 'رصيد آمن',
-      casePriceEgp: (json['case_price_egp'] as num?)?.toDouble() ?? 0.0,
-      weightTons: (json['weight_tons'] as num?)?.toDouble() ?? 0.0,
-      suggestedPoCases: (json['suggested_po_cases'] as num?)?.toInt() ?? 0,
-      suggestedPoValueEgp: poValExcl,
-      suggestedPoGrossInclVatEgp:
-          (json['suggested_po_gross_incl_vat_egp'] as num?)?.toDouble() ??
-              double.parse((poValExcl * 1.14).toStringAsFixed(2)),
-      suggestedPoTons: (json['suggested_po_tons'] as num?)?.toDouble() ?? 0.0,
+      sector: _s(json['sector']),
+      subCategory: _s(json['sub_category']),
+      regionCode: _s(json['region_code']),
+      governorate: _s(json['governorate']),
+      salesRep: _s(json['sales_rep']),
+      unitsPerCarton: _i(json['units_per_carton']),
+      sellInCases: _d(json['sell_in_cases']),
+      sellInUnits: _i(json['sell_in_units']),
+      sellInValueEgp: _d(json['sell_in_value_egp']),
+      sellInGrossInclVatEgp: _d(json['sell_in_gross_incl_vat_egp']),
+      matchedSellInCases: _d(json['matched_sell_in_cases']),
+      matchedSellInValueEgp: _d(json['matched_sell_in_value_egp']),
+      pendingSellInCases: _d(json['pending_sell_in_cases']),
+      pendingSellInValueEgp: _d(json['pending_sell_in_value_egp']),
+      sellOutUnits: _i(json['sell_out_units']),
+      sellOutEstCases: _d(json['sell_out_est_cases']),
+      sellOutValueEgp: _d(json['sell_out_value_egp']),
+      sellOutFactoryCostEgp: _d(json['sell_out_factory_cost_egp']),
+      chainGrossMarginEgp: _d(json['chain_gross_margin_egp']),
+      factoryCostMissing: _b(json['factory_cost_missing']),
+      returnCases: _d(json['return_cases']),
+      returnValueEgp: _d(json['return_value_egp']),
+      estimatedStockCases: _d(json['estimated_stock_cases']),
+      estimatedStockUnits: _i(json['estimated_stock_units']),
+      estimatedStockValueEgp: _d(json['estimated_stock_value_egp']),
+      matchedRemainingCases: _d(json['matched_remaining_cases']),
+      matchedRemainingValueEgp: _d(json['matched_remaining_value_egp']),
+      sellThroughPct: str,
+      dailyRunRateCases: _d(json['daily_run_rate_cases']),
+      daysOfInventory: doi,
+      stockStatus: _s(json['stock_status']),
+      stockStatusAr: _s(json['stock_status_ar']),
+      casePriceEgp: _d(json['case_price_egp']),
+      weightTons: _d(json['weight_tons']),
+      suggestedPoCases: _i(json['suggested_po_cases']),
+      suggestedPoValueEgp: _d(json['suggested_po_value_egp']),
+      suggestedPoGrossInclVatEgp: _d(json['suggested_po_gross_incl_vat_egp']),
+      suggestedPoTons: _d(json['suggested_po_tons']),
+      productKey: _s(json['product_key']),
+      regionLabel: _s(json['region_label']),
+      sectorLabel: _s(json['sector_label']),
+      sellThroughDefined: json['sell_through_defined'] as bool? ?? str != 0,
+      doiDefined: json['doi_defined'] as bool? ?? doi != 0,
+      oversold: _b(json['oversold']),
+      estimated: _b(json['estimated']),
+      estimateReason: _s(json['estimate_reason']),
     );
   }
 }
@@ -362,83 +371,86 @@ class BrandForecastModel {
   final double expectedCases;
   final double expectedValueEgp;
   final double forecastUpliftEgp;
-  final double achievementRatePct;
+
+  /// Actual ÷ expected; null when there is no expected value.
+  final double? achievementRatePct;
   final double weightTons;
   final double shareOfTotalPct;
 
   const BrandForecastModel({
     required this.sector,
-    required this.sectorNameAr,
+    this.sectorNameAr = '',
     required this.brand,
-    required this.activeSkusCount,
-    required this.actualCases,
+    this.activeSkusCount = 0,
+    this.actualCases = 0.0,
     required this.actualValueEgp,
-    required this.expectedCases,
-    required this.expectedValueEgp,
-    required this.forecastUpliftEgp,
-    required this.achievementRatePct,
-    required this.weightTons,
-    required this.shareOfTotalPct,
+    this.expectedCases = 0.0,
+    this.expectedValueEgp = 0.0,
+    this.forecastUpliftEgp = 0.0,
+    this.achievementRatePct,
+    this.weightTons = 0.0,
+    this.shareOfTotalPct = 0.0,
   });
 
-  factory BrandForecastModel.fromJson(Map<String, dynamic> json) {
-    return BrandForecastModel(
-      sector: json['sector'] as String? ?? 'MT',
-      sectorNameAr: json['sector_name_ar'] as String? ?? '',
-      brand: json['brand'] as String? ?? '',
-      activeSkusCount: (json['active_skus_count'] as num?)?.toInt() ?? 0,
-      actualCases: (json['actual_cases'] as num?)?.toDouble() ?? 0.0,
-      actualValueEgp: (json['actual_value_egp'] as num?)?.toDouble() ?? 0.0,
-      expectedCases: (json['expected_cases'] as num?)?.toDouble() ?? 0.0,
-      expectedValueEgp:
-          (json['expected_value_egp'] as num?)?.toDouble() ?? 0.0,
-      forecastUpliftEgp:
-          (json['forecast_uplift_egp'] as num?)?.toDouble() ?? 0.0,
-      achievementRatePct:
-          (json['achievement_rate_pct'] as num?)?.toDouble() ?? 0.0,
-      weightTons: (json['weight_tons'] as num?)?.toDouble() ?? 0.0,
-      shareOfTotalPct: (json['share_of_total_pct'] as num?)?.toDouble() ?? 0.0,
-    );
-  }
+  factory BrandForecastModel.fromJson(Map<String, dynamic> json) => BrandForecastModel(
+        sector: _s(json['sector']),
+        sectorNameAr: _s(json['sector_name_ar']),
+        brand: _s(json['brand']),
+        activeSkusCount: _i(json['active_skus_count']),
+        actualCases: _d(json['actual_cases']),
+        actualValueEgp: _d(json['actual_value_egp']),
+        expectedCases: _d(json['expected_cases']),
+        expectedValueEgp: _d(json['expected_value_egp']),
+        forecastUpliftEgp: _d(json['forecast_uplift_egp']),
+        achievementRatePct: _dn(json['achievement_rate_pct']),
+        weightTons: _d(json['weight_tons']),
+        shareOfTotalPct: _d(json['share_of_total_pct']),
+      );
 }
 
 class RegionPerformanceModel {
   final String regionCode;
   final String governorate;
+  final String regionLabel;
   final int recordsCount;
   final double actualCases;
   final double actualValueEgp;
   final double expectedCases;
   final double expectedValueEgp;
+  final double? achievementPct;
   final double weightTons;
   final double sharePct;
 
   const RegionPerformanceModel({
     required this.regionCode,
-    required this.governorate,
-    required this.recordsCount,
-    required this.actualCases,
+    this.governorate = '',
+    this.regionLabel = '',
+    this.recordsCount = 0,
+    this.actualCases = 0.0,
     required this.actualValueEgp,
-    required this.expectedCases,
-    required this.expectedValueEgp,
-    required this.weightTons,
-    required this.sharePct,
+    this.expectedCases = 0.0,
+    this.expectedValueEgp = 0.0,
+    this.achievementPct,
+    this.weightTons = 0.0,
+    this.sharePct = 0.0,
   });
 
-  factory RegionPerformanceModel.fromJson(Map<String, dynamic> json) {
-    return RegionPerformanceModel(
-      regionCode: json['region_code'] as String? ?? '',
-      governorate: json['governorate'] as String? ?? '',
-      recordsCount: (json['records_count'] as num?)?.toInt() ?? 0,
-      actualCases: (json['actual_cases'] as num?)?.toDouble() ?? 0.0,
-      actualValueEgp: (json['actual_value_egp'] as num?)?.toDouble() ?? 0.0,
-      expectedCases: (json['expected_cases'] as num?)?.toDouble() ?? 0.0,
-      expectedValueEgp:
-          (json['expected_value_egp'] as num?)?.toDouble() ?? 0.0,
-      weightTons: (json['weight_tons'] as num?)?.toDouble() ?? 0.0,
-      sharePct: (json['share_pct'] as num?)?.toDouble() ?? 0.0,
-    );
-  }
+  /// The Arabic region name from the backend code table (never the stored governorate).
+  String get label => regionLabel.isNotEmpty ? regionLabel : (governorate.isNotEmpty ? governorate : regionCode);
+
+  factory RegionPerformanceModel.fromJson(Map<String, dynamic> json) => RegionPerformanceModel(
+        regionCode: _s(json['region_code']),
+        governorate: _s(json['governorate']),
+        regionLabel: _s(json['region_label']),
+        recordsCount: _i(json['records_count']),
+        actualCases: _d(json['actual_cases']),
+        actualValueEgp: _d(json['actual_value_egp']),
+        expectedCases: _d(json['expected_cases']),
+        expectedValueEgp: _d(json['expected_value_egp']),
+        achievementPct: _dn(json['achievement_pct']),
+        weightTons: _d(json['weight_tons']),
+        sharePct: _d(json['share_pct']),
+      );
 }
 
 class SalesRepScorecardModel {
@@ -447,6 +459,7 @@ class SalesRepScorecardModel {
   final String salesManager;
   final String regionCode;
   final String governorate;
+  final String regionLabel;
   final int servedBranchesCount;
   final int activeSkusCount;
   final int recordsCount;
@@ -454,67 +467,70 @@ class SalesRepScorecardModel {
   final double actualValueEgp;
   final double expectedCases;
   final double expectedValueEgp;
-  final double achievementPct;
+  final double? achievementPct;
   final double weightTons;
   final double promoValueEgp;
   final double promoSharePct;
   final double returnCases;
   final double returnValueEgp;
-  final double returnRatePct;
+
+  /// Returns ÷ gross sales (the Returns page definition); null when gross is 0.
+  final double? returnRatePct;
+  final double grossValueEgp;
   final double mtValueEgp;
   final double ccValueEgp;
 
   const SalesRepScorecardModel({
     required this.salesRep,
-    required this.kaOfficer,
-    required this.salesManager,
-    required this.regionCode,
-    required this.governorate,
-    required this.servedBranchesCount,
-    required this.activeSkusCount,
-    required this.recordsCount,
-    required this.actualCases,
+    this.kaOfficer = '',
+    this.salesManager = '',
+    this.regionCode = '',
+    this.governorate = '',
+    this.regionLabel = '',
+    this.servedBranchesCount = 0,
+    this.activeSkusCount = 0,
+    this.recordsCount = 0,
+    this.actualCases = 0.0,
     required this.actualValueEgp,
-    required this.expectedCases,
-    required this.expectedValueEgp,
-    required this.achievementPct,
-    required this.weightTons,
-    required this.promoValueEgp,
-    required this.promoSharePct,
-    required this.returnCases,
-    required this.returnValueEgp,
-    required this.returnRatePct,
-    required this.mtValueEgp,
-    required this.ccValueEgp,
+    this.expectedCases = 0.0,
+    this.expectedValueEgp = 0.0,
+    this.achievementPct,
+    this.weightTons = 0.0,
+    this.promoValueEgp = 0.0,
+    this.promoSharePct = 0.0,
+    this.returnCases = 0.0,
+    this.returnValueEgp = 0.0,
+    this.returnRatePct,
+    this.grossValueEgp = 0.0,
+    this.mtValueEgp = 0.0,
+    this.ccValueEgp = 0.0,
   });
 
-  factory SalesRepScorecardModel.fromJson(Map<String, dynamic> json) {
-    return SalesRepScorecardModel(
-      salesRep: json['sales_rep'] as String? ?? '',
-      kaOfficer: json['ka_officer'] as String? ?? '',
-      salesManager: json['sales_manager'] as String? ?? '',
-      regionCode: json['region_code'] as String? ?? '',
-      governorate: json['governorate'] as String? ?? '',
-      servedBranchesCount:
-          (json['served_branches_count'] as num?)?.toInt() ?? 1,
-      activeSkusCount: (json['active_skus_count'] as num?)?.toInt() ?? 0,
-      recordsCount: (json['records_count'] as num?)?.toInt() ?? 0,
-      actualCases: (json['actual_cases'] as num?)?.toDouble() ?? 0.0,
-      actualValueEgp: (json['actual_value_egp'] as num?)?.toDouble() ?? 0.0,
-      expectedCases: (json['expected_cases'] as num?)?.toDouble() ?? 0.0,
-      expectedValueEgp:
-          (json['expected_value_egp'] as num?)?.toDouble() ?? 0.0,
-      achievementPct: (json['achievement_pct'] as num?)?.toDouble() ?? 0.0,
-      weightTons: (json['weight_tons'] as num?)?.toDouble() ?? 0.0,
-      promoValueEgp: (json['promo_value_egp'] as num?)?.toDouble() ?? 0.0,
-      promoSharePct: (json['promo_share_pct'] as num?)?.toDouble() ?? 0.0,
-      returnCases: (json['return_cases'] as num?)?.toDouble() ?? 0.0,
-      returnValueEgp: (json['return_value_egp'] as num?)?.toDouble() ?? 0.0,
-      returnRatePct: (json['return_rate_pct'] as num?)?.toDouble() ?? 0.0,
-      mtValueEgp: (json['mt_value_egp'] as num?)?.toDouble() ?? 0.0,
-      ccValueEgp: (json['cc_value_egp'] as num?)?.toDouble() ?? 0.0,
-    );
-  }
+  factory SalesRepScorecardModel.fromJson(Map<String, dynamic> json) => SalesRepScorecardModel(
+        salesRep: _s(json['sales_rep']),
+        kaOfficer: _s(json['ka_officer']),
+        salesManager: _s(json['sales_manager']),
+        regionCode: _s(json['region_code']),
+        governorate: _s(json['governorate']),
+        regionLabel: _s(json['region_label']),
+        servedBranchesCount: _i(json['served_branches_count']),
+        activeSkusCount: _i(json['active_skus_count']),
+        recordsCount: _i(json['records_count']),
+        actualCases: _d(json['actual_cases']),
+        actualValueEgp: _d(json['actual_value_egp']),
+        expectedCases: _d(json['expected_cases']),
+        expectedValueEgp: _d(json['expected_value_egp']),
+        achievementPct: _dn(json['achievement_pct']),
+        weightTons: _d(json['weight_tons']),
+        promoValueEgp: _d(json['promo_value_egp']),
+        promoSharePct: _d(json['promo_share_pct']),
+        returnCases: _d(json['return_cases']),
+        returnValueEgp: _d(json['return_value_egp']),
+        returnRatePct: _dn(json['return_rate_pct']),
+        grossValueEgp: _d(json['gross_value_egp']),
+        mtValueEgp: _d(json['mt_value_egp']),
+        ccValueEgp: _d(json['cc_value_egp']),
+      );
 }
 
 class ReturnItemSummaryModel {
@@ -523,36 +539,45 @@ class ReturnItemSummaryModel {
   final String sector;
   final String regionCode;
   final String governorate;
+  final String regionLabel;
   final String salesRep;
+  final String productKey;
   final double returnCases;
   final double returnValueEgp;
-  final double returnRatePct;
+  final double grossValueEgp;
+
+  /// Returns ÷ gross sales of the same SKU and region; null when gross is 0.
+  final double? returnRatePct;
 
   const ReturnItemSummaryModel({
     required this.itemName,
-    required this.brand,
-    required this.sector,
-    required this.regionCode,
-    required this.governorate,
-    required this.salesRep,
-    required this.returnCases,
+    this.brand = '',
+    this.sector = '',
+    this.regionCode = '',
+    this.governorate = '',
+    this.regionLabel = '',
+    this.salesRep = '',
+    this.productKey = '',
+    this.returnCases = 0.0,
     required this.returnValueEgp,
-    required this.returnRatePct,
+    this.grossValueEgp = 0.0,
+    this.returnRatePct,
   });
 
-  factory ReturnItemSummaryModel.fromJson(Map<String, dynamic> json) {
-    return ReturnItemSummaryModel(
-      itemName: json['item_name'] as String? ?? '',
-      brand: json['brand'] as String? ?? '',
-      sector: json['sector'] as String? ?? 'MT',
-      regionCode: json['region_code'] as String? ?? '',
-      governorate: json['governorate'] as String? ?? '',
-      salesRep: json['sales_rep'] as String? ?? '',
-      returnCases: (json['return_cases'] as num?)?.toDouble() ?? 0.0,
-      returnValueEgp: (json['return_value_egp'] as num?)?.toDouble() ?? 0.0,
-      returnRatePct: (json['return_rate_pct'] as num?)?.toDouble() ?? 0.0,
-    );
-  }
+  factory ReturnItemSummaryModel.fromJson(Map<String, dynamic> json) => ReturnItemSummaryModel(
+        itemName: _s(json['item_name']),
+        brand: _s(json['brand']),
+        sector: _s(json['sector']),
+        regionCode: _s(json['region_code']),
+        governorate: _s(json['governorate']),
+        regionLabel: _s(json['region_label']),
+        salesRep: _s(json['sales_rep']),
+        productKey: _s(json['product_key']),
+        returnCases: _d(json['return_cases']),
+        returnValueEgp: _d(json['return_value_egp']),
+        grossValueEgp: _d(json['gross_value_egp']),
+        returnRatePct: _dn(json['return_rate_pct']),
+      );
 }
 
 class PromoAndReturnSummaryModel {
@@ -570,57 +595,270 @@ class PromoAndReturnSummaryModel {
   final int returnRecordsCount;
   final double totalReturnCases;
   final double totalReturnValueEgp;
-  final double overallReturnPct;
+
+  /// Returns ÷ gross sales; null when gross is 0.
+  final double? overallReturnPct;
+  final double grossSalesValueEgp;
   final List<ReturnItemSummaryModel> topReturnItems;
 
   const PromoAndReturnSummaryModel({
-    required this.regularRecordsCount,
-    required this.regularCases,
-    required this.regularValueEgp,
-    required this.regularTons,
-    required this.promoRecordsCount,
-    required this.promoCases,
-    required this.promoValueEgp,
-    required this.promoTons,
-    required this.promoValueSharePct,
-    required this.promoVolumeSharePct,
-    required this.avgPromoCaseTons,
-    required this.returnRecordsCount,
-    required this.totalReturnCases,
-    required this.totalReturnValueEgp,
-    required this.overallReturnPct,
-    required this.topReturnItems,
+    this.regularRecordsCount = 0,
+    this.regularCases = 0.0,
+    this.regularValueEgp = 0.0,
+    this.regularTons = 0.0,
+    this.promoRecordsCount = 0,
+    this.promoCases = 0.0,
+    this.promoValueEgp = 0.0,
+    this.promoTons = 0.0,
+    this.promoValueSharePct = 0.0,
+    this.promoVolumeSharePct = 0.0,
+    this.avgPromoCaseTons = 0.0,
+    this.returnRecordsCount = 0,
+    this.totalReturnCases = 0.0,
+    this.totalReturnValueEgp = 0.0,
+    this.overallReturnPct,
+    this.grossSalesValueEgp = 0.0,
+    this.topReturnItems = const [],
   });
 
-  factory PromoAndReturnSummaryModel.fromJson(Map<String, dynamic> json) {
-    final rawReturns = json['top_return_items'] as List<dynamic>? ?? [];
-    return PromoAndReturnSummaryModel(
-      regularRecordsCount:
-          (json['regular_records_count'] as num?)?.toInt() ?? 0,
-      regularCases: (json['regular_cases'] as num?)?.toDouble() ?? 0.0,
-      regularValueEgp: (json['regular_value_egp'] as num?)?.toDouble() ?? 0.0,
-      regularTons: (json['regular_tons'] as num?)?.toDouble() ?? 0.0,
-      promoRecordsCount: (json['promo_records_count'] as num?)?.toInt() ?? 0,
-      promoCases: (json['promo_cases'] as num?)?.toDouble() ?? 0.0,
-      promoValueEgp: (json['promo_value_egp'] as num?)?.toDouble() ?? 0.0,
-      promoTons: (json['promo_tons'] as num?)?.toDouble() ?? 0.0,
-      promoValueSharePct:
-          (json['promo_value_share_pct'] as num?)?.toDouble() ?? 0.0,
-      promoVolumeSharePct:
-          (json['promo_volume_share_pct'] as num?)?.toDouble() ?? 0.0,
-      avgPromoCaseTons:
-          (json['avg_promo_case_tons'] as num?)?.toDouble() ?? 0.0,
-      returnRecordsCount: (json['return_records_count'] as num?)?.toInt() ?? 0,
-      totalReturnCases: (json['total_return_cases'] as num?)?.toDouble() ?? 0.0,
-      totalReturnValueEgp:
-          (json['total_return_value_egp'] as num?)?.toDouble() ?? 0.0,
-      overallReturnPct: (json['overall_return_pct'] as num?)?.toDouble() ?? 0.0,
-      topReturnItems: rawReturns
-          .whereType<Map<String, dynamic>>()
-          .map(ReturnItemSummaryModel.fromJson)
-          .toList(),
-    );
-  }
+  factory PromoAndReturnSummaryModel.fromJson(Map<String, dynamic> json) => PromoAndReturnSummaryModel(
+        regularRecordsCount: _i(json['regular_records_count']),
+        regularCases: _d(json['regular_cases']),
+        regularValueEgp: _d(json['regular_value_egp']),
+        regularTons: _d(json['regular_tons']),
+        promoRecordsCount: _i(json['promo_records_count']),
+        promoCases: _d(json['promo_cases']),
+        promoValueEgp: _d(json['promo_value_egp']),
+        promoTons: _d(json['promo_tons']),
+        promoValueSharePct: _d(json['promo_value_share_pct']),
+        promoVolumeSharePct: _d(json['promo_volume_share_pct']),
+        avgPromoCaseTons: _d(json['avg_promo_case_tons']),
+        returnRecordsCount: _i(json['return_records_count']),
+        totalReturnCases: _d(json['total_return_cases']),
+        totalReturnValueEgp: _d(json['total_return_value_egp']),
+        overallReturnPct: _dn(json['overall_return_pct']),
+        grossSalesValueEgp: _d(json['gross_sales_value_egp']),
+        topReturnItems: _maps(json['top_return_items']).map(ReturnItemSummaryModel.fromJson).toList(),
+      );
+}
+
+/// One filter choice: [value] goes back as the query parameter, [label] is Arabic.
+class CPFROptionModel {
+  final String value;
+  final String label;
+  const CPFROptionModel(this.value, this.label);
+
+  factory CPFROptionModel.fromJson(Map<String, dynamic> json) => CPFROptionModel(_s(json['value']), _s(json['label']));
+}
+
+/// The selected period (one month, or the whole year). Null = undefined («—»).
+class CPFRPeriodSummaryModel {
+  final double sellInNetEgp;
+  final double sellInGrossEgp;
+  final double sellInReturnsEgp;
+  final double sellInCases;
+  final double? sellOutEgp;
+  final double? sellOutCases;
+  final double? sellThroughPct;
+  final double? closingStockCases;
+  final double? closingStockEgp;
+  final int closingMonth;
+  final double? chainMarginEgp;
+  final double? chainMarginPct;
+  final double? returnRatePct;
+  final double? yoySellOutPct;
+  final int matchedMonths;
+  final int pendingMonths;
+  final double pendingSellInEgp;
+  final int activeSkus;
+  final double mtNetEgp;
+  final double ccNetEgp;
+  final bool estimated;
+
+  const CPFRPeriodSummaryModel({
+    this.sellInNetEgp = 0,
+    this.sellInGrossEgp = 0,
+    this.sellInReturnsEgp = 0,
+    this.sellInCases = 0,
+    this.sellOutEgp,
+    this.sellOutCases,
+    this.sellThroughPct,
+    this.closingStockCases,
+    this.closingStockEgp,
+    this.closingMonth = 0,
+    this.chainMarginEgp,
+    this.chainMarginPct,
+    this.returnRatePct,
+    this.yoySellOutPct,
+    this.matchedMonths = 0,
+    this.pendingMonths = 0,
+    this.pendingSellInEgp = 0,
+    this.activeSkus = 0,
+    this.mtNetEgp = 0,
+    this.ccNetEgp = 0,
+    this.estimated = false,
+  });
+
+  factory CPFRPeriodSummaryModel.fromJson(Map<String, dynamic> json) => CPFRPeriodSummaryModel(
+        sellInNetEgp: _d(json['sell_in_net_egp']),
+        sellInGrossEgp: _d(json['sell_in_gross_egp']),
+        sellInReturnsEgp: _d(json['sell_in_returns_egp']),
+        sellInCases: _d(json['sell_in_cases']),
+        sellOutEgp: _dn(json['sell_out_egp']),
+        sellOutCases: _dn(json['sell_out_cases']),
+        sellThroughPct: _dn(json['sell_through_pct']),
+        closingStockCases: _dn(json['closing_stock_cases']),
+        closingStockEgp: _dn(json['closing_stock_egp']),
+        closingMonth: _i(json['closing_month']),
+        chainMarginEgp: _dn(json['chain_margin_egp']),
+        chainMarginPct: _dn(json['chain_margin_pct']),
+        returnRatePct: _dn(json['return_rate_pct']),
+        yoySellOutPct: _dn(json['yoy_sell_out_pct']),
+        matchedMonths: _i(json['matched_months']),
+        pendingMonths: _i(json['pending_months']),
+        pendingSellInEgp: _d(json['pending_sell_in_egp']),
+        activeSkus: _i(json['active_skus']),
+        mtNetEgp: _d(json['mt_net_egp']),
+        ccNetEgp: _d(json['cc_net_egp']),
+        estimated: _b(json['estimated']),
+      );
+}
+
+/// Month-end projection for one named month.
+class CPFRForecastModel {
+  final int year;
+  final int month;
+  final String periodLabel;
+  final bool partial;
+
+  /// exp | run_rate | actual | none
+  final String basis;
+  final String basisLabel;
+  final double actualEgp;
+  final double actualCases;
+  final double projectedEgp;
+  final double projectedCases;
+
+  const CPFRForecastModel({
+    this.year = 0,
+    this.month = 0,
+    this.periodLabel = '',
+    this.partial = false,
+    this.basis = 'none',
+    this.basisLabel = '',
+    this.actualEgp = 0,
+    this.actualCases = 0,
+    this.projectedEgp = 0,
+    this.projectedCases = 0,
+  });
+
+  bool get hasData => basis != 'none' && month > 0;
+
+  factory CPFRForecastModel.fromJson(Map<String, dynamic> json) => CPFRForecastModel(
+        year: _i(json['year']),
+        month: _i(json['month']),
+        periodLabel: _s(json['period_label']),
+        partial: _b(json['partial']),
+        basis: json['basis'] as String? ?? 'none',
+        basisLabel: _s(json['basis_label']),
+        actualEgp: _d(json['actual_egp']),
+        actualCases: _d(json['actual_cases']),
+        projectedEgp: _d(json['projected_egp']),
+        projectedCases: _d(json['projected_cases']),
+      );
+}
+
+/// SKU × region rows by stock status over every row in scope (the status filter never changes it).
+class CPFRStockCountsModel {
+  final int rows;
+  final int urgent;
+  final int optimal;
+  final int overstock;
+  final int noSales;
+  final int urgentSkus;
+  final int distinctSkus;
+  final int overstockDoiDays;
+
+  const CPFRStockCountsModel({
+    this.rows = 0,
+    this.urgent = 0,
+    this.optimal = 0,
+    this.overstock = 0,
+    this.noSales = 0,
+    this.urgentSkus = 0,
+    this.distinctSkus = 0,
+    this.overstockDoiDays = 30,
+  });
+
+  factory CPFRStockCountsModel.fromJson(Map<String, dynamic> json) => CPFRStockCountsModel(
+        rows: _i(json['rows']),
+        urgent: _i(json['urgent']),
+        optimal: _i(json['optimal']),
+        overstock: _i(json['overstock']),
+        noSales: _i(json['no_sales']),
+        urgentSkus: _i(json['urgent_skus']),
+        distinctSkus: _i(json['distinct_skus']),
+        overstockDoiDays: (json['overstock_doi_days'] as num?)?.toInt() ?? 30,
+      );
+}
+
+/// Filters the backend pinned for the caller's role.
+class CPFRScopeModel {
+  final bool chainLocked;
+  final bool regionLocked;
+  final String chain;
+  final String region;
+  final bool showFinancials;
+
+  const CPFRScopeModel({
+    this.chainLocked = false,
+    this.regionLocked = false,
+    this.chain = '',
+    this.region = '',
+    this.showFinancials = true,
+  });
+
+  factory CPFRScopeModel.fromJson(Map<String, dynamic> json) => CPFRScopeModel(
+        chainLocked: _b(json['chain_locked']),
+        regionLocked: _b(json['region_locked']),
+        chain: _s(json['chain']),
+        region: _s(json['region']),
+        showFinancials: json['show_financials'] as bool? ?? true,
+      );
+}
+
+/// The filters the backend actually used (after defaults and role scope).
+class CPFRAppliedFiltersModel {
+  final String chain;
+  final String sector;
+  final String region;
+  final String stockStatus;
+  final int year;
+  final int month;
+  final int leadTimeDays;
+  final int safetyStockDays;
+
+  const CPFRAppliedFiltersModel({
+    this.chain = '',
+    this.sector = '',
+    this.region = '',
+    this.stockStatus = '',
+    this.year = 0,
+    this.month = 0,
+    this.leadTimeDays = 4,
+    this.safetyStockDays = 7,
+  });
+
+  factory CPFRAppliedFiltersModel.fromJson(Map<String, dynamic> json) => CPFRAppliedFiltersModel(
+        chain: _s(json['chain']),
+        sector: _s(json['sector']),
+        region: _s(json['region']),
+        stockStatus: _s(json['stock_status']),
+        year: _i(json['year']),
+        month: _i(json['month']),
+        leadTimeDays: (json['lead_time_days'] as num?)?.toInt() ?? 4,
+        safetyStockDays: (json['safety_stock_days'] as num?)?.toInt() ?? 7,
+      );
 }
 
 class CPFRDashboardModel {
@@ -698,43 +936,69 @@ class CPFRDashboardModel {
   final List<SalesRepScorecardModel> salesRepScorecards;
   final PromoAndReturnSummaryModel promoAndReturns;
 
+  /// False when the tenant has no Sell-In and no Sell-Out at all.
+  final bool dataReady;
+  final int year;
+
+  /// 0 = whole year.
+  final int month;
+  final String periodLabel;
+  final List<int> availableYears;
+  final List<int> availableMonths;
+  final List<CPFROptionModel> chainOptions;
+  final List<CPFROptionModel> regionOptions;
+  final List<CPFROptionModel> sectorOptions;
+  final CPFRAppliedFiltersModel applied;
+  final CPFRScopeModel scope;
+  final CPFRPeriodSummaryModel summary;
+  final CPFRForecastModel forecast;
+  final CPFRStockCountsModel stockCounts;
+
+  /// SKU × region rows matching the filters before the row limit.
+  final int poTotalItems;
+  final double sellThroughThresholdPct;
+  final bool isEstimated;
+  final List<String> estimateNotes;
+  final int rejectedSellOutRows;
+  final List<int> pendingSellOutMonths;
+
   const CPFRDashboardModel({
-    required this.tenantId,
-    required this.retailerChain,
-    required this.sourceFilename,
-    required this.totalRecords,
-    required this.activeSkusCount,
-    required this.activeRepsCount,
-    required this.salesManagerName,
-    required this.kaOfficerName,
-    required this.jan2026SellInEgp,
-    required this.jan2026SellOutEgp,
-    required this.jan2026GapEgp,
-    required this.jan2026SellThroughPct,
-    required this.ytd2026SellInEgp,
-    required this.ytd2026SellInCases,
-    required this.ytd2026WeightTons,
-    required this.ytd2026ExpectedEgp,
+    this.tenantId = '',
+    this.retailerChain = '',
+    this.sourceFilename = '',
+    this.totalRecords = 0,
+    this.activeSkusCount = 0,
+    this.activeRepsCount = 0,
+    this.salesManagerName = '',
+    this.kaOfficerName = '',
+    this.jan2026SellInEgp = 0.0,
+    this.jan2026SellOutEgp = 0.0,
+    this.jan2026GapEgp = 0.0,
+    this.jan2026SellThroughPct = 0.0,
+    this.ytd2026SellInEgp = 0.0,
+    this.ytd2026SellInCases = 0.0,
+    this.ytd2026WeightTons = 0.0,
+    this.ytd2026ExpectedEgp = 0.0,
     this.ytd2026GrossInclVatEgp = 0.0,
     this.ytd2026VatAmountEgp = 0.0,
     this.ytd2026TotalUnits = 0,
-    required this.octW1W2ActualEgp,
-    required this.octW1W2ActualCases,
-    required this.octProjectedMonthEndEgp,
-    required this.octProjectedCases,
-    required this.mtRevenueEgp,
-    required this.mtSharePct,
-    required this.ccRevenueEgp,
-    required this.ccSharePct,
-    required this.totalEstimatedStockCases,
-    required this.totalEstimatedStockEgp,
-    required this.totalSuggestedPoCases,
-    required this.totalSuggestedPoEgp,
-    required this.totalSuggestedPoTons,
-    required this.urgentReplenishmentCount,
-    required this.overstockAlertCount,
-    required this.leadTimeDays,
-    required this.safetyStockDays,
+    this.octW1W2ActualEgp = 0.0,
+    this.octW1W2ActualCases = 0.0,
+    this.octProjectedMonthEndEgp = 0.0,
+    this.octProjectedCases = 0.0,
+    this.mtRevenueEgp = 0.0,
+    this.mtSharePct = 0.0,
+    this.ccRevenueEgp = 0.0,
+    this.ccSharePct = 0.0,
+    this.totalEstimatedStockCases = 0.0,
+    this.totalEstimatedStockEgp = 0.0,
+    this.totalSuggestedPoCases = 0,
+    this.totalSuggestedPoEgp = 0.0,
+    this.totalSuggestedPoTons = 0.0,
+    this.urgentReplenishmentCount = 0,
+    this.overstockAlertCount = 0,
+    this.leadTimeDays = 4,
+    this.safetyStockDays = 7,
     this.matchedMonthsCount = 0,
     this.matchedPeriodLabel = '',
     this.matchedSellInCases = 0.0,
@@ -756,172 +1020,135 @@ class CPFRDashboardModel {
     this.missingCostItems = const [],
     this.matchedYoyUnitsGrowthPct = 0.0,
     this.matchedYoyValueGrowthPct = 0.0,
-    this.matchedYoyAvailable = true,
+    this.matchedYoyAvailable = false,
     this.pendingSellOutMonthsCount = 0,
     this.pendingSellOutPeriodLabel = '',
     this.pendingSellOutCases = 0.0,
     this.pendingSellOutValueEgp = 0.0,
-    required this.monthlyReconciliation,
-    required this.inventoryAndPoItems,
-    required this.brandForecasts,
-    required this.regionPerformances,
-    required this.salesRepScorecards,
-    required this.promoAndReturns,
+    this.monthlyReconciliation = const [],
+    this.inventoryAndPoItems = const [],
+    this.brandForecasts = const [],
+    this.regionPerformances = const [],
+    this.salesRepScorecards = const [],
+    this.promoAndReturns = const PromoAndReturnSummaryModel(),
+    this.dataReady = true,
+    this.year = 0,
+    this.month = 0,
+    this.periodLabel = '',
+    this.availableYears = const [],
+    this.availableMonths = const [],
+    this.chainOptions = const [],
+    this.regionOptions = const [],
+    this.sectorOptions = const [],
+    this.applied = const CPFRAppliedFiltersModel(),
+    this.scope = const CPFRScopeModel(),
+    this.summary = const CPFRPeriodSummaryModel(),
+    this.forecast = const CPFRForecastModel(),
+    this.stockCounts = const CPFRStockCountsModel(),
+    this.poTotalItems = 0,
+    this.sellThroughThresholdPct = 75,
+    this.isEstimated = false,
+    this.estimateNotes = const [],
+    this.rejectedSellOutRows = 0,
+    this.pendingSellOutMonths = const [],
   });
 
   factory CPFRDashboardModel.fromJson(Map<String, dynamic> json) {
-    final monthsRaw = json['monthly_reconciliation'] as List<dynamic>? ?? [];
-    final invRaw = json['inventory_and_po_items'] as List<dynamic>? ?? [];
-    final brandsRaw = json['brand_forecasts'] as List<dynamic>? ?? [];
-    final regionsRaw = json['region_performances'] as List<dynamic>? ?? [];
-    final repsRaw = json['sales_rep_scorecards'] as List<dynamic>? ?? [];
-    final promoRaw =
-        json['promo_and_returns'] as Map<String, dynamic>? ?? const {};
-    final ytdSellIn = (json['ytd_2026_sell_in_egp'] as num?)?.toDouble() ?? 0.0;
-    final ytdCases = (json['ytd_2026_sell_in_cases'] as num?)?.toDouble() ?? 0.0;
-
+    final inv = _maps(json['inventory_and_po_items']).map(SKUBranchInventoryModel.fromJson).toList();
+    Map<String, dynamic> obj(String k) => json[k] as Map<String, dynamic>? ?? const {};
+    List<CPFROptionModel> opts(String k) => _maps(json[k]).map(CPFROptionModel.fromJson).toList();
     return CPFRDashboardModel(
-      tenantId: json['tenant_id'] as String? ?? 'tenant-default',
-      retailerChain: json['retailer_chain'] as String? ?? 'all',
-      sourceFilename: json['source_filename'] as String? ??
-          'CPFR_Sell_In_Reconciliation.xlsx',
-      totalRecords: (json['total_records'] as num?)?.toInt() ?? 0,
-      activeSkusCount: (json['active_skus_count'] as num?)?.toInt() ?? 0,
-      activeRepsCount: (json['active_reps_count'] as num?)?.toInt() ?? 0,
-      salesManagerName:
-          json['sales_manager_name'] as String? ?? 'إدارة مبيعات السلاسل التجارية',
-      kaOfficerName: json['ka_officer_name'] as String? ??
-          'إدارة كبار العملاء (Key Accounts)',
-      jan2026SellInEgp:
-          (json['jan_2026_sell_in_egp'] as num?)?.toDouble() ?? 10212067.76,
-      jan2026SellOutEgp:
-          (json['jan_2026_sell_out_egp'] as num?)?.toDouble() ?? 9537094.70,
-      jan2026GapEgp:
-          (json['jan_2026_gap_egp'] as num?)?.toDouble() ?? 674973.06,
-      jan2026SellThroughPct:
-          (json['jan_2026_sell_through_pct'] as num?)?.toDouble() ?? 93.39,
-      ytd2026SellInEgp: ytdSellIn,
-      ytd2026SellInCases: ytdCases,
-      ytd2026WeightTons:
-          (json['ytd_2026_weight_tons'] as num?)?.toDouble() ?? 0.0,
-      ytd2026ExpectedEgp:
-          (json['ytd_2026_expected_egp'] as num?)?.toDouble() ?? 0.0,
-      ytd2026GrossInclVatEgp:
-          (json['ytd_2026_gross_incl_vat_egp'] as num?)?.toDouble() ??
-              double.parse((ytdSellIn * 1.14).toStringAsFixed(2)),
-      ytd2026VatAmountEgp:
-          (json['ytd_2026_vat_amount_egp'] as num?)?.toDouble() ??
-              double.parse((ytdSellIn * 0.14).toStringAsFixed(2)),
-      ytd2026TotalUnits:
-          (json['ytd_2026_total_units'] as num?)?.toInt() ??
-              (ytdCases * 12).round(),
-      octW1W2ActualEgp:
-          (json['oct_w1w2_actual_egp'] as num?)?.toDouble() ?? 0.0,
-      octW1W2ActualCases:
-          (json['oct_w1w2_actual_cases'] as num?)?.toDouble() ?? 0.0,
-      octProjectedMonthEndEgp:
-          (json['oct_projected_month_end_egp'] as num?)?.toDouble() ?? 0.0,
-      octProjectedCases:
-          (json['oct_projected_cases'] as num?)?.toDouble() ?? 0.0,
-      mtRevenueEgp: (json['mt_revenue_egp'] as num?)?.toDouble() ?? 0.0,
-      mtSharePct: (json['mt_share_pct'] as num?)?.toDouble() ?? 0.0,
-      ccRevenueEgp: (json['cc_revenue_egp'] as num?)?.toDouble() ?? 0.0,
-      ccSharePct: (json['cc_share_pct'] as num?)?.toDouble() ?? 0.0,
-      totalEstimatedStockCases:
-          (json['total_estimated_stock_cases'] as num?)?.toDouble() ?? 0.0,
-      totalEstimatedStockEgp:
-          (json['total_estimated_stock_egp'] as num?)?.toDouble() ?? 0.0,
-      totalSuggestedPoCases:
-          (json['total_suggested_po_cases'] as num?)?.toInt() ?? 0,
-      totalSuggestedPoEgp:
-          (json['total_suggested_po_egp'] as num?)?.toDouble() ?? 0.0,
-      totalSuggestedPoTons:
-          (json['total_suggested_po_tons'] as num?)?.toDouble() ?? 0.0,
-      urgentReplenishmentCount:
-          (json['urgent_replenishment_count'] as num?)?.toInt() ?? 0,
-      overstockAlertCount:
-          (json['overstock_alert_count'] as num?)?.toInt() ?? 0,
+      tenantId: _s(json['tenant_id']),
+      retailerChain: _s(json['retailer_chain']),
+      sourceFilename: _s(json['source_filename']),
+      totalRecords: _i(json['total_records']),
+      activeSkusCount: _i(json['active_skus_count']),
+      activeRepsCount: _i(json['active_reps_count']),
+      salesManagerName: _s(json['sales_manager_name']),
+      kaOfficerName: _s(json['ka_officer_name']),
+      jan2026SellInEgp: _d(json['jan_2026_sell_in_egp']),
+      jan2026SellOutEgp: _d(json['jan_2026_sell_out_egp']),
+      jan2026GapEgp: _d(json['jan_2026_gap_egp']),
+      jan2026SellThroughPct: _d(json['jan_2026_sell_through_pct']),
+      ytd2026SellInEgp: _d(json['ytd_2026_sell_in_egp']),
+      ytd2026SellInCases: _d(json['ytd_2026_sell_in_cases']),
+      ytd2026WeightTons: _d(json['ytd_2026_weight_tons']),
+      ytd2026ExpectedEgp: _d(json['ytd_2026_expected_egp']),
+      ytd2026GrossInclVatEgp: _d(json['ytd_2026_gross_incl_vat_egp']),
+      ytd2026VatAmountEgp: _d(json['ytd_2026_vat_amount_egp']),
+      ytd2026TotalUnits: _i(json['ytd_2026_total_units']),
+      octW1W2ActualEgp: _d(json['oct_w1w2_actual_egp']),
+      octW1W2ActualCases: _d(json['oct_w1w2_actual_cases']),
+      octProjectedMonthEndEgp: _d(json['oct_projected_month_end_egp']),
+      octProjectedCases: _d(json['oct_projected_cases']),
+      mtRevenueEgp: _d(json['mt_revenue_egp']),
+      mtSharePct: _d(json['mt_share_pct']),
+      ccRevenueEgp: _d(json['cc_revenue_egp']),
+      ccSharePct: _d(json['cc_share_pct']),
+      totalEstimatedStockCases: _d(json['total_estimated_stock_cases']),
+      totalEstimatedStockEgp: _d(json['total_estimated_stock_egp']),
+      totalSuggestedPoCases: _i(json['total_suggested_po_cases']),
+      totalSuggestedPoEgp: _d(json['total_suggested_po_egp']),
+      totalSuggestedPoTons: _d(json['total_suggested_po_tons']),
+      urgentReplenishmentCount: _i(json['urgent_replenishment_count']),
+      overstockAlertCount: _i(json['overstock_alert_count']),
       leadTimeDays: (json['lead_time_days'] as num?)?.toInt() ?? 4,
       safetyStockDays: (json['safety_stock_days'] as num?)?.toInt() ?? 7,
-      matchedMonthsCount:
-          (json['matched_months_count'] as num?)?.toInt() ?? 0,
-      matchedPeriodLabel:
-          json['matched_period_label'] as String? ?? '',
-      matchedSellInCases:
-          (json['matched_sell_in_cases'] as num?)?.toDouble() ?? 0.0,
-      matchedSellInValueExclVatEgp:
-          (json['matched_sell_in_value_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedSellInGrossInclVatEgp:
-          (json['matched_sell_in_gross_incl_vat_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedSellOutUnits:
-          (json['matched_sell_out_units'] as num?)?.toInt() ?? 0,
-      matchedSellOutCases:
-          (json['matched_sell_out_cases'] as num?)?.toDouble() ?? 0.0,
-      matchedSellOutPosValueEgp:
-          (json['matched_sell_out_pos_value_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedSellOutFactoryCostEgp:
-          (json['matched_sell_out_factory_cost_egp'] as num?)?.toDouble() ?? 0.0,
+      matchedMonthsCount: _i(json['matched_months_count']),
+      matchedPeriodLabel: _s(json['matched_period_label']),
+      matchedSellInCases: _d(json['matched_sell_in_cases']),
+      matchedSellInValueExclVatEgp: _d(json['matched_sell_in_value_excl_vat_egp']),
+      matchedSellInGrossInclVatEgp: _d(json['matched_sell_in_gross_incl_vat_egp']),
+      matchedSellOutUnits: _i(json['matched_sell_out_units']),
+      matchedSellOutCases: _d(json['matched_sell_out_cases']),
+      matchedSellOutPosValueEgp: _d(json['matched_sell_out_pos_value_egp']),
+      matchedSellOutFactoryCostEgp: _d(json['matched_sell_out_factory_cost_egp']),
       matchedSellOutFactoryCostExclVatEgp:
-          (json['matched_sell_out_factory_cost_excl_vat_egp'] as num?)?.toDouble() ??
-              (json['matched_sell_out_factory_cost_egp'] as num?)?.toDouble() ??
-              0.0,
-      matchedRemainingCases:
-          (json['matched_remaining_cases'] as num?)?.toDouble() ?? 0.0,
-      matchedRemainingFactoryValueEgp:
-          (json['matched_remaining_factory_value_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedSellThroughPct:
-          (json['matched_sell_through_pct'] as num?)?.toDouble() ?? 0.0,
-      matchedChainGrossMarginEgp:
-          (json['matched_chain_gross_margin_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedChainGrossMarginPct:
-          (json['matched_chain_gross_margin_pct'] as num?)?.toDouble() ?? 0.0,
-      matchedSellOutValueWithCostEgp:
-          (json['matched_sell_out_value_with_cost_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedMissingCostSellOutEgp:
-          (json['matched_missing_cost_sell_out_egp'] as num?)?.toDouble() ?? 0.0,
-      matchedMissingCostSellOutUnits:
-          (json['matched_missing_cost_sell_out_units'] as num?)?.toInt() ?? 0,
-      missingCostItems: (json['missing_cost_items'] as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(MissingCostItemModel.fromJson)
-          .toList(),
-      matchedYoyUnitsGrowthPct:
-          (json['matched_yoy_units_growth_pct'] as num?)?.toDouble() ?? 0.0,
-      matchedYoyValueGrowthPct:
-          (json['matched_yoy_value_growth_pct'] as num?)?.toDouble() ?? 0.0,
-      // Older payloads without the flag: treat a non-zero % as available.
+          _dn(json['matched_sell_out_factory_cost_excl_vat_egp']) ?? _d(json['matched_sell_out_factory_cost_egp']),
+      matchedRemainingCases: _d(json['matched_remaining_cases']),
+      matchedRemainingFactoryValueEgp: _d(json['matched_remaining_factory_value_egp']),
+      matchedSellThroughPct: _d(json['matched_sell_through_pct']),
+      matchedChainGrossMarginEgp: _d(json['matched_chain_gross_margin_egp']),
+      matchedChainGrossMarginPct: _d(json['matched_chain_gross_margin_pct']),
+      matchedSellOutValueWithCostEgp: _d(json['matched_sell_out_value_with_cost_egp']),
+      matchedMissingCostSellOutEgp: _d(json['matched_missing_cost_sell_out_egp']),
+      matchedMissingCostSellOutUnits: _i(json['matched_missing_cost_sell_out_units']),
+      missingCostItems: _maps(json['missing_cost_items']).map(MissingCostItemModel.fromJson).toList(),
+      matchedYoyUnitsGrowthPct: _d(json['matched_yoy_units_growth_pct']),
+      matchedYoyValueGrowthPct: _d(json['matched_yoy_value_growth_pct']),
+      // Older payloads without the flag: a non-zero growth means last year existed.
       matchedYoyAvailable: json['matched_yoy_available'] as bool? ??
-          (((json['matched_yoy_value_growth_pct'] as num?) ?? 0) != 0 ||
-              ((json['matched_yoy_units_growth_pct'] as num?) ?? 0) != 0),
-      pendingSellOutMonthsCount:
-          (json['pending_sell_out_months_count'] as num?)?.toInt() ?? 0,
-      pendingSellOutPeriodLabel:
-          json['pending_sell_out_period_label'] as String? ?? '',
-      pendingSellOutCases:
-          (json['pending_sell_out_cases'] as num?)?.toDouble() ?? 0.0,
-      pendingSellOutValueEgp:
-          (json['pending_sell_out_value_egp'] as num?)?.toDouble() ?? 0.0,
-      monthlyReconciliation: monthsRaw
-          .whereType<Map<String, dynamic>>()
-          .map(ReconciliationMonthModel.fromJson)
-          .toList(),
-      inventoryAndPoItems: invRaw
-          .whereType<Map<String, dynamic>>()
-          .map(SKUBranchInventoryModel.fromJson)
-          .toList(),
-      brandForecasts: brandsRaw
-          .whereType<Map<String, dynamic>>()
-          .map(BrandForecastModel.fromJson)
-          .toList(),
-      regionPerformances: regionsRaw
-          .whereType<Map<String, dynamic>>()
-          .map(RegionPerformanceModel.fromJson)
-          .toList(),
-      salesRepScorecards: repsRaw
-          .whereType<Map<String, dynamic>>()
-          .map(SalesRepScorecardModel.fromJson)
-          .toList(),
-      promoAndReturns: PromoAndReturnSummaryModel.fromJson(promoRaw),
+          (_d(json['matched_yoy_value_growth_pct']) != 0 || _d(json['matched_yoy_units_growth_pct']) != 0),
+      pendingSellOutMonthsCount: _i(json['pending_sell_out_months_count']),
+      pendingSellOutPeriodLabel: _s(json['pending_sell_out_period_label']),
+      pendingSellOutCases: _d(json['pending_sell_out_cases']),
+      pendingSellOutValueEgp: _d(json['pending_sell_out_value_egp']),
+      monthlyReconciliation: _maps(json['monthly_reconciliation']).map(ReconciliationMonthModel.fromJson).toList(),
+      inventoryAndPoItems: inv,
+      brandForecasts: _maps(json['brand_forecasts']).map(BrandForecastModel.fromJson).toList(),
+      regionPerformances: _maps(json['region_performances']).map(RegionPerformanceModel.fromJson).toList(),
+      salesRepScorecards: _maps(json['sales_rep_scorecards']).map(SalesRepScorecardModel.fromJson).toList(),
+      promoAndReturns: PromoAndReturnSummaryModel.fromJson(obj('promo_and_returns')),
+      dataReady: json['data_ready'] as bool? ?? true,
+      year: _i(json['year']),
+      month: _i(json['month']),
+      periodLabel: _s(json['period_label']),
+      availableYears: _ints(json['available_years']),
+      availableMonths: _ints(json['available_months']),
+      chainOptions: opts('chain_options'),
+      regionOptions: opts('region_options'),
+      sectorOptions: opts('sector_options'),
+      applied: CPFRAppliedFiltersModel.fromJson(obj('applied_filters')),
+      scope: CPFRScopeModel.fromJson(obj('scope')),
+      summary: CPFRPeriodSummaryModel.fromJson(obj('summary')),
+      forecast: CPFRForecastModel.fromJson(obj('forecast')),
+      stockCounts: CPFRStockCountsModel.fromJson(obj('stock_counts')),
+      poTotalItems: (json['po_total_items'] as num?)?.toInt() ?? inv.length,
+      sellThroughThresholdPct: (json['sell_through_threshold_pct'] as num?)?.toDouble() ?? 75,
+      isEstimated: _b(json['is_estimated']),
+      estimateNotes: (json['estimate_notes'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+      rejectedSellOutRows: _i(json['rejected_sell_out_rows']),
+      pendingSellOutMonths: _ints(json['pending_sell_out_months']),
     );
   }
 }

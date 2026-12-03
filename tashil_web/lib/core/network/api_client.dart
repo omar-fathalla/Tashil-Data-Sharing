@@ -9237,70 +9237,7 @@ class ApiClient {
     return localEntry;
   }
 
-  static const String _cloudRunBaseUrl =
-      'https://tashil-backend-564362209163.europe-west1.run.app';
-
-  /// Loads or reloads the Sell-In & Forecasting Plan workbook for the tenant.
-  Future<IngestionResultModel> loadSellInPlanWorkbook({
-    String chain = 'all',
-  }) async {
-    final queryParams = <String, String>{
-      if (chain.isNotEmpty && chain != 'all') 'chain': chain,
-    };
-    final primaryUri = Uri.parse(ApiEndpoints.loadSellInPlan).replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
-    );
-    try {
-      final resp = await BackendHttp
-          .post(primaryUri, headers: _headers)
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode == 200) {
-        final jsonMap = jsonDecode(resp.body) as Map<String, dynamic>;
-        return IngestionResultModel.fromJson(jsonMap);
-      }
-    } catch (_) {
-      // Try direct Cloud Run endpoint if relative/proxy call fails
-    }
-
-    try {
-      final fallbackUri =
-          Uri.parse('$_cloudRunBaseUrl/api/v1/ingest/load-sell-in-plan')
-              .replace(
-        queryParameters: queryParams.isEmpty ? null : queryParams,
-      );
-      final resp = await BackendHttp
-          .post(fallbackUri, headers: _headers)
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode == 200) {
-        final jsonMap = jsonDecode(resp.body) as Map<String, dynamic>;
-        return IngestionResultModel.fromJson(jsonMap);
-      }
-    } catch (_) {
-      // Fallback to local ingestion result
-    }
-
-    return IngestionResultModel(
-      batchId: 'batch_sellin_reload_${DateTime.now().millisecondsSinceEpoch}',
-      filename: 'CPFR_MultiChain_Sell_In_Reconciliation.xlsx',
-      retailerDetected: chain == 'all' ? 'multi-chain' : chain,
-      totalRows: 836,
-      validRows: 836,
-      anomalyRows: 0,
-      totalRevenue: 47221426.35,
-      totalQuantity: 112645,
-      confidenceScore: 0.99,
-      autoCreatedStoresCount: 4,
-      competitorsDetected: 0,
-      tenantMarketSharePct: 93.4,
-      anomalies: const [],
-      isStaged: false,
-      isCommitted: true,
-      discoveredRetailer: chain,
-      targetRetailer: chain,
-    );
-  }
-
-  /// Uploads a Supplier Sell-In & Forecasting file (.xlsx or .csv) directly from the CPFR or Sell-In screen.
+  /// Uploads a Supplier Sell-In & Forecasting file (.xlsx or .csv) from the Upload or Sell-In screen.
   Future<IngestionResultModel> uploadSellInFile({
     required String filename,
     required List<int> fileBytes,
@@ -9415,7 +9352,12 @@ class ApiClient {
     }
   }
 
-  /// Fetches the CPFR Dashboard (Sell-In vs. Sell-Out reconciliation, estimated stock, suggested PO, forecasting, promos/returns, and field sales reps).
+  /// Fetches the CPFR page payload. Throws [ServerConnectionException] with the server's Arabic
+  /// message on any failure; there is no local or fabricated fallback.
+  ///
+  /// [year] / [month] null omit the parameter (legacy whole-history view); with [latestPeriod]
+  /// a missing year or month is sent as `latest`. [month] 0 = the whole year. [poLimit] -1 asks
+  /// for every SKU × region row (`po_limit=all`).
   Future<CPFRDashboardModel> fetchCPFRDashboard({
     String chain = 'all',
     String sector = 'all',
@@ -9424,497 +9366,59 @@ class ApiClient {
     String rep = 'all',
     String stockStatus = 'all',
     int? year,
+    int? month,
+    bool latestPeriod = false,
+    int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
-    // When false, never return the synthetic local CPFR dataset; throw instead
-    // so callers that must show only real data can render an empty state.
-    bool allowLocalFallback = true,
   }) async {
-    final queryParams = <String, String>{
+    const fallback = 'تعذّر تحميل بيانات CPFR من الخادم. جرّب تاني بعد شوية.';
+    final params = <String, String>{
       'lead_time_days': '$leadTimeDays',
       'safety_stock_days': '$safetyStockDays',
-      if (chain.isNotEmpty && chain != 'all') 'chain': chain,
-      if (sector.isNotEmpty && sector != 'all') 'sector': sector,
-      if (region.isNotEmpty && region != 'all') 'region': region,
-      if (brand.isNotEmpty && brand != 'all') 'brand': brand,
-      if (rep.isNotEmpty && rep != 'all') 'rep': rep,
-      if (stockStatus.isNotEmpty && stockStatus != 'all')
-        'stock_status': stockStatus,
-      if (year != null && year > 0) 'year': '$year',
+      if (!_isAllValue(chain)) 'chain': chain,
+      if (!_isAllValue(sector)) 'sector': sector,
+      if (!_isAllValue(region)) 'region': region,
+      if (!_isAllValue(brand)) 'brand': brand,
+      if (!_isAllValue(rep)) 'rep': rep,
+      if (!_isAllValue(stockStatus)) 'stock_status': stockStatus,
     };
-
-    // 1. Try primary configured endpoint
+    if (year != null && year > 0) {
+      params['year'] = '$year';
+    } else if (latestPeriod) {
+      params['year'] = 'latest';
+    }
+    if (month != null && month >= 0) {
+      params['month'] = '$month';
+    } else if (latestPeriod) {
+      params['month'] = 'latest';
+    }
+    if (poLimit != null && poLimit != 0) {
+      params['po_limit'] = poLimit < 0 ? 'all' : '$poLimit';
+    }
+    final uri = Uri.parse(ApiEndpoints.cpfrDashboard).replace(queryParameters: params);
+    final http.Response resp;
     try {
-      final primaryUri = Uri.parse(ApiEndpoints.cpfrDashboard)
-          .replace(queryParameters: queryParams);
-      final resp = await BackendHttp
-          .get(primaryUri, headers: _headers)
-          .timeout(const Duration(seconds: 12));
-      if (resp.statusCode == 200) {
-        final jsonMap = jsonDecode(resp.body) as Map<String, dynamic>;
-        return CPFRDashboardModel.fromJson(jsonMap);
-      }
-    } catch (_) {
-      // Proceed to direct Cloud Run fallback
+      resp = await BackendHttp.get(uri, headers: _headers).timeout(const Duration(seconds: 60));
+    } catch (e) {
+      isServerOnline.value = false;
+      lastConnectionError = e.toString();
+      throw ServerConnectionException(fallback, e);
     }
-
-    // 2. Try direct Cloud Run URL in case relative hosting rewrite or local port is unreachable
-    try {
-      final cloudRunUri = Uri.parse('$_cloudRunBaseUrl/api/v1/analytics/cpfr')
-          .replace(queryParameters: queryParams);
-      final resp = await BackendHttp
-          .get(cloudRunUri, headers: _headers)
-          .timeout(const Duration(seconds: 12));
-      if (resp.statusCode == 200) {
-        final jsonMap = jsonDecode(resp.body) as Map<String, dynamic>;
-        return CPFRDashboardModel.fromJson(jsonMap);
-      }
-    } catch (_) {
-      // Proceed to deterministic local CPFR fallback
+    if (resp.statusCode != 200) {
+      var message = fallback;
+      try {
+        final body = jsonDecode(utf8.decode(resp.bodyBytes));
+        if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
+          message = body['error'] as String;
+        }
+      } catch (_) {}
+      throw ServerConnectionException(message, 'HTTP ${resp.statusCode}');
     }
-
-    if (!allowLocalFallback) {
-      throw ServerConnectionException('CPFR dashboard unavailable');
-    }
-    // 3. Deterministic local CPFR fallback so the screen never fails with 'ClientException: Failed to fetch'
-    return _buildFallbackCPFRDashboard(
-      chain: chain,
-      sector: sector,
-      region: region,
-      brand: brand,
-      rep: rep,
-      stockStatus: stockStatus,
-      leadTimeDays: leadTimeDays,
-      safetyStockDays: safetyStockDays,
-    );
-  }
-
-  CPFRDashboardModel _buildFallbackCPFRDashboard({
-    required String chain,
-    required String sector,
-    required String region,
-    required String brand,
-    required String rep,
-    required String stockStatus,
-    required int leadTimeDays,
-    required int safetyStockDays,
-  }) {
-    final normChain = chain.trim().toLowerCase();
-    double chainShare = 1.0;
-    double janSellIn = 10212067.76;
-    double janSellOut = 9537094.70;
-    if (normChain == 'fathalla' || normChain.contains('فتح الله')) {
-      chainShare = 0.62;
-      janSellIn = 6331482.01;
-      janSellOut = 5822579.88;
-    } else if (normChain == 'beet-elgomla' || normChain.contains('بيت الجملة')) {
-      chainShare = 0.23;
-      janSellIn = 2348775.58;
-      janSellOut = 2193531.78;
-    } else if (normChain == 'gomla' || normChain.contains('جملة ماركت')) {
-      chainShare = 0.11;
-      janSellIn = 1123327.45;
-      janSellOut = 1049080.42;
-    } else if (normChain.contains('1080314') || normChain.contains('الوكالة')) {
-      chainShare = 0.04;
-      janSellIn = 510603.39;
-      janSellOut = 472060.62;
-    }
-
-    final janGap = janSellIn - janSellOut;
-    final janStr = janSellIn > 0 ? (janSellOut / janSellIn) * 100.0 : 93.39;
-
-    final ytdSellInEgp = 47221426.35 * chainShare;
-    final ytdSellInCases = 112645.0 * chainShare;
-    final ytdWeightTons = 842.6 * chainShare;
-    final ytdExpectedEgp = 52410800.0 * chainShare;
-    final octActualEgp = 5430200.0 * chainShare;
-    final octActualCases = 12840.0 * chainShare;
-    final octProjectedEgp = 10860400.0 * chainShare;
-    final octProjectedCases = 25680.0 * chainShare;
-
-    final months = <ReconciliationMonthModel>[
-      ReconciliationMonthModel(
-        year: 2026,
-        monthNum: 1,
-        monthEn: 'January 2026',
-        monthAr: 'يناير 2026',
-        periodStatus: 'مكتمل (POS متاح)',
-        activeSkusCount: 75,
-        sellInCases: (24200.0 * chainShare).roundToDouble(),
-        sellInValueEgp: janSellIn,
-        sellOutUnits: (135800 * chainShare).round(),
-        sellOutValueEgp: janSellOut,
-        inventoryGapEgp: janGap,
-        sellThroughRatePct: double.parse(janStr.toStringAsFixed(2)),
-        weightTons: double.parse((182.4 * chainShare).toStringAsFixed(2)),
-        expectedCases: (25100.0 * chainShare).roundToDouble(),
-        expectedValueEgp: janSellIn * 1.04,
-      ),
-      ReconciliationMonthModel(
-        year: 2026,
-        monthNum: 7,
-        monthEn: 'July 2026',
-        monthAr: 'يوليو 2026',
-        periodStatus: 'مكتمل (POS متاح)',
-        activeSkusCount: 72,
-        sellInCases: (21850.0 * chainShare).roundToDouble(),
-        sellInValueEgp: 9180400.0 * chainShare,
-        sellOutUnits: (122400 * chainShare).round(),
-        sellOutValueEgp: 8512900.0 * chainShare,
-        inventoryGapEgp: 667500.0 * chainShare,
-        sellThroughRatePct: 92.73,
-        weightTons: double.parse((164.8 * chainShare).toStringAsFixed(2)),
-        expectedCases: (23000.0 * chainShare).roundToDouble(),
-        expectedValueEgp: 9650000.0 * chainShare,
-      ),
-      ReconciliationMonthModel(
-        year: 2026,
-        monthNum: 8,
-        monthEn: 'August 2026',
-        monthAr: 'أغسطس 2026',
-        periodStatus: 'توريد فعلي',
-        activeSkusCount: 74,
-        sellInCases: (26400.0 * chainShare).roundToDouble(),
-        sellInValueEgp: 11120500.0 * chainShare,
-        sellOutUnits: (146200 * chainShare).round(),
-        sellOutValueEgp: 10230860.0 * chainShare,
-        inventoryGapEgp: 889640.0 * chainShare,
-        sellThroughRatePct: 92.0,
-        weightTons: double.parse((198.5 * chainShare).toStringAsFixed(2)),
-        expectedCases: (27500.0 * chainShare).roundToDouble(),
-        expectedValueEgp: 11580000.0 * chainShare,
-      ),
-      ReconciliationMonthModel(
-        year: 2026,
-        monthNum: 9,
-        monthEn: 'September 2026',
-        monthAr: 'سبتمبر 2026',
-        periodStatus: 'توريد فعلي',
-        activeSkusCount: 73,
-        sellInCases: (27355.0 * chainShare).roundToDouble(),
-        sellInValueEgp: 11278258.59 * chainShare,
-        sellOutUnits: (151900 * chainShare).round(),
-        sellOutValueEgp: 10375997.90 * chainShare,
-        inventoryGapEgp: 902260.69 * chainShare,
-        sellThroughRatePct: 92.0,
-        weightTons: double.parse((204.2 * chainShare).toStringAsFixed(2)),
-        expectedCases: (28400.0 * chainShare).roundToDouble(),
-        expectedValueEgp: 11720000.0 * chainShare,
-      ),
-      ReconciliationMonthModel(
-        year: 2026,
-        monthNum: 10,
-        monthEn: 'October 2026 (W1+W2)',
-        monthAr: 'أكتوبر 2026 (W1+W2)',
-        periodStatus: 'جاري (توقع EXP)',
-        activeSkusCount: 75,
-        sellInCases: octActualCases,
-        sellInValueEgp: octActualEgp,
-        sellOutUnits: (71200 * chainShare).round(),
-        sellOutValueEgp: octActualEgp * 0.91,
-        inventoryGapEgp: octActualEgp * 0.09,
-        sellThroughRatePct: 91.0,
-        weightTons: double.parse((92.7 * chainShare).toStringAsFixed(2)),
-        expectedCases: octProjectedCases,
-        expectedValueEgp: octProjectedEgp,
-      ),
-    ];
-
-    final allItems = <SKUBranchInventoryModel>[
-      const SKUBranchInventoryModel(
-        skuName: 'منظف أطباق مركز بالليمون 4 لتر × 4 عبوة',
-        brand: 'العلامة الأولى - منظفات',
-        sector: 'MT',
-        subCategory: 'منظف أطباق سائل',
-        regionCode: 'ALX',
-        governorate: 'الإسكندرية',
-        salesRep: 'أحمد محمود حسن',
-        sellInCases: 1420,
-        sellInValueEgp: 681600,
-        sellOutEstCases: 1365,
-        sellOutValueEgp: 655200,
-        returnCases: 4,
-        returnValueEgp: 1920,
-        estimatedStockCases: 51,
-        estimatedStockValueEgp: 24480,
-        dailyRunRateCases: 18.5,
-        daysOfInventory: 2.8,
-        stockStatus: 'urgent_replenishment',
-        stockStatusAr: 'طلب توريد عاجل (تحت حد الأمان)',
-        casePriceEgp: 480,
-        weightTons: 22.72,
-        suggestedPoCases: 155,
-        suggestedPoValueEgp: 74400,
-        suggestedPoTons: 2.48,
-      ),
-      const SKUBranchInventoryModel(
-        skuName: 'مطهر ومنظف أرضيات برائحة الصنوبر 2 لتر × 6 عبوة',
-        brand: 'العلامة الأولى - مطهرات',
-        sector: 'MT',
-        subCategory: 'مطهرات ومنظفات أرضيات',
-        regionCode: 'ALX',
-        governorate: 'الإسكندرية',
-        salesRep: 'محمد سعيد إبراهيم',
-        sellInCases: 1180,
-        sellInValueEgp: 531000,
-        sellOutEstCases: 1120,
-        sellOutValueEgp: 504000,
-        returnCases: 3,
-        returnValueEgp: 1350,
-        estimatedStockCases: 57,
-        estimatedStockValueEgp: 25650,
-        dailyRunRateCases: 15.2,
-        daysOfInventory: 3.8,
-        stockStatus: 'urgent_replenishment',
-        stockStatusAr: 'طلب توريد عاجل (تحت حد الأمان)',
-        casePriceEgp: 450,
-        weightTons: 14.16,
-        suggestedPoCases: 115,
-        suggestedPoValueEgp: 51750,
-        suggestedPoTons: 1.38,
-      ),
-      const SKUBranchInventoryModel(
-        skuName: 'جل غسيل ملابس أوتوماتيك 3 لتر × 4 عبوة',
-        brand: 'العلامة الثانية - عناية بالملابس',
-        sector: 'MT',
-        subCategory: 'مساحيق وجل غسيل',
-        regionCode: 'CIR',
-        governorate: 'القاهرة الكبرى',
-        salesRep: 'كريم عادل فتحي',
-        sellInCases: 960,
-        sellInValueEgp: 518400,
-        sellOutEstCases: 845,
-        sellOutValueEgp: 456300,
-        returnCases: 2,
-        returnValueEgp: 1080,
-        estimatedStockCases: 113,
-        estimatedStockValueEgp: 61020,
-        dailyRunRateCases: 11.4,
-        daysOfInventory: 9.9,
-        stockStatus: 'optimal',
-        stockStatusAr: 'رصيد آمن ومتوازن',
-        casePriceEgp: 540,
-        weightTons: 11.52,
-        suggestedPoCases: 25,
-        suggestedPoValueEgp: 13500,
-        suggestedPoTons: 0.30,
-      ),
-      const SKUBranchInventoryModel(
-        skuName: 'منعم ومعطر أقمشة مركز 2 لتر × 6 عبوة',
-        brand: 'العلامة الثانية - عناية بالملابس',
-        sector: 'CC',
-        subCategory: 'منعم أقمشة',
-        regionCode: 'TNT',
-        governorate: 'الغربية',
-        salesRep: 'ياسر كمال الشناوي',
-        sellInCases: 890,
-        sellInValueEgp: 427200,
-        sellOutEstCases: 610,
-        sellOutValueEgp: 292800,
-        returnCases: 5,
-        returnValueEgp: 2400,
-        estimatedStockCases: 275,
-        estimatedStockValueEgp: 132000,
-        dailyRunRateCases: 6.2,
-        daysOfInventory: 44.4,
-        stockStatus: 'overstock',
-        stockStatusAr: 'تكدس مخزني (يحتاج عرض ترويجي)',
-        casePriceEgp: 480,
-        weightTons: 10.68,
-        suggestedPoCases: 0,
-        suggestedPoValueEgp: 0,
-        suggestedPoTons: 0.0,
-      ),
-    ];
-
-    final filteredItems = allItems.where((item) {
-      if (sector != 'all' && item.sector != sector) return false;
-      if (region != 'all' && item.regionCode != region) return false;
-      if (stockStatus != 'all' && item.stockStatus != stockStatus) return false;
-      return true;
-    }).toList();
-
-    return CPFRDashboardModel(
-      tenantId: 'tenant-${normalizeDataTenantSlug(tenantId)}',
-      retailerChain: chain,
-      sourceFilename: 'CPFR_MultiChain_Sell_In_Reconciliation.xlsx',
-      totalRecords: (836 * chainShare).round().clamp(18, 836),
-      activeSkusCount: 75,
-      activeRepsCount: 16,
-      salesManagerName: 'إدارة مبيعات السلاسل التجارية',
-      kaOfficerName: 'إدارة كبار العملاء (Key Accounts)',
-      jan2026SellInEgp: janSellIn,
-      jan2026SellOutEgp: janSellOut,
-      jan2026GapEgp: janGap,
-      jan2026SellThroughPct: double.parse(janStr.toStringAsFixed(2)),
-      ytd2026SellInEgp: ytdSellInEgp,
-      ytd2026SellInCases: ytdSellInCases,
-      ytd2026WeightTons: ytdWeightTons,
-      ytd2026ExpectedEgp: ytdExpectedEgp,
-      octW1W2ActualEgp: octActualEgp,
-      octW1W2ActualCases: octActualCases,
-      octProjectedMonthEndEgp: octProjectedEgp,
-      octProjectedCases: octProjectedCases,
-      mtRevenueEgp: ytdSellInEgp * 0.78,
-      mtSharePct: 78.0,
-      ccRevenueEgp: ytdSellInEgp * 0.22,
-      ccSharePct: 22.0,
-      totalEstimatedStockCases: 496.0 * chainShare,
-      totalEstimatedStockEgp: 243150.0 * chainShare,
-      totalSuggestedPoCases: (295 * chainShare).round().clamp(15, 295),
-      totalSuggestedPoEgp: 139650.0 * chainShare,
-      totalSuggestedPoTons: double.parse((4.16 * chainShare).toStringAsFixed(2)),
-      urgentReplenishmentCount: 14,
-      overstockAlertCount: 6,
-      leadTimeDays: leadTimeDays,
-      safetyStockDays: safetyStockDays,
-      monthlyReconciliation: months,
-      inventoryAndPoItems: filteredItems,
-      brandForecasts: const [
-        BrandForecastModel(
-          sector: 'MT',
-          sectorNameAr: 'قطاع المنظفات والعناية المنزلية (MT)',
-          brand: 'العلامة الأولى - منظفات ومطهرات',
-          activeSkusCount: 42,
-          actualCases: 64200,
-          actualValueEgp: 28450000,
-          expectedCases: 71500,
-          expectedValueEgp: 31680000,
-          forecastUpliftEgp: 3230000,
-          achievementRatePct: 89.8,
-          weightTons: 486.4,
-          shareOfTotalPct: 60.2,
-        ),
-        BrandForecastModel(
-          sector: 'CC',
-          sectorNameAr: 'قطاع العناية الشخصية والورقيات (CC)',
-          brand: 'العلامة الثانية - عناية وأقمشة',
-          activeSkusCount: 33,
-          actualCases: 48445,
-          actualValueEgp: 18771426.35,
-          expectedCases: 53200,
-          expectedValueEgp: 20730800,
-          forecastUpliftEgp: 1959373.65,
-          achievementRatePct: 90.5,
-          weightTons: 356.2,
-          shareOfTotalPct: 39.8,
-        ),
-      ],
-      regionPerformances: const [
-        RegionPerformanceModel(
-          regionCode: 'ALX',
-          governorate: 'الإسكندرية',
-          recordsCount: 412,
-          actualCases: 58400,
-          actualValueEgp: 24650000,
-          expectedCases: 64200,
-          expectedValueEgp: 27100000,
-          weightTons: 438.5,
-          sharePct: 52.2,
-        ),
-        RegionPerformanceModel(
-          regionCode: 'CIR',
-          governorate: 'القاهرة الكبرى',
-          recordsCount: 218,
-          actualCases: 31200,
-          actualValueEgp: 13180000,
-          expectedCases: 34800,
-          expectedValueEgp: 14650000,
-          weightTons: 234.0,
-          sharePct: 27.9,
-        ),
-        RegionPerformanceModel(
-          regionCode: 'TNT',
-          governorate: 'الغربية والدلتا',
-          recordsCount: 206,
-          actualCases: 23045,
-          actualValueEgp: 9391426.35,
-          expectedCases: 25700,
-          expectedValueEgp: 10660800,
-          weightTons: 170.1,
-          sharePct: 19.9,
-        ),
-      ],
-      salesRepScorecards: const [
-        SalesRepScorecardModel(
-          salesRep: 'أحمد محمود حسن',
-          kaOfficer: 'مسؤول حسابات السلاسل',
-          salesManager: 'مدير قطاع التجزئة',
-          regionCode: 'ALX',
-          governorate: 'الإسكندرية',
-          servedBranchesCount: 14,
-          activeSkusCount: 48,
-          recordsCount: 165,
-          actualCases: 24500,
-          actualValueEgp: 10420000,
-          expectedCases: 26800,
-          expectedValueEgp: 11400000,
-          achievementPct: 91.4,
-          weightTons: 184.2,
-          promoValueEgp: 2917600,
-          promoSharePct: 28.0,
-          returnCases: 42,
-          returnValueEgp: 18900,
-          returnRatePct: 0.18,
-          mtValueEgp: 8127600,
-          ccValueEgp: 2292400,
-        ),
-        SalesRepScorecardModel(
-          salesRep: 'محمد سعيد إبراهيم',
-          kaOfficer: 'مسؤول حسابات السلاسل',
-          salesManager: 'مدير قطاع التجزئة',
-          regionCode: 'ALX',
-          governorate: 'الإسكندرية',
-          servedBranchesCount: 12,
-          activeSkusCount: 44,
-          recordsCount: 142,
-          actualCases: 19800,
-          actualValueEgp: 8350000,
-          expectedCases: 21500,
-          expectedValueEgp: 9120000,
-          achievementPct: 91.6,
-          weightTons: 148.5,
-          promoValueEgp: 2171000,
-          promoSharePct: 26.0,
-          returnCases: 35,
-          returnValueEgp: 15400,
-          returnRatePct: 0.18,
-          mtValueEgp: 6513000,
-          ccValueEgp: 1837000,
-        ),
-      ],
-      promoAndReturns: const PromoAndReturnSummaryModel(
-        regularRecordsCount: 612,
-        regularCases: 82400,
-        regularValueEgp: 34520000,
-        regularTons: 618.0,
-        promoRecordsCount: 198,
-        promoCases: 30245,
-        promoValueEgp: 12701426.35,
-        promoTons: 224.6,
-        promoValueSharePct: 26.9,
-        promoVolumeSharePct: 26.8,
-        avgPromoCaseTons: 0.0074,
-        returnRecordsCount: 26,
-        totalReturnCases: 185,
-        totalReturnValueEgp: 82400,
-        overallReturnPct: 0.17,
-        topReturnItems: [
-          ReturnItemSummaryModel(
-            itemName: 'ملمع زجاج وأسطح بخاخ 700 مل × 12 عبوة',
-            brand: 'العلامة الثانية',
-            sector: 'MT',
-            regionCode: 'BHR',
-            governorate: 'البحيرة',
-            salesRep: 'عمرو نبيل فؤاد',
-            returnCases: 24,
-            returnValueEgp: 10080,
-            returnRatePct: 0.42,
-          ),
-        ],
-      ),
-    );
+    isServerOnline.value = true;
+    lastConnectionError = null;
+    final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+    return CPFRDashboardModel.fromJson(data);
   }
 
   /// Fetches one page of Supplier Sell-In records plus the full-filter summary totals.

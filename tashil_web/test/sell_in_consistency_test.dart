@@ -15,6 +15,7 @@ import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/core/widgets/m3_status_tag.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 
+import 'support/cpfr_offline_fallback.dart';
 import 'support/real_fonts.dart';
 
 final _typeScale = <double>{
@@ -38,7 +39,7 @@ const _tabs = [
 const _src =
     'lib/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 
-class _Api extends ApiClient {
+class _Api extends ApiClient with OfflineCpfrFallback {
   _Api() : super(tenantId: 'tenant-adeco');
   @override
   Future<UploadedFilesArchiveResponse> getUploadedFilesArchive({

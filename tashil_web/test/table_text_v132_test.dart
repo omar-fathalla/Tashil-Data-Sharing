@@ -10,11 +10,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_models.dart';
 import 'package:tashil_web/features/cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
-import 'cpfr_dashboard_refinements_test.dart' show MockCPFRApiClient;
+import 'support/cpfr_fixtures.dart';
 import 'support/real_fonts.dart';
 
 Future<void> _pump(WidgetTester tester, Widget page,
@@ -48,45 +47,6 @@ double _glyphCenterX(WidgetTester tester, Finder finder) {
   return p.localToGlobal(Offset((l + r) / 2, 0)).dx;
 }
 
-const _longName =
-    'منظف أرضيات تجريبي برائحة اللافندر عبوة اقتصادية كبيرة الحجم';
-
-class _PoApi extends MockCPFRApiClient {
-  @override
-  Future<CPFRDashboardModel> fetchCPFRDashboard({
-    String chain = 'all',
-    String sector = 'all',
-    String region = 'all',
-    String brand = 'all',
-    String rep = 'all',
-    String stockStatus = 'all',
-    int leadTimeDays = 4,
-    int safetyStockDays = 7,
-    int? year,
-    bool allowLocalFallback = true,
-  }) async =>
-      CPFRDashboardModel.fromJson({
-        'tenant_id': 'tenant-adeco',
-        'retailer_chain': chain,
-        'inventory_and_po_items': [
-          for (final (i, n) in [_longName, 'صنف تجريبي قصير'].indexed)
-            {
-              'item_code': 'T-$i',
-              'barcode': '00000000000$i',
-              'sku_name': n,
-              'brand': 'Test',
-              'sector': 'MT',
-              'governorate': 'القاهرة',
-              'region_code': 'C1',
-              'sales_rep': 'مندوب تجريبي',
-              'sell_in_cases': 10.0,
-              'estimated_stock_cases': 4.0,
-              'stock_status': 'optimal',
-            },
-        ],
-      });
-}
-
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
   setUpAll(loadRealCairoFont);
@@ -112,24 +72,27 @@ void main() {
     expect(headX, closeTo(col.center.dx, 2.0));
   });
 
-  testWidgets('CPFR Suggested Orders: item names wrap up to 3 lines',
+  testWidgets('CPFR purchase-order table: item names wrap up to 3 lines',
       (tester) async {
-    await _pump(tester, CPFRDashboardScreen(apiClient: _PoApi()), height: 4000);
-    // #142 moved the tab index into a badge; the label is the title only.
-    await tester.tap(find.byKey(const ValueKey('cpfr_tab_label_2')));
+    await _pump(
+        tester,
+        CPFRDashboardScreen(
+            apiClient: MockCPFRApiClient(), repository: FakeCpfrRepository()),
+        height: 4000);
+    await tester.tap(find.text('الرصيد وأمر الشراء'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final name = find.text(_longName);
-    expect(name, findsWidgets);
-    final p = tester.renderObject<RenderParagraph>(name.first);
-    final t = tester.widget<Text>(name.first);
+    final name = find.descendant(
+        of: find.byKey(const ValueKey('cpfr_po_table')),
+        matching: find.text(kCpfrLongSkuName));
+    expect(name, findsOneWidget);
+    final p = tester.renderObject<RenderParagraph>(name);
+    final t = tester.widget<Text>(name);
     expect(t.maxLines, 3);
-    // Needs more than one line in the 210dp column, and is not cut early.
+    // Needs more than one line in its column, and is not cut early.
     final lineH = (p.text.style?.fontSize ?? 14) * 1.2;
     expect(p.size.height, greaterThan(1.5 * lineH));
     expect(p.didExceedMaxLines, isFalse);
-    // The row grew: name + code line lay out without a RenderFlex overflow.
-    expect(find.text('T-0 • 000000000000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

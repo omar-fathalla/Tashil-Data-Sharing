@@ -162,6 +162,17 @@ type ReconciliationMonthItem struct {
 	YoYSellOutGrowthPct  float64 `json:"yoy_sell_out_growth_pct"` // نسبة النمو السنوي في السحب الفعلي (2026 مقابل 2025)
 	StockHealthStatus    string  `json:"stock_health_status"`     // accumulation | balanced | drawdown | awaiting_sell_out | awaiting_sell_in
 	StockHealthLabelAr   string  `json:"stock_health_label_ar"`   // توصية الشهر بالعربية
+
+	// SellThroughDefined is false when either side of the month is 0 (the UI shows «—»).
+	SellThroughDefined bool `json:"sell_through_defined"`
+	// ClosingKnown is false for months without both Sell-In and Sell-Out: the running balance
+	// is only advanced by matched months, so an unmatched month has no closing figure.
+	ClosingKnown bool `json:"closing_known"`
+	YoYDefined   bool `json:"yoy_defined"`
+	Partial      bool `json:"partial"`
+	Estimated    bool `json:"estimated"`
+	SellInGrossEGP   float64 `json:"sell_in_gross_egp"`   // مسحوبات البيع قبل المرتجعات
+	SellInReturnsEGP float64 `json:"sell_in_returns_egp"` // قيمة المرتجعات (نفس تعريف صفحة المرتجعات)
 }
 
 // SKUBranchInventoryItem represents the estimated stock balance and smart replenishment PO per SKU/Brand/Region.
@@ -217,6 +228,16 @@ type SKUBranchInventoryItem struct {
 	SuggestedPOValueEGP    float64 `json:"suggested_po_value_egp"`    // قيمة أمر التوريد المقترح بالجنيه (صافي الفاتورة)
 	SuggestedPOGrossInclVATEGP float64 `json:"suggested_po_gross_incl_vat_egp"` // قيمة أمر التوريد المقترح شامل 14% ضريبة
 	SuggestedPOTons        float64 `json:"suggested_po_tons"`         // وزن أمر التوريد المقترح بالطن
+
+	ProductKey         string `json:"product_key"`
+	RegionLabel        string `json:"region_label"`
+	SectorLabel        string `json:"sector_label"`
+	SellThroughDefined bool   `json:"sell_through_defined"`
+	// DOIDefined is false when the row has no Sell-Out (no daily rate), so cover days are «—».
+	DOIDefined bool `json:"doi_defined"`
+	Oversold   bool `json:"oversold"` // allocated Sell-Out exceeds the matched Sell-In
+	Estimated  bool `json:"estimated"`
+	EstimateReason string `json:"estimate_reason,omitempty"`
 }
 
 // BrandForecastItem summarizes actual vs projected month-end (EXP) performance per Brand & Sector.
@@ -230,7 +251,7 @@ type BrandForecastItem struct {
 	ExpectedCases      float64 `json:"expected_cases"`
 	ExpectedValueEGP   float64 `json:"expected_value_egp"`
 	ForecastUpliftEGP  float64 `json:"forecast_uplift_egp"`
-	AchievementRatePct float64 `json:"achievement_rate_pct"`
+	AchievementRatePct *float64 `json:"achievement_rate_pct"` // nil when there is no expected value
 	WeightTons         float64 `json:"weight_tons"`
 	ShareOfTotalPct    float64 `json:"share_of_total_pct"`
 }
@@ -246,6 +267,8 @@ type RegionPerformanceItem struct {
 	ExpectedValueEGP float64 `json:"expected_value_egp"`
 	WeightTons       float64 `json:"weight_tons"`
 	SharePct         float64 `json:"share_pct"`
+	RegionLabel      string  `json:"region_label"`
+	AchievementPct   *float64 `json:"achievement_pct"`
 }
 
 // SalesRepScorecard tracks field sales rep & KA officer performance across assigned branches.
@@ -262,15 +285,17 @@ type SalesRepScorecard struct {
 	ActualValueEGP      float64 `json:"actual_value_egp"`
 	ExpectedCases       float64 `json:"expected_cases"`
 	ExpectedValueEGP    float64 `json:"expected_value_egp"`
-	AchievementPct      float64 `json:"achievement_pct"`
+	AchievementPct      *float64 `json:"achievement_pct"` // nil when there is no expected value
 	WeightTons          float64 `json:"weight_tons"`
 	PromoValueEGP       float64 `json:"promo_value_egp"`
 	PromoSharePct       float64 `json:"promo_share_pct"`
 	ReturnCases         float64 `json:"return_cases"`
 	ReturnValueEGP      float64 `json:"return_value_egp"`
-	ReturnRatePct       float64 `json:"return_rate_pct"`
+	ReturnRatePct       *float64 `json:"return_rate_pct"` // returns ÷ gross, nil when gross is 0
 	MTValueEGP          float64 `json:"mt_value_egp"` // قطاع المنظفات
 	CCValueEGP          float64 `json:"cc_value_egp"` // قطاع العناية بالسيارات - رابيدو
+	RegionLabel         string  `json:"region_label"`
+	GrossValueEGP       float64 `json:"gross_value_egp"`
 }
 
 // ReturnItemSummary highlights top returned items or brands for quality/expiry action.
@@ -283,7 +308,10 @@ type ReturnItemSummary struct {
 	SalesRep       string  `json:"sales_rep"`
 	ReturnCases    float64 `json:"return_cases"`
 	ReturnValueEGP float64 `json:"return_value_egp"`
-	ReturnRatePct  float64 `json:"return_rate_pct"`
+	ReturnRatePct  *float64 `json:"return_rate_pct"` // returns ÷ gross, nil when gross is 0
+	GrossValueEGP  float64 `json:"gross_value_egp"`
+	RegionLabel    string  `json:"region_label"`
+	ProductKey     string  `json:"product_key"`
 }
 
 // PromoAndReturnSummary aggregates promotion effectiveness (عادي vs عرض) and negative return records.
@@ -302,8 +330,90 @@ type PromoAndReturnSummary struct {
 	ReturnRecordsCount  int                 `json:"return_records_count"`
 	TotalReturnCases    float64             `json:"total_return_cases"`
 	TotalReturnValueEGP float64             `json:"total_return_value_egp"`
-	OverallReturnPct    float64             `json:"overall_return_pct"`
+	OverallReturnPct    *float64            `json:"overall_return_pct"` // returns ÷ gross, nil when gross is 0
 	TopReturnItems      []ReturnItemSummary `json:"top_return_items"`
+	GrossSalesValueEGP  float64             `json:"gross_sales_value_egp"`
+}
+
+// CPFROption is one filter choice: Value is sent back as the query parameter, Label is Arabic.
+type CPFROption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// CPFRPeriodSummary is the selected period (one month, or the whole year when month is 0).
+// Pointer fields are nil when the figure is undefined (the UI shows «—»).
+type CPFRPeriodSummary struct {
+	SellInNetEGP       float64  `json:"sell_in_net_egp"`
+	SellInGrossEGP     float64  `json:"sell_in_gross_egp"`
+	SellInReturnsEGP   float64  `json:"sell_in_returns_egp"`
+	SellInCases        float64  `json:"sell_in_cases"`
+	SellOutEGP         *float64 `json:"sell_out_egp"`
+	SellOutCases       *float64 `json:"sell_out_cases"`
+	SellThroughPct     *float64 `json:"sell_through_pct"`
+	ClosingStockCases  *float64 `json:"closing_stock_cases"`
+	ClosingStockEGP    *float64 `json:"closing_stock_egp"`
+	ClosingMonth       int      `json:"closing_month"` // month the closing balance belongs to
+	ChainMarginEGP     *float64 `json:"chain_margin_egp"`
+	ChainMarginPct     *float64 `json:"chain_margin_pct"`
+	ReturnRatePct      *float64 `json:"return_rate_pct"`
+	YoYSellOutPct      *float64 `json:"yoy_sell_out_pct"`
+	MatchedMonths      int      `json:"matched_months"`
+	PendingMonths      int      `json:"pending_months"`
+	PendingSellInEGP   float64  `json:"pending_sell_in_egp"`
+	ActiveSKUs         int      `json:"active_skus"`
+	MTNetEGP           float64  `json:"mt_net_egp"`
+	CCNetEGP           float64  `json:"cc_net_egp"`
+	Estimated          bool     `json:"estimated"`
+}
+
+// CPFRForecast is the month-end projection for one month (the selected month, or the latest
+// month with Sell-In when the whole year is selected).
+type CPFRForecast struct {
+	Year           int     `json:"year"`
+	Month          int     `json:"month"`
+	PeriodLabel    string  `json:"period_label"`
+	Partial        bool    `json:"partial"` // W1/W2 rows, or the month has not ended
+	Basis          string  `json:"basis"`   // exp | run_rate | actual | none
+	BasisLabel     string  `json:"basis_label"`
+	ActualEGP      float64 `json:"actual_egp"`
+	ActualCases    float64 `json:"actual_cases"`
+	ProjectedEGP   float64 `json:"projected_egp"`
+	ProjectedCases float64 `json:"projected_cases"`
+}
+
+// CPFRStockCounts counts SKU × region rows by stock status over every row in scope; the status
+// filter only narrows the item list, never these counts.
+type CPFRStockCounts struct {
+	Rows             int `json:"rows"`
+	Urgent           int `json:"urgent"`
+	Optimal          int `json:"optimal"`
+	Overstock        int `json:"overstock"`
+	NoSales          int `json:"no_sales"`
+	UrgentSKUs       int `json:"urgent_skus"`
+	DistinctSKUs     int `json:"distinct_skus"`
+	OverstockDOIDays int `json:"overstock_doi_days"`
+}
+
+// CPFRScope tells the UI which filters the backend pinned for the caller's role.
+type CPFRScope struct {
+	ChainLocked    bool   `json:"chain_locked"`
+	RegionLocked   bool   `json:"region_locked"`
+	Chain          string `json:"chain,omitempty"`
+	Region         string `json:"region,omitempty"`
+	ShowFinancials bool   `json:"show_financials"`
+}
+
+// CPFRAppliedFilters echoes the filters actually used (after defaults and role scope).
+type CPFRAppliedFilters struct {
+	Chain           string `json:"chain"`
+	Sector          string `json:"sector"`
+	Region          string `json:"region"`
+	StockStatus     string `json:"stock_status"`
+	Year            int    `json:"year"`
+	Month           int    `json:"month"`
+	LeadTimeDays    int    `json:"lead_time_days"`
+	SafetyStockDays int    `json:"safety_stock_days"`
 }
 
 // CPFRDashboardPayload is the comprehensive response served by GET /api/v1/analytics/cpfr.
@@ -379,6 +489,29 @@ type CPFRDashboardPayload struct {
 	RegionPerformances       []RegionPerformanceItem   `json:"region_performances"`
 	SalesRepScorecards       []SalesRepScorecard       `json:"sales_rep_scorecards"`
 	PromoAndReturns          PromoAndReturnSummary     `json:"promo_and_returns"`
+
+	// DataReady is false when the tenant has no Sell-In and no Sell-Out rows (answered with 200).
+	DataReady       bool               `json:"data_ready"`
+	Year            int                `json:"year"`
+	Month           int                `json:"month"` // 0 = whole year
+	PeriodLabel     string             `json:"period_label"`
+	AvailableYears  []int              `json:"available_years"`
+	AvailableMonths []int              `json:"available_months"`
+	ChainOptions    []CPFROption       `json:"chain_options"`
+	RegionOptions   []CPFROption       `json:"region_options"`
+	SectorOptions   []CPFROption       `json:"sector_options"`
+	Applied         CPFRAppliedFilters `json:"applied_filters"`
+	Scope           CPFRScope          `json:"scope"`
+	Summary         CPFRPeriodSummary  `json:"summary"`
+	Forecast        CPFRForecast       `json:"forecast"`
+	StockCounts     CPFRStockCounts    `json:"stock_counts"`
+	// POTotalItems is the number of SKU × region rows matching the filters before po_limit.
+	POTotalItems            int      `json:"po_total_items"`
+	SellThroughThresholdPct float64  `json:"sell_through_threshold_pct"`
+	IsEstimated             bool     `json:"is_estimated"`
+	EstimateNotes           []string `json:"estimate_notes"`
+	RejectedSellOutRows     int      `json:"rejected_sell_out_rows"`
+	PendingSellOutMonths    []int    `json:"pending_sell_out_months"`
 }
 
 // TargetSKUBreakdown represents the SKU-level target allocation inside a specific branch or rolled up across an entire chain.
