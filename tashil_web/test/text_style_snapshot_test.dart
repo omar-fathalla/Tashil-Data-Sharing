@@ -16,6 +16,7 @@ import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/screens/executive_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
+import 'support/cpfr_offline_fallback.dart';
 
 const _update = bool.fromEnvironment('UPDATE_TEXT_SNAPSHOTS');
 
@@ -109,7 +110,7 @@ void main() {
   });
 
   testWidgets('Sell-In explorer text styles are unchanged', (tester) async {
-    await _pump(tester, SellInExplorerScreen(apiClient: ApiClient()));
+    await _pump(tester, SellInExplorerScreen(apiClient: _OfflineCpfrApi()));
     await _check(tester, 'sell_in_tab0');
     await _tab(tester, RegExp('^المخزون وإعادة الطلب\$'));
     await _check(tester, 'sell_in_stock');
@@ -141,3 +142,5 @@ void main() {
     }
   });
 }
+
+class _OfflineCpfrApi extends ApiClient with OfflineCpfrFallback {}

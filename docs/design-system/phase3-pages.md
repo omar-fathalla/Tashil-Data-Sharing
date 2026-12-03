@@ -132,11 +132,36 @@
 
 ## CPFR
 
-- `cpfr_dashboard_screen.dart`: مسافات وأوزان بالـ codemod. الصفحة أصلًا بتستخدم مكونات Phase 1 (`M3SegmentedButtonGroup` → `TashilConnectedButtonGroup`، `M3Card`، `M3DataTable`)، فمفيش تغييرات مكونات.
-- التغيير المرئي: أوزان العناوين وأرقام الـ KPI أخف شوية (الحد الأقصى `w700`).
+الصفحة (`/<tenant>/cpfr`) اتبنت من جديد بمكونات الـ playground بس، بنفس طريقة Returns. التبويبات الأربعة القديمة بقت صفحة واحدة، ورفع خطة التوريد وزرع البيانات اتشالوا من الصفحة.
 
-### مؤجل
-- حوار "دليل البيانات المطلوبة" (`showDialog` + `AlertDialog`): عنوانه Row فيه أيقونة وعناصر LTR معزولة، و`TashilDialog.title` نص بس. محتاج دعم `titleWidget` قبل التحويل.
+- **الهيدر**: `Text` بـ `headlineSmall` («التجديد وأوامر الشراء») + وصف `bodyMedium`. الأزرار `TashilButtonGroup`: تحديث، تصدير CSV، مسح الفلاتر. تحتهم سطر «مصدر البيانات» (للقراءة بس) وزر يفتح صفحة رفع البيانات.
+- **الأقسام**: `TashilConnectedButtonGroup` واحد بيبدّل بين 4 أقسام: «التوريد والكاشير»، «الرصيد وأمر الشراء»، «التوقع والعلامات»، «المناطق والمرتجعات». القسم الرابع فيه مبدّل تاني (المناطق / المندوبين / المرتجعات)، فكل تصدير بيطابق جدول واحد ظاهر.
+- **الفلاتر** في `TashilCard`: السنة `TashilConnectedButtonGroup` من السنين اللي فيها بيانات، والشهر `TashilFilterChipGroup` بالشهور اللي فيها بيانات بس + «السنة كلها». الافتراضي آخر سنة وآخر شهر (`year=latest&month=latest`). السلسلة والقطاع والمنطقة chips من اختيارات الباك إند. مدير حساب السلسلة بيشوف سلسلته مقفولة، ومشرف المنطقة منطقته مقفولة (الباك إند بيفرض الاتنين). كل الأقسام بتمشي على الفترة المختارة، والتوقع على الشهر المختار.
+- **البحث**: `TashilSearchField` فوري على الجهاز، بيوحّد الكتابة (تشكيل، تطويل، أ/إ/آ/ٱ→ا، ة→ه، ى→ي، ؤ→و، ئ→ي) وكل كلمة لازم تطابق الكود أو الباركود أو الاسم أو العلامة أو المندوب.
+- **الكروت**: `CpfrKpiCard` (مبني على `TashilCard` + `TashilSkeleton`) في شبكة بتتظبط حسب الـ breakpoint. الهامش بيظهر للأدمن والمدير بس. الرقم التقديري عليه `TashilStatusTag` «تقديري» + `TashilBanner` بيشرح السبب.
+- **الجداول** (`TashilDataTable` + `TashilTableCells`): شهر بشهر، أمر الشراء لكل صنف × منطقة، العلامات، المناطق، المندوبين، المرتجعات. «ظاهر X من N» + «عرض المزيد» / «عرض الكل» (50 صف في المرة)، وكل الأعمدة بتترتب، والضغط على الصف بيفتح `showTashilSideSheet` بالتفاصيل. قيمة واحدة في كل خانة، والأسماء الطويلة بتلف لحد 3 أسطر (أقصى عرض `TashilSizes.navRailExtended`). الرقم اللي مالوش تعريف (مفيش Sell-Out، مفيش سنة سابقة) «—» مش 0.
+- **أمر الشراء**: فلتر الحالة chips بالعدد (من الباك إند)، ومدة التوريد (2/4/7/14 يوم) والمخزون الاحتياطي (0/3/7/14 يوم) `TashilConnectedButtonGroup`.
+- **التنبيهات** (`TashilBanner`): أرقام تقديرية، شهور بانتظار ملف Sell-Out، صفوف Sell-Out اترفضت لتاريخ مش مفهوم، أصناف من غير تكلفة (بتفتح القائمة في side sheet)، والأرقام المالية مخفية للدور ده.
+- **التصدير**: CSV عربي لكل قسم بالظبط زي اللي على الشاشة (كل الصفوف بعد الفلتر والبحث، مش الصفحة الظاهرة بس). الأرقام أرقام، والنصوص اللي بتبدأ بـ `= + - @` بتتحمي بـ `'`. اسم الملف `cpfr_<القسم>_<السنة_الشهر>_<التاريخ>.csv`. الزرار مقفول وقت التحميل أو الخطأ أو لو الجدول فاضي.
+- **الحالات**: كل طلب ليه رقم تسلسل، فالرد القديم مايكتبش فوق الجديد. وقت التحميل الصفحة فاضلة والجداول والكروت skeleton (مفيش spinner للصفحة كلها). الخطأ `TashilErrorState` بإعادة المحاولة، ومفيش بيانات وهمية خالص (الـ fallback المحلي اتشال من `ApiClient`). تغيير الشركة بيصفّر الفلاتر.
+- **اتشال**: رفع خطة التوريد (`loadSellInPlanWorkbook`)، زرع البيانات، حوار «دليل البيانات المطلوبة»، `_buildFallbackCPFRDashboard`، `M3PageHeader`، `M3SummaryKpiCard`، `M3Button`، `M3Feedback`، `M3ResponsiveTabBar`، القوايم المنسدلة، والـ `Card`/`DataTable`/`Table`/`AlertDialog` الخام.
+
+### الباك إند (`GET /api/v1/analytics/cpfr`)
+
+- **التواريخ صارمة**: تاريخ Sell-Out مش مفهوم مابيتحطش في شهر غلط؛ بيتعد في `rejected_sell_out_rows`. الشهر اللي فيه توريد ومفيهوش Sell-Out حالته `awaiting_sell_out` ونسبة التصريف بتاعه «—» (بدل 0% ورصيد متجمد زي مايو–ديسمبر 2025).
+- **Sell-Out بيتوزع مرة واحدة** على الصنف × المنطقة، فمجموع الأصناف = الإجمالي، وعدد «توريد عاجل» مايزيدش عن عدد الأصناف × المناطق.
+- **تعريف واحد**: التصريف = Sell-Out ÷ Sell-In لنفس الفترة، وحد واحد (`sell_through_threshold_pct` = 75). نسبة المرتجع = المرتجعات ÷ الإجمالي زي صفحة Returns، و`null` لو الإجمالي صفر (مش معتمدة على ترتيب الصفوف). الفترة مابتخلطش سنين.
+- **الفلاتر**: `year` (فاضي/`latest`/2000–2100)، `month` (فاضي/`latest`/0–12)، `po_limit` (`all` أو 1–100000، والرد فيه `po_total_items`)، `lead_time_days` 1–60، `safety_stock_days` 0–60، `stock_status`، `chain`، `sector`، `region`. أي قيمة غلط = 400 برسالة عربي. فلتر السلسلة بيغيّر كل الكروت.
+- **المناطق والقطاعات**: الاسم من الكود (`ALX` الإسكندرية، `BRG` برج العرب...)، و`MT` المنظفات والعناية المنزلية، `CC` العناية بالسيارات. سلسلة QA Test مستبعدة.
+- **الصلاحيات**: chain_kam على سلسلته، وfield_supervisor على منطقته. التكلفة والهامش والأسماء المالية للأدمن والمدير بس (`scope.show_financials`). الـ scope جزء من مفتاح الكاش.
+- **الكاش**: LRU (256 مدخل) + singleflight، والـ read lock بيتساب قبل الحساب.
+- الرد: `{data_ready, year, month, period_label, available_years, available_months, chain_options, region_options, sector_options, applied_filters, scope, summary, forecast, stock_counts, monthly_reconciliation, inventory_and_po_items, po_total_items, brand_forecasts, region_performance, sales_rep_scorecards, promo_and_returns, missing_cost_items, is_estimated, estimate_notes, rejected_sell_out_rows, pending_sell_out_months, sell_through_threshold_pct}`.
+
+### الاختبارات
+- `cpfr_screen_test` (سلوك الصفحة: الأقسام، الفترة، الفلاتر المقفولة، البحث، الترتيب، الـ side sheet، التصدير، الخطأ، التسلسل)، `cpfr_data_test` (الموديلات، التوحيد، حماية CSV، اسم الملف، باراميترات الـ API)، `export_columns_test`، و`table_text_v131/v132/v133` و`visual_consistency_v186` اتحدّثوا للتصميم الجديد. `cpfr_dashboard_refinements_test` و`cpfr_fit_1280_test` و`cpfr_m3_v134_test` و`cpfr_missing_dash_test` اتمسحوا (كانوا بيثبّتوا التصميم القديم).
+- اختبارات Sell-In explorer اللي كانت معتمدة على البيانات الوهمية بقت بتاخدها من `test/support/cpfr_offline_fallback.dart` (للاختبارات بس).
+- `m3_conventions_test`: CPFR خرجت من الـ allowlist القديمة، واتضافت قاعدة «CPFR uses only design-system playground components and tokens».
+- Go: `cpfr_dashboard_test.go` (التواريخ، الفترة، فلتر السلسلة، التوزيع، حد أمر الشراء، المناطق، التصريف، التوقع، QA Test، الصلاحيات، الكاش) و`cpfr_handler_test.go` (400، `latest`، `po_limit`، الأدوار).
 
 ## Trade Marketing و Compare
 
