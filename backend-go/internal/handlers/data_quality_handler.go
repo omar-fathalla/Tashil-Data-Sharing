@@ -48,6 +48,9 @@ func (h *DataQualityHandler) HandleListIssues(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	q := r.URL.Query()
 	f := dataquality.IssueFilter{Source: q.Get("source"), Type: q.Get("type"), Severity: q.Get("severity"), Status: q.Get("status")}
 	if f.Status == "" {
@@ -69,6 +72,9 @@ func (h *DataQualityHandler) HandleListIssues(w http.ResponseWriter, r *http.Req
 func (h *DataQualityHandler) HandleSummary(w http.ResponseWriter, r *http.Request) {
 	c, ok := tmClaims(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	sum, err := h.svc.Summary(r.Context(), c.TenantID)

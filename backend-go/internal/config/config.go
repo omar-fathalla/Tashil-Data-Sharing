@@ -10,6 +10,9 @@ import (
 // project tashil-data-sharing (564362209163) for BigQuery dataset tashil_analytics (europe-west1).
 const DefaultChatReadOnlyServiceAccount = "tashil-chat-ro@tashil-data-sharing.iam.gserviceaccount.com"
 
+// DefaultPublicBaseURL is the production web app origin used to build tenant portal links.
+const DefaultPublicBaseURL = "https://www.data.sw-point.com"
+
 // Config holds runtime configuration parameters for the Tashil Cloud Run service.
 type Config struct {
 	Port                    string
@@ -45,6 +48,11 @@ type Config struct {
 	JWTSecret                     string
 	Environment                   string
 	UseMockServices               bool
+	// PublicBaseURL is the web app origin (no trailing slash) for portal links (PUBLIC_BASE_URL).
+	PublicBaseURL string
+	// CORSExtraOrigins are browser origins allowed on top of the production allow-list
+	// (CORS_EXTRA_ORIGINS, comma-separated; e.g. a local Flutter dev server). Empty in production.
+	CORSExtraOrigins []string
 }
 
 // Load reads configuration from environment variables with sensible production defaults.
@@ -152,7 +160,28 @@ func Load() *Config {
 		JWTSecret:                     jwtSecret,
 		Environment:                   env,
 		UseMockServices:               useMock,
+		PublicBaseURL:                 PublicBaseURL(getEnv("PUBLIC_BASE_URL", "")),
+		CORSExtraOrigins:              splitList(getEnv("CORS_EXTRA_ORIGINS", "")),
 	}
+}
+
+func splitList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// PublicBaseURL normalizes PUBLIC_BASE_URL: trimmed, no trailing slash, DefaultPublicBaseURL when empty.
+func PublicBaseURL(raw string) string {
+	u := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if u == "" {
+		return DefaultPublicBaseURL
+	}
+	return u
 }
 
 func getIntEnv(key string, defaultVal int) int {

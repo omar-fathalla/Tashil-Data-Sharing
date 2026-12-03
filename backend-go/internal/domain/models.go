@@ -77,6 +77,9 @@ type UserClaims struct {
 	RoleDisplayAr  string   `json:"role_display_ar,omitempty"`
 	AssignedChain  string   `json:"assigned_chain,omitempty"`
 	AssignedRegion string   `json:"assigned_region,omitempty"`
+	// PasswordChangedAtMs is the user's PasswordChangedAt (Unix ms) when the token was issued; a
+	// token older than the stored value is rejected.
+	PasswordChangedAtMs int64 `json:"pwd_changed_at,omitempty"`
 }
 
 // Store represents a retail outlet / branch.

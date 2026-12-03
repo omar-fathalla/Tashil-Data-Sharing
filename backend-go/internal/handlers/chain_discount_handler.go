@@ -89,6 +89,11 @@ func (h *ChainDiscountHandler) HandleGet(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	// Per-chain invoice discounts are cost data.
+	if !canSeeCost(c.Role) {
+		writeErr(w, http.StatusForbidden, "خصومات السلاسل متاحة لأدوار الإدارة فقط")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), chainDiscountGetTimeout)
 	defer cancel()
 	d, err := h.repo.GetChainDiscountProfiles(ctx, c.TenantID)
@@ -127,6 +132,15 @@ func (h *ChainDiscountHandler) HandleListChains(w http.ResponseWriter, r *http.R
 		}
 		writeErr(w, http.StatusInternalServerError, "failed to load known chains")
 		return
+	}
+	if k := kamChain(c); k != "" {
+		kept := []domain.KnownChain{}
+		for _, ch := range chains {
+			if sameChain(ch.Key, k) || sameChain(ch.Name, k) {
+				kept = append(kept, ch)
+			}
+		}
+		chains = kept
 	}
 	if chains == nil {
 		chains = []domain.KnownChain{}

@@ -121,6 +121,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
   bool _chainProfilesSaving = false;
   String? _chainProfilesError;
   bool _chainProfilesErrorOnLoad = true;
+  bool _chainProfilesForbidden = false;
 
   /// Set when a save could not be confirmed; the banner's retry re-sends exactly this list.
   List<ChainDiscountProfileModel>? _chainProfilesUnverified;
@@ -174,12 +175,16 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     try {
       final list = await _chainDiscRepo.load();
       if (!mounted) return;
-      setState(() => _chainProfiles = list);
+      setState(() {
+        _chainProfiles = list;
+        _chainProfilesForbidden = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _chainProfilesError = friendlyChainDiscountError(e);
         _chainProfilesErrorOnLoad = true;
+        _chainProfilesForbidden = e is ChainDiscountForbiddenException;
       });
     } finally {
       if (mounted) setState(() => _chainProfilesLoading = false);
@@ -1303,18 +1308,22 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
           loading: _chainProfilesLoading,
           saving: _chainProfilesSaving,
           error: _chainProfilesError,
-          errorTitle: _chainProfilesErrorOnLoad
+          errorTitle: _chainProfilesForbidden
+              ? 'إعدادات السلاسل غير متاحة لهذا الدور'
+              : _chainProfilesErrorOnLoad
               ? 'تعذّر تحميل إعدادات السلاسل'
               : (_chainProfilesUnverified != null
                   ? kChainDiscountSaveUnverifiedTitle
                   : 'تعذّر حفظ إعدادات السلاسل'),
-          onRetry: _chainProfilesErrorOnLoad
+          onRetry: _chainProfilesForbidden
+              ? null
+              : _chainProfilesErrorOnLoad
               ? _loadChainProfiles
               : (_chainProfilesUnverified == null
                   ? null
                   : () => _saveChainProfiles(_chainProfilesUnverified!)),
-          canEdit:
-              widget.apiClient.currentUser?.canEditChainTerms ?? true,
+          canEdit: !_chainProfilesForbidden &&
+              (widget.apiClient.currentUser?.canEditChainTerms ?? true),
           onSave: _saveChainProfiles,
           loadKnownChains: _chainDiscRepo.loadKnownChains,
         ),

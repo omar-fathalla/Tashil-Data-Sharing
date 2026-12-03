@@ -18,6 +18,9 @@ type TenantUser struct {
 	TokenExpiry    time.Time `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
 	LastLogin      time.Time `json:"last_login"`
+	// PasswordChangedAt is set on every password change / reset (millisecond precision); JWTs
+	// issued before it are rejected.
+	PasswordChangedAt time.Time `json:"-"`
 }
 
 // TenantProfile represents an enterprise tenant's branding and access configuration.
@@ -25,7 +28,7 @@ type TenantProfile struct {
 	TenantID       string    `json:"tenant_id"`        // Permanent ID e.g. 'adeco'
 	DisplayName    string    `json:"display_name"`     // 'شركة ادكو للصناعات الغذائية'
 	Slug           string    `json:"slug"`             // 'adeco'
-	PortalURL      string    `json:"portal_url"`       // 'http://localhost:3000/portal/adeco'
+	PortalURL      string    `json:"portal_url"`       // 'https://www.data.sw-point.com/portal/adeco'
 	BrandSeedColor string    `json:"brand_seed_color"` // Hex color code e.g. '#35A211'
 	LogoURL        string    `json:"logo_url"`
 	AdminEmail     string    `json:"admin_email"`
@@ -110,6 +113,14 @@ type ChangePasswordRequest struct {
 // ChangePasswordResponse acknowledges authenticated password change.
 type ChangePasswordResponse struct {
 	Message string `json:"message"`
+	// Token replaces the caller's JWT: tokens issued before the change are rejected from now on.
+	Token string `json:"token,omitempty"`
+}
+
+// UpdateMeRequest is the body of PUT /api/v1/me. Only the display name can be changed; email,
+// role and assignments are managed by a company admin.
+type UpdateMeRequest struct {
+	FullName string `json:"full_name"`
 }
 
 // CreateTenantRequest captures provisioning parameters for a new tenant company.
@@ -181,7 +192,13 @@ type AuditLogEntry struct {
 	IPAddress string    `json:"ip_address"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	// Source is "client" for entries posted by the web app (POST /audit/logs); empty for entries the
+	// server writes itself.
+	Source string `json:"source,omitempty"`
 }
+
+// AuditSourceClient marks audit entries posted by the client rather than written by the server.
+const AuditSourceClient = "client"
 
 // CreateAuditLogRequest defines the payload for recording a client-side audit action (e.g. EXPORT_EXCEL).
 type CreateAuditLogRequest struct {

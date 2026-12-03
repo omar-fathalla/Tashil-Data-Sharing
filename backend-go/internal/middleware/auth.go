@@ -30,13 +30,39 @@ type CustomClaims struct {
 	RoleDisplayAr  string          `json:"role_display_ar,omitempty"`
 	AssignedChain  string          `json:"assigned_chain,omitempty"`
 	AssignedRegion string          `json:"assigned_region,omitempty"`
+	// PasswordChangedAtMs is the user's password-change time (Unix ms) at issuance.
+	PasswordChangedAtMs int64 `json:"pwd_changed_at,omitempty"`
 	jwt.RegisteredClaims
 }
 
+// PasswordChangedLookup returns when a user's password last changed (zero / false when unknown).
+type PasswordChangedLookup func(userID string) (time.Time, bool)
+
 // AuthMiddleware validates JWT Bearer tokens and extracts tenant context.
 type AuthMiddleware struct {
-	jwtSecret       []byte
-	allowDemoTokens bool
+	jwtSecret         []byte
+	allowDemoTokens   bool
+	passwordChangedAt PasswordChangedLookup
+}
+
+// WithPasswordChangedLookup makes the middleware reject JWTs issued before the user's latest
+// password change (change, forgot/reset, or admin reset).
+func (a *AuthMiddleware) WithPasswordChangedLookup(f PasswordChangedLookup) *AuthMiddleware {
+	a.passwordChangedAt = f
+	return a
+}
+
+// tokenPredatesPasswordChange reports whether a verified token was issued before the user's
+// stored password change.
+func (a *AuthMiddleware) tokenPredatesPasswordChange(c *domain.UserClaims) bool {
+	if a.passwordChangedAt == nil || c == nil {
+		return false
+	}
+	changed, ok := a.passwordChangedAt(c.UserID)
+	if !ok || changed.IsZero() {
+		return false
+	}
+	return changed.UnixMilli() > c.PasswordChangedAtMs
 }
 
 // NewAuthMiddleware constructs a new JWT authentication middleware.
@@ -117,6 +143,10 @@ func (a *AuthMiddleware) Handler(next http.Handler) http.Handler {
 				} else {
 					parsedClaims, err := a.verifyToken(tokenStr)
 					if err == nil {
+						if a.tokenPredatesPasswordChange(parsedClaims) {
+							http.Error(w, `{"error":"unauthorized: session ended after a password change, sign in again"}`, http.StatusUnauthorized)
+							return
+						}
 						claims = parsedClaims
 					}
 				}
@@ -205,6 +235,8 @@ func (a *AuthMiddleware) verifyToken(tokenStr string) (*domain.UserClaims, error
 		RoleDisplayAr:  customClaims.RoleDisplayAr,
 		AssignedChain:  customClaims.AssignedChain,
 		AssignedRegion: customClaims.AssignedRegion,
+
+		PasswordChangedAtMs: customClaims.PasswordChangedAtMs,
 	}, nil
 }
 
@@ -219,6 +251,8 @@ func (a *AuthMiddleware) GenerateToken(claims domain.UserClaims, duration time.D
 		RoleDisplayAr:  claims.RoleDisplayAr,
 		AssignedChain:  claims.AssignedChain,
 		AssignedRegion: claims.AssignedRegion,
+
+		PasswordChangedAtMs: claims.PasswordChangedAtMs,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(duration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

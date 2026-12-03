@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/middleware"
 	"github.com/tashil/data-sharing/backend/internal/service/bigquery"
 	"github.com/tashil/data-sharing/backend/internal/service/bqsink"
@@ -34,20 +33,19 @@ func (h *AnalyticsHandler) HandleCompetitiveMonthly(w http.ResponseWriter, r *ht
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
 		return
 	}
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	year, _ := strconv.Atoi(q.Get("year"))
 	if year <= 0 {
 		year = time.Now().Year()
 	}
-	chain := q.Get("chain")
+	chain := scopedChain(q.Get("chain"), scopeChain)
 	supplier := q.Get("supplier")
 	if strings.TrimSpace(supplier) == "" {
 		supplier = "all_market"
-	}
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			chain = strings.TrimSpace(claims.AssignedChain)
-		}
 	}
 	start, end := bigquery.CompetitiveMonthlyYearWindow(year)
 

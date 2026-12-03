@@ -74,6 +74,11 @@ func (h *AnalyticsHandler) HandleSellInRecords(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 {
@@ -90,7 +95,7 @@ func (h *AnalyticsHandler) HandleSellInRecords(w http.ResponseWriter, r *http.Re
 	month, _ := strconv.Atoi(q.Get("month"))
 
 	filter := bigquery.SellInRecordFilter{
-		RetailerChain: q.Get("chain"),
+		RetailerChain: scopedChain(q.Get("chain"), scopeChain),
 		Year:          year,
 		Month:         month,
 		RegionCode:    q.Get("region"),
@@ -101,20 +106,17 @@ func (h *AnalyticsHandler) HandleSellInRecords(w http.ResponseWriter, r *http.Re
 		Offset:        offset,
 	}
 
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
-		}
-	}
-
 	// Totals in BigQuery (latest batch per chain/month, Stage B math); only the page comes from memory.
+	// BigQuery has no branch-region filter, so region-scoped callers use memory.
 	started := time.Now()
-	if resp, ok := h.sellInRecordsFromBigQuery(r.Context(), tenantID, filter); ok {
-		setRecordsSource(w, "bigquery")
-		log.Printf("[sell-in-records] tenant=%s chain=%q year=%d month=%d source=bigquery rows=%d took=%s", tenantID, filter.RetailerChain, filter.Year, filter.Month, resp.TotalCount, time.Since(started).Round(time.Millisecond))
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(resp)
-		return
+	if scopeRegion == "" {
+		if resp, ok := h.sellInRecordsFromBigQuery(r.Context(), tenantID, filter); ok {
+			setRecordsSource(w, "bigquery")
+			log.Printf("[sell-in-records] tenant=%s chain=%q year=%d month=%d source=bigquery rows=%d took=%s", tenantID, filter.RetailerChain, filter.Year, filter.Month, resp.TotalCount, time.Since(started).Round(time.Millisecond))
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
 	}
 	setRecordsSource(w, "memory")
 	defer func() {
@@ -129,6 +131,10 @@ func (h *AnalyticsHandler) HandleSellInRecords(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		http.Error(w, `{"error":"failed to query sell-in records"}`, http.StatusInternalServerError)
 		return
+	}
+	if scopeRegion != "" {
+		allRecords = filterSellInByRegion(allRecords, scopeRegion)
+		total = len(allRecords)
 	}
 
 	var pageRecords []domain.SellInRecord
@@ -256,7 +262,11 @@ func (h *AnalyticsHandler) HandleTargets(w http.ResponseWriter, r *http.Request)
 
 	switch r.Method {
 	case http.MethodGet:
-		chain := q.Get("chain")
+		scopeChain, _, ok := readScope(w, r)
+		if !ok {
+			return
+		}
+		chain := scopedChain(q.Get("chain"), scopeChain)
 		year, _ := strconv.Atoi(q.Get("year"))
 		var summary *domain.TargetsSummaryResponse
 		var err error

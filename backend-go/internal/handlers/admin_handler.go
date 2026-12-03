@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/tashil/data-sharing/backend/internal/config"
 	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/middleware"
 	"github.com/tashil/data-sharing/backend/internal/security"
@@ -19,6 +21,8 @@ import (
 // AdminHandler manages tenant company lifecycle and provisioning.
 type AdminHandler struct {
 	fsRepo firestore.Repository
+	// publicBaseURL is the web app origin used for tenant portal links (config PUBLIC_BASE_URL).
+	publicBaseURL string
 	// referencedChains lists chain codes used by Sell-In data or chain rules (read-only, optional).
 	referencedChains func(tenantID string) []string
 }
@@ -86,7 +90,17 @@ func writeChainAccessError(w http.ResponseWriter, code int, msg string) {
 
 // NewAdminHandler constructs an AdminHandler.
 func NewAdminHandler(fsRepo firestore.Repository) *AdminHandler {
-	return &AdminHandler{fsRepo: fsRepo}
+	return &AdminHandler{fsRepo: fsRepo, publicBaseURL: config.DefaultPublicBaseURL}
+}
+
+// WithPublicBaseURL sets the web app origin used to build tenant portal links.
+func (h *AdminHandler) WithPublicBaseURL(baseURL string) *AdminHandler {
+	h.publicBaseURL = config.PublicBaseURL(baseURL)
+	return h
+}
+
+func validAdminPassword(p string) bool {
+	return utf8.RuneCountInString(p) >= domain.MinAdminPasswordLength
 }
 
 // checkSuperAdminAccess uses the verified token claims only; no header can grant super admin.
@@ -440,9 +454,16 @@ func (h *AdminHandler) HandleCreateTenant(w http.ResponseWriter, r *http.Request
 	if slug == "" {
 		re := regexp.MustCompile("[^a-z0-9]+")
 		slug = strings.Trim(re.ReplaceAllString(strings.ToLower(req.DisplayName), "-"), "-")
-		if slug == "" {
+		if len(slug) > 32 {
+			slug = strings.Trim(slug[:32], "-")
+		}
+		if len(slug) < 3 {
 			slug = "tenant-" + uuid.New().String()[:8]
 		}
+	}
+	if msg := domain.ValidateTenantSlug(slug); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
 	}
 
 	// Check if slug or tenant already exists
@@ -456,13 +477,16 @@ func (h *AdminHandler) HandleCreateTenant(w http.ResponseWriter, r *http.Request
 		brandColor = "#35A211" // ADCO logo green
 	}
 
-	portalURL := fmt.Sprintf("http://localhost:3000/portal/%s", slug)
+	portalURL := domain.TenantPortalURL(h.publicBaseURL, slug)
 	tenantID := slug
 
 	// Determine temporary password
 	tempPassword := strings.TrimSpace(req.AdminPassword)
 	if tempPassword == "" {
 		tempPassword = security.GenerateTemporaryPassword(12)
+	} else if !validAdminPassword(tempPassword) {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("admin password must be at least %d characters", domain.MinAdminPasswordLength))
+		return
 	}
 
 	passHash, err := security.HashPassword(tempPassword)
@@ -574,6 +598,9 @@ func (h *AdminHandler) HandleResetTenantPassword(w http.ResponseWriter, r *http.
 	newPassword := strings.TrimSpace(req.NewPassword)
 	if newPassword == "" {
 		newPassword = security.GenerateTemporaryPassword(12)
+	} else if !validAdminPassword(newPassword) {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("admin password must be at least %d characters", domain.MinAdminPasswordLength))
+		return
 	}
 
 	user, err := h.fsRepo.GetUserByEmail(r.Context(), profile.TenantID, profile.AdminEmail)

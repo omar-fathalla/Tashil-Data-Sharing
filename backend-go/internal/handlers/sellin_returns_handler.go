@@ -85,14 +85,16 @@ func (h *AnalyticsHandler) HandleSellInReturns(w http.ResponseWriter, r *http.Re
 		writeSellInReturnsError(w, http.StatusBadRequest, bad)
 		return
 	}
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.ScopeChain = strings.TrimSpace(claims.AssignedChain)
-			filter.Chain = filter.ScopeChain
-		}
-		if claims.Role == domain.RoleFieldSupervisor && strings.TrimSpace(claims.AssignedRegion) != "" {
-			filter.Region = strings.TrimSpace(claims.AssignedRegion)
-		}
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	if scopeChain != "" {
+		filter.ScopeChain = scopeChain
+		filter.Chain = scopeChain
+	}
+	if scopeRegion != "" {
+		filter.Region = scopeRegion
 	}
 
 	var report bigquery.SellInReturnsReport

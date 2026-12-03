@@ -3,11 +3,14 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/tashil/data-sharing/backend/internal/config"
 	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/middleware"
 	"github.com/tashil/data-sharing/backend/internal/security"
@@ -44,6 +47,8 @@ func loginTokenTTL(rememberMe bool) time.Duration {
 type AuthHandler struct {
 	fsRepo firestore.Repository
 	authMW *middleware.AuthMiddleware
+	// publicBaseURL is the web app origin used for portal links (config PUBLIC_BASE_URL).
+	publicBaseURL string
 
 	rateMu     sync.Mutex
 	loginHits  map[string][]time.Time // failed logins only: IP|email → timestamps
@@ -53,11 +58,36 @@ type AuthHandler struct {
 // NewAuthHandler constructs an AuthHandler.
 func NewAuthHandler(fsRepo firestore.Repository, authMW *middleware.AuthMiddleware) *AuthHandler {
 	return &AuthHandler{
-		fsRepo:     fsRepo,
-		authMW:     authMW,
-		loginHits:  make(map[string][]time.Time),
-		forgotHits: make(map[string][]time.Time),
+		fsRepo:        fsRepo,
+		authMW:        authMW,
+		publicBaseURL: config.DefaultPublicBaseURL,
+		loginHits:     make(map[string][]time.Time),
+		forgotHits:    make(map[string][]time.Time),
 	}
+}
+
+// WithPublicBaseURL sets the web app origin used for portal links in the login response.
+func (h *AuthHandler) WithPublicBaseURL(baseURL string) *AuthHandler {
+	h.publicBaseURL = config.PublicBaseURL(baseURL)
+	return h
+}
+
+// tokenClaimsFor builds the JWT claims of a stored user.
+func tokenClaimsFor(user *domain.TenantUser) domain.UserClaims {
+	c := domain.UserClaims{
+		UserID:         user.UserID,
+		TenantID:       user.TenantID,
+		Email:          user.Email,
+		Role:           user.Role,
+		Name:           user.FullName,
+		RoleDisplayAr:  user.RoleDisplayAr,
+		AssignedChain:  user.AssignedChain,
+		AssignedRegion: user.AssignedRegion,
+	}
+	if !user.PasswordChangedAt.IsZero() {
+		c.PasswordChangedAtMs = user.PasswordChangedAt.UnixMilli()
+	}
+	return c
 }
 
 // pruneRateLocked drops expired hits and returns the remaining count for key.
@@ -190,7 +220,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			TenantID:       "system",
 			DisplayName:    "لوحة الإدارة العليا (Super Admin)",
 			Slug:           "admin",
-			PortalURL:      "http://localhost:3000/admin",
+			PortalURL:      strings.TrimRight(h.publicBaseURL, "/") + "/admin",
 			BrandSeedColor: "#0F172A",
 			AdminEmail:     user.Email,
 			ActiveChains:   []string{"carrefour", "fathalla", "gomla", "spinneys"},
@@ -205,7 +235,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 				TenantID:       user.TenantID,
 				DisplayName:    user.FullName,
 				Slug:           user.TenantID,
-				PortalURL:      "http://localhost:3000/portal/" + user.TenantID,
+				PortalURL:      domain.TenantPortalURL(h.publicBaseURL, user.TenantID),
 				BrandSeedColor: "#35A211",
 				AdminEmail:     user.Email,
 			}
@@ -213,16 +243,7 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Issue JWT token with claims
-	tokenStr, err := h.authMW.GenerateToken(domain.UserClaims{
-		UserID:         user.UserID,
-		TenantID:       user.TenantID,
-		Email:          user.Email,
-		Role:           user.Role,
-		Name:           user.FullName,
-		RoleDisplayAr:  user.RoleDisplayAr,
-		AssignedChain:  user.AssignedChain,
-		AssignedRegion: user.AssignedRegion,
-	}, loginTokenTTL(req.RememberMe))
+	tokenStr, err := h.authMW.GenerateToken(tokenClaimsFor(user), loginTokenTTL(req.RememberMe))
 
 	if err != nil {
 		http.Error(w, `{"error":"failed to generate access token"}`, http.StatusInternalServerError)
@@ -435,7 +456,65 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 	})
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(domain.ChangePasswordResponse{
-		Message: "تم تعديل كلمة المرور بنجاح",
+	// Older tokens (including the one on this request) stop working now, so hand back a fresh one.
+	resp := domain.ChangePasswordResponse{Message: "تم تعديل كلمة المرور بنجاح"}
+	if updated, err := h.fsRepo.GetUserByID(r.Context(), user.UserID); err == nil && updated != nil {
+		if tok, err := h.authMW.GenerateToken(tokenClaimsFor(updated), authTokenTTL); err == nil {
+			resp.Token = tok
+		}
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+const (
+	minProfileNameRunes = 2
+	maxProfileNameRunes = 80
+)
+
+// HandleUpdateMe serves PUT /api/v1/me: the signed-in user changes their own display name.
+// It acts on the token's own user (never a simulated identity).
+func (h *AuthHandler) HandleUpdateMe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	claims, ok := middleware.GetVerifiedClaims(r.Context())
+	if !ok || claims == nil || strings.TrimSpace(claims.UserID) == "" {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var req domain.UpdateMeRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	name := strings.Join(strings.Fields(req.FullName), " ")
+	if n := utf8.RuneCountInString(name); n < minProfileNameRunes || n > maxProfileNameRunes {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("الاسم لازم يكون من %d لـ %d حرف", minProfileNameRunes, maxProfileNameRunes))
+		return
+	}
+	user, err := h.fsRepo.GetUserByID(r.Context(), claims.UserID)
+	if err != nil || user == nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	}
+	previous := user.FullName
+	user.FullName = name
+	if err := h.fsRepo.SaveUser(r.Context(), user); err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed to update profile")
+		return
+	}
+	_ = h.fsRepo.SaveAuditLog(r.Context(), &domain.AuditLogEntry{
+		TenantID:  normalizeAuditTenantID(user.TenantID),
+		UserID:    user.UserID,
+		UserEmail: user.Email,
+		UserRole:  string(user.Role),
+		Action:    "PROFILE_UPDATE",
+		Resource:  "me",
+		Details:   fmt.Sprintf("تعديل الاسم من «%s» إلى «%s»", previous, name),
+		IPAddress: extractRequestIP(r),
+		Status:    "SUCCESS",
+		CreatedAt: time.Now(),
 	})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"user": user})
 }
