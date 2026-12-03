@@ -1,6 +1,7 @@
 package bigquery
 
 import (
+	"container/list"
 	"context"
 	"fmt"
 	"log"
@@ -19,8 +20,17 @@ type AggregatesWriter interface {
 }
 
 type cachedPayload struct {
+	key     string
 	version int64
 	payload *domain.CPFRDashboardPayload
+}
+
+// cpfrCall is one in-flight dashboard computation; concurrent identical requests wait on it.
+type cpfrCall struct {
+	done    chan struct{}
+	version int64
+	payload *domain.CPFRDashboardPayload
+	err     error
 }
 
 // precomputeStore is the in-memory materialized layer. Every source mutation bumps
@@ -30,7 +40,9 @@ type precomputeStore struct {
 
 	mu         sync.Mutex
 	aggregates map[string]*domain.AnalyticsAggregates // normTenant -> layer
-	payloads   map[string]cachedPayload               // normTenant|filter -> dashboard
+	payloads   map[string]*list.Element               // normTenant|filter -> *cachedPayload (LRU)
+	payloadLRU *list.List                             // front = most recently used
+	inflight   map[string]*cpfrCall
 	writer     AggregatesWriter
 	tenants    []string
 	timer      *time.Timer
@@ -41,7 +53,7 @@ type precomputeStore struct {
 	listeners               []func()
 }
 
-const maxCachedPayloads = 64
+const maxCachedPayloads = 256
 
 // recomputeDelay debounces bursts of source changes (e.g. multi-file uploads).
 var recomputeDelay = 3 * time.Second
@@ -152,34 +164,90 @@ func payloadKey(normTenant string, f CPFRFilter) string {
 }
 
 // GetCPFRDashboardCached serves the dashboard from the materialized layer: it is computed once
-// per (tenant, filter, source version) and reused until any source changes.
-// It returns the payload and the source version it was computed at.
+// per (tenant, filter, source version) and reused until any source changes. The filter carries
+// the role scope, so scoped and unscoped callers never share an entry. Concurrent identical
+// requests share one computation. It returns the payload and the source version it was
+// computed at.
 func (c *Client) GetCPFRDashboardCached(ctx context.Context, tenantID string, filter CPFRFilter) (*domain.CPFRDashboardPayload, int64, error) {
 	c.syncChainDiscounts(ctx, tenantID)
 	key := payloadKey(normalizeTenantKey(tenantID), filter)
 	p := &c.precompute
 	v := p.sourceVersion.Load()
 	p.mu.Lock()
-	if cp, ok := p.payloads[key]; ok && cp.version == v {
-		p.mu.Unlock()
-		return cp.payload, v, nil
+	if el, ok := p.payloads[key]; ok {
+		if cp := el.Value.(*cachedPayload); cp.version == v {
+			p.payloadLRU.MoveToFront(el)
+			p.mu.Unlock()
+			return cp.payload, v, nil
+		}
 	}
+	if call, ok := p.inflight[key]; ok && call.version == v {
+		p.mu.Unlock()
+		<-call.done
+		return call.payload, call.version, call.err
+	}
+	call := &cpfrCall{done: make(chan struct{}), version: v}
+	if p.inflight == nil {
+		p.inflight = map[string]*cpfrCall{}
+	}
+	p.inflight[key] = call
 	p.mu.Unlock()
 
 	payload, err := c.GetCPFRDashboard(ctx, tenantID, filter)
+	call.payload, call.err = payload, err
+
+	p.mu.Lock()
+	if p.inflight[key] == call {
+		delete(p.inflight, key)
+	}
+	// Only store if no source changed while computing; otherwise the next read recomputes.
+	if err == nil && p.sourceVersion.Load() == v {
+		p.storePayloadLocked(key, v, payload)
+	}
+	p.mu.Unlock()
+	close(call.done)
 	if err != nil {
 		return nil, 0, err
 	}
-	p.mu.Lock()
-	if p.payloads == nil || len(p.payloads) >= maxCachedPayloads {
-		p.payloads = map[string]cachedPayload{}
-	}
-	// Only store if no source changed while computing; otherwise the next read recomputes.
-	if p.sourceVersion.Load() == v {
-		p.payloads[key] = cachedPayload{version: v, payload: payload}
-	}
-	p.mu.Unlock()
 	return payload, v, nil
+}
+
+// storePayloadLocked inserts one dashboard, evicting entries of older source versions first and
+// then the least recently used, so the cache never holds more than maxCachedPayloads.
+// Caller holds p.mu.
+func (p *precomputeStore) storePayloadLocked(key string, v int64, payload *domain.CPFRDashboardPayload) {
+	if p.payloads == nil {
+		p.payloads = map[string]*list.Element{}
+		p.payloadLRU = list.New()
+	}
+	if el, ok := p.payloads[key]; ok {
+		el.Value = &cachedPayload{key: key, version: v, payload: payload}
+		p.payloadLRU.MoveToFront(el)
+		return
+	}
+	if len(p.payloads) >= maxCachedPayloads {
+		for el := p.payloadLRU.Back(); el != nil; {
+			prev := el.Prev()
+			if cp := el.Value.(*cachedPayload); cp.version != v {
+				p.payloadLRU.Remove(el)
+				delete(p.payloads, cp.key)
+			}
+			el = prev
+		}
+	}
+	for len(p.payloads) >= maxCachedPayloads {
+		el := p.payloadLRU.Back()
+		p.payloadLRU.Remove(el)
+		delete(p.payloads, el.Value.(*cachedPayload).key)
+	}
+	p.payloads[key] = p.payloadLRU.PushFront(&cachedPayload{key: key, version: v, payload: payload})
+}
+
+// cachedPayloadCount is the number of cached dashboards (tests).
+func (c *Client) cachedPayloadCount() int {
+	c.precompute.mu.Lock()
+	defer c.precompute.mu.Unlock()
+	return len(c.precompute.payloads)
 }
 
 // tenantChains lists every chain with sell-out or sell-in data for the tenant, sorted.

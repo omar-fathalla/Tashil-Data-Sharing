@@ -41,7 +41,8 @@ func TestCPFRAndSellInPlanEndToEnd(t *testing.T) {
 	}
 
 	analyticsHandler := NewAnalyticsHandler(bqRepo)
-	req := authenticatedRequest(http.MethodGet, "/api/v1/analytics/cpfr?lead_time_days=4&safety_stock_days=7", "tenant-adeco")
+	req := returnsRequestAs("/api/v1/analytics/cpfr?lead_time_days=4&safety_stock_days=7",
+		&domain.UserClaims{UserID: "test-admin", TenantID: "tenant-adeco", Role: domain.RoleAdmin})
 	w := httptest.NewRecorder()
 	analyticsHandler.HandleCPFRDashboard(w, req)
 

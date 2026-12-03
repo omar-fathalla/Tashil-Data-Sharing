@@ -782,31 +782,12 @@ func (h *AnalyticsHandler) HandleCPFRDashboard(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	q := r.URL.Query()
-	leadTime, _ := strconv.Atoi(q.Get("lead_time_days"))
-	safetyDays, _ := strconv.Atoi(q.Get("safety_stock_days"))
-	yearParam, _ := strconv.Atoi(q.Get("year"))
-	chainParam := strings.TrimSpace(q.Get("chain"))
-	if chainParam == "" {
-		chainParam = strings.TrimSpace(q.Get("retailer_chain"))
+	filter, bad := parseCPFRFilter(r.URL.Query())
+	if bad != "" {
+		writeCPFRError(w, http.StatusBadRequest, bad)
+		return
 	}
-	searchQ := strings.TrimSpace(q.Get("q"))
-	if searchQ == "" {
-		searchQ = strings.TrimSpace(q.Get("search"))
-	}
-
-	filter := bigquery.CPFRFilter{
-		RetailerChain:   chainParam,
-		Year:            yearParam,
-		Sector:          q.Get("sector"),
-		RegionCode:      q.Get("region"),
-		Brand:           q.Get("brand"),
-		SalesRep:        q.Get("rep"),
-		StockStatus:     q.Get("stock_status"),
-		SearchQuery:     searchQ,
-		LeadTimeDays:    leadTime,
-		SafetyStockDays: safetyDays,
-	}
+	applyCPFRRoleScope(r, &filter)
 
 	var payload *domain.CPFRDashboardPayload
 	if cached, ok := h.bqRepo.(precomputedAnalytics); ok {
@@ -818,12 +799,132 @@ func (h *AnalyticsHandler) HandleCPFRDashboard(w http.ResponseWriter, r *http.Re
 		payload, err = h.bqRepo.GetCPFRDashboard(r.Context(), tenantID, filter)
 	}
 	if err != nil {
-		http.Error(w, `{"error":"failed to compute CPFR dashboard"}`, http.StatusInternalServerError)
+		writeCPFRError(w, http.StatusInternalServerError, "تعذر حساب بيانات التوريد والتصريف. حاول تاني بعد شوية.")
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeCPFRError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": msg})
+}
+
+// parseCPFRFilter validates GET /api/v1/analytics/cpfr.
+//
+// year: absent / 0 = every year in the monthly list (legacy callers), "latest" = latest year with
+// data, else 2000..2100. month: absent / 0 = whole year, "latest" = latest month with data, else
+// 1..12. lead_time_days 1..60, safety_stock_days 0..60 (absent = 4 / 7). po_limit: absent = 250,
+// "all" or 0 = every row, else 1..100000. Bad values → Arabic message (400).
+func parseCPFRFilter(q map[string][]string) (bigquery.CPFRFilter, string) {
+	get := func(k string) string {
+		if v := q[k]; len(v) > 0 {
+			return strings.TrimSpace(v[0])
+		}
+		return ""
+	}
+	chain := get("chain")
+	if chain == "" {
+		chain = get("retailer_chain")
+	}
+	search := get("q")
+	if search == "" {
+		search = get("search")
+	}
+	f := bigquery.CPFRFilter{
+		RetailerChain: chain,
+		Sector:        get("sector"),
+		RegionCode:    get("region"),
+		Brand:         get("brand"),
+		SalesRep:      get("rep"),
+		StockStatus:   get("stock_status"),
+		SearchQuery:   search,
+	}
+	switch y := get("year"); {
+	case y == "" || y == "0":
+	case strings.EqualFold(y, "latest"):
+		f.LatestYear = true
+	default:
+		v, err := strconv.Atoi(y)
+		if err != nil || v < 2000 || v > 2100 {
+			return f, "السنة غير صحيحة"
+		}
+		f.Year = v
+	}
+	switch m := get("month"); {
+	case m == "":
+	case strings.EqualFold(m, "latest"):
+		f.Month = bigquery.CPFRMonthLatest
+	default:
+		v, err := strconv.Atoi(m)
+		if err != nil || v < 0 || v > 12 {
+			return f, "الشهر غير صحيح"
+		}
+		f.Month = v
+	}
+	if v := get("lead_time_days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 60 {
+			return f, "مدة التوريد لازم تكون من 1 لـ 60 يوم"
+		}
+		f.LeadTimeDays = n
+	}
+	if v := get("safety_stock_days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 60 {
+			return f, "أيام مخزون الأمان لازم تكون من 0 لـ 60 يوم"
+		}
+		f.SafetyStockDays = n
+	}
+	switch v := get("po_limit"); {
+	case v == "":
+	case strings.EqualFold(v, "all") || v == "0":
+		f.POLimit = -1
+	default:
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100000 {
+			return f, "عدد صفوف أوامر التوريد غير صحيح"
+		}
+		f.POLimit = n
+	}
+	if st := strings.ToLower(f.StockStatus); st != "" && st != "all" && st != "الكل" {
+		switch st {
+		case "urgent_replenishment", "optimal", "overstock", "no_sales":
+		default:
+			return f, "حالة المخزون غير صحيحة"
+		}
+	}
+	return f, ""
+}
+
+// cpfrFinancialRoles may see cost, margin and rep / manager names on the CPFR page.
+var cpfrFinancialRoles = map[domain.UserRole]bool{
+	domain.RoleSuperAdmin:           true,
+	domain.RoleVendorAdmin:          true,
+	domain.RoleAdmin:                true,
+	domain.RoleNationalSalesManager: true,
+}
+
+// applyCPFRRoleScope pins chain KAMs to their chain and field supervisors to their region, and
+// hides financial detail from roles outside cpfrFinancialRoles. Requests without claims (internal
+// callers) are unscoped.
+func applyCPFRRoleScope(r *http.Request, f *bigquery.CPFRFilter) {
+	claims, ok := middleware.GetUserClaims(r.Context())
+	if !ok || claims == nil {
+		return
+	}
+	if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
+		f.ScopeChain = strings.TrimSpace(claims.AssignedChain)
+		f.RetailerChain = f.ScopeChain
+	}
+	if claims.Role == domain.RoleFieldSupervisor && strings.TrimSpace(claims.AssignedRegion) != "" {
+		f.ScopeRegion = strings.TrimSpace(claims.AssignedRegion)
+		f.RegionCode = f.ScopeRegion
+	}
+	f.HideFinancials = !cpfrFinancialRoles[claims.Role]
 }
 
 // yearMonthRange turns ?year=&month= into an inclusive YYYY-MM-DD range (string-compared dates).
