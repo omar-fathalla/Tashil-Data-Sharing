@@ -52,12 +52,15 @@ class SellActionButtons {
     required VoidCallback? onTap,
     bool expand = false,
   }) {
-    return OutlinedButton.icon(
-      key: const ValueKey('export_excel_button'),
-      style: M3ToolbarButton.style,
-      onPressed: onTap,
-      icon: const Icon(AppIcons.fileDownload),
-      label: const Text('تصدير'),
+    return Tooltip(
+      message: 'تصدير كل الصفوف المفلترة (CSV)',
+      child: OutlinedButton.icon(
+        key: const ValueKey('export_excel_button'),
+        style: M3ToolbarButton.style,
+        onPressed: onTap,
+        icon: const Icon(AppIcons.fileDownload),
+        label: const Text('تصدير'),
+      ),
     );
   }
 

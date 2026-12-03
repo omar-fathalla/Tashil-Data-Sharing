@@ -35,6 +35,7 @@ class ApiEndpoints {
   static String get loadSellInPlan => '$baseUrl/api/v1/ingest/load-sell-in-plan';
   static String get executiveSummary => '$baseUrl/api/v1/analytics/executive-summary';
   static String get records => '$baseUrl/api/v1/analytics/records';
+  static String get recordsExport => '$baseUrl/api/v1/analytics/records/export';
   static String get sellInRecords => '$baseUrl/api/v1/analytics/sell-in-records';
   static String get sellInMonthly => '$baseUrl/api/v1/analytics/sell-in-monthly';
   /// Server-side barcode × month price aggregate for Compare (no raw record paging).

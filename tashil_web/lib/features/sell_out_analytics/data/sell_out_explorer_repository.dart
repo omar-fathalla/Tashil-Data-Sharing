@@ -102,7 +102,7 @@ class SellOutExplorerQuery {
     this.endDate,
     this.year,
     this.month,
-    this.limit = 1000,
+    this.limit = ApiClient.sellOutRecordsPageSize,
     this.matrixChain,
     this.matrixYear,
     required this.compYear,

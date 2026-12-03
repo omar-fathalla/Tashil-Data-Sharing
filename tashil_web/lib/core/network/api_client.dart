@@ -109,6 +109,19 @@ class SellOutSkuSummaryModel {
 }
 
 /// Full-dataset Sell-Out summary metrics returned alongside paginated records
+/// Result of [ApiClient.exportSellOutRecordsCsv].
+class SellOutCsvExport {
+  final String filename;
+  final String csv;
+  final int rowCount;
+
+  const SellOutCsvExport({
+    required this.filename,
+    required this.csv,
+    required this.rowCount,
+  });
+}
+
 class SellOutRecordsSummaryModel {
   final int totalCount;
   final double totalNetRevenue;
@@ -126,6 +139,10 @@ class SellOutRecordsSummaryModel {
   final double topBranchRevenue;
   final List<SellOutSkuSummaryModel> skuSummaries;
 
+  /// Price-list effective date (YYYY-MM-DD, backend `cost_available_from`);
+  /// months before it have no cost, so cost and margin show «—».
+  final String costAvailableFrom;
+
   const SellOutRecordsSummaryModel({
     this.totalCount = 0,
     this.totalNetRevenue = 0.0,
@@ -142,7 +159,10 @@ class SellOutRecordsSummaryModel {
     this.topBranchName = '',
     this.topBranchRevenue = 0.0,
     this.skuSummaries = const [],
+    this.costAvailableFrom = '',
   });
+
+  bool get hasCost => totalFactoryCost > 0;
 
   factory SellOutRecordsSummaryModel.fromJson(Map<String, dynamic> json) {
     final rawSummaries = json['sku_summaries'] as List<dynamic>? ?? const [];
@@ -166,6 +186,7 @@ class SellOutRecordsSummaryModel {
       skuSummaries: rawSummaries
           .map((e) => SellOutSkuSummaryModel.fromJson(e as Map<String, dynamic>))
           .toList(),
+      costAvailableFrom: json['cost_available_from'] as String? ?? '',
     );
   }
 }
@@ -3632,6 +3653,63 @@ class ApiClient {
   /// Stores the full-dataset summary metrics from the latest getRecords() query.
   SellOutRecordsSummaryModel? lastSellOutSummary;
 
+  /// Downloads every Sell-Out row matching the filters as CSV from
+  /// `/analytics/records/export` (not just the loaded page).
+  Future<SellOutCsvExport> exportSellOutRecordsCsv({
+    String? chain,
+    String? storeId,
+    String? category,
+    String? query,
+    String? startDate,
+    String? endDate,
+    int? year,
+    int? month,
+  }) async {
+    final effectiveChain = (currentUser?.role == 'chain_kam' &&
+            currentUser?.assignedChain != null &&
+            currentUser!.assignedChain!.isNotEmpty)
+        ? currentUser!.assignedChain
+        : chain;
+    var start = startDate;
+    var end = endDate;
+    if ((start == null || start.isEmpty) &&
+        (end == null || end.isEmpty) &&
+        year != null &&
+        year > 0) {
+      if (month != null && month > 0 && month <= 12) {
+        start = DateRangeUtils.monthStart(year, month);
+        end = DateRangeUtils.monthEnd(year, month);
+      } else {
+        start = '$year-01-01';
+        end = '$year-12-31';
+      }
+    }
+    final uri = Uri.parse(ApiEndpoints.recordsExport).replace(queryParameters: {
+      if (effectiveChain != null && effectiveChain.isNotEmpty) 'chain': effectiveChain,
+      if (storeId != null && storeId.isNotEmpty) 'store_id': storeId,
+      if (category != null && category.isNotEmpty) 'category': category,
+      if (query != null && query.isNotEmpty) 'q': query,
+      if (start != null && start.isNotEmpty) 'start_date': start,
+      if (end != null && end.isNotEmpty) 'end_date': end,
+    });
+    final resp = await BackendHttp.get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 300));
+    if (resp.statusCode != 200) {
+      throw Exception('HTTP ${resp.statusCode}: ${resp.body}');
+    }
+    final disposition = resp.headers['content-disposition'] ?? '';
+    final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+    final rows = int.tryParse(resp.headers['x-total-count'] ?? '');
+    final decoded = utf8.decode(resp.bodyBytes);
+    // Excel needs the UTF-8 BOM to read Arabic headers.
+    final csv = decoded.startsWith('\uFEFF') ? decoded : '\uFEFF$decoded';
+    return SellOutCsvExport(
+      filename: match?.group(1) ?? 'sell_out_export.csv',
+      csv: csv,
+      rowCount: rows ?? (csv.trimRight().split('\n').length - 1).clamp(0, 1 << 31),
+    );
+  }
+
   /// Queries paginated sell-out transaction records.
   ///
   /// [allowMockRecords] controls whether HTTP failure may return [_mockRecords].
@@ -3734,6 +3812,7 @@ class ApiClient {
           topBranchName: body['top_branch_name'] as String? ?? (list.isNotEmpty ? list.first.storeName : ''),
           topBranchRevenue: (body['top_branch_revenue'] as num?)?.toDouble() ?? 0.0,
           skuSummaries: parsedSkuSummaries,
+          costAvailableFrom: body['cost_available_from'] as String? ?? '',
         );
         return list;
       } else {
