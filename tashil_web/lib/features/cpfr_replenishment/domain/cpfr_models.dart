@@ -1103,7 +1103,8 @@ class CPFRDashboardModel {
       matchedSellOutCases: _d(json['matched_sell_out_cases']),
       matchedSellOutPosValueEgp: _d(json['matched_sell_out_pos_value_egp']),
       matchedSellOutFactoryCostEgp: _d(json['matched_sell_out_factory_cost_egp']),
-      matchedSellOutFactoryCostExclVatEgp: _d(json['matched_sell_out_factory_cost_excl_vat_egp']),
+      matchedSellOutFactoryCostExclVatEgp:
+          _dn(json['matched_sell_out_factory_cost_excl_vat_egp']) ?? _d(json['matched_sell_out_factory_cost_egp']),
       matchedRemainingCases: _d(json['matched_remaining_cases']),
       matchedRemainingFactoryValueEgp: _d(json['matched_remaining_factory_value_egp']),
       matchedSellThroughPct: _d(json['matched_sell_through_pct']),
@@ -1115,7 +1116,9 @@ class CPFRDashboardModel {
       missingCostItems: _maps(json['missing_cost_items']).map(MissingCostItemModel.fromJson).toList(),
       matchedYoyUnitsGrowthPct: _d(json['matched_yoy_units_growth_pct']),
       matchedYoyValueGrowthPct: _d(json['matched_yoy_value_growth_pct']),
-      matchedYoyAvailable: _b(json['matched_yoy_available']),
+      // Older payloads without the flag: a non-zero growth means last year existed.
+      matchedYoyAvailable: json['matched_yoy_available'] as bool? ??
+          (_d(json['matched_yoy_value_growth_pct']) != 0 || _d(json['matched_yoy_units_growth_pct']) != 0),
       pendingSellOutMonthsCount: _i(json['pending_sell_out_months_count']),
       pendingSellOutPeriodLabel: _s(json['pending_sell_out_period_label']),
       pendingSellOutCases: _d(json['pending_sell_out_cases']),

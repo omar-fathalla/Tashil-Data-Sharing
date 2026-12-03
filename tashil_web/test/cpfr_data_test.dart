@@ -1,0 +1,209 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/core/utils/excel_export_service.dart';
+import 'package:tashil_web/core/utils/export_columns.dart';
+import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_export.dart';
+import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_models.dart';
+
+import 'support/cpfr_fixtures.dart';
+
+void main() {
+  group('CPFR models', () {
+    test('an empty payload has no fabricated numbers', () {
+      final m = CPFRDashboardModel.fromJson(const {});
+      expect(m.jan2026SellInEgp, 0);
+      expect(m.jan2026SellOutEgp, 0);
+      expect(m.jan2026SellThroughPct, 0);
+      expect(m.salesManagerName, isEmpty);
+      expect(m.sourceFilename, isEmpty);
+      expect(m.summary.sellOutEgp, isNull);
+      expect(m.summary.sellThroughPct, isNull);
+      expect(m.promoAndReturns.overallReturnPct, isNull);
+      expect(m.inventoryAndPoItems, isEmpty);
+      expect(m.estimateNotes, isEmpty);
+    });
+
+    test('undefined rates stay null instead of 0', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      expect(m.brandForecasts.first.achievementRatePct, isNull);
+      expect(m.brandForecasts.last.achievementRatePct, 80.0);
+      expect(m.promoAndReturns.topReturnItems.single.returnRatePct, isNull);
+      expect(m.summary.yoySellOutPct, isNull);
+      expect(m.summary.sellThroughPct, 62.5);
+    });
+
+    test('period, options, scope, counts and estimate flags parse', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson(chainLocked: true, showFinancials: false, rejected: 7));
+      expect(m.year, 2026);
+      expect(m.month, 5);
+      expect(m.availableMonths, [1, 2, 3, 4, 5]);
+      expect(m.chainOptions.map((o) => o.value), ['fathalla', 'beet-elgomla']);
+      expect(m.regionOptions.firstWhere((o) => o.value == 'BRG').label, 'برج العرب');
+      expect(m.scope.chainLocked, isTrue);
+      expect(m.scope.showFinancials, isFalse);
+      expect(m.stockCounts.urgentSkus, 1);
+      expect(m.stockCounts.distinctSkus, 3);
+      expect(m.poTotalItems, 3);
+      expect(m.isEstimated, isTrue);
+      expect(m.rejectedSellOutRows, 7);
+      expect(m.pendingSellOutMonths, [5]);
+      final may = m.monthlyReconciliation.last;
+      expect(may.closingKnown, isFalse);
+      expect(may.sellThroughDefined, isFalse);
+      final item = m.inventoryAndPoItems.first;
+      expect(item.regionLabel, 'الإسكندرية');
+      expect(item.doiDefined, isTrue);
+      expect(item.estimated, isTrue);
+    });
+  });
+
+  group('CPFR search folding', () {
+    test('folds hamza, taa marbuta, alef maqsura, tatweel and case', () {
+      expect(cpfrFold('إسفنـجة  مطبخ'), 'اسفنجه مطبخ');
+      expect(cpfrFold('مصطفى'), 'مصطفي');
+      expect(cpfrFold('FEBA'), 'feba');
+    });
+
+    test('matches code, name, brand and rep; every word must match', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      final items = m.inventoryAndPoItems;
+      List<String> hits(String q) => items.where((i) => cpfrItemMatches(i, q)).map((i) => i.itemCode).toList();
+      expect(hits('اسفنجه'), ['FG002']);
+      expect(hits('fg001'), ['FG001']);
+      expect(hits('ديفا'), ['FG002']);
+      expect(hits('أحمد'), ['FG002']);
+      expect(hits('سائل ليمون'), ['FG001']);
+      expect(hits('سائل ديفا'), isEmpty);
+      expect(hits(''), hasLength(3));
+    });
+  });
+
+  group('CPFR CSV', () {
+    test('formula-like text cells are neutralised; numbers stay numbers', () {
+      expect(cpfrCsvCell('=SUM(A1)'), "'=SUM(A1)");
+      expect(cpfrCsvCell('+20'), "'+20");
+      expect(cpfrCsvCell('-x'), "'-x");
+      expect(cpfrCsvCell('@cmd'), "'@cmd");
+      expect(cpfrCsvCell(-12.5), -12.5);
+      expect(cpfrCsvCell('سائل'), 'سائل');
+      expect(cpfrCsvCell(null), '');
+    });
+
+    test('filename carries the section, period and export date', () {
+      final now = DateTime(2026, 12, 3);
+      expect(cpfrCsvFilename('أمر_الشراء', 2026, 5, now), 'cpfr_أمر_الشراء_2026_05_2026-12-03.csv');
+      expect(cpfrCsvFilename('العلامات', 2026, 0, now), 'cpfr_العلامات_2026_2026-12-03.csv');
+      expect(cpfrCsvFilename('a/b c', 0, 0, now), 'cpfr_a_b_c_all_2026-12-03.csv');
+    });
+
+    test('monthly rows leave unknown numbers empty and keep one value per column', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      final rows = cpfrMonthlyCsvRows(m.monthlyReconciliation, showFinancials: true);
+      expect(rows, hasLength(5));
+      expect(rows.first, hasLength(ExportColumns.cpfrMonthly.length));
+      final may = rows.last;
+      expect(may[1], 'مايو');
+      expect(may[2], 100005.0);
+      expect(may[4], '');
+      expect(may[6], '');
+      expect(may[7], '');
+      expect(may[11], 'بانتظار مبيعات الكاشير');
+    });
+
+    test('PO rows hide money-at-cost and reps for roles without financials', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      final open = cpfrPoCsvRows(m.inventoryAndPoItems, showFinancials: true);
+      final hidden = cpfrPoCsvRows(m.inventoryAndPoItems, showFinancials: false);
+      expect(open.first, hasLength(ExportColumns.cpfrReplenishment.length));
+      expect(open.first[5], 'مندوب تجريبي');
+      expect(hidden.first[5], '');
+      expect(hidden.first[9], '');
+      expect(open.first[13], 30);
+      expect(open.first[15], 'تقديري');
+    });
+
+    test('return rows guard a formula item name and leave an undefined rate empty', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      final rows = cpfrReturnCsvRows(m.promoAndReturns.topReturnItems);
+      expect(rows.single.first, "'=HYPERLINK(\"x\")");
+      expect(rows.single.last, '');
+      final csv = ExcelExportService.generateCsv(headers: ExportColumns.cpfrReturns, rows: rows);
+      expect(csv, contains('"\'=HYPERLINK(""x"")"'));
+    });
+  });
+
+  group('ApiClient.fetchCPFRDashboard', () {
+    test('sends the latest period, all PO rows and the filters', () async {
+      Uri? seen;
+      final client = MockClient((req) async {
+        seen = req.url;
+        return http.Response(jsonEncode(cpfrPayloadJson()), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      });
+      final m = await http.runWithClient(
+        () => ApiClient(tenantId: 'tenant-adeco').fetchCPFRDashboard(
+          chain: 'fathalla',
+          region: 'BRG',
+          stockStatus: 'no_sales',
+          latestPeriod: true,
+          poLimit: -1,
+          leadTimeDays: 7,
+          safetyStockDays: 3,
+        ),
+        () => client,
+      );
+      expect(m.year, 2026);
+      final q = seen!.queryParameters;
+      expect(seen!.path, endsWith('/api/v1/analytics/cpfr'));
+      expect(q['year'], 'latest');
+      expect(q['month'], 'latest');
+      expect(q['po_limit'], 'all');
+      expect(q['chain'], 'fathalla');
+      expect(q['region'], 'BRG');
+      expect(q['stock_status'], 'no_sales');
+      expect(q['lead_time_days'], '7');
+      expect(q['safety_stock_days'], '3');
+      expect(q.containsKey('sector'), isFalse);
+    });
+
+    test('an explicit year with month 0 asks for the whole year', () async {
+      Uri? seen;
+      final client = MockClient((req) async {
+        seen = req.url;
+        return http.Response(jsonEncode(cpfrPayloadJson(month: 0)), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      });
+      await http.runWithClient(
+        () => ApiClient(tenantId: 'tenant-adeco').fetchCPFRDashboard(year: 2025, month: 0, latestPeriod: true),
+        () => client,
+      );
+      expect(seen!.queryParameters['year'], '2025');
+      expect(seen!.queryParameters['month'], '0');
+    });
+
+    test('a server error surfaces its Arabic message; there is no local fallback', () async {
+      final client = MockClient((req) async => http.Response(
+            jsonEncode({'error': 'السنة لازم تكون رقم بين 2000 و2100 أو latest'}),
+            400,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ));
+      await expectLater(
+        http.runWithClient(() => ApiClient(tenantId: 'tenant-adeco').fetchCPFRDashboard(), () => client),
+        throwsA(isA<ServerConnectionException>()
+            .having((e) => e.message, 'message', 'السنة لازم تكون رقم بين 2000 و2100 أو latest')),
+      );
+    });
+
+    test('a network failure throws instead of returning fabricated data', () async {
+      final client = MockClient((req) async => throw http.ClientException('offline'));
+      await expectLater(
+        http.runWithClient(() => ApiClient(tenantId: 'tenant-adeco').fetchCPFRDashboard(), () => client),
+        throwsA(isA<ServerConnectionException>()),
+      );
+    });
+  });
+}

@@ -1,295 +1,367 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/data/result.dart';
+import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/features/cpfr_replenishment/data/cpfr_repository.dart';
 import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_models.dart';
 
-import '../cpfr_dashboard_refinements_test.dart' show MockCPFRApiClient;
-
-/// Made-up CPFR fixture with long Arabic names for layout tests and shots.
-/// Numbers and names are fictional — never production data.
-const kCpfrLongSkuName =
-    'منظف أرضيات تجريبي برائحة اللافندر عبوة اقتصادية كبيرة الحجم مع غطاء محكم';
+/// Made-up CPFR fixture shaped like GET /api/v1/analytics/cpfr, with long Arabic names for
+/// layout tests. Numbers and names are fictional — never production data.
+const kCpfrLongSkuName = 'منظف أرضيات تجريبي برائحة اللافندر عبوة اقتصادية كبيرة الحجم مع غطاء محكم';
 
 const kCpfrLongBrand = 'علامة تجارية تجريبية للعناية المنزلية المتخصصة';
 
-const kCpfrLongRep =
-    'مندوب المبيعات التجريبي لمنطقة القاهرة الكبرى والإسكندرية';
+const kCpfrLongRep = 'مندوب المبيعات التجريبي لمنطقة القاهرة الكبرى والإسكندرية';
 
-const kCpfrLongGovernorate = 'القاهرة الكبرى والمنطقة المحيطة';
-
-Map<String, dynamic> cpfrRichDashboardJson({String chain = 'all'}) => {
-      'tenant_id': 'tenant-adeco',
-      'retailer_chain': chain,
-      'source_filename': 'CPFR_Demo_Fixture.xlsx',
-      'total_records': 48,
-      'active_skus_count': 12,
-      'active_reps_count': 3,
-      'sales_manager_name': 'مدير مبيعات تجريبي',
-      'ka_officer_name': 'مسؤول حسابات تجريبي',
-      'jan_2026_sell_in_egp': 128400000.0,
-      'jan_2026_sell_out_egp': 121700000.0,
-      'jan_2026_gap_egp': 11200000.0,
-      'jan_2026_sell_through_pct': 78.4,
-      'ytd_2026_sell_in_egp': 1250000.0,
-      'ytd_2026_sell_in_cases': 4200.0,
-      'ytd_2026_weight_tons': 48.5,
-      'ytd_2026_expected_egp': 1310000.0,
-      'oct_w1w2_actual_egp': 210000.0,
-      'oct_w1w2_actual_cases': 640.0,
-      'oct_projected_month_end_egp': 420000.0,
-      'oct_projected_cases': 1280.0,
-      'total_estimated_stock_cases': 860.0,
-      'total_estimated_stock_egp': 245000.0,
-      'total_suggested_po_cases': 310,
-      'total_suggested_po_egp': 88000.0,
-      'total_suggested_po_tons': 6.2,
-      'urgent_replenishment_count': 2,
-      'overstock_alert_count': 1,
-      'lead_time_days': 4,
-      'safety_stock_days': 7,
-      // Matched-period linkage KPIs (Sell-In symmetry).
-      'matched_sell_out_pos_value_egp': 980000.0,
-      'matched_sell_out_value_with_cost_egp': 720000.0,
-      'matched_chain_gross_margin_egp': 260000.0,
-      'matched_chain_gross_margin_pct': 26.5,
-      'matched_yoy_available': true,
-      'matched_yoy_value_growth_pct': 12.5,
-      'matched_yoy_units_growth_pct': 8.2,
-      'monthly_reconciliation': [
-        for (final m in [
-          [
-            1,
-            'January Extended Reconciled Period Across All Retail Chains',
-            'يناير / كانون الثاني للفترة التجريبية الممتدة عبر كل السلاسل',
-            'مغلق (Full Month)',
-            91.8,
-            true,
-          ],
-          [
-            2,
-            'February',
-            'فبراير',
-            'مفتوح (Partial Month — حتى يوم 13)',
-            74.2,
-            true,
-          ],
-        ])
-          {
-            'year': 2026,
-            'month_num': m[0],
-            'month_en': m[1],
-            'month_ar': m[2],
-            'period_status': m[3],
-            'has_actual_sell_out': m[5],
-            'active_skus_count': 12,
-            'opening_stock_cases': 400,
-            'sell_in_cases': 2100.5,
-            'sell_in_value_egp': 625000.0,
-            'sell_out_value_egp': 490000.0,
-            'monthly_net_value_egp': 135000.0,
-            'closing_stock_value_egp': 180000.0,
-            'closing_stock_cases': 430,
-            'sell_through_rate_pct': m[4],
-            'weight_tons': 24.2,
-            'expected_value_egp': 655000.0,
-          },
-      ],
-      'inventory_and_po_items': [
-        {
-          'item_code': 'T-100',
-          'barcode': '000000000001',
-          'sku_name': kCpfrLongSkuName,
-          'brand': kCpfrLongBrand,
-          'sector': 'MT',
-          'governorate': kCpfrLongGovernorate,
-          'region_code': 'CIR',
-          'sales_rep': kCpfrLongRep,
-          'sell_in_cases': 120.0,
-          'sell_out_est_cases': 95.0,
-          'estimated_stock_cases': 25.0,
-          'daily_run_rate_cases': 3.2,
-          'days_of_inventory': 7.8,
-          'stock_status': 'urgent_replenishment',
-          'stock_status_ar': 'خطر نفاد عاجل (يحتاج توريد فوري)',
-          'suggested_po_cases': 40,
-          'suggested_po_value_egp': 11500.0,
-          'suggested_po_tons': 0.8,
-        },
-        {
-          'item_code': 'T-101',
-          'barcode': '000000000002',
-          'sku_name': 'صنف تجريبي قصير',
-          'brand': 'Test',
-          'sector': 'CC',
-          'governorate': 'الإسكندرية',
-          'region_code': 'ALX',
-          'sales_rep': 'مندوب تجريبي',
-          'sell_in_cases': 80.0,
-          'sell_out_est_cases': 20.0,
-          'estimated_stock_cases': 60.0,
-          'daily_run_rate_cases': 0.6,
-          'days_of_inventory': 100.0,
-          'stock_status': 'overstock',
-          'stock_status_ar': 'تكدس مخزني (تغطية تتجاوز 28 يوماً)',
-          'suggested_po_cases': 0,
-          'suggested_po_value_egp': 0.0,
-          'suggested_po_tons': 0.0,
-        },
-      ],
-      'brand_forecasts': [
-        {
-          'sector': 'MT',
-          'sector_name_ar': 'المنظفات والعناية المنزلية',
-          'brand': kCpfrLongBrand,
-          'active_skus_count': 8,
-          'actual_cases': 2100.0,
-          'actual_value_egp': 980000.0,
-          'expected_cases': 2400.0,
-          'expected_value_egp': 1120000.0,
-          'weight_tons': 36.4,
-          'share_of_total_pct': 72.5,
-        },
-        {
-          'sector': 'CC',
-          'brand': 'علامة قصيرة',
-          'active_skus_count': 4,
-          'actual_cases': 640.0,
-          'actual_value_egp': 270000.0,
-          'expected_cases': 700.0,
-          'expected_value_egp': 290000.0,
-          'weight_tons': 12.1,
-          'share_of_total_pct': 27.5,
-        },
-      ],
-      'region_performances': [
-        {
-          'region_code': 'CIR',
-          'governorate': kCpfrLongGovernorate,
-          'actual_cases': 1500.0,
-          'actual_value_egp': 620000.0,
-          'weight_tons': 22.0,
-          'share_pct': 50.0,
-        },
-        {
-          'region_code': 'ALX',
-          'governorate': 'الإسكندرية',
-          'actual_cases': 900.0,
-          'actual_value_egp': 360000.0,
-          'weight_tons': 14.0,
-          'share_pct': 29.0,
-        },
-        {
-          'region_code': 'TNT',
-          'governorate': 'الغربية',
-          'actual_cases': 640.0,
-          'actual_value_egp': 260000.0,
-          'weight_tons': 8.5,
-          'share_pct': 21.0,
-        },
-      ],
-      'sales_rep_scorecards': [
-        {
-          'sales_rep': kCpfrLongRep,
-          'governorate': kCpfrLongGovernorate,
-          'region_code': 'CIR',
-          'active_skus_count': 8,
-          'actual_cases': 1500.0,
-          'actual_value_egp': 620000.0,
-          'expected_value_egp': 680000.0,
-          'weight_tons': 22.05,
-          'promo_share_pct': 11.3,
-          'return_rate_pct': 6.4,
-        },
-        {
-          'sales_rep': 'مندوب تجريبي قصير',
-          'governorate': 'الإسكندرية',
-          'region_code': 'ALX',
-          'active_skus_count': 4,
-          'actual_cases': 900.0,
-          'actual_value_egp': 360000.0,
-          'expected_value_egp': 390000.0,
-          'weight_tons': 14.0,
-          'promo_share_pct': 4.0,
-          'return_rate_pct': 1.2,
-        },
-      ],
-      'promo_and_returns': {
-        'regular_records_count': 40,
-        'promo_records_count': 6,
-        'return_records_count': 3,
-        'regular_cases': 3800.0,
-        'promo_cases': 400.0,
-        'total_return_cases': 18.5,
-        'regular_value_egp': 1100000.0,
-        'promo_value_egp': 150000.0,
-        'total_return_value_egp': 9200.0,
-        'regular_tons': 42.0,
-        'promo_tons': 6.5,
-        'total_return_tons': 0.4,
-        'promo_share_pct': 12.0,
-        'promo_value_share_pct': 12.0,
-        'return_rate_pct': 0.74,
-        'overall_return_pct': 0.74,
-        'top_return_items': [
-          {
-            'item_name': kCpfrLongSkuName,
-            'brand': kCpfrLongBrand,
-            'sector': 'MT',
-            'governorate': kCpfrLongGovernorate,
-            'region_code': 'CIR',
-            'sales_rep': kCpfrLongRep,
-            'return_cases': 12.25,
-            'return_value_egp': 6100.0,
-            'return_rate_pct': 8.4,
-          },
-        ],
-      },
+Map<String, dynamic> cpfrItemJson({
+  required String code,
+  required String name,
+  String brand = 'فيبا (Feba)',
+  String region = 'ALX',
+  String regionLabel = 'الإسكندرية',
+  String status = 'optimal',
+  String statusAr = 'رصيد آمن',
+  double stock = 40,
+  double adr = 2,
+  double doi = 20,
+  int po = 0,
+  double poEgp = 0,
+  bool estimated = true,
+  String rep = 'مندوب تجريبي',
+}) =>
+    {
+      'item_code': code,
+      'barcode': '622$code',
+      'sku_name': name,
+      'brand': brand,
+      'sector': 'MT',
+      'sector_label': 'المنظفات والعناية المنزلية',
+      'region_code': region,
+      'region_label': regionLabel,
+      'governorate': regionLabel,
+      'sales_rep': rep,
+      'product_key': code,
+      'sell_in_cases': 120.0,
+      'matched_sell_in_cases': 100.0,
+      'sell_out_est_cases': 60.0,
+      'return_cases': 2.0,
+      'estimated_stock_cases': stock,
+      'estimated_stock_value_egp': stock * 300,
+      'daily_run_rate_cases': adr,
+      'days_of_inventory': doi,
+      'doi_defined': adr > 0,
+      'sell_through_pct': 60.0,
+      'sell_through_defined': true,
+      'stock_status': status,
+      'stock_status_ar': statusAr,
+      'suggested_po_cases': po,
+      'suggested_po_value_egp': poEgp,
+      'suggested_po_gross_incl_vat_egp': poEgp * 1.14,
+      'oversold': stock < 0,
+      'estimated': estimated,
+      'estimate_reason': estimated ? 'مبيعات الكاشير متوزعة على المناطق حسب نصيبها من التوريد.' : '',
     };
 
-class RichCPFRApiClient extends MockCPFRApiClient {
-  @override
-  Future<CPFRDashboardModel> fetchCPFRDashboard({
-    String chain = 'all',
-    String sector = 'all',
-    String region = 'all',
-    String brand = 'all',
-    String rep = 'all',
-    String stockStatus = 'all',
-    int leadTimeDays = 4,
-    int safetyStockDays = 7,
-    int? year,
-    bool allowLocalFallback = true,
-  }) async =>
-      CPFRDashboardModel.fromJson(cpfrRichDashboardJson(chain: chain));
-}
+Map<String, dynamic> cpfrMonthJson(int month, {bool matched = true, bool estimated = false}) => {
+      'year': 2026,
+      'month_num': month,
+      'month_ar': '',
+      'has_actual_sell_out': matched,
+      'sell_in_value_egp': 100000.0 + month,
+      'sell_in_gross_egp': 110000.0,
+      'sell_in_returns_egp': 10000.0,
+      'sell_in_cases': 400.0,
+      'sell_out_value_egp': matched ? 80000.0 : 0.0,
+      'sell_out_est_cases': matched ? 300.0 : 0.0,
+      'sell_through_rate_pct': matched ? 75.0 - month : 0.0,
+      'sell_through_defined': matched,
+      'opening_stock_cases': 50.0,
+      'closing_stock_cases': matched ? 150.0 : 0.0,
+      'closing_stock_value_egp': matched ? 45000.0 : 0.0,
+      'closing_known': matched,
+      'chain_gross_margin_egp': matched ? 12000.0 : 0.0,
+      'chain_gross_margin_pct': matched ? 15.0 : 0.0,
+      'yoy_defined': false,
+      'stock_health_status': matched ? 'balanced' : 'awaiting_sell_out',
+      'stock_health_label_ar': matched ? 'تصريف متوازن' : 'بانتظار مبيعات الكاشير',
+      'estimated': estimated,
+    };
 
-/// Empty matched/forecast period: YoY, margin, W1+W2 and EXP must show «—».
-Map<String, dynamic> cpfrMissingDashDashboardJson() {
-  final base = cpfrRichDashboardJson();
+/// One payload for [year]/[month]; [items] defaults to three rows incl. a long-name row.
+Map<String, dynamic> cpfrPayloadJson({
+  int year = 2026,
+  int month = 5,
+  String chain = '',
+  String region = '',
+  String stockStatus = '',
+  bool showFinancials = true,
+  bool chainLocked = false,
+  bool regionLocked = false,
+  bool estimated = true,
+  bool dataReady = true,
+  List<Map<String, dynamic>>? items,
+  int rejected = 0,
+}) {
+  final rows = items ??
+      [
+        cpfrItemJson(
+            code: 'FG001',
+            name: 'سائل فيبا ليمون غسيل أطباق 1 لتر',
+            status: 'urgent_replenishment',
+            statusAr: 'نفاد قريب',
+            stock: 4,
+            adr: 3,
+            doi: 1.3,
+            po: 30,
+            poEgp: 9000),
+        cpfrItemJson(
+            code: 'FG002',
+            name: 'إسفنجة مطبخ',
+            brand: 'ديفا (Diva)',
+            region: 'BRG',
+            regionLabel: 'برج العرب',
+            stock: 60,
+            rep: 'أحمد سمير'),
+        cpfrItemJson(
+            code: 'FG003',
+            name: kCpfrLongSkuName,
+            brand: kCpfrLongBrand,
+            region: 'LXR',
+            regionLabel: 'الأقصر',
+            status: 'overstock',
+            statusAr: 'تكدس',
+            stock: 300,
+            adr: 1,
+            doi: 300,
+            rep: kCpfrLongRep),
+      ];
   return {
-    ...base,
-    'matched_sell_out_pos_value_egp': 0.0,
-    'matched_sell_out_value_with_cost_egp': 0.0,
-    'matched_chain_gross_margin_egp': 0.0,
-    'matched_chain_gross_margin_pct': 0.0,
-    'matched_yoy_available': false,
-    'matched_yoy_value_growth_pct': 0.0,
-    'matched_yoy_units_growth_pct': 0.0,
-    'oct_w1w2_actual_egp': 0.0,
-    'oct_w1w2_actual_cases': 0.0,
-    'oct_projected_month_end_egp': 0.0,
-    'oct_projected_cases': 0.0,
-    'promo_and_returns': {
-      ...(base['promo_and_returns'] as Map<String, dynamic>),
-      'promo_records_count': 0,
-      'promo_value_egp': 0.0,
-      'promo_value_share_pct': 0.0,
-      'return_records_count': 0,
-      'total_return_value_egp': 0.0,
-      'overall_return_pct': 0.0,
-      'top_return_items': const <Map<String, dynamic>>[],
+    'tenant_id': 'tenant-adeco',
+    'retailer_chain': chain,
+    'source_filename': 'cpfr_fixture.xlsx',
+    'data_ready': dataReady,
+    'year': year,
+    'month': month,
+    'period_label': month > 0 ? 'مايو $year' : 'سنة $year',
+    'available_years': [2025, 2026],
+    'available_months': [1, 2, 3, 4, 5],
+    'chain_options': [
+      {'value': 'fathalla', 'label': 'أسواق فتح الله (Fathalla Market)'},
+      {'value': 'beet-elgomla', 'label': 'بيت الجملة'},
+    ],
+    'region_options': [
+      {'value': 'ALX', 'label': 'الإسكندرية'},
+      {'value': 'BRG', 'label': 'برج العرب'},
+      {'value': 'LXR', 'label': 'الأقصر'},
+    ],
+    'sector_options': [
+      {'value': 'MT', 'label': 'المنظفات والعناية المنزلية'},
+      {'value': 'CC', 'label': 'العناية بالسيارات'},
+    ],
+    'applied_filters': {
+      'chain': chain,
+      'sector': '',
+      'region': region,
+      'stock_status': stockStatus,
+      'year': year,
+      'month': month,
+      'lead_time_days': 4,
+      'safety_stock_days': 7,
     },
+    'scope': {
+      'chain_locked': chainLocked,
+      'region_locked': regionLocked,
+      'chain': chainLocked ? 'fathalla' : '',
+      'region': regionLocked ? 'ALX' : '',
+      'show_financials': showFinancials,
+    },
+    'summary': {
+      'sell_in_net_egp': 500000.0,
+      'sell_in_gross_egp': 550000.0,
+      'sell_in_returns_egp': 50000.0,
+      'sell_in_cases': 2000.0,
+      'sell_out_egp': 400000.0,
+      'sell_out_cases': 1500.0,
+      'sell_through_pct': 62.5,
+      'closing_stock_cases': 364.0,
+      'closing_stock_egp': showFinancials ? 109200.0 : null,
+      'closing_month': 4,
+      'chain_margin_egp': showFinancials ? 60000.0 : null,
+      'chain_margin_pct': showFinancials ? 15.0 : null,
+      'return_rate_pct': 9.09,
+      'yoy_sell_out_pct': null,
+      'matched_months': 4,
+      'pending_months': 1,
+      'active_skus': 3,
+      'mt_net_egp': 500000.0,
+      'cc_net_egp': 0.0,
+      'estimated': estimated,
+    },
+    'forecast': {
+      'year': year,
+      'month': month == 0 ? 5 : month,
+      'period_label': 'مايو $year',
+      'partial': false,
+      'basis': 'actual',
+      'basis_label': 'الشهر خلص: المتوقع = الفعلي',
+      'actual_egp': 100005.0,
+      'actual_cases': 400.0,
+      'projected_egp': 100005.0,
+      'projected_cases': 400.0,
+    },
+    'stock_counts': {
+      'rows': 3,
+      'urgent': 1,
+      'optimal': 1,
+      'overstock': 1,
+      'no_sales': 0,
+      'urgent_skus': 1,
+      'distinct_skus': 3,
+      'overstock_doi_days': 30,
+    },
+    'total_estimated_stock_cases': 364.0,
+    'total_estimated_stock_egp': 109200.0,
+    'total_suggested_po_cases': 30,
+    'total_suggested_po_egp': 9000.0,
+    'lead_time_days': 4,
+    'safety_stock_days': 7,
+    'monthly_reconciliation': [
+      for (var m = 1; m <= 4; m++) cpfrMonthJson(m),
+      cpfrMonthJson(5, matched: false),
+    ],
+    'inventory_and_po_items': rows,
+    'po_total_items': rows.length,
+    'brand_forecasts': [
+      {
+        'sector': 'MT',
+        'sector_name_ar': 'المنظفات والعناية المنزلية',
+        'brand': 'فيبا (Feba)',
+        'active_skus_count': 2,
+        'actual_value_egp': 300000.0,
+        'actual_cases': 1200.0,
+        'expected_value_egp': 0.0,
+        'achievement_rate_pct': null,
+        'share_of_total_pct': 60.0,
+      },
+      {
+        'sector': 'MT',
+        'sector_name_ar': 'المنظفات والعناية المنزلية',
+        'brand': kCpfrLongBrand,
+        'active_skus_count': 1,
+        'actual_value_egp': 200000.0,
+        'actual_cases': 800.0,
+        'expected_value_egp': 250000.0,
+        'achievement_rate_pct': 80.0,
+        'share_of_total_pct': 40.0,
+      },
+    ],
+    'region_performances': [
+      {'region_code': 'ALX', 'region_label': 'الإسكندرية', 'actual_value_egp': 300000.0, 'share_pct': 60.0},
+      {'region_code': 'BRG', 'region_label': 'برج العرب', 'actual_value_egp': 150000.0, 'share_pct': 30.0},
+      {'region_code': 'LXR', 'region_label': 'الأقصر', 'actual_value_egp': 50000.0, 'share_pct': 10.0},
+    ],
+    'sales_rep_scorecards': showFinancials
+        ? [
+            {
+              'sales_rep': kCpfrLongRep,
+              'region_code': 'ALX',
+              'region_label': 'الإسكندرية',
+              'served_branches_count': 3,
+              'actual_value_egp': 500000.0,
+              'gross_value_egp': 550000.0,
+              'return_value_egp': 50000.0,
+              'return_rate_pct': 9.09,
+            },
+          ]
+        : const <Map<String, dynamic>>[],
+    'promo_and_returns': {
+      'promo_value_egp': 20000.0,
+      'promo_value_share_pct': 4.0,
+      'total_return_value_egp': 50000.0,
+      'total_return_cases': 200.0,
+      'overall_return_pct': 9.09,
+      'gross_sales_value_egp': 550000.0,
+      'top_return_items': [
+        {
+          'item_name': '=HYPERLINK("x")',
+          'brand': 'فيبا (Feba)',
+          'region_code': 'ALX',
+          'region_label': 'الإسكندرية',
+          'product_key': 'FG001',
+          'return_value_egp': 30000.0,
+          'return_cases': 100.0,
+          'gross_value_egp': 0.0,
+          'return_rate_pct': null,
+        },
+      ],
+    },
+    'missing_cost_items': showFinancials
+        ? [
+            {'item_code': 'X1', 'sku_name': 'صنف من غير تكلفة', 'units_sold': 5, 'sales_value_egp': 750.0},
+          ]
+        : const <Map<String, dynamic>>[],
+    'sell_through_threshold_pct': 75,
+    'is_estimated': estimated,
+    'estimate_notes': estimated ? ['مبيعات الكاشير مش متسجلة بالمنطقة، فمبيعات المنطقة متوزعة حسب نصيبها من التوريد لكل عائلة أصناف.'] : <String>[],
+    'rejected_sell_out_rows': rejected,
+    'pending_sell_out_months': [5],
   };
 }
 
-class MissingDashCPFRApiClient extends MockCPFRApiClient {
+/// Injectable repository: records each query and answers with [respond] (or throws [error]).
+class FakeCpfrRepository implements CpfrRepository {
+  FakeCpfrRepository({this.respond, this.error});
+
+  Map<String, dynamic> Function(CpfrQuery q)? respond;
+  Object? error;
+  final List<CpfrQuery> queries = [];
+  int forceRefreshes = 0;
+
+  /// When set, only the next call waits for it (to deliver a response late).
+  Completer<void>? gate;
+
+  @override
+  Future<Result<CPFRDashboardModel>> load(CpfrQuery q, {bool forceRefresh = false}) async {
+    queries.add(q);
+    if (forceRefresh) forceRefreshes++;
+    final g = gate;
+    gate = null;
+    if (g != null) await g.future;
+    final e = error;
+    if (e != null) return Failure(AppError.from(e));
+    final json = (respond ??
+        (q) => cpfrPayloadJson(
+              year: q.year ?? 2026,
+              month: q.month ?? 5,
+              chain: q.chain ?? '',
+              region: q.region ?? '',
+              stockStatus: q.stockStatus ?? '',
+            ))(q);
+    return Success(CPFRDashboardModel.fromJson(json));
+  }
+}
+
+/// ApiClient stand-in for screens that only need a tenant and no signed-in user.
+class MockCPFRApiClient extends Fake implements ApiClient {
+  MockCPFRApiClient({this.role});
+
+  final String? role;
+
+  @override
+  String get tenantId => 'tenant-adeco';
+
+  @override
+  TenantUserModel? get currentUser => role == null
+      ? null
+      : TenantUserModel(
+          userId: 'u1',
+          tenantId: 'tenant-adeco',
+          email: 'u@test',
+          fullName: 'مستخدم',
+          role: role!,
+        );
+
   @override
   Future<CPFRDashboardModel> fetchCPFRDashboard({
     String chain = 'all',
@@ -298,10 +370,12 @@ class MissingDashCPFRApiClient extends MockCPFRApiClient {
     String brand = 'all',
     String rep = 'all',
     String stockStatus = 'all',
+    int? year,
+    int? month,
+    bool latestPeriod = false,
+    int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
-    int? year,
-    bool allowLocalFallback = true,
   }) async =>
-      CPFRDashboardModel.fromJson(cpfrMissingDashDashboardJson());
+      CPFRDashboardModel.fromJson(cpfrPayloadJson(year: year ?? 2026, month: month ?? 5));
 }

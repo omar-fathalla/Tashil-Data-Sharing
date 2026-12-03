@@ -41,6 +41,15 @@ extension _CpfrSections on _CPFRDashboardScreenState {
 
   DataCell _dash() => TashilTableCells.number(cpfrNoValue);
 
+  /// Long Arabic names wrap (up to 3 lines) instead of widening the table.
+  DataCell _nameCell(String value) {
+    final cell = TashilTableCells.text(value);
+    return DataCell(ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: TashilSizes.navRailExtended),
+      child: cell.child,
+    ));
+  }
+
   DataCell _pctCell(double? pct, {double? warnBelow}) {
     if (pct == null) return _dash();
     if (warnBelow != null && pct < warnBelow) {
@@ -475,8 +484,8 @@ extension _CpfrSections on _CPFRDashboardScreenState {
                 key: ValueKey('cpfr_po_${it.productKey}_${it.regionCode}'),
                 onSelectChanged: (_) => _openItem(it),
                 cells: [
-                  TashilTableCells.text(it.skuName.isEmpty ? it.itemCode : it.skuName),
-                  TashilTableCells.text(it.brand),
+                  _nameCell(it.skuName.isEmpty ? it.itemCode : it.skuName),
+                  _nameCell(it.brand),
                   TashilTableCells.text(it.regionLabel.isNotEmpty ? it.regionLabel : it.regionCode),
                   it.oversold
                       ? TashilTableCells.status(cpfrQtyText(it.estimatedStockCases), tone: TashilStatusTone.error)
@@ -628,7 +637,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
                 key: ValueKey('cpfr_brand_${b.sector}_${b.brand}'),
                 onSelectChanged: (_) => _openBrand(b),
                 cells: [
-                  TashilTableCells.text(b.brand),
+                  _nameCell(b.brand),
                   TashilTableCells.text(b.sectorNameAr.isNotEmpty ? b.sectorNameAr : b.sector),
                   TashilTableCells.number(cpfrIntText(b.activeSkusCount)),
                   TashilTableCells.money(b.actualValueEgp),
@@ -858,7 +867,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           key: ValueKey('cpfr_rep_${r.salesRep}'),
           onSelectChanged: (_) => _openRep(r),
           cells: [
-            TashilTableCells.text(r.salesRep),
+            _nameCell(r.salesRep),
             TashilTableCells.text(r.regionLabel.isNotEmpty ? r.regionLabel : r.regionCode),
             TashilTableCells.number(cpfrIntText(r.servedBranchesCount)),
             TashilTableCells.money(r.actualValueEgp),
@@ -915,8 +924,8 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           key: ValueKey('cpfr_return_${r.productKey}_${r.regionCode}'),
           onSelectChanged: (_) => _openReturn(r),
           cells: [
-            TashilTableCells.text(r.itemName),
-            TashilTableCells.text(r.brand),
+            _nameCell(r.itemName),
+            _nameCell(r.brand),
             TashilTableCells.text(r.regionLabel.isNotEmpty ? r.regionLabel : r.regionCode),
             TashilTableCells.money(r.returnValueEgp),
             TashilTableCells.number(cpfrQtyText(r.returnCases)),

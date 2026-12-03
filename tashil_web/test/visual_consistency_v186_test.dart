@@ -8,9 +8,9 @@ import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_button.dart';
 import 'package:tashil_web/core/widgets/m3_equal_height_grid.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
 import 'package:tashil_web/features/cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart';
+import 'package:tashil_web/features/cpfr_replenishment/presentation/widgets/cpfr_kpi_card.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/screens/upload_portal_screen.dart';
 import 'package:tashil_web/features/data_quality/presentation/screens/data_quality_screen.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/screens/executive_screen.dart';
@@ -33,13 +33,18 @@ import 'support/real_fonts.dart';
 const _kContent880 = 880.0;
 
 const _cpfrKpiKeys = [
-  'kpi_card_Sell-In',
-  'kpi_card_Sell-Out',
-  'kpi_card_Sell-Through Rate',
-  'kpi_card_Inventory Gap',
-  'kpi_card_Chain Margin',
-  'kpi_card_Sell-Out Growth YoY',
+  'cpfr_kpi_sell_in',
+  'cpfr_kpi_sell_out',
+  'cpfr_kpi_sell_through',
+  'cpfr_kpi_closing',
+  'cpfr_kpi_margin',
+  'cpfr_kpi_return_rate',
+  'cpfr_kpi_yoy',
+  'cpfr_kpi_active_skus',
 ];
+
+CPFRDashboardScreen _cpfrScreen() =>
+    CPFRDashboardScreen(apiClient: MockCPFRApiClient(), repository: FakeCpfrRepository());
 
 /// Sidebar English labels (desktop_sidebar.dart) → expected screen type.
 final _sidebarDestinations = <({String label, Type screen})>[
@@ -116,11 +121,11 @@ void main() {
   });
 
   testWidgets(
-      'CPFR reconciliation KPIs: all 6 cards equal width at 880 content',
+      'CPFR reconciliation KPIs: all 8 cards equal width at 880 content',
       (tester) async {
     await _pumpPage(
       tester,
-      CPFRDashboardScreen(apiClient: RichCPFRApiClient()),
+      _cpfrScreen(),
       width: _kContent880,
     );
     expect(tester.takeException(), isNull);
@@ -139,9 +144,9 @@ void main() {
         reason: '${_cpfrKpiKeys[i]} width ${widths[i]} vs $first',
       );
     }
-    // 3 columns at 880 → card width well under half the content.
+    // 2 columns at 880 → each card under half the content.
     expect(first, lessThan(_kContent880 / 2));
-    expect(find.byType(M3SummaryKpiCard), findsWidgets);
+    expect(find.byType(CpfrKpiCard), findsNWidgets(_cpfrKpiKeys.length));
   });
 
   testWidgets('Pricing & CPFR Arabic headlines stay one line at 880 content',
@@ -162,11 +167,10 @@ void main() {
 
     await _pumpPage(
       tester,
-      CPFRDashboardScreen(apiClient: RichCPFRApiClient()),
+      _cpfrScreen(),
       width: _kContent880,
     );
-    expect(_titleOneLine(tester, 'التخطيط المشترك وأوامر التوريد'), isTrue);
-    expect(find.text('CPFR & Inventory Replenishment'), findsOneWidget);
+    expect(_titleOneLine(tester, 'التجديد وأوامر الشراء'), isTrue);
   });
 
   testWidgets(
@@ -180,8 +184,8 @@ void main() {
         )
       ),
       (
-        'التخطيط المشترك وأوامر التوريد',
-        CPFRDashboardScreen(apiClient: RichCPFRApiClient()),
+        'التجديد وأوامر الشراء',
+        _cpfrScreen(),
       ),
       (
         'التسويق التجاري والعائد',
@@ -208,12 +212,11 @@ void main() {
 
     for (final (title, page) in pages) {
       await _pumpPage(tester, page, width: _kContent880, height: 3200);
+      // Playground pages (CPFR) build their own title row without M3PageHeader.
       final header = find.byType(M3PageHeader);
-      expect(header, findsOneWidget, reason: title);
-      final titleFinder = find.descendant(
-        of: header,
-        matching: find.text(title),
-      );
+      final titleFinder = header.evaluate().isEmpty
+          ? find.text(title)
+          : find.descendant(of: header, matching: find.text(title));
       expect(titleFinder, findsOneWidget, reason: 'header title: $title');
       final para = tester.renderObject<RenderParagraph>(titleFinder);
       expect(

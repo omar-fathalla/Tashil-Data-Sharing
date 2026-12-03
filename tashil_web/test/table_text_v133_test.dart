@@ -110,9 +110,11 @@ class _MatchedApi extends ApiClient {
     String rep = 'all',
     String stockStatus = 'all',
     int? year,
+    int? month,
+    bool latestPeriod = false,
+    int? poLimit,
     int leadTimeDays = 4,
     int safetyStockDays = 7,
-    bool allowLocalFallback = true,
   }) async =>
       CPFRDashboardModel.fromJson({
         'tenant_id': 'tenant-adeco',

@@ -22,7 +22,7 @@ import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart';
 
-import 'cpfr_dashboard_refinements_test.dart' show MockCPFRApiClient;
+import 'support/cpfr_fixtures.dart';
 import 'support/real_fonts.dart';
 
 Future<void> _pump(WidgetTester tester, Widget page,
@@ -311,11 +311,16 @@ void main() {
     expect(_cutBeforeThreeLines(tester, table), isEmpty);
   });
 
-  testWidgets('F3 CPFR reconciliation: numbers centred under headings',
+  testWidgets('F3 CPFR monthly table: numbers centred under headings',
       (tester) async {
-    await _pump(tester, CPFRDashboardScreen(apiClient: MockCPFRApiClient()));
+    await _pump(
+        tester,
+        CPFRDashboardScreen(
+            apiClient: MockCPFRApiClient(), repository: FakeCpfrRepository()));
     expect(tester.takeException(), isNull);
-    final head = find.text('الأصناف النشطة');
+    final head = find.descendant(
+        of: find.byKey(const ValueKey('cpfr_monthly_table')),
+        matching: find.text('صافي التوريد'));
     expect(head, findsWidgets);
     final dt = tester.widget<DataTable>(
         find.ancestor(of: head.first, matching: find.byType(DataTable)));
@@ -335,7 +340,8 @@ void main() {
       }
     }
 
-    final i = dt.columns.indexWhere((c) => colLabel(c) == 'الأصناف النشطة');
+    // Column 1 is «صافي التوريد» (the month name is column 0).
+    const i = 1;
     for (final c in dt.columns) {
       expect(c.headingRowAlignment, MainAxisAlignment.center,
           reason: colLabel(c));
@@ -353,11 +359,18 @@ void main() {
     testWidgets(
         'F4 Sell-In stock: brand dropdown shows its whole value at '
         '${width.toInt()}', (tester) async {
-      await _pump(tester,
-          SellInExplorerScreen(apiClient: ApiClient(tenantId: 'tenant-adeco')),
-          width: width);
-      await tester.tap(find.textContaining('المخزون وإعادة الطلب').first);
-      await tester.pumpAndSettle();
+      // Real CPFR rows from the mocked API (the client has no offline fallback).
+      await http.runWithClient(
+          () => _pump(
+              tester,
+              SellInExplorerScreen(
+                  apiClient: ApiClient(tenantId: 'tenant-adeco')),
+              width: width),
+          _dashClient);
+      await http.runWithClient(() async {
+        await tester.tap(find.textContaining('المخزون وإعادة الطلب').first);
+        await tester.pumpAndSettle();
+      }, _dashClient);
       expect(_clippedDropdowns(tester), isEmpty);
       expect(find.byKey(const ValueKey('sellin_stock_brand_dropdown')),
           findsOneWidget);
