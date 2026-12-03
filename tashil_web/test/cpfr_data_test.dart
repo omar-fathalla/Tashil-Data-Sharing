@@ -36,6 +36,31 @@ void main() {
       expect(m.summary.sellThroughPct, 62.5);
     });
 
+    test('chain breakdown, unmatched cashier and sections parse', () {
+      final m = CPFRDashboardModel.fromJson(cpfrPayloadJson(
+        section: 'stock',
+        unmatchedSellOut: 90000,
+        unmatchedChains: const ['بيت الجملة'],
+        chainBreakdown: [
+          cpfrChainJson('fathalla', 'أسواق فتح الله', sellIn: 500000, share: 100, sellOut: 400000, matched: 4, st: 62.5, selected: true),
+          cpfrChainJson('beet-elgomla', 'بيت الجملة', sellOut: 90000),
+        ],
+      ));
+      expect(m.summary.unmatchedSellOutEgp, 90000);
+      expect(m.summary.unmatchedSellOutChains, ['بيت الجملة']);
+      expect(m.chainBreakdown.first.selected, isTrue);
+      expect(m.chainBreakdown.first.sellThroughPct, 62.5);
+      expect(m.chainBreakdown.last.sellInSharePct, isNull);
+      expect(m.chainBreakdown.last.sellThroughPct, isNull);
+      expect(m.sections, ['stock']);
+      expect(m.hasSection('stock'), isTrue);
+      expect(m.hasSection('forecast'), isFalse);
+      expect(m.brandForecasts, isEmpty);
+      final all = CPFRDashboardModel.fromJson(cpfrPayloadJson());
+      expect(all.hasSection('forecast'), isTrue, reason: 'no sections = every list');
+      expect(all.summary.unmatchedSellOutEgp, isNull);
+    });
+
     test('period, options, scope, counts and estimate flags parse', () {
       final m = CPFRDashboardModel.fromJson(cpfrPayloadJson(chainLocked: true, showFinancials: false, rejected: 7));
       expect(m.year, 2026);
@@ -66,6 +91,8 @@ void main() {
       expect(cpfrFold('إسفنـجة  مطبخ'), 'اسفنجه مطبخ');
       expect(cpfrFold('مصطفى'), 'مصطفي');
       expect(cpfrFold('FEBA'), 'feba');
+      expect(cpfrFold('عبوة ٥٠٠ جم'), 'عبوه 500 جم');
+      expect(cpfrFold('۱۲'), '12');
     });
 
     test('matches code, name, brand and rep; every word must match', () {
@@ -168,6 +195,23 @@ void main() {
       expect(q['lead_time_days'], '7');
       expect(q['safety_stock_days'], '3');
       expect(q.containsKey('sector'), isFalse);
+      expect(q.containsKey('sections'), isFalse, reason: 'no section = every list');
+    });
+
+    test('a section asks the server for that section only', () async {
+      Uri? seen;
+      final client = MockClient((req) async {
+        seen = req.url;
+        return http.Response(jsonEncode(cpfrPayloadJson(section: 'stock')), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      });
+      final m = await http.runWithClient(
+        () => ApiClient(tenantId: 'tenant-adeco').fetchCPFRDashboard(chain: 'fathalla', sections: 'stock'),
+        () => client,
+      );
+      expect(seen!.queryParameters['sections'], 'stock');
+      expect(seen!.queryParameters['chain'], 'fathalla');
+      expect(m.hasSection('stock'), isTrue);
     });
 
     test('an explicit year with month 0 asks for the whole year', () async {

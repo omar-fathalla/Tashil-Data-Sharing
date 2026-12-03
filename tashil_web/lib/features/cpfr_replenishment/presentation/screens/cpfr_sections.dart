@@ -104,7 +104,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_sell_in'),
         label: 'صافي التوريد',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [if (s.estimated) _estimatedTag('cpfr_kpi_sell_in_estimated')],
         value: _moneyValue(theme, none ? null : s.sellInNetEgp, 'cpfr_kpi_sell_in_value'),
         note: _note(theme, 'إجمالي ${money(s.sellInGrossEgp)} ناقص مرتجعات ${money(s.sellInReturnsEgp)}'),
@@ -112,7 +112,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_sell_out'),
         label: 'مبيعات الكاشير',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _moneyValue(theme, s.sellOutEgp, 'cpfr_kpi_sell_out_value'),
         note: _note(
           theme,
@@ -124,7 +124,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_sell_through'),
         label: 'نسبة التصريف',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [
           if (st != null && st < thr)
             TashilStatusTag(label: 'أقل من ${thr.toStringAsFixed(0)}%', tone: TashilStatusTone.warning),
@@ -135,7 +135,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_closing'),
         label: 'الرصيد عند السلسلة',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [if (s.closingStockCases != null && s.estimated) _estimatedTag('cpfr_kpi_closing_estimated')],
         value: _textValue(
           theme,
@@ -156,7 +156,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         CpfrKpiCard(
           key: const ValueKey('cpfr_kpi_margin'),
           label: 'هامش السلسلة',
-          isLoading: _isLoading,
+          isLoading: _showSkeleton,
           value: _moneyValue(theme, s.chainMarginEgp, 'cpfr_kpi_margin_value', signed: true),
           note: _note(
             theme,
@@ -166,14 +166,14 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_return_rate'),
         label: 'نسبة المرتجع',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, cpfrPctText(s.returnRatePct), 'cpfr_kpi_return_rate_value'),
         note: _note(theme, 'مرتجعات ${money(s.sellInReturnsEgp)} من إجمالي توريد ${money(s.sellInGrossEgp)}'),
       ),
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_yoy'),
         label: 'النمو عن السنة اللي فاتت',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(
           theme,
           s.yoySellOutPct == null ? cpfrNoValue : CurrencyFormatter.formatSignedPct(s.yoySellOutPct!),
@@ -189,7 +189,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_active_skus'),
         label: 'الأصناف النشطة',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, cpfrIntText(s.activeSkus), 'cpfr_kpi_active_skus_value'),
         note: _note(theme, '${_sectorLabel('MT')} ${money(s.mtNetEgp)} · ${_sectorLabel('CC')} ${money(s.ccNetEgp)}'),
       ),
@@ -223,12 +223,12 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         TashilDataTable(
           key: const ValueKey('cpfr_monthly_table'),
           title: 'التوريد قصاد الكاشير شهر بشهر',
-          subtitle: _isLoading
+          subtitle: _tableLoading
               ? 'جارٍ التحميل'
               : '${_d.year > 0 ? 'سنة ${_d.year}' : ''} · التصريف المستهدف ${thr.toStringAsFixed(0)}% · '
                   'الرصيد بيتحسب بس في الشهور اللي فيها توريد وكاشير',
           semanticsLabel: 'جدول التوريد ومبيعات الكاشير الشهري',
-          isLoading: _isLoading,
+          isLoading: _tableLoading,
           sortColumnIndex: sort?.$1,
           sortAscending: sort?.$2 ?? true,
           emptyState: _emptyState('مفيش شهور', 'مفيش توريد ولا مبيعات كاشير في السنة دي', 'cpfr_monthly_empty'),
@@ -268,8 +268,73 @@ extension _CpfrSections on _CPFRDashboardScreenState {
               ),
           ],
         ),
+        if (_d.chainBreakdown.length > 1) ...[
+          TashilGap.xl,
+          _chainsTable(),
+        ],
       ],
     );
+  }
+
+  List<_Key<CPFRChainBreakdownModel>?> get _chainKeys => [
+        (b) => cpfrArabicLabel(b.label),
+        (b) => b.sellInNetEgp,
+        (b) => b.sellInSharePct,
+        (b) => b.sellOutEgp,
+        (b) => b.matchedMonths,
+        (b) => b.sellThroughPct,
+      ];
+
+  Widget _chainsTable() => _table<CPFRChainBreakdownModel>(
+        id: 'chains',
+        title: 'التوريد والكاشير لكل سلسلة',
+        semantics: 'جدول التوريد ومبيعات الكاشير لكل سلسلة',
+        headings: const [
+          ('السلسلة', false),
+          ('صافي التوريد', true),
+          ('نصيبها من التوريد', true),
+          ('مبيعات الكاشير', true),
+          ('شهور فيها توريد وكاشير', true),
+          ('نسبة التصريف', true),
+        ],
+        keys: _chainKeys,
+        rows: _sorted('chains', _d.chainBreakdown, _chainKeys),
+        empty: _emptyState('مفيش سلاسل', 'مفيش توريد ولا مبيعات كاشير في الفترة دي', 'cpfr_chains_empty'),
+        row: (b) => DataRow(
+          key: ValueKey('cpfr_chain_${b.chain}'),
+          selected: b.selected,
+          onSelectChanged: (_) => _openChain(b),
+          cells: [
+            TashilTableCells.text(cpfrArabicLabel(b.label)),
+            TashilTableCells.money(b.sellInNetEgp),
+            _pctCell(b.sellInSharePct),
+            b.sellOutEgp == null ? _dash() : TashilTableCells.money(b.sellOutEgp!),
+            TashilTableCells.number(cpfrIntText(b.matchedMonths)),
+            _pctCell(b.sellThroughPct, warnBelow: _d.sellThroughThresholdPct),
+          ],
+        ),
+      );
+
+  void _openChain(CPFRChainBreakdownModel b) {
+    _openSheet(cpfrArabicLabel(b.label), (theme, value) {
+      Widget t(String v) => Text(v, style: value);
+      return CpfrDetailsList(
+        key: ValueKey('cpfr_chain_details_${b.chain}'),
+        lines: [
+          ('الفترة', t(_periodLabel)),
+          ('صافي التوريد', TashilMoneyText(b.sellInNetEgp, style: value)),
+          ('نصيبها من التوريد', t(cpfrPctText(b.sellInSharePct))),
+          ('مبيعات الكاشير', b.sellOutEgp == null ? t(cpfrNoValue) : TashilMoneyText(b.sellOutEgp!, style: value)),
+          ('نصيبها من الكاشير', t(cpfrPctText(b.sellOutSharePct))),
+          ('شهور فيها توريد وكاشير', t(cpfrIntText(b.matchedMonths))),
+          ('نسبة التصريف', t(cpfrPctText(b.sellThroughPct))),
+        ],
+        footer: [
+          Text('محسوبة بكل الفلاتر ما عدا السلسلة. التصريف بيتحسب بس في الشهور اللي فيها توريد وكاشير للسلسلة نفسها.',
+              style: _muted(theme)),
+        ],
+      );
+    });
   }
 
   void _openMonth(ReconciliationMonthModel m) {
@@ -328,7 +393,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_urgent'),
         label: 'أصناف محتاجة توريد عاجل',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, cpfrIntText(c.urgentSkus), 'cpfr_kpi_urgent_value'),
         note: _note(theme, 'من ${cpfrIntText(c.distinctSkus)} صنف · ${cpfrIntText(c.urgent)} صف صنف × منطقة',
             'cpfr_kpi_urgent_note'),
@@ -336,7 +401,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_po'),
         label: 'أمر الشراء المقترح',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [if (_d.isEstimated) _estimatedTag('cpfr_kpi_po_estimated')],
         value: _moneyValue(theme, _d.totalSuggestedPoEgp, 'cpfr_kpi_po_value'),
         note: _note(theme, '${cpfrIntText(_d.totalSuggestedPoCases)} كرتونة · توريد $_lead يوم + أمان $_safety يوم'),
@@ -344,7 +409,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_stock'),
         label: 'الرصيد التقديري',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [if (_d.isEstimated) _estimatedTag('cpfr_kpi_stock_estimated')],
         value: _textValue(theme, '${cpfrQtyText(_d.totalEstimatedStockCases)} كرتونة', 'cpfr_kpi_stock_value'),
         note: _note(theme, fin ? 'بقيمة ${money(_d.totalEstimatedStockEgp)}' : 'كل الأصناف والمناطق في الفلاتر'),
@@ -352,7 +417,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_overstock'),
         label: 'تكدس',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, cpfrIntText(c.overstock), 'cpfr_kpi_overstock_value'),
         note: _note(theme,
             'صف تغطيته أكتر من ${c.overstockDoiDays} يوم · ${cpfrIntText(c.noSales)} صف من غير مبيعات كاشير'),
@@ -460,9 +525,9 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         TashilDataTable(
           key: const ValueKey('cpfr_po_table'),
           title: 'أمر الشراء المقترح لكل صنف ومنطقة',
-          subtitle: _isLoading ? 'جارٍ التحميل' : '${_shownText('po', total)} · $_periodLabel',
+          subtitle: _tableLoading ? 'جارٍ التحميل' : '${_shownText('po', total)} · $_periodLabel',
           semanticsLabel: 'جدول الرصيد وأمر الشراء المقترح',
-          isLoading: _isLoading,
+          isLoading: _tableLoading,
           sortColumnIndex: sort?.$1,
           sortAscending: sort?.$2 ?? true,
           emptyState: _query.trim().isNotEmpty
@@ -566,7 +631,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_forecast'),
         label: f.periodLabel.isEmpty ? 'المتوقع لآخر الشهر' : 'المتوقع لآخر ${f.periodLabel}',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         tags: [
           if (has && f.partial)
             const TashilStatusTag(
@@ -583,14 +648,14 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_forecast_actual'),
         label: 'الفعلي لحد دلوقتي',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _moneyValue(theme, has ? f.actualEgp : null, 'cpfr_kpi_forecast_actual_value'),
         note: _note(theme, has ? '${cpfrQtyText(f.actualCases)} كرتونة' : 'مفيش توريد في الشهر ده'),
       ),
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_forecast_cases'),
         label: 'المتوقع بالكرتونة',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, has ? cpfrQtyText(f.projectedCases) : cpfrNoValue, 'cpfr_kpi_forecast_cases_value'),
         note: _note(theme, 'كرتونة لآخر الشهر'),
       ),
@@ -620,9 +685,9 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         TashilDataTable(
           key: const ValueKey('cpfr_brands_table'),
           title: 'العلامات التجارية',
-          subtitle: _isLoading ? 'جارٍ التحميل' : '${_shownText('brands', total)} · $_periodLabel',
+          subtitle: _tableLoading ? 'جارٍ التحميل' : '${_shownText('brands', total)} · $_periodLabel',
           semanticsLabel: 'جدول التوريد لكل علامة تجارية',
-          isLoading: _isLoading,
+          isLoading: _tableLoading,
           sortColumnIndex: sort?.$1,
           sortAscending: sort?.$2 ?? true,
           emptyState: _emptyState('مفيش علامات', 'مفيش توريد في الفترة دي', 'cpfr_brands_empty'),
@@ -717,21 +782,21 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_promo'),
         label: 'توريد العروض',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _moneyValue(theme, p.promoValueEgp, 'cpfr_kpi_promo_value'),
         note: _note(theme, 'نصيب العروض ${cpfrPctText(p.promoValueSharePct)} من قيمة التوريد'),
       ),
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_returns'),
         label: 'قيمة المرتجعات',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _moneyValue(theme, p.totalReturnValueEgp, 'cpfr_kpi_returns_value'),
         note: _note(theme, '${cpfrQtyText(p.totalReturnCases)} كرتونة'),
       ),
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_overall_return'),
         label: 'نسبة المرتجع',
-        isLoading: _isLoading,
+        isLoading: _showSkeleton,
         value: _textValue(theme, cpfrPctText(p.overallReturnPct), 'cpfr_kpi_overall_return_value'),
         note: _note(theme, 'من إجمالي توريد ${money(p.grossSalesValueEgp)}'),
       ),
@@ -783,9 +848,9 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         TashilDataTable(
           key: ValueKey('cpfr_${id}_table'),
           title: title,
-          subtitle: _isLoading ? 'جارٍ التحميل' : '${_shownText(id, total)} · $_periodLabel',
+          subtitle: _tableLoading ? 'جارٍ التحميل' : '${_shownText(id, total)} · $_periodLabel',
           semanticsLabel: semantics,
-          isLoading: _isLoading,
+          isLoading: _tableLoading,
           sortColumnIndex: sort?.$1,
           sortAscending: sort?.$2 ?? true,
           emptyState: empty,

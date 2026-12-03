@@ -18,8 +18,10 @@ String cpfrIntText(int v) => _intDisplay.format(v);
 /// «12.5%», or «—» when undefined.
 String cpfrPctText(double? pct) => pct == null ? cpfrNoValue : '${pct.toStringAsFixed(1)}%';
 
-/// Folds Arabic spelling variants (hamza forms, taa marbuta, alef maqsura, tatweel, harakat) and case.
+/// Folds Arabic spelling variants (hamza forms, taa marbuta, alef maqsura, tatweel, harakat),
+/// Arabic-Indic digits and case.
 String cpfrFold(String q) => q
+    .replaceAllMapped(RegExp('[\u0660-\u0669\u06F0-\u06F9]'), (m) => '${m[0]!.codeUnitAt(0) & 0xF}')
     .replaceAll(RegExp('[\u064B-\u065F\u0670]'), '')
     .replaceAll('\u0640', '')
     .replaceAll(RegExp('[أإآٱ]'), 'ا')

@@ -155,6 +155,8 @@ func (c *Client) scheduleRecompute() {
 			if _, err := c.GetAnalyticsAggregates(context.Background(), t); err != nil {
 				log.Printf("ERROR [precompute] tenant=%s recompute failed: %v", t, err)
 			}
+			// The first CPFR request after an upload then pays only the per-filter aggregation.
+			c.cpfrSnapshotCached(normalizeTenantKey(t))
 		}
 	})
 }

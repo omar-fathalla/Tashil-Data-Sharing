@@ -675,6 +675,11 @@ class CPFRPeriodSummaryModel {
   final double ccNetEgp;
   final bool estimated;
 
+  /// Cashier in the period from chain-months with no Sell-In (outside sell-through and the
+  /// balance); null when there is none.
+  final double? unmatchedSellOutEgp;
+  final List<String> unmatchedSellOutChains;
+
   const CPFRPeriodSummaryModel({
     this.sellInNetEgp = 0,
     this.sellInGrossEgp = 0,
@@ -697,6 +702,8 @@ class CPFRPeriodSummaryModel {
     this.mtNetEgp = 0,
     this.ccNetEgp = 0,
     this.estimated = false,
+    this.unmatchedSellOutEgp,
+    this.unmatchedSellOutChains = const [],
   });
 
   factory CPFRPeriodSummaryModel.fromJson(Map<String, dynamic> json) => CPFRPeriodSummaryModel(
@@ -721,6 +728,48 @@ class CPFRPeriodSummaryModel {
         mtNetEgp: _d(json['mt_net_egp']),
         ccNetEgp: _d(json['cc_net_egp']),
         estimated: _b(json['estimated']),
+        unmatchedSellOutEgp: _dn(json['unmatched_sell_out_egp']),
+        unmatchedSellOutChains:
+            (json['unmatched_sell_out_chains'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+      );
+}
+
+/// One chain's share of the period under every filter except the chain pick.
+class CPFRChainBreakdownModel {
+  final String chain;
+  final String label;
+  final double sellInNetEgp;
+  final double? sellInSharePct;
+
+  /// Null under a region pick (Cashier rows carry no region).
+  final double? sellOutEgp;
+  final double? sellOutSharePct;
+  final int matchedMonths;
+  final double? sellThroughPct;
+  final bool selected;
+
+  const CPFRChainBreakdownModel({
+    this.chain = '',
+    this.label = '',
+    this.sellInNetEgp = 0,
+    this.sellInSharePct,
+    this.sellOutEgp,
+    this.sellOutSharePct,
+    this.matchedMonths = 0,
+    this.sellThroughPct,
+    this.selected = false,
+  });
+
+  factory CPFRChainBreakdownModel.fromJson(Map<String, dynamic> json) => CPFRChainBreakdownModel(
+        chain: _s(json['chain']),
+        label: _s(json['label']),
+        sellInNetEgp: _d(json['sell_in_net_egp']),
+        sellInSharePct: _dn(json['sell_in_share_pct']),
+        sellOutEgp: _dn(json['sell_out_egp']),
+        sellOutSharePct: _dn(json['sell_out_share_pct']),
+        matchedMonths: _i(json['matched_months']),
+        sellThroughPct: _dn(json['sell_through_pct']),
+        selected: _b(json['selected']),
       );
 }
 
@@ -961,6 +1010,10 @@ class CPFRDashboardModel {
   final List<String> estimateNotes;
   final int rejectedSellOutRows;
   final List<int> pendingSellOutMonths;
+  final List<CPFRChainBreakdownModel> chainBreakdown;
+
+  /// Sections whose lists the response carries; empty = every list.
+  final List<String> sections;
 
   const CPFRDashboardModel({
     this.tenantId = '',
@@ -1051,7 +1104,12 @@ class CPFRDashboardModel {
     this.estimateNotes = const [],
     this.rejectedSellOutRows = 0,
     this.pendingSellOutMonths = const [],
+    this.chainBreakdown = const [],
+    this.sections = const [],
   });
+
+  /// Whether the lists of [section] (reconciliation, stock, forecast, breakdown) are included.
+  bool hasSection(String section) => sections.isEmpty || sections.contains(section);
 
   factory CPFRDashboardModel.fromJson(Map<String, dynamic> json) {
     final inv = _maps(json['inventory_and_po_items']).map(SKUBranchInventoryModel.fromJson).toList();
@@ -1149,6 +1207,8 @@ class CPFRDashboardModel {
       estimateNotes: (json['estimate_notes'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
       rejectedSellOutRows: _i(json['rejected_sell_out_rows']),
       pendingSellOutMonths: _ints(json['pending_sell_out_months']),
+      chainBreakdown: _maps(json['chain_breakdown']).map(CPFRChainBreakdownModel.fromJson).toList(),
+      sections: (json['sections'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
     );
   }
 }

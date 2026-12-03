@@ -365,6 +365,24 @@ type CPFRPeriodSummary struct {
 	MTNetEGP           float64  `json:"mt_net_egp"`
 	CCNetEGP           float64  `json:"cc_net_egp"`
 	Estimated          bool     `json:"estimated"`
+	// UnmatchedSellOutEGP is Cashier Sell-Out in the period from chain-months with no Sell-In
+	// (kept out of sell-through, margin and the balance); nil when there is none.
+	UnmatchedSellOutEGP    *float64 `json:"unmatched_sell_out_egp"`
+	UnmatchedSellOutChains []string `json:"unmatched_sell_out_chains"`
+}
+
+// CPFRChainBreakdownItem is one chain's share of the period under every filter except the
+// chain pick (the role scope still applies), so the page can show where the supply is recorded.
+type CPFRChainBreakdownItem struct {
+	Chain           string   `json:"chain"`
+	Label           string   `json:"label"`
+	SellInNetEGP    float64  `json:"sell_in_net_egp"`
+	SellInSharePct  *float64 `json:"sell_in_share_pct"`
+	SellOutEGP      *float64 `json:"sell_out_egp"` // nil when a region is picked (Cashier rows carry no region)
+	SellOutSharePct *float64 `json:"sell_out_share_pct"`
+	MatchedMonths   int      `json:"matched_months"`
+	SellThroughPct  *float64 `json:"sell_through_pct"`
+	Selected        bool     `json:"selected"`
 }
 
 // CPFRForecast is the month-end projection for one month (the selected month, or the latest
@@ -510,8 +528,12 @@ type CPFRDashboardPayload struct {
 	SellThroughThresholdPct float64  `json:"sell_through_threshold_pct"`
 	IsEstimated             bool     `json:"is_estimated"`
 	EstimateNotes           []string `json:"estimate_notes"`
-	RejectedSellOutRows     int      `json:"rejected_sell_out_rows"`
-	PendingSellOutMonths    []int    `json:"pending_sell_out_months"`
+	RejectedSellOutRows     int                      `json:"rejected_sell_out_rows"`
+	PendingSellOutMonths    []int                    `json:"pending_sell_out_months"`
+	ChainBreakdown          []CPFRChainBreakdownItem `json:"chain_breakdown"`
+	// Sections lists the page sections whose heavy lists are included (reconciliation, stock,
+	// forecast, breakdown); empty means every list is included.
+	Sections []string `json:"sections"`
 }
 
 // TargetSKUBreakdown represents the SKU-level target allocation inside a specific branch or rolled up across an entire chain.

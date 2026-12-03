@@ -3,10 +3,13 @@
 // Arabic-folded PO search, sorting, «ظاهر X من N» paging, side sheets, per-section CSV export
 // with a formula guard, error / no-data states, stale-response guard and tenant reset.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
@@ -14,6 +17,7 @@ import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
 import 'package:tashil_web/core/utils/export_columns.dart';
+import 'package:tashil_web/features/cpfr_replenishment/data/cpfr_repository.dart';
 import 'package:tashil_web/features/cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart';
 
 import 'support/cpfr_fixtures.dart';
@@ -90,6 +94,16 @@ ButtonStyleButton _button(WidgetTester tester, String key) =>
     tester.widget<ButtonStyleButton>(find.byKey(ValueKey(key)));
 
 String _text(WidgetTester tester, String key) => (tester.widget(find.byKey(ValueKey(key))) as Text).data!;
+
+/// The visible text of a KPI value (plain or money text).
+String _kpiText(WidgetTester tester, String key) {
+  final f = find.byKey(ValueKey(key));
+  final w = tester.widget(f);
+  if (w is Text) return w.data ?? w.textSpan!.toPlainText();
+  return tester.widgetList<Text>(find.descendant(of: f, matching: find.byType(Text))).map((t) => t.data ?? t.textSpan!.toPlainText()).join();
+}
+
+Finder _searchBox() => find.descendant(of: find.byKey(const ValueKey('cpfr_po_search')), matching: find.byType(TextField));
 
 List<List<String>> _csv() => ExcelExportService.lastDownloadedContent!
     .substring(1)
@@ -318,23 +332,243 @@ void main() {
     expect(find.text(kCpfrLongRep), findsOneWidget);
   });
 
-  testWidgets('filter changes keep the page and show skeletons; an older response is ignored', (tester) async {
+  testWidgets('a filter change keeps the page under a progress bar and sends one request per burst of taps',
+      (tester) async {
+    final repo = await _pump(tester);
+    final before = repo.queries.length;
+    final rows = _rowKeys(tester, 'cpfr_monthly_table');
+    final sellIn = _kpiText(tester, 'cpfr_kpi_sell_in_value');
+    await tester.ensureVisible(_chip('cpfr_filter_month', 2));
+    await tester.tap(_chip('cpfr_filter_month', 2));
+    await tester.pump();
+    expect(tester.widget<FilterChip>(_chip('cpfr_filter_month', 2)).selected, isTrue, reason: 'the chip reacts at once');
+    expect(find.byKey(const ValueKey('cpfr_refreshing')), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(TashilSkeleton), findsNothing, reason: 'no skeletons once data is on screen');
+    expect(tester.widget<TashilDataTable>(find.byKey(const ValueKey('cpfr_monthly_table'))).isLoading, isFalse);
+    expect(_rowKeys(tester, 'cpfr_monthly_table'), rows, reason: 'the previous rows stay visible');
+    expect(_kpiText(tester, 'cpfr_kpi_sell_in_value'), sellIn);
+    await tester.tap(_chip('cpfr_filter_month', 3));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(_chip('cpfr_filter_month', 4));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(repo.queries.length, before, reason: 'nothing is sent while the user is still tapping');
+    await tester.pump(cpfrFilterDebounce);
+    expect(repo.queries.length, before + 1);
+    expect(repo.queries.last.month, 4);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cpfr_refreshing')), findsNothing);
+  });
+
+  testWidgets('an older response never overwrites a newer filter', (tester) async {
     final repo = await _pump(tester);
     final slow = Completer<void>();
     repo.gate = slow;
     await tester.ensureVisible(_chip('cpfr_filter_month', 2));
     await tester.tap(_chip('cpfr_filter_month', 2));
-    await tester.pump();
-    expect(tester.widget<TashilDataTable>(find.byKey(const ValueKey('cpfr_monthly_table'))).isLoading, isTrue);
-    expect(find.byKey(const ValueKey('cpfr_filters')), findsOneWidget, reason: 'no full-page spinner');
-    expect(find.byKey(const ValueKey('cpfr_section_reconciliation')), findsOneWidget);
+    await tester.pump(cpfrFilterDebounce);
+    expect(repo.queries.last.month, 2);
     await tester.tap(_chip('cpfr_filter_month', 4));
-    await tester.pumpAndSettle();
+    await tester.pump(cpfrFilterDebounce);
+    await tester.pump();
+    expect(repo.queries.last.month, 4);
     slow.complete();
     await tester.pumpAndSettle();
-    expect(repo.queries.last.month, 4);
     expect(tester.widget<FilterChip>(_chip('cpfr_filter_month', 4)).selected, isTrue,
         reason: 'the late February response did not win');
+  });
+
+  testWidgets('each section loads only its own lists; the cards stay while a section table loads', (tester) async {
+    final repo = await _pump(tester);
+    expect(repo.queries.last.section, 'reconciliation');
+    final slow = Completer<void>();
+    repo.gate = slow;
+    await tester.ensureVisible(_segment('cpfr_sections', CpfrSection.stock));
+    await tester.tap(_segment('cpfr_sections', CpfrSection.stock));
+    await tester.pump();
+    expect(repo.queries.last.section, 'stock');
+    expect(tester.widget<TashilDataTable>(find.byKey(const ValueKey('cpfr_po_table'))).isLoading, isTrue,
+        reason: 'PO rows are not loaded yet');
+    expect(_text(tester, 'cpfr_kpi_urgent_value'), '1', reason: 'the stock cards come with every response');
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(_rowKeys(tester, 'cpfr_po_table'), hasLength(3));
+    final n = repo.queries.length;
+    await _section(tester, CpfrSection.reconciliation);
+    expect(repo.queries.length, n, reason: 'the reconciliation section needs nothing more');
+    await _tap(tester, _chip('cpfr_filter_chain', 'fathalla'));
+    expect(repo.queries.last.section, 'reconciliation');
+    expect(repo.queries.last.chain, 'fathalla');
+  });
+
+  testWidgets('chain banners and the per-chain table say where the supply is recorded', (tester) async {
+    Map<String, dynamic> respond(CpfrQuery q) => cpfrPayloadJson(
+          chain: q.chain ?? '',
+          section: q.section,
+          chainBreakdown: [
+            cpfrChainJson('fathalla', 'أسواق فتح الله (Fathalla Market)',
+                sellIn: 500000, share: 100, sellOut: 400000, matched: 4, st: 62.5, selected: q.chain == 'fathalla'),
+            cpfrChainJson('beet-elgomla', 'بيت الجملة', share: 0, sellOut: 90000, selected: q.chain == 'beet-elgomla'),
+          ],
+          unmatchedSellOut: q.chain == null ? 90000 : null,
+          unmatchedChains: const ['بيت الجملة'],
+        );
+    await _pump(tester, repo: FakeCpfrRepository(respond: respond));
+    expect(find.byKey(const ValueKey('cpfr_unmatched_sell_out_banner')), findsOneWidget);
+    expect(_rowKeys(tester, 'cpfr_chains_table'), ['cpfr_chain_fathalla', 'cpfr_chain_beet-elgomla']);
+
+    await _tap(tester, _chip('cpfr_filter_chain', 'fathalla'));
+    expect(find.byKey(const ValueKey('cpfr_chain_all_supply_banner')), findsOneWidget);
+    expect(find.textContaining('كل التوريد في الفترة دي متسجل على أسواق فتح الله'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cpfr_unmatched_sell_out_banner')), findsNothing);
+    expect(_table(tester, 'cpfr_chains_table').rows.first.selected, isTrue);
+
+    await _tap(tester, _chip('cpfr_filter_chain', 'beet-elgomla'));
+    expect(find.byKey(const ValueKey('cpfr_chain_all_supply_banner')), findsNothing);
+    expect(find.byKey(const ValueKey('cpfr_chain_no_supply_banner')), findsOneWidget);
+    expect(find.textContaining('أسواق فتح الله (100.0%)'), findsOneWidget);
+
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_chains_table')), matching: find.text('بيت الجملة')));
+    expect(find.byKey(const ValueKey('cpfr_chain_details_beet-elgomla')), findsOneWidget);
+  });
+
+  testWidgets('«مسح الفلاتر» resets every filter, the search and the sort', (tester) async {
+    final repo = await _pump(tester);
+    await _tap(tester, _chip('cpfr_filter_month', 3));
+    await _tap(tester, _chip('cpfr_filter_chain', 'fathalla'));
+    await _tap(tester, _chip('cpfr_filter_sector', 'CC'));
+    await _tap(tester, _chip('cpfr_filter_region', 'BRG'));
+    await _section(tester, CpfrSection.stock);
+    await _tap(tester, _chip('cpfr_filter_status', 'overstock'));
+    await _tap(tester, _segment('cpfr_filter_lead', 7));
+    await _tap(tester, _segment('cpfr_filter_safety', 3));
+    await tester.enterText(_searchBox(), 'فيبا');
+    await tester.pump();
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_po_table')), matching: find.text('الرصيد (كرتونة)')));
+    expect(_table(tester, 'cpfr_po_table').sortColumnIndex, isNotNull);
+
+    await _tap(tester, find.byKey(const ValueKey('cpfr_clear_filters')));
+    final q = repo.queries.last;
+    expect([q.year, q.month, q.chain, q.sector, q.region, q.stockStatus, q.leadTimeDays, q.safetyStockDays],
+        [null, null, null, null, null, null, 4, 7]);
+    expect(tester.widget<TextField>(_searchBox()).controller!.text, isEmpty);
+    expect(_table(tester, 'cpfr_po_table').sortColumnIndex, isNull);
+    expect(_rowKeys(tester, 'cpfr_po_table'), hasLength(3));
+    expect(tester.widget<FilterChip>(_chip('cpfr_filter_chain', '')).selected, isTrue);
+    expect(tester.widget<FilterChip>(_chip('cpfr_filter_status', '')).selected, isTrue);
+    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNull);
+  });
+
+  testWidgets('search: Latin and Arabic-Indic input, the clear button, and export follows the visible rows',
+      (tester) async {
+    await _pump(tester);
+    await _section(tester, CpfrSection.stock);
+    await tester.enterText(_searchBox(), 'FEBA');
+    await tester.pump();
+    expect(_rowKeys(tester, 'cpfr_po_table'), ['cpfr_po_FG001_ALX'], reason: 'Latin brand, any case');
+    await tester.enterText(_searchBox(), 'fg٠٠٢');
+    await tester.pump();
+    expect(_rowKeys(tester, 'cpfr_po_table'), ['cpfr_po_FG002_BRG'], reason: 'Arabic-Indic digits');
+    await tester.enterText(_searchBox(), 'مفيش');
+    await tester.pump();
+    expect(_button(tester, 'cpfr_export').onPressed, isNull, reason: 'nothing visible to export');
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_po_search')), matching: find.byIcon(Icons.close_rounded)));
+    expect(_rowKeys(tester, 'cpfr_po_table'), hasLength(3));
+    expect(find.textContaining('ظاهر 3 من 3'), findsOneWidget);
+    expect(_button(tester, 'cpfr_export').onPressed, isNotNull);
+    await _tap(tester, find.byKey(const ValueKey('cpfr_export')));
+    expect(_csv().skip(1).map((r) => r.first), ['FG001', 'FG002', 'FG003']);
+  });
+
+  testWidgets('the breakdown switch shows each table with its own CSV; region cells show the label of the code',
+      (tester) async {
+    await _pump(tester, api: _as('admin'));
+    await _section(tester, CpfrSection.breakdown);
+    expect(_rowKeys(tester, 'cpfr_regions_table'), ['cpfr_region_ALX', 'cpfr_region_BRG', 'cpfr_region_LXR']);
+    expect(find.descendant(of: find.byKey(const ValueKey('cpfr_regions_table')), matching: find.text('برج العرب')),
+        findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('cpfr_export')));
+    expect(_csv().first, ExportColumns.cpfrRegions);
+    expect(_csv(), hasLength(4));
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.reps));
+    expect(find.byKey(const ValueKey('cpfr_reps_table')), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('cpfr_export')));
+    expect(_csv().first, ExportColumns.cpfrReps);
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.returns));
+    expect(find.byKey(const ValueKey('cpfr_returns_table')), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('cpfr_export')));
+    expect(_csv().first, ExportColumns.cpfrReturns);
+    await _section(tester, CpfrSection.stock);
+    expect(find.descendant(of: find.byKey(const ValueKey('cpfr_po_table')), matching: find.text('الأقصر')), findsOneWidget);
+  });
+
+  testWidgets('a year without Cashier shows «—» for every Sell-Out figure', (tester) async {
+    Map<String, dynamic> respond(CpfrQuery q) {
+      final json = cpfrPayloadJson(year: 2025, month: 0, section: q.section, estimated: false);
+      (json['summary'] as Map<String, dynamic>)
+        ..['sell_out_egp'] = null
+        ..['sell_out_cases'] = null
+        ..['sell_through_pct'] = null
+        ..['closing_stock_cases'] = null
+        ..['closing_stock_egp'] = null
+        ..['closing_month'] = 0
+        ..['chain_margin_egp'] = null
+        ..['chain_margin_pct'] = null
+        ..['matched_months'] = 0;
+      json['monthly_reconciliation'] = [
+        for (var m = 1; m <= 12; m++) {...cpfrMonthJson(m, matched: false), 'year': 2025},
+      ];
+      return json;
+    }
+
+    await _pump(tester, repo: FakeCpfrRepository(respond: respond));
+    for (final k in ['cpfr_kpi_sell_out_value', 'cpfr_kpi_sell_through_value', 'cpfr_kpi_closing_value', 'cpfr_kpi_margin_value']) {
+      expect(_kpiText(tester, k), '—', reason: k);
+    }
+    expect(find.text('مفيش مبيعات كاشير في الفترة دي'), findsOneWidget);
+    final rows = _table(tester, 'cpfr_monthly_table').rows;
+    expect(rows, hasLength(12));
+    // Cashier, sell-through, closing cases, closing value, margin and growth: «—» on every month.
+    expect(find.descendant(of: find.byKey(const ValueKey('cpfr_monthly_table')), matching: find.text('—')),
+        findsNWidgets(12 * 6));
+  });
+
+  testWidgets('a chain chip reaches the API request (real repository and HTTP client)', (tester) async {
+    final seen = <Uri>[];
+    final client = MockClient((req) async {
+      seen.add(req.url);
+      final q = req.url.queryParameters;
+      return http.Response(
+        jsonEncode(cpfrPayloadJson(chain: q['chain'] ?? '', region: q['region'] ?? '', section: q['sections'])),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    await http.runWithClient(() async {
+      tester.view.physicalSize = const Size(2400, 4000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = ApiClient(tenantId: 'tenant-adeco');
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: CPFRDashboardScreen(apiClient: api)),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(seen.last.queryParameters.containsKey('chain'), isFalse, reason: 'all chains = no chain param');
+      expect(seen.last.queryParameters['sections'], 'reconciliation');
+      await _tap(tester, _chip('cpfr_filter_chain', 'fathalla'));
+      expect(seen.last.queryParameters['chain'], 'fathalla');
+      await _tap(tester, _chip('cpfr_filter_region', 'BRG'));
+      expect(seen.last.queryParameters['chain'], 'fathalla');
+      expect(seen.last.queryParameters['region'], 'BRG');
+      await _tap(tester, _chip('cpfr_filter_chain', ''));
+      expect(seen.last.queryParameters.containsKey('chain'), isFalse);
+      expect(seen.last.queryParameters['region'], 'BRG');
+    }, () => client);
   });
 
   testWidgets('switching tenant resets filters and the period', (tester) async {

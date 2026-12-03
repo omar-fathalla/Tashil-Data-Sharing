@@ -30,7 +30,7 @@ func cpfrSellIn(id, chain string, year, month int, region, sku string, cases, va
 	}
 }
 
-func newCPFRTestClient(t *testing.T, facts []domain.SellOutFact, sellIn []domain.SellInRecord) *Client {
+func newCPFRTestClient(t testing.TB, facts []domain.SellOutFact, sellIn []domain.SellInRecord) *Client {
 	t.Helper()
 	t.Setenv("TASHIL_PRODUCT_MASTER_DIR", t.TempDir())
 	c := NewClient("p", "d", true)
