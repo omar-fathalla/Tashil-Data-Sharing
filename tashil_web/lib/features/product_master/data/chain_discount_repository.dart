@@ -86,6 +86,13 @@ class ChainDiscountException implements Exception {
   String toString() => message;
 }
 
+/// The server refused the read (HTTP 403): chain terms carry cost data, so only
+/// cost roles may see them. Retrying cannot help.
+class ChainDiscountForbiddenException extends ChainDiscountException {
+  const ChainDiscountForbiddenException()
+      : super('إعدادات خصومات السلاسل متاحة لأدوار الإدارة فقط.');
+}
+
 /// The save request produced no answer and a follow-up read could not confirm the list either.
 /// The server may or may not have stored it; the user can retry the save.
 class ChainDiscountSaveUnverifiedException extends ChainDiscountException {
@@ -195,11 +202,14 @@ class ChainDiscountRepository {
       if (res.statusCode == 200) {
         return _parse(res.bodyBytes);
       }
+      if (res.statusCode == 403) throw const ChainDiscountForbiddenException();
       if (!api.allowMockFallback) {
         throw ChainDiscountException(res.statusCode == 504
             ? kChainDiscountTimeoutMessage
             : 'تعذّر تحميل إعدادات السلاسل (HTTP ${res.statusCode}). أعد المحاولة.');
       }
+    } on ChainDiscountException {
+      rethrow;
     } catch (e) {
       if (!api.allowMockFallback) {
         throw ChainDiscountException(friendlyChainDiscountError(e));

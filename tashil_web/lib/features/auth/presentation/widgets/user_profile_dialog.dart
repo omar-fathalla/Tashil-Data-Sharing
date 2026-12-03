@@ -9,7 +9,7 @@ import '../../../super_admin/presentation/widgets/audit_logs_panel.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// UserProfileDialog displays account info in English (LTR), allows editing
-/// Full Name & Email Address, changing password, viewing security audit logs,
+/// the full name (email is read-only), changing password, viewing security audit logs,
 /// and switching RBAC roles using Material Design 3 standards.
 class UserProfileDialog extends StatefulWidget {
   final ApiClient apiClient;
@@ -49,7 +49,6 @@ class _RbacPersonaOption {
 
 class _UserProfileDialogState extends State<UserProfileDialog> {
   late final TextEditingController _nameController;
-  late final TextEditingController _emailController;
   final _oldPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -117,18 +116,13 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     final companyEn = ApiClient.getEnglishDisplayNameForTenant(cleanSlug);
     final user = widget.apiClient.currentUser;
     final resolvedName = _resolveCleanDisplayName(user?.fullName, companyEn);
-    final resolvedEmail = (user?.email != null && user!.email.trim().isNotEmpty)
-        ? user.email.trim()
-        : 'admin@$cleanSlug-retail.com';
 
     _nameController = TextEditingController(text: resolvedName);
-    _emailController = TextEditingController(text: resolvedEmail);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _emailController.dispose();
     _oldPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
@@ -155,9 +149,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       _nameController.text.isNotEmpty ? _nameController.text : existing?.fullName,
       companyEn,
     );
-    final preservedEmail = _emailController.text.trim().isNotEmpty
-        ? _emailController.text.trim()
-        : (existing?.email ?? 'admin@$cleanSlug-retail.com');
+    final preservedEmail = existing?.email ?? 'admin@$cleanSlug-retail.com';
 
     final updated = TenantUserModel(
       userId: existing?.userId ?? 'user-$cleanSlug-${persona.id}',
@@ -171,10 +163,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     setState(() {
       widget.apiClient.currentUser = updated;
     });
-    widget.apiClient.updateUserProfile(
-      fullName: preservedName,
-      email: preservedEmail,
-    );
+    widget.apiClient.persistSession();
     widget.apiClient.recordAuditLog(
       action: 'RBAC_ROLE_SWITCH',
       resource: 'user_profile_dialog',
@@ -228,22 +217,22 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
   Future<void> _submitProfileUpdate() async {
     final newName = _nameController.text.trim();
-    final newEmail = _emailController.text.trim();
 
     if (newName.isEmpty) {
       M3Feedback.showError(context, 'Please enter a valid full name');
       return;
     }
-    if (newEmail.isEmpty || !newEmail.contains('@')) {
-      M3Feedback.showError(context, 'Please enter a valid email address');
-      return;
-    }
 
     setState(() => _isLoading = true);
-    await widget.apiClient.updateUserProfile(
-      fullName: newName,
-      email: newEmail,
-    );
+    try {
+      await widget.apiClient.updateUserProfile(fullName: newName);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        M3Feedback.showError(context, e.toString());
+      }
+      return;
+    }
 
     if (mounted) {
       setState(() {
@@ -437,7 +426,6 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             if (_isEditingProfile) {
                               _isChangingPassword = false;
                               _nameController.text = displayName;
-                              _emailController.text = email;
                             }
                           });
                         },
@@ -470,7 +458,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   ),
                 ),
 
-                // Inline Edit Profile Form (Full Name & Email)
+                // Inline Edit Profile Form (Full Name only)
                 if (_isEditingProfile) ...[
                   const SizedBox(height: TashilSpacing.lg),
                   Container(
@@ -500,18 +488,6 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                             labelText: 'Full Name',
                             hintText: 'e.g. Mohamed Fathalla',
                             prefixIcon: Icon(Icons.person_outline_rounded),
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        TextField(
-                          key: const ValueKey('profile_email_input'),
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            hintText: 'e.g. manager@adeco-retail.com',
-                            prefixIcon: Icon(Icons.email_rounded),
                             border: OutlineInputBorder(),
                           ),
                         ),
