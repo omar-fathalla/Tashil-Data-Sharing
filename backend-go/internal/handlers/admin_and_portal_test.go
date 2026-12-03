@@ -94,8 +94,8 @@ func TestSuperAdminTenantProvisioningWizard(t *testing.T) {
 	if createResp.Tenant.Slug != "juhayna" {
 		t.Errorf("expected slug juhayna, got %s", createResp.Tenant.Slug)
 	}
-	if createResp.PortalURL != "http://localhost:3000/portal/juhayna" {
-		t.Errorf("expected portal URL http://localhost:3000/portal/juhayna, got %s", createResp.PortalURL)
+	if createResp.PortalURL != "https://www.data.sw-point.com/portal/juhayna" {
+		t.Errorf("expected portal URL https://www.data.sw-point.com/portal/juhayna, got %s", createResp.PortalURL)
 	}
 	if createResp.TemporaryPassword == "" {
 		t.Fatalf("expected auto-generated temporary password")
