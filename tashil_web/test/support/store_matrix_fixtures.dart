@@ -18,6 +18,7 @@ StoreBenchmarkItem smItem(
   double? monthlyAvg,
   int months = 1,
   int days = 31,
+  String firstMonth = '',
 }) =>
     StoreBenchmarkItem(
       storeId: id,
@@ -32,6 +33,7 @@ StoreBenchmarkItem smItem(
       rank: rank,
       monthlyAvgRevenue: monthlyAvg ?? revenue / months,
       monthsWithData: months,
+      firstMonth: firstMonth,
       daysCovered: days,
     );
 
@@ -56,6 +58,7 @@ class StoreMatrixFixtureRepo extends StoreBenchmarkRepository {
     this.unallocatedRevenue = 0,
     this.years = const [2025, 2026],
     this.months = const [1, 2, 3],
+    this.periodMonths = const [],
     this.chains = const [
       StoreMatrixChainOption(key: 'fathalla', displayName: 'أسواق فتح الله'),
       StoreMatrixChainOption(key: 'beet-elgomla', displayName: 'بيت الجملة'),
@@ -66,6 +69,9 @@ class StoreMatrixFixtureRepo extends StoreBenchmarkRepository {
   double unallocatedRevenue;
   final List<int> years;
   final List<int> months;
+
+  /// `YYYY-MM` months with data in the period (empty = unknown).
+  final List<String> periodMonths;
   final List<StoreMatrixChainOption> chains;
   final calls = <SmCall>[];
 
@@ -113,6 +119,7 @@ class StoreMatrixFixtureRepo extends StoreBenchmarkRepository {
           monthlyAvg: s.monthlyAvgRevenue,
           months: s.monthsWithData,
           days: s.daysCovered,
+          firstMonth: s.firstMonth,
         ),
     ];
     return Success(StoreMatrixResponse(
@@ -124,6 +131,7 @@ class StoreMatrixFixtureRepo extends StoreBenchmarkRepository {
       period: StoreMatrixPeriod(
         year: year ?? (latestYear ? years.last : 0),
         month: month ?? 0,
+        months: periodMonths,
         availableYears: years,
         availableMonths: months,
       ),

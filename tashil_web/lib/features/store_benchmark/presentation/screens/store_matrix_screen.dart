@@ -90,6 +90,17 @@ const _arabicMonths = <String>[
   'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
 ];
 
+/// «6 شهور • من مايو» for a branch that has data in fewer months than the period
+/// spans, or null when it covers the whole period (or the period is unknown).
+String? storeMatrixPartialMonthsLabel(StoreBenchmarkItem store, int periodMonthCount) {
+  final n = store.monthsWithData;
+  if (periodMonthCount <= 0 || n <= 0 || n >= periodMonthCount) return null;
+  final parts = [countMonths(n)];
+  final m = int.tryParse(store.firstMonth.length >= 7 ? store.firstMonth.substring(5, 7) : '');
+  if (m != null && m >= 1 && m <= 12) parts.add('من ${_arabicMonths[m - 1]}');
+  return parts.join(' • ');
+}
+
 const _regions = <String>[
   'شرق الإسكندرية',
   'غرب الإسكندرية',
@@ -379,6 +390,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
         chainLabel: _chainLabel(s),
         periodLabel: _periodLabel,
         tierRule: _data.tierRuleAr,
+        periodMonthCount: _data.period.months.length,
       ),
     );
   }
@@ -639,6 +651,26 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
     );
   }
 
+  DataCell _branchCell(ThemeData theme, StoreBenchmarkItem s) {
+    final partial = storeMatrixPartialMonthsLabel(s, _data.period.months.length);
+    if (partial == null) return TashilTableCells.text(_displayName(s), onTap: () => _openBranch(s));
+    return DataCell(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TashilTableCells.text(_displayName(s)).child,
+          Text(
+            partial,
+            key: ValueKey('store_partial_months_${s.storeId}'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+      onTap: () => _openBranch(s),
+    );
+  }
+
   Widget _table(ThemeData theme) {
     final rows = _visibleStores;
     final searching = _query.trim().isNotEmpty;
@@ -691,7 +723,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
             key: ValueKey('store_row_${s.storeId}'),
             cells: [
               TashilTableCells.number('${s.rank}'),
-              TashilTableCells.text(_displayName(s), onTap: () => _openBranch(s)),
+              _branchCell(theme, s),
               TashilTableCells.text(_chainLabel(s), onTap: () => _openBranch(s)),
               TashilTableCells.text(s.region, onTap: () => _openBranch(s)),
               TashilTableCells.status(storeMatrixTierLabel(s.tier), tone: storeMatrixTierTone(s.tier)),
@@ -757,8 +789,10 @@ class _BranchDetails extends StatelessWidget {
     required this.chainLabel,
     required this.periodLabel,
     required this.tierRule,
+    this.periodMonthCount = 0,
   });
 
+  final int periodMonthCount;
   final StoreBenchmarkItem store;
   final String chainLabel;
   final String periodLabel;
@@ -795,6 +829,15 @@ class _BranchDetails extends StatelessWidget {
         row('الوحدات المباعة', text(CurrencyFormatter.formatUnits(store.totalUnits))),
         row('متوسط البيع اليومي', text('${store.velocityUnitsPerDay.toStringAsFixed(1)} وحدة')),
         row('شهور فيها بيانات', text('${store.monthsWithData}')),
+        if (storeMatrixPartialMonthsLabel(store, periodMonthCount) case final partial?)
+          row(
+            'تغطية الفترة',
+            TashilStatusTag(
+              key: ValueKey('store_matrix_partial_tag_${store.storeId}'),
+              label: partial,
+              tone: TashilStatusTone.warning,
+            ),
+          ),
         row('أيام محسوبة', text('${store.daysCovered}')),
         if (tierRule.isNotEmpty) ...[
           TashilGap.sm,

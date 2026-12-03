@@ -221,3 +221,30 @@ func (s Summary) BuildArabic() string {
 
 // CatalogSize exposes dictionary size for metrics/tests.
 func CatalogSize() int { return len(catalog) }
+
+// CanonicalStoreID maps a legacy auto-generated store ID onto the frozen catalog ID of
+// the same branch; every other ID is returned unchanged.
+func CanonicalStoreID(id string) string {
+	if canon, ok := legacyStoreIDs[strings.TrimSpace(id)]; ok {
+		return canon
+	}
+	return id
+}
+
+// BySlug returns the catalog branch whose frozen slug is slug (the part of a
+// store ID after the chain prefix, e.g. "badr_city" for fat_badr_city).
+func BySlug(slug string) (Entry, bool) {
+	e, ok := bySlug[strings.ToLower(strings.TrimSpace(slug))]
+	return e, ok
+}
+
+// BySlugOfStoreID resolves a store ID of the form <chain prefix>_<slug> (after
+// CanonicalStoreID) to its catalog branch.
+func BySlugOfStoreID(storeID string) (Entry, bool) {
+	id := strings.ToLower(CanonicalStoreID(strings.TrimSpace(storeID)))
+	i := strings.Index(id, "_")
+	if i != 3 {
+		return Entry{}, false
+	}
+	return BySlug(id[i+1:])
+}

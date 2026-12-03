@@ -25,6 +25,9 @@ type StoreBenchmarkItem struct {
 	// revenue of the store in the period divided by MonthsWithData.
 	MonthlyAvgRevenue float64 `json:"monthly_avg_revenue"`
 	MonthsWithData    int     `json:"months_with_data"`
+	// FirstMonth is the first "YYYY-MM" in which the store has data in the period;
+	// the UI shows it when MonthsWithData is lower than the period's month count.
+	FirstMonth string `json:"first_month,omitempty"`
 	// DaysCovered is the calendar-day count of the months with data (clipped to
 	// the period's start/end date); velocity = TotalUnits / DaysCovered.
 	DaysCovered int `json:"days_covered"`
