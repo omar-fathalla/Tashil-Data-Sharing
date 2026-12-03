@@ -112,6 +112,39 @@ type PaginatedRecordsResponse struct {
 	CostAvailableFrom string `json:"cost_available_from,omitempty"`
 }
 
+// maxRecordsPageSize caps one explorer page; larger requests get this many rows, not the default.
+const maxRecordsPageSize = 500
+
+// recordsFilterFromRequest reads the Sell-Out explorer filter (shared by the page and the export).
+// A Chain KAM is always scoped to the assigned chain.
+func recordsFilterFromRequest(r *http.Request) bigquery.RecordFilter {
+	q := r.URL.Query()
+	startDate := q.Get("start_date")
+	endDate := q.Get("end_date")
+	yr, _ := strconv.Atoi(q.Get("year"))
+	mo, _ := strconv.Atoi(q.Get("month"))
+	if startDate == "" && endDate == "" {
+		if s, e, ok := yearMonthRange(yr, mo); ok {
+			startDate, endDate = s, e
+		}
+	}
+	filter := bigquery.RecordFilter{
+		RetailerChain: q.Get("chain"),
+		StoreID:       q.Get("store_id"),
+		Category:      q.Get("category"),
+		Supplier:      q.Get("supplier"),
+		SearchQuery:   q.Get("q"),
+		StartDate:     startDate,
+		EndDate:       endDate,
+	}
+	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
+		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
+			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
+		}
+	}
+	return filter
+}
+
 // HandleRecords serves GET /api/v1/analytics/records.
 func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := middleware.EnforceTenantRLS(r)
@@ -122,41 +155,16 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 {
 		limit = 50
+	} else if limit > maxRecordsPageSize {
+		limit = maxRecordsPageSize
 	}
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	if offset < 0 {
 		offset = 0
 	}
-
-	startDate := q.Get("start_date")
-	endDate := q.Get("end_date")
-	yr, _ := strconv.Atoi(q.Get("year"))
-	mo, _ := strconv.Atoi(q.Get("month"))
-	if startDate == "" && endDate == "" {
-		if s, e, ok := yearMonthRange(yr, mo); ok {
-			startDate, endDate = s, e
-		}
-	}
-
-	filter := bigquery.RecordFilter{
-		RetailerChain: q.Get("chain"),
-		StoreID:       q.Get("store_id"),
-		Category:      q.Get("category"),
-		Supplier:      q.Get("supplier"),
-		SearchQuery:   q.Get("q"),
-		StartDate:     startDate,
-		EndDate:       endDate,
-		Limit:         0, // Fetch full matched set to compute accurate KPI totals before slicing
-		Offset:        0,
-	}
-
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
-		}
-	}
+	filter := recordsFilterFromRequest(r)
 
 	if resp, ok := h.recordsFromBigQuery(r.Context(), tenantID, filter, limit, offset); ok {
 		setRecordsSource(w, "bigquery")
@@ -572,8 +580,10 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 	}
 
 	limit, _ := strconv.Atoi(limitStr)
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 {
 		limit = 25
+	} else if limit > maxRecordsPageSize {
+		limit = maxRecordsPageSize
 	}
 	offset, _ := strconv.Atoi(offsetStr)
 	if offset < 0 {

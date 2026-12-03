@@ -423,6 +423,7 @@ func main() {
 	mux.HandleFunc("GET /api/v1/analytics/executive-summary", analyticsHandler.HandleExecutiveSummary)
 	mux.HandleFunc("GET /api/v1/analytics/executive", analyticsHandler.HandleExecutiveSummary)
 	mux.HandleFunc("GET /api/v1/analytics/records", analyticsHandler.HandleRecords)
+	mux.HandleFunc("GET /api/v1/analytics/records/export", analyticsHandler.HandleRecordsExport)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-records", analyticsHandler.HandleSellInRecords)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-monthly", analyticsHandler.HandleSellInMonthly)
 	mux.HandleFunc("GET /api/v1/analytics/competitive-monthly", analyticsHandler.HandleCompetitiveMonthly)
