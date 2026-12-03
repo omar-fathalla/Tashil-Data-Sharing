@@ -14489,6 +14489,10 @@ class TargetsSummaryModel {
   final int costMissingSkusCount;
   final int excludedFromTotalsCount;
 
+  /// One message per chain/year with overlapping full-year targets (backend
+  /// `overlap_warnings`); their sum double-counts the year.
+  final List<String> overlapWarnings;
+
   const TargetsSummaryModel({
     required this.tenantId,
     required this.targetType,
@@ -14521,6 +14525,7 @@ class TargetsSummaryModel {
     this.packSizeMissingSkusCount = 0,
     this.costMissingSkusCount = 0,
     this.excludedFromTotalsCount = 0,
+    this.overlapWarnings = const [],
   });
 
   factory TargetsSummaryModel.empty(String targetType) => TargetsSummaryModel(
@@ -14580,6 +14585,11 @@ class TargetsSummaryModel {
           (json['cost_missing_skus_count'] as num?)?.toInt() ?? 0,
       excludedFromTotalsCount:
           (json['excluded_from_totals_count'] as num?)?.toInt() ?? 0,
+      overlapWarnings: (json['overlap_warnings'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((w) => (w['message'] as String? ?? '').trim())
+          .where((m) => m.isNotEmpty)
+          .toList(),
     );
   }
 }

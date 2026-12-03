@@ -564,6 +564,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           '${s.excludedFromTotalsCount} مستهدف سنوي مستبعد من الإجماليات '
               'لوجود مستهدفات شهرية لنفس الفترة (لتفادي العدّ المزدوج).'
         ),
+      for (final (i, w) in s.overlapWarnings.indexed)
+        ('sellin_notice_overlap_$i', w),
     ];
     if (notes.isEmpty) return const [];
     final theme = Theme.of(context);

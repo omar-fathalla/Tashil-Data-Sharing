@@ -32,6 +32,8 @@ import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_table_text.dart';
 import '../../../../core/testing/test_semantics.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 
 /// TargetManagementPanel provides Target entry, Excel upload and the
 /// real-time Actual vs. Target comparison for Sell-Out (مبيعات الكاشير).
@@ -1160,6 +1162,16 @@ onChanged: m3Legacy<int>((v) {
             );
           },
         ),
+
+        if (!_isSellIn && summary.overlapWarnings.isNotEmpty) ...[
+          TashilGap.lg,
+          TashilBanner(
+            key: const ValueKey('targets_overlap_warning'),
+            tone: TashilStatusTone.warning,
+            title: 'مستهدفات سنوية متداخلة',
+            message: summary.overlapWarnings.join('\n'),
+          ),
+        ],
 
         TashilGap.xl,
 
