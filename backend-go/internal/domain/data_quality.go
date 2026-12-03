@@ -38,6 +38,9 @@ type DataQualityIssue struct {
 	Severity      string    `json:"severity" firestore:"severity"`
 	Sheet         string    `json:"sheet" firestore:"sheet"`
 	Row           int       `json:"row" firestore:"row"`       // Excel row number (1-based)
+	// AffectedRows is how many file rows an issue without a single Row stands for (e.g. every row of an
+	// unknown item). 0 = one row.
+	AffectedRows  int       `json:"affected_rows,omitempty" firestore:"affected_rows"`
 	Column        string    `json:"column" firestore:"column"` // header of the offending column
 	ItemCode      string    `json:"item_code" firestore:"item_code"`
 	Barcode       string    `json:"barcode" firestore:"barcode"`

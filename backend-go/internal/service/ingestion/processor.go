@@ -159,7 +159,8 @@ type Processor struct {
 	onProductMaster func(tenantID, filename string, raw []byte)
 
 	customers      *customers.Registry
-	onUploadIssues func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode)
+	onUploadIssues func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode, fileRows int)
+	onCommitted    func(tenantID string)
 }
 
 // SetCustomerRegistry enables Sell-In customer quarantine (TOP RULE: exact approved names only).
@@ -174,8 +175,21 @@ func (p *Processor) SetCustomerRegistry(r *customers.Registry) {
 func (p *Processor) CustomerRegistry() *customers.Registry { return p.customers }
 
 // OnUploadIssues registers a hook that records upload findings (unknown barcodes) on the data-quality page.
-func (p *Processor) OnUploadIssues(fn func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode)) {
+// fileRows is the number of rows read from the file.
+func (p *Processor) OnUploadIssues(fn func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode, fileRows int)) {
 	p.onUploadIssues = fn
+}
+
+// OnCommitted registers a hook run after every committed (non-preview) upload of any kind.
+// It must not block.
+func (p *Processor) OnCommitted(fn func(tenantID string)) {
+	p.onCommitted = fn
+}
+
+func (p *Processor) notifyCommitted(tenantID string) {
+	if p.onCommitted != nil {
+		p.onCommitted(tenantID)
+	}
 }
 
 // NewProcessor constructs a new ingestion processor.
@@ -1046,6 +1060,8 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			TotalRevenue:    totalRevenue,
 			CreatedAt:       now,
 		}, fileBytes)
+	} else {
+		p.notifyCommitted(tenantID)
 	}
 
 	return res, nil
@@ -1286,6 +1302,7 @@ func (p *Processor) CommitStagedUpload(ctx context.Context, tenantID, batchID, t
 		return nil, err
 	}
 	p.removeStaged(tenantID, batchID)
+	p.notifyCommitted(tenantID)
 	return staged.Result, nil
 }
 
@@ -1442,6 +1459,7 @@ func (p *Processor) ProcessProductMaster(ctx context.Context, tenantID, filename
 	} else {
 		result.ProductMasterSummary = summary
 	}
+	p.notifyCommitted(tenantID)
 	return result, nil
 }
 
@@ -1830,7 +1848,11 @@ func (p *Processor) ProcessSellInPlan(ctx context.Context, tenantID, filename st
 		result.UnknownBarcodes = unknown
 		result.UploadWarnings = append(result.UploadWarnings, *issue)
 		if !dryRun && p.onUploadIssues != nil {
-			p.onUploadIssues(ctx, tenantID, filename, unknown)
+			fileRows := len(allRecords)
+			if fileRows < len(records) {
+				fileRows = len(records)
+			}
+			p.onUploadIssues(ctx, tenantID, filename, unknown, fileRows)
 		}
 	}
 
@@ -1893,6 +1915,7 @@ func (p *Processor) ProcessSellInPlan(ctx context.Context, tenantID, filename st
 			}
 		}
 	}
+	p.notifyCommitted(tenantID)
 	return result, nil
 }
 

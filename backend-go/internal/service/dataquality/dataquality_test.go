@@ -370,7 +370,7 @@ func TestRecordSellInUnknownItemsWritesRun(t *testing.T) {
 		{ItemCode: "X1", Barcode: "1", ItemName: "a", Rows: 41, Value: 100},
 		{ItemCode: "X2", Barcode: "2", ItemName: "b", Rows: 31, Value: 50},
 		{ItemCode: "X3", Barcode: "3", ItemName: "c", Rows: 6, Value: 10},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,110 @@ func TestRecordSellInUnknownItemsWritesRun(t *testing.T) {
 	if sum.Open != 3 || sum.TotalRows != 78 {
 		t.Fatalf("summary open=%d total=%d, want 3/78", sum.Open, sum.TotalRows)
 	}
-	if sum.CleanlinessPc != 100 {
-		t.Fatalf("warnings-only cleanliness=%.2f, want 100", sum.CleanlinessPc)
+	// Every row of the file belongs to an open unknown item, so nothing is clean.
+	if sum.CleanlinessPc != 0 || sum.IssueRows != 78 {
+		t.Fatalf("cleanliness=%.2f issue_rows=%d, want 0/78", sum.CleanlinessPc, sum.IssueRows)
 	}
+}
+
+// Open warnings (unknown items) lower cleanliness; it is never 100% while issues are open.
+func TestCleanlinessCountsOpenWarnings(t *testing.T) {
+	store := &memStore{}
+	svc := NewService(store, nil)
+	ctx := context.Background()
+	if err := svc.RecordSellInUnknownItems(ctx, "adeco", "in.xlsx", []UnknownItem{
+		{ItemCode: "X1", Rows: 40, Value: 100},
+		{ItemCode: "X2", Rows: 10, Value: 50},
+	}, 1000); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := svc.Summary(ctx, "adeco")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.TotalRows != 1000 || sum.IssueRows != 50 || sum.CleanlinessPc != 95 {
+		t.Fatalf("total=%d issue_rows=%d cleanliness=%.2f, want 1000/50/95", sum.TotalRows, sum.IssueRows, sum.CleanlinessPc)
+	}
+}
+
+// Issues saved before AffectedRows existed count the rows written in FoundValue ("41 صف").
+func TestCleanlinessLegacyUnknownItemRows(t *testing.T) {
+	src := DQSourceSellInUploadPrefix + "old.xlsx"
+	store := &memStore{m: map[string]*domain.DataQualityState{"adeco": {
+		TenantID: "adeco",
+		Issues: []domain.DataQualityIssue{
+			{ID: "a", Source: src, Type: DQTypeUnknownItem, Severity: domain.DQSeverityWarning, FoundValue: "41 صف", Status: domain.DQStatusOpen},
+			{ID: "b", Source: src, Type: DQTypeUnknownItem, Severity: domain.DQSeverityWarning, FoundValue: "9 صف", Status: domain.DQStatusResolved},
+			{ID: "c", Source: domain.DQSourceProductMaster, Type: domain.DQTypeMissingBarcode, Severity: domain.DQSeverityCritical, Row: 5, Status: domain.DQStatusOpen},
+		},
+		Runs: []domain.DataQualityRun{{Source: domain.DQSourceProductMaster, TotalRows: 389}, {Source: src, TotalRows: 100}},
+	}}}
+	sum, err := NewService(store, nil).Summary(context.Background(), "adeco")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.IssueRows != 42 || sum.TotalRows != 489 {
+		t.Fatalf("issue_rows=%d total=%d, want 42/489", sum.IssueRows, sum.TotalRows)
+	}
+	if want := 91.41; sum.CleanlinessPc != want {
+		t.Fatalf("cleanliness=%.2f, want %.2f", sum.CleanlinessPc, want)
+	}
+}
+
+func TestCloseKnownUnknownItems(t *testing.T) {
+	src := DQSourceSellInUploadPrefix + "in.xlsx"
+	store := &memStore{m: map[string]*domain.DataQualityState{"adeco": {
+		TenantID: "adeco",
+		Issues: []domain.DataQualityIssue{
+			{ID: "code", Source: src, Type: DQTypeUnknownItem, ItemCode: "fgcl-0001-0002", Status: domain.DQStatusOpen},
+			{ID: "barcode", Source: src, Type: DQTypeUnknownItem, Barcode: "6221234567890", Status: domain.DQStatusOpen},
+			{ID: "still", Source: src, Type: DQTypeUnknownItem, ItemCode: "NOPE-1", Status: domain.DQStatusOpen},
+			{ID: "ignored", Source: src, Type: DQTypeUnknownItem, ItemCode: "FGCL-0001-0002", Status: domain.DQStatusIgnored},
+		},
+	}}}
+	master := &fakeMaster{}
+	master.set([]domain.ProductMasterItem{{ItemCode: "FGCL-0001-0002"}, {ItemCode: "FGCL-0009", Barcode: "6221234567890"}})
+	svc := NewService(store, nil).WithMaster(master)
+	n, err := svc.CloseKnownUnknownItems(context.Background(), "adeco")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("closed=%d, want 2", n)
+	}
+	got := map[string]domain.DataQualityIssue{}
+	for _, iss := range mustState(t, store, "adeco").Issues {
+		got[iss.ID] = iss
+	}
+	for id, want := range map[string]string{"code": domain.DQStatusResolved, "barcode": domain.DQStatusResolved, "still": domain.DQStatusOpen, "ignored": domain.DQStatusIgnored} {
+		if got[id].Status != want {
+			t.Errorf("%s status=%s, want %s", id, got[id].Status, want)
+		}
+	}
+	if !got["code"].AutoClosed || got["code"].ResolvedAt == nil {
+		t.Errorf("auto-close not recorded: %+v", got["code"])
+	}
+}
+
+func TestRunAfterCommitClosesKnownItems(t *testing.T) {
+	old := RerunDelay
+	RerunDelay = time.Millisecond
+	defer func() { RerunDelay = old }()
+	src := DQSourceSellInUploadPrefix + "in.xlsx"
+	store := &memStore{m: map[string]*domain.DataQualityState{"adeco": {
+		TenantID: "adeco",
+		Issues:   []domain.DataQualityIssue{{ID: "x", Source: src, Type: DQTypeUnknownItem, ItemCode: "A-1", Status: domain.DQStatusOpen}},
+	}}}
+	master := &fakeMaster{}
+	master.set([]domain.ProductMasterItem{{ItemCode: "A-1"}})
+	svc := NewService(store, nil).WithMaster(master)
+	svc.RunAfterCommit("adeco")
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if mustState(t, store, "adeco").Issues[0].Status == domain.DQStatusResolved {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("unknown item was not auto-closed after commit")
 }
