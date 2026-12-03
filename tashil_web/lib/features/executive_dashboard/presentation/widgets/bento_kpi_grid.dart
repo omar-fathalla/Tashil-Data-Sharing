@@ -5,10 +5,10 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
-/// Executive summary KPIs, using the shared Sell-Out card (138px, 1+1 lines).
+/// Executive summary KPIs on [TashilKpiCard].
 class BentoKpiGrid extends StatelessWidget {
   final ExecutiveKPIsModel kpis;
 
@@ -96,59 +96,59 @@ class BentoKpiGrid extends StatelessWidget {
           spacing: TashilSpacing.lg,
           runSpacing: TashilSpacing.lg,
           children: [
-            M3SummaryKpiCard(
+            TashilKpiCard(
               key: const ValueKey('kpi_card_exec_sellout'),
               valueKey: const ValueKey('kpi_value_exec_sellout'),
-              subtitleKey: const ValueKey('kpi_subtitle_exec_sellout'),
+              detailKey: const ValueKey('kpi_subtitle_exec_sellout'),
               title: 'إجمالي Sell-Out',
               value: CurrencyFormatter.formatCompactEGP(kpis.totalRevenue),
-              subtitle: _yearDetail(
+              detail: _yearDetail(
                 yoyAvailable: kpis.yoyAvailable,
                 momPct: kpis.revenueMomPct,
                 yoyPct: kpis.revenueYoyPct,
               ),
               icon: AppIcons.money,
-              color: colorScheme.primary,
+              iconColor: colorScheme.primary,
             ),
-            M3SummaryKpiCard(
+            TashilKpiCard(
               key: const ValueKey('kpi_card_exec_units'),
               valueKey: const ValueKey('kpi_value_exec_units'),
-              subtitleKey: const ValueKey('kpi_subtitle_exec_units'),
+              detailKey: const ValueKey('kpi_subtitle_exec_units'),
               title: 'إجمالي الوحدات المباعة',
               value: CurrencyFormatter.formatCompactUnits(kpis.totalUnitsSold),
-              subtitle: _yearDetail(
+              detail: _yearDetail(
                 yoyAvailable: kpis.yoyAvailable,
                 momPct: kpis.unitsMomPct,
                 yoyPct: kpis.unitsYoyPct,
               ),
               icon: AppIcons.units,
-              color: colorScheme.tertiary,
+              iconColor: colorScheme.tertiary,
             ),
-            M3SummaryKpiCard(
+            TashilKpiCard(
               key: const ValueKey('kpi_card_exec_stores'),
               valueKey: const ValueKey('kpi_value_exec_stores'),
-              subtitleKey: const ValueKey('kpi_subtitle_exec_stores'),
+              detailKey: const ValueKey('kpi_subtitle_exec_stores'),
               title: 'الفروع النشطة',
               value: countBranches(kpis.activeStoresCount),
-              subtitle: _buildActiveBranchesSubtitle(),
+              detail: _buildActiveBranchesSubtitle(),
               icon: AppIcons.store,
-              color: colorScheme.secondary,
+              iconColor: colorScheme.secondary,
             ),
-            M3SummaryKpiCard(
+            TashilKpiCard(
               key: const ValueKey('kpi_card_exec_oos'),
               valueKey: const ValueKey('kpi_value_exec_oos'),
-              subtitleKey: const ValueKey('kpi_subtitle_exec_oos'),
+              detailKey: const ValueKey('kpi_subtitle_exec_oos'),
               title: 'نسبة النفاد',
               // No OOS source for the period → «—», never a fabricated
               // 0.0% / 100.0% OSA.
               value: _oosEmpty(kpis)
                   ? '—'
                   : '${kpis.oosRatePct.toStringAsFixed(1)}%',
-              subtitle: _oosEmpty(kpis)
+              detail: _oosEmpty(kpis)
                   ? noOosDataLabel
-                  : 'OSA ${kpis.osaRatePct.toStringAsFixed(1)}% · نفاد المخزون ${kpis.oosRatePct.toStringAsFixed(1)}%',
+                  : 'التوفر على الرف ${kpis.osaRatePct.toStringAsFixed(1)}% · نفاد المخزون ${kpis.oosRatePct.toStringAsFixed(1)}%',
               icon: AppIcons.warning,
-              color: colorScheme.error,
+              iconColor: colorScheme.error,
             ),
           ],
         );

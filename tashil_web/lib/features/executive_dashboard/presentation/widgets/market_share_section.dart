@@ -14,7 +14,7 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../cpfr_replenishment/domain/cpfr_models.dart';
 import 'package:tashil_web/core/design/tokens.dart';
@@ -738,37 +738,37 @@ class _SellInOutTiles extends StatelessWidget {
     final monthLabel = months.map((m) => _monthAr(m.monthNum)).join('، ');
 
     final tiles = [
-      M3SummaryKpiCard(
+      TashilKpiCard(
         key: const ValueKey('kpi_card_exec_sellin'),
-        title: 'Sell-In',
+        title: '\u2068Sell-In\u2069',
         value: _fmtInt(sellIn),
-        subtitle: 'وحدة',
+        detail: 'وحدة',
         icon: AppIcons.sellIn,
-        color: cs.primary,
+        iconColor: cs.primary,
       ),
-      M3SummaryKpiCard(
+      TashilKpiCard(
         key: const ValueKey('kpi_card_exec_cpfr_sellout'),
-        title: 'Sell-Out',
+        title: '\u2068Sell-Out\u2069',
         value: _fmtInt(sellOut),
-        subtitle: 'وحدة',
+        detail: 'وحدة',
         icon: AppIcons.units,
-        color: cs.tertiary,
+        iconColor: cs.tertiary,
       ),
-      M3SummaryKpiCard(
+      TashilKpiCard(
         key: const ValueKey('kpi_net_accumulation'),
         title: 'تراكم المخزون',
         value: formatSignedUnits(net),
-        subtitle: 'وحدة',
+        detail: 'وحدة',
         icon: AppIcons.cpfr,
-        color: acc.cautionStrong,
+        iconColor: acc.cautionStrong,
       ),
-      M3SummaryKpiCard(
+      TashilKpiCard(
         key: const ValueKey('kpi_sell_through'),
         title: 'نسبة التصريف',
         value: _pct(through),
-        subtitle: 'Sell-Out من Sell-In',
+        detail: 'Sell-Out من Sell-In',
         icon: AppIcons.discount,
-        color: acc.tealBase,
+        iconColor: acc.tealBase,
       ),
     ];
 
