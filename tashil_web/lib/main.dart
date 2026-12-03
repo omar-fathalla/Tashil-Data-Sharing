@@ -141,6 +141,24 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
       return;
     }
 
+    // A Super Admin who signed in from the company login page lands on
+    // `/admin`; reopening the site root or a tenant URL must resume that
+    // session instead of showing the login form again.
+    if (hasValidSuperAdminSession) {
+      _isAdminMode = true;
+      _isLoginMode = false;
+      _isGenericCompanyPortal = false;
+      _apiClient = ApiClient(
+        tenantId: 'system',
+        authToken: savedToken,
+      );
+      _apiClient.currentUser = savedUser;
+      _apiClient.currentTenantProfile =
+          ApiClient.getTenantProfileBySlug(_activeTenant);
+      SessionStorage.replaceBrowserUrl('/admin');
+      return;
+    }
+
     // Default route: Company Portal on subdomain data.sw-point.com
     final hasValidCompanySession =
         savedUser != null && !savedUser.isSuperAdmin && savedToken.isNotEmpty;
