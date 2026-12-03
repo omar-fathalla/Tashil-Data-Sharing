@@ -122,7 +122,18 @@ func sellInChainSQL(rules []SellInChainRule) (string, []bigquery.QueryParameter)
 	return "IFNULL(" + b.String() + ", 'fathalla')", params
 }
 
+// SellInIsReturnSQL is domain.IsSellInReturn over a sell_in_records row.
+const SellInIsReturnSQL = "(IFNULL(net_qty_cases, 0) < 0 OR IFNULL(net_value_egp, 0) < 0" +
+	" OR STRPOS(IFNULL(transaction_type, ''), 'مرتجع') > 0 OR LOWER(TRIM(IFNULL(transaction_type, ''))) = 'return')"
+
+// SignedSellInSQL is domain.SignedSellInAmount: −|expr| on a return row, expr otherwise (NULL → 0).
+func SignedSellInSQL(expr string) string {
+	return "IF(" + SellInIsReturnSQL + ", -ABS(IFNULL(" + expr + ", 0)), IFNULL(" + expr + ", 0))"
+}
+
 // SellInTotalsSQL builds the derived-row CTE (Stage B per-row math) plus the totals and grouped queries.
+// Return rows are signed like domain.SignedSellInAmount before any sum, so a return stored with a
+// positive value or quantity still lowers net value and cases.
 func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page string, params []bigquery.QueryParameter) {
 	s := SellInReadSQL(tableRef)
 	view := s[:strings.LastIndex(s, " ORDER BY ")]
@@ -136,7 +147,9 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 		" a AS (SELECT *, " + chainExpr + " AS chain_r," +
 		" IF(IFNULL(units_per_carton, 0) > 0, units_per_carton, 12) AS upc," +
 		" (IFNULL(item_code, '') != '' AND IFNULL(pricing_wave_status, '') != 'unmatched') AS matched," +
-		" IFNULL(net_qty_cases, 0) AS q0, IFNULL(net_value_egp, 0) AS net0," +
+		" " + SignedSellInSQL("net_qty_cases") + " AS q0, " + SignedSellInSQL("net_value_egp") + " AS net0," +
+		" " + SignedSellInSQL("official_list_value_excl_egp") + " AS list0, " + SignedSellInSQL("weight_tons") + " AS tons0," +
+		" " + SignedSellInSQL("expected_value_egp") + " AS exp0," +
 		" IFNULL(official_unit_excl_vat_egp, 0) AS unit_px, IFNULL(official_carton_excl_vat_egp, 0) AS carton_px FROM v)," +
 		" b AS (SELECT *, (matched AND upc > 1 AND unit_px > 0 AND carton_px > 0 AND ABS(q0) >= 0.001 AND ABS(net0) >= 0.01" +
 		" AND ABS(LN(ABS(net0 / q0) / unit_px)) < ABS(LN(ABS(net0 / q0) / carton_px))) AS pcs," +
@@ -144,10 +157,10 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 		" c AS (SELECT *, IF(pcs, ROUND(q0 / upc, 4), q0) AS q FROM b)," +
 		" d AS (SELECT *, CAST(ROUND(q * upc) AS INT64) AS units_r," +
 		" ROUND(net0 * (1 + vr), 2) AS gross_r," +
-		" IF(carton_px > 0 AND ABS(q) > 0.001, ROUND(q * carton_px, 2), IFNULL(official_list_value_excl_egp, 0)) AS list_r," +
+		" IF(carton_px > 0 AND ABS(q) > 0.001, ROUND(q * carton_px, 2), list0) AS list_r," +
 		// Not clamped at 0: a row invoiced above the list price has a negative discount.
 		" IF(carton_px > 0 AND ABS(q) > 0.001, ROUND(ROUND(q * carton_px, 2) - net0, 2)," +
-		" IFNULL(discount_granted_egp, 0)) AS disc_r FROM c)," +
+		" IF(" + SellInIsReturnSQL + ", ROUND(list0 - net0, 2), IFNULL(discount_granted_egp, 0))) AS disc_r FROM c)," +
 		// Handler-level fallback (no default 10%): discount = list - net when missing.
 		" e AS (SELECT *, IF(disc_r = 0 AND list_r > net0 AND net0 > 0, list_r - net0, disc_r) AS disc_f FROM d" +
 		" WHERE " + sellInWhere(q, &params) + ")"
@@ -159,13 +172,13 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 		" IFNULL(SUM(list_r * ipct / 100), 0) AS inv_disc, IFNULL(SUM((list_r - list_r * ipct / 100) * epct / 100), 0) AS extra_disc," +
 		" IFNULL(SUM(list_r - list_r * ipct / 100 - (list_r - list_r * ipct / 100) * epct / 100), 0) AS expected_net," +
 		" IFNULL(SUM(IF(list_r = 0, net0, 0)), 0) AS unpriced_net"
-	totals = base + " SELECT " + sums + ", IFNULL(SUM(IFNULL(weight_tons, 0)), 0) AS tons, IFNULL(SUM(IFNULL(expected_value_egp, 0)), 0) AS expected," +
+	totals = base + " SELECT " + sums + ", IFNULL(SUM(tons0), 0) AS tons, IFNULL(SUM(exp0), 0) AS expected," +
 		" IFNULL(SUM(list_r * (1 + vr)), 0) AS list_incl, IFNULL(SUM(IF(list_r > 0, net0, 0)), 0) AS net_with_list," +
 		" IFNULL(SUM(ROUND(gross_r - net0, 2)), 0) AS vat, IFNULL(SUM(gross_r), 0) AS gross," +
 		" COUNT(DISTINCT IF(IFNULL(item_code, '') != '', IFNULL(item_name, ''), NULL)) AS matched_skus FROM e"
 	groups = base + " SELECT IFNULL(year, 0) AS year, IFNULL(month_num, 0) AS month_num, chain_r AS chain, IFNULL(brand, '') AS brand, " +
 		sums + " FROM e GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4"
-	page = base + " SELECT * EXCEPT(chain_r, upc, matched, q0, net0, unit_px, carton_px, pcs, vr, ipct, epct, q, units_r, gross_r, list_r, disc_r, disc_f)" +
+	page = base + " SELECT * EXCEPT(chain_r, upc, matched, q0, net0, list0, tons0, exp0, unit_px, carton_px, pcs, vr, ipct, epct, q, units_r, gross_r, list_r, disc_r, disc_f)" +
 		" FROM e ORDER BY year DESC, month_num DESC, net_value_egp DESC, record_id LIMIT @limit OFFSET @offset"
 	return totals, groups, page, params
 }
@@ -212,6 +225,9 @@ func sqlFloat(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func sellInWhere(q SellInTotalsQuery, params *[]bigquery.QueryParameter) string {
 	conds := []string{"TRUE"}
+	if domain.HidesQATestData(NormalizeTenant(q.TenantID)) {
+		conds = append(conds, NotQATestSQL("chain_r", "retailer_chain", "item_name"))
+	}
 	if !isAllValue(q.Chain) {
 		conds = append(conds, "chain_r = LOWER(TRIM(@chain))")
 		*params = append(*params, bigquery.QueryParameter{Name: "chain", Value: q.Chain})

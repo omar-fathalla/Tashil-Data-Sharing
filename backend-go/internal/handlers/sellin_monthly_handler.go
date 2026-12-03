@@ -71,7 +71,7 @@ func aggregateSellInMonthly(records []domain.SellInRecord) []SellInMonthlyChainP
 		if chain == "" {
 			continue
 		}
-		sums[key{fmt.Sprintf("%04d-%02d", rec.Year, rec.MonthNum), chain}] += rec.NetValueEGP
+		sums[key{fmt.Sprintf("%04d-%02d", rec.Year, rec.MonthNum), chain}] += domain.SignedSellInValue(rec)
 	}
 	points := make([]SellInMonthlyChainPoint, 0, len(sums))
 	for k, v := range sums {

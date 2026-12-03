@@ -55,7 +55,7 @@ func TestRecordsFilterSQL(t *testing.T) {
 }
 
 func TestRecordsSQLTenantScopedAndPaged(t *testing.T) {
-	totals, skus, page := RecordsSQL("`p.d.sell_out_facts`", "TRUE")
+	totals, skus, page := RecordsSQL("`p.d.sell_out_facts`", "TRUE", "")
 	for name, q := range map[string]string{"totals": totals, "skus": skus, "page": page} {
 		if !strings.Contains(q, "tenant_id = @tenant_id") {
 			t.Errorf("%s not tenant scoped", name)
@@ -69,5 +69,23 @@ func TestRecordsSQLTenantScopedAndPaged(t *testing.T) {
 	}
 	if !strings.Contains(skus, "GROUP BY COALESCE(NULLIF(item_code, '')") {
 		t.Errorf("sku grouping missing")
+	}
+	if !strings.Contains(totals, "COUNT(DISTINCT "+ActiveStoreKeySQL+") stores") || !strings.Contains(skus, "COUNT(DISTINCT "+ActiveStoreKeySQL+") stores") {
+		t.Errorf("active stores must exclude the unallocated bucket")
+	}
+	if !strings.Contains(skus, "SUM(IF(TRUE, quantity_sold, 0)), 0) costed_units") {
+		t.Errorf("undated price list must cost every month: %s", skus)
+	}
+	_, dated, _ := RecordsSQL("`p.d.sell_out_facts`", "TRUE", "2026-08-01")
+	if !strings.Contains(dated, "SUM(IF(SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= '2026-08', quantity_sold, 0)), 0) costed_units") {
+		t.Errorf("costed units must start at the price list month: %s", dated)
+	}
+	adeco, _ := RecordsFilterSQL(RecordsQuery{TenantID: "tenant-adeco"})
+	other, _ := RecordsFilterSQL(RecordsQuery{TenantID: "tenant-unilever"})
+	if !strings.Contains(adeco, NotQATestSQL("retailer_chain", "sku_name", "retailer_raw_sku_name")) || strings.Contains(other, "REGEXP_CONTAINS") {
+		t.Errorf("QA rows must be hidden for tenant-adeco only: adeco=%s other=%s", adeco, other)
+	}
+	if _, injected, _ := RecordsSQL("`p.d.sell_out_facts`", "TRUE", "x' OR 1=1 --"); strings.Contains(injected, "1=1") {
+		t.Errorf("cost_from must be validated")
 	}
 }

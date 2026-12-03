@@ -223,7 +223,12 @@ func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity stri
 	} else {
 		info.identity = rawIdentity
 	}
-	cost, _, _ := resolveRealFactoryUnitCost(0, pm, ok)
+	// Sell-In actuals are net excl. VAT, so the target is valued at the net price excl. VAT
+	// (pieces × net unit = cartons × net carton price excl. VAT).
+	cost := 0.0
+	if ok {
+		cost = pm.NetUnitCostExclVAT()
+	}
 	if cost > 0 {
 		info.unitCost = cost
 	} else {
@@ -305,10 +310,10 @@ func (c *Client) derivedSellInRowsLocked(ctx context.Context, normTenant string,
 			chain:        chain,
 			year:         rec.Year,
 			month:        rec.MonthNum,
-			pieces:       math.Round(rec.NetQtyCases * float64(upc)),
-			cases:        rec.NetQtyCases,
-			value:        rec.NetValueEGP,
-			tons:         rec.WeightTons,
+			pieces:       math.Round(domain.SignedSellInCases(*rec) * float64(upc)),
+			cases:        domain.SignedSellInCases(*rec),
+			value:        domain.SignedSellInValue(*rec),
+			tons:         domain.SignedSellInAmount(*rec, rec.WeightTons),
 			brand:        info.brand,
 			identity:     info.identity,
 			itemCode:     info.itemCode,
@@ -913,6 +918,11 @@ func (c *Client) buildDerivedSummary(ctx context.Context, normTenant string, tar
 		AppliedBrands:       append([]string{}, opts.Brands...),
 		Items:               []domain.TargetComparisonItem{},
 	}
+	sources := make([]domain.TargetRecord, 0, len(targets))
+	for _, dt := range targets {
+		sources = append(sources, dt.t)
+	}
+	sum.OverlapWarnings = domain.TargetOverlapWarnings(sources)
 
 	var (
 		totUnits, totActUnits, totRev, totActRev, totTons, totActTons float64

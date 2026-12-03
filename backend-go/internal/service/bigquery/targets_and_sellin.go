@@ -213,7 +213,7 @@ func (c *Client) inferChainUnitPriceAndTonsLocked(normTenant, targetType, chain 
 			if ch != "" && !strings.EqualFold(rChain, ch) {
 				continue
 			}
-			if r.NetValueEGP > 0 && r.NetQtyCases > 0 {
+			if r.NetValueEGP > 0 && r.NetQtyCases > 0 && !domain.IsSellInReturn(r) {
 				totRev += r.NetValueEGP
 				totCases += r.NetQtyCases
 				if r.WeightTons > 0 {
@@ -224,7 +224,7 @@ func (c *Client) inferChainUnitPriceAndTonsLocked(normTenant, targetType, chain 
 		if totCases <= 0 && ch != "" {
 			// Fallback to tenant-wide Sell-In average if the specific chain has no Sell-In rows yet
 			for _, r := range c.sellInRecords[normTenant] {
-				if r.NetValueEGP > 0 && r.NetQtyCases > 0 {
+				if r.NetValueEGP > 0 && r.NetQtyCases > 0 && !domain.IsSellInReturn(r) {
 					totRev += r.NetValueEGP
 					totCases += r.NetQtyCases
 					if r.WeightTons > 0 {
@@ -438,6 +438,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 	var totalTargetTons, totalActualTons, totalExpRev, totalExpUnits, totalGrossRev, totalGrossUnits float64
 	branchesSet := make(map[string]bool)
 	skusSet := make(map[string]bool)
+	var inScope []domain.TargetRecord
 
 	for _, t := range savedTargets {
 		if t.TargetType != tType {
@@ -450,6 +451,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 			continue
 		}
 
+		inScope = append(inScope, t)
 		item := c.buildComprehensiveTargetItemLocked(normTenant, t)
 		items = append(items, item)
 
@@ -532,6 +534,7 @@ func (c *Client) GetTargetsSummary(ctx context.Context, tenantID, targetType, ch
 		NoDataTargetsCount:         noDataCount,
 		NoDataTargetRevenueEGP:     round2(noDataTargetRev),
 		NoDataTargetUnits:          round2(noDataTargetUnits),
+		OverlapWarnings:            domain.TargetOverlapWarnings(inScope),
 		Items:                      items,
 	}, nil
 }
@@ -770,9 +773,9 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 	// Compute overall Actuals & Expected from periodRecs, and Return/Promo/Sector ratios from weightRecs
 	var actualRev, actualUnits, actualTons, expRev, expUnits float64
 	for _, r := range periodRecs {
-		actualRev += r.NetValueEGP
-		actualUnits += r.NetQtyCases
-		actualTons += r.WeightTons
+		actualRev += domain.SignedSellInValue(r)
+		actualUnits += domain.SignedSellInCases(r)
+		actualTons += domain.SignedSellInAmount(r, r.WeightTons)
 		expRev += r.ExpectedValueEGP
 		expUnits += r.ExpectedQtyCases
 	}
@@ -780,7 +783,7 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 	var histGrossRev, histReturnRev, histPromoRev, histMTRev, histCCRev float64
 	var histTotalRev, histTotalCases, histTotalTons float64
 	for _, r := range weightRecs {
-		if r.NetValueEGP < 0 || r.NetQtyCases < 0 || strings.Contains(r.TransactionType, "مرتجع") {
+		if domain.IsSellInReturn(r) {
 			histReturnRev += math.Abs(r.NetValueEGP)
 		} else {
 			histGrossRev += r.NetValueEGP
@@ -788,10 +791,11 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 				histPromoRev += r.NetValueEGP
 			}
 		}
-		if r.NetValueEGP > 0 {
+		isRet := domain.IsSellInReturn(r)
+		if r.NetValueEGP > 0 && !isRet {
 			histTotalRev += r.NetValueEGP
 		}
-		if r.NetQtyCases > 0 {
+		if r.NetQtyCases > 0 && !isRet {
 			histTotalCases += r.NetQtyCases
 		}
 		if r.WeightTons > 0 {
@@ -961,7 +965,8 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 			st.officialCartonInclVAT = r.OfficialCartonInclVATEGP
 			st.famKey = r.CanonicalFamilyKey
 		}
-		if r.NetValueEGP > 0 {
+		isRet := domain.IsSellInReturn(r)
+		if r.NetValueEGP > 0 && !isRet {
 			st.histRev += r.NetValueEGP
 			reg := strings.ToUpper(strings.TrimSpace(r.RegionCode))
 			if reg == "" {
@@ -972,7 +977,7 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 				st.promoRev += r.NetValueEGP
 			}
 		}
-		if r.NetQtyCases > 0 {
+		if r.NetQtyCases > 0 && !isRet {
 			st.histCases += r.NetQtyCases
 			if sellOutMonths[r.MonthNum] && (t.Year == 0 || r.Year == 0 || r.Year == t.Year) {
 				st.matchedCases += r.NetQtyCases
@@ -1008,9 +1013,9 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 			}
 			skuMap[name] = st
 		}
-		st.actRev += r.NetValueEGP
-		st.actCases += r.NetQtyCases
-		st.actTons += r.WeightTons
+		st.actRev += domain.SignedSellInValue(r)
+		st.actCases += domain.SignedSellInCases(r)
+		st.actTons += domain.SignedSellInAmount(r, r.WeightTons)
 		st.expRev += r.ExpectedValueEGP
 		st.expCases += r.ExpectedQtyCases
 	}
@@ -1514,14 +1519,14 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 	monthActUnits := make(map[int]float64)
 	monthExpRev := make(map[int]float64)
 	for _, r := range weightRecs {
-		if r.MonthNum >= 1 && r.MonthNum <= 12 && r.NetValueEGP > 0 {
+		if r.MonthNum >= 1 && r.MonthNum <= 12 && r.NetValueEGP > 0 && !domain.IsSellInReturn(r) {
 			monthRevHist[r.MonthNum] += r.NetValueEGP
 		}
 	}
 	for _, r := range periodRecs {
 		if r.MonthNum >= 1 && r.MonthNum <= 12 {
-			monthActRev[r.MonthNum] += r.NetValueEGP
-			monthActUnits[r.MonthNum] += r.NetQtyCases
+			monthActRev[r.MonthNum] += domain.SignedSellInValue(r)
+			monthActUnits[r.MonthNum] += domain.SignedSellInCases(r)
 			monthExpRev[r.MonthNum] += r.ExpectedValueEGP
 		}
 	}
@@ -1866,8 +1871,8 @@ func (c *Client) computeActualForTargetLocked(normTenant string, t domain.Target
 				!strings.Contains(strings.ToLower(r.Sector), cat) {
 				continue
 			}
-			rev += r.NetValueEGP
-			cases += r.NetQtyCases
+			rev += domain.SignedSellInValue(r)
+			cases += domain.SignedSellInCases(r)
 			matched++
 		}
 		return rev, cases, matched

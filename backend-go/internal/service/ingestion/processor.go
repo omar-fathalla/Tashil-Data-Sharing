@@ -159,7 +159,8 @@ type Processor struct {
 	onProductMaster func(tenantID, filename string, raw []byte)
 
 	customers      *customers.Registry
-	onUploadIssues func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode)
+	onUploadIssues func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode, fileRows int)
+	onCommitted    func(tenantID string)
 }
 
 // SetCustomerRegistry enables Sell-In customer quarantine (TOP RULE: exact approved names only).
@@ -174,8 +175,64 @@ func (p *Processor) SetCustomerRegistry(r *customers.Registry) {
 func (p *Processor) CustomerRegistry() *customers.Registry { return p.customers }
 
 // OnUploadIssues registers a hook that records upload findings (unknown barcodes) on the data-quality page.
-func (p *Processor) OnUploadIssues(fn func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode)) {
+// fileRows is the number of rows read from the file.
+func (p *Processor) OnUploadIssues(fn func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode, fileRows int)) {
 	p.onUploadIssues = fn
+}
+
+// OnCommitted registers a hook run after every committed (non-preview) upload of any kind.
+// It must not block.
+func (p *Processor) OnCommitted(fn func(tenantID string)) {
+	p.onCommitted = fn
+}
+
+func (p *Processor) notifyCommitted(tenantID string) {
+	if p.onCommitted != nil {
+		p.onCommitted(tenantID)
+	}
+}
+
+// oosPairs counts the distinct own-brand (store, SKU) listings in the upload (tracked: any pair sold
+// in any of its periods, plus alerted pairs) and how many have an out-of-stock alert. Their ratio is
+// the OOS rate; there is no default. latestDate only gates that the upload has a period at all.
+func oosPairs(facts []domain.SellOutFact, alerts []domain.OOSAlert, latestDate string) (alertPairs, trackedPairs int) {
+	if latestDate == "" {
+		return 0, 0
+	}
+	key := func(store, itemCode, barcode string) string {
+		sku := domain.NormalizeItemCode(itemCode)
+		if bc := domain.CleanBarcode(barcode); bc != "" {
+			sku = bc
+		}
+		if store = strings.TrimSpace(store); store == "" || sku == "" {
+			return ""
+		}
+		return store + "|" + sku
+	}
+	tracked := map[string]bool{}
+	for _, f := range facts {
+		if !(f.IsOwnBrand || strings.TrimSpace(f.Supplier) == "") {
+			continue
+		}
+		if k := key(f.StoreID, f.ItemCode, f.Barcode); k != "" {
+			tracked[k] = true
+		}
+	}
+	alerted := map[string]bool{}
+	for _, a := range alerts {
+		if k := key(a.StoreID, a.ItemCode, a.Barcode); k != "" {
+			alerted[k] = true
+			tracked[k] = true
+		}
+	}
+	return len(alerted), len(tracked)
+}
+
+func (p *Processor) priceListEffectiveFrom(tenantID string) string {
+	if d, ok := p.bqRepo.(interface{ ProductMasterEffectiveFrom(string) string }); ok {
+		return d.ProductMasterEffectiveFrom(tenantID)
+	}
+	return ""
 }
 
 // NewProcessor constructs a new ingestion processor.
@@ -613,16 +670,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 				if pm.InvoiceDiscountPct > 0 {
 					fact.InvoiceDiscountPct = math.Round(pm.InvoiceDiscountPct*10000) / 10000
 				}
-				if pm.NetUnitInvoiceCost > 0 {
-					fact.FactoryUnitCost = math.Round(pm.NetUnitInvoiceCost*1000) / 1000
-					if fact.QuantitySold > 0 {
-						fact.TotalFactoryCost = math.Round((float64(fact.QuantitySold)*fact.FactoryUnitCost)*100) / 100
-						fact.RetailerGrossProfit = math.Round((fact.NetRevenue-fact.TotalFactoryCost)*100) / 100
-						if fact.NetRevenue > 0 {
-							fact.RetailerMarginPct = math.Round(((fact.RetailerGrossProfit/fact.NetRevenue)*100)*100) / 100
-						}
-					}
-				}
+				domain.ApplySellOutCost(&fact, pm.NetUnitCostExclVAT(), p.priceListEffectiveFrom(tenantID))
 				if pm.UnitPriceInclVAT > 0 {
 					fact.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
 					cleanRec.RecommendedPrice = fact.RecommendedPrice
@@ -761,13 +809,10 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		for _, a := range payload.ComputedOOSAlerts {
 			lostRev += a.EstimatedLostDailyCost * float64(a.ConsecutiveDaysOOS)
 		}
-		oosRatePct := 2.4
-		if len(discoveredStores) > 0 && len(payload.ComputedOOSAlerts) > 0 {
-			rawOos := float64(len(payload.ComputedOOSAlerts)) / float64(len(discoveredStores)*10) * 100
-			if rawOos > 12.0 {
-				rawOos = 4.2
-			}
-			oosRatePct = math.Round(rawOos*10) / 10
+		alertPairs, trackedPairs := oosPairs(validFacts, payload.ComputedOOSAlerts, latestDate)
+		var oosMonths []string
+		if trackedPairs > 0 && len(latestDate) >= 7 {
+			oosMonths = []string{latestDate[:7]}
 		}
 
 		wbMeta = bigquery.TenantWorkbookAnalytics{
@@ -777,7 +822,10 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			PricingItems:         payload.ComputedPricingItems,
 			OOSIncidents:         len(payload.ComputedOOSAlerts),
 			EstimatedLostRevenue: lostRev,
-			OOSRatePct:           oosRatePct,
+			OOSRatePct:           bigquery.OOSRatePct(alertPairs, trackedPairs),
+			OOSAlertPairs:        alertPairs,
+			OOSTrackedPairs:      trackedPairs,
+			OOSMonths:            oosMonths,
 			RevenueMoMPct:        payload.RevenueMoMPct,
 			RevenueYoYPct:        payload.RevenueYoYPct,
 			UnitsMoMPct:          payload.UnitsMoMPct,
@@ -1046,6 +1094,8 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			TotalRevenue:    totalRevenue,
 			CreatedAt:       now,
 		}, fileBytes)
+	} else {
+		p.notifyCommitted(tenantID)
 	}
 
 	return res, nil
@@ -1286,6 +1336,7 @@ func (p *Processor) CommitStagedUpload(ctx context.Context, tenantID, batchID, t
 		return nil, err
 	}
 	p.removeStaged(tenantID, batchID)
+	p.notifyCommitted(tenantID)
 	return staged.Result, nil
 }
 
@@ -1442,6 +1493,7 @@ func (p *Processor) ProcessProductMaster(ctx context.Context, tenantID, filename
 	} else {
 		result.ProductMasterSummary = summary
 	}
+	p.notifyCommitted(tenantID)
 	return result, nil
 }
 
@@ -1830,7 +1882,11 @@ func (p *Processor) ProcessSellInPlan(ctx context.Context, tenantID, filename st
 		result.UnknownBarcodes = unknown
 		result.UploadWarnings = append(result.UploadWarnings, *issue)
 		if !dryRun && p.onUploadIssues != nil {
-			p.onUploadIssues(ctx, tenantID, filename, unknown)
+			fileRows := len(allRecords)
+			if fileRows < len(records) {
+				fileRows = len(records)
+			}
+			p.onUploadIssues(ctx, tenantID, filename, unknown, fileRows)
 		}
 	}
 
@@ -1893,6 +1949,7 @@ func (p *Processor) ProcessSellInPlan(ctx context.Context, tenantID, filename st
 			}
 		}
 	}
+	p.notifyCommitted(tenantID)
 	return result, nil
 }
 

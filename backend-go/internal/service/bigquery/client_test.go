@@ -339,14 +339,16 @@ func TestExecutiveKPIsCategoryContributionsParetoAndOSA(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if kpis.OSARatePct != 95.8 {
-		t.Errorf("expected OSARatePct 95.8 (100 - 4.2), got %f", kpis.OSARatePct)
+	// No OOS source and no illustrative defaults: OOS reads as unavailable, growth comes from the data.
+	if kpis.OOSAvailable || kpis.OOSRatePct != 0 || kpis.OSARatePct != 0 || kpis.TotalOOSIncidents != 0 || kpis.EstimatedLostRevenue != 0 {
+		t.Errorf("expected no OOS figures without an OOS source, got available=%v oos=%v osa=%v incidents=%d lost=%v",
+			kpis.OOSAvailable, kpis.OOSRatePct, kpis.OSARatePct, kpis.TotalOOSIncidents, kpis.EstimatedLostRevenue)
 	}
-	if kpis.RevenueMoMPct <= 0 || kpis.RevenueYoYPct <= 0 {
-		t.Errorf("expected positive RevenueMoMPct and RevenueYoYPct, got MoM=%f YoY=%f", kpis.RevenueMoMPct, kpis.RevenueYoYPct)
+	if kpis.RevenueMoMPct == 14.8 || kpis.RevenueYoYPct == 26.4 || kpis.UnitsMoMPct == 9.2 || kpis.UnitsYoYPct == 18.5 {
+		t.Errorf("demo growth defaults leaked: %+v", kpis)
 	}
-	if kpis.UnitsMoMPct <= 0 || kpis.UnitsYoYPct <= 0 {
-		t.Errorf("expected positive UnitsMoMPct and UnitsYoYPct, got MoM=%f YoY=%f", kpis.UnitsMoMPct, kpis.UnitsYoYPct)
+	if !kpis.YoYAvailable && (kpis.RevenueYoYPct != 0 || kpis.UnitsYoYPct != 0) {
+		t.Errorf("YoY without a comparable year must be 0, got %v / %v", kpis.RevenueYoYPct, kpis.UnitsYoYPct)
 	}
 	if kpis.RevenueGrowthPct != kpis.RevenueMoMPct {
 		t.Errorf("expected RevenueGrowthPct == RevenueMoMPct (%f), got %f", kpis.RevenueMoMPct, kpis.RevenueGrowthPct)

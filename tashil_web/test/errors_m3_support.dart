@@ -87,6 +87,7 @@ final kErrorsLiveSummary = DataQualitySummary(
   ],
   totalRows: 12847,
   criticalRows: 113,
+  issueRows: 1255,
   cleanlinessPct: 90.23,
   open: 2004,
   resolved: 312,

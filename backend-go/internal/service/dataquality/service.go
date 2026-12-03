@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,14 +47,18 @@ type Service struct {
 
 	filesMu sync.Mutex
 	pmFiles map[string]sourceFile // tenant -> latest uploaded Product Master
+	tenants map[string]bool       // tenants with checks to refresh on a source change
 	timer   *time.Timer
+
+	commitTimers map[string]*time.Timer // per-tenant debounce of RunAfterCommit
 }
 
 // RerunDelay debounces bursts of source changes before checks re-run.
 var RerunDelay = 2 * time.Second
 
 func NewService(store Store, sales SalesSource) *Service {
-	return &Service{store: store, sales: sales, now: func() time.Time { return time.Now().UTC() }, pmFiles: map[string]sourceFile{}}
+	return &Service{store: store, sales: sales, now: func() time.Time { return time.Now().UTC() },
+		pmFiles: map[string]sourceFile{}, tenants: map[string]bool{}}
 }
 
 // WithMaster lets re-checks see in-app master edits.
@@ -63,6 +68,7 @@ func (s *Service) WithMaster(m MasterSource) *Service { s.master = m; return s }
 func (s *Service) SetProductMasterFile(tenantID, filename string, raw []byte) {
 	s.filesMu.Lock()
 	s.pmFiles[tenantID] = sourceFile{name: filename, raw: append([]byte(nil), raw...)}
+	s.tenants[tenantID] = true
 	s.filesMu.Unlock()
 }
 
@@ -77,18 +83,17 @@ func (s *Service) OnSourceChanged() {
 	s.timer = time.AfterFunc(RerunDelay, func() { s.RerunAll(context.Background()) })
 }
 
-// RerunAll re-checks every known source file for every tenant.
+// RerunAll re-checks every known tenant: its Product Master file and its open unknown items.
 func (s *Service) RerunAll(ctx context.Context) {
 	s.filesMu.Lock()
-	files := make(map[string]sourceFile, len(s.pmFiles))
-	for t, f := range s.pmFiles {
-		files[t] = f
+	tenants := make([]string, 0, len(s.tenants))
+	for t := range s.tenants {
+		tenants = append(tenants, t)
 	}
 	s.filesMu.Unlock()
-	for t, f := range files {
-		if _, err := s.RunProductMaster(ctx, t, f.name, f.raw); err != nil {
-			log.Printf("ERROR [data-quality] tenant=%s re-check failed: %v", t, err)
-		}
+	sort.Strings(tenants)
+	for _, t := range tenants {
+		s.runTenant(ctx, t)
 	}
 }
 
@@ -314,6 +319,7 @@ type SourceSummary struct {
 	Sheet         string    `json:"sheet"`
 	TotalRows     int       `json:"total_rows"`
 	CriticalRows  int       `json:"critical_rows"` // rows with an open critical issue
+	IssueRows     int       `json:"issue_rows"`    // rows with any open issue (critical or warning)
 	CleanlinessPc float64   `json:"cleanliness_pct"`
 	Open          int       `json:"open"`
 	RanAt         time.Time `json:"ran_at"`
@@ -324,6 +330,7 @@ type Summary struct {
 	Types         []TypeSummary   `json:"types"`
 	TotalRows     int             `json:"total_rows"`
 	CriticalRows  int             `json:"critical_rows"`
+	IssueRows     int             `json:"issue_rows"`
 	CleanlinessPc float64         `json:"cleanliness_pct"`
 	Open          int             `json:"open"`
 	Resolved      int             `json:"resolved"`
@@ -331,7 +338,8 @@ type Summary struct {
 	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
-// Summary: counts per source/type and cleanliness % = rows without an open critical issue / rows.
+// Summary: counts per source/type and cleanliness % = rows without any open issue / rows, so every
+// open issue (critical or warning, e.g. an unknown item) lowers it.
 // Row totals come from persisted Runs when present. Sources that only have Issues (e.g. sell-in
 // unknown-item findings, or product_master after a restart before the PM file is re-registered)
 // are still counted so the gauge never shows «0 من 0» / 100% while Open > 0.
@@ -346,6 +354,7 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 	critRows := map[string]map[int]bool{}
 	openRows := map[string]map[int]bool{}
 	openBySource := map[string]int{}
+	rowlessOpen := map[string]int{}
 	for _, iss := range st.Issues {
 		k := iss.Source + "|" + iss.Type
 		t := types[k]
@@ -365,7 +374,11 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 			if openRows[iss.Source] == nil {
 				openRows[iss.Source] = map[int]bool{}
 			}
-			openRows[iss.Source][iss.Row] = true
+			if iss.Row > 0 {
+				openRows[iss.Source][iss.Row] = true
+			} else {
+				rowlessOpen[iss.Source] += issueAffectedRows(iss)
+			}
 			if iss.ImpactEGP != nil && !impactSeen[k+"|"+iss.ItemCode+"|"+iss.Barcode] {
 				impactSeen[k+"|"+iss.ItemCode+"|"+iss.Barcode] = true
 				t.ImpactEGP += *iss.ImpactEGP
@@ -398,15 +411,20 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 	for _, r := range st.Runs {
 		total := r.TotalRows
 		crit := len(critRows[r.Source])
+		issueRows := len(openRows[r.Source]) + rowlessOpen[r.Source]
 		if total <= 0 {
 			total = fallbackSourceRows(r.Source, crit, openBySource[r.Source], openRows[r.Source], s, tenantID)
 		}
+		if total < issueRows {
+			total = issueRows
+		}
 		ss := SourceSummary{Source: r.Source, SourceFile: r.SourceFile, Sheet: r.Sheet, TotalRows: total,
-			CriticalRows: crit, Open: openBySource[r.Source], RanAt: r.RanAt}
-		ss.CleanlinessPc = cleanliness(ss.TotalRows, ss.CriticalRows)
+			CriticalRows: crit, IssueRows: issueRows, Open: openBySource[r.Source], RanAt: r.RanAt}
+		ss.CleanlinessPc = cleanliness(ss.TotalRows, ss.IssueRows)
 		sum.Sources = append(sum.Sources, ss)
 		sum.TotalRows += ss.TotalRows
 		sum.CriticalRows += ss.CriticalRows
+		sum.IssueRows += ss.IssueRows
 		covered[r.Source] = true
 	}
 	for source, open := range openBySource {
@@ -414,12 +432,17 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 			continue
 		}
 		crit := len(critRows[source])
+		issueRows := len(openRows[source]) + rowlessOpen[source]
 		total := fallbackSourceRows(source, crit, open, openRows[source], s, tenantID)
-		ss := SourceSummary{Source: source, TotalRows: total, CriticalRows: crit, Open: open, RanAt: st.UpdatedAt}
-		ss.CleanlinessPc = cleanliness(ss.TotalRows, ss.CriticalRows)
+		if total < issueRows {
+			total = issueRows
+		}
+		ss := SourceSummary{Source: source, TotalRows: total, CriticalRows: crit, IssueRows: issueRows, Open: open, RanAt: st.UpdatedAt}
+		ss.CleanlinessPc = cleanliness(ss.TotalRows, ss.IssueRows)
 		sum.Sources = append(sum.Sources, ss)
 		sum.TotalRows += ss.TotalRows
 		sum.CriticalRows += ss.CriticalRows
+		sum.IssueRows += ss.IssueRows
 	}
 	if sum.TotalRows <= 0 && sum.Open > 0 {
 		sum.TotalRows = sum.Open
@@ -429,8 +452,25 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 			}
 		}
 	}
-	sum.CleanlinessPc = cleanliness(sum.TotalRows, sum.CriticalRows)
+	if sum.TotalRows < sum.IssueRows {
+		sum.TotalRows = sum.IssueRows
+	}
+	sum.CleanlinessPc = cleanliness(sum.TotalRows, sum.IssueRows)
 	return sum, nil
+}
+
+// issueAffectedRows is the rows an issue without a Row stands for: AffectedRows, else the count in
+// FoundValue ("41 صف", written before AffectedRows existed), else 1.
+func issueAffectedRows(iss domain.DataQualityIssue) int {
+	if iss.AffectedRows > 0 {
+		return iss.AffectedRows
+	}
+	if f := strings.Fields(iss.FoundValue); len(f) > 0 {
+		if n, err := strconv.Atoi(f[0]); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 1
 }
 
 // fallbackSourceRows picks a denominator when a Run is missing or has TotalRows=0.
@@ -458,9 +498,12 @@ func fallbackSourceRows(source string, crit, open int, openRowSet map[int]bool, 
 	return 0
 }
 
-func cleanliness(total, critical int) float64 {
+func cleanliness(total, affected int) float64 {
 	if total <= 0 {
 		return 100
 	}
-	return math.Round(float64(total-critical)/float64(total)*10000) / 100
+	if affected > total {
+		affected = total
+	}
+	return math.Round(float64(total-affected)/float64(total)*10000) / 100
 }

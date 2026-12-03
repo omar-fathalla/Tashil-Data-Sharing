@@ -18,6 +18,7 @@ func (c *Client) ReplaceSellInRecords(tenantID string, records []domain.SellInRe
 	// Plan rows older loads may still carry (stored by file name) are diverted to the Plan store.
 	out, planRecords := splitSellInPlan("", out)
 	c.putSellInPlanLocked(norm, planRecords)
+	out = domain.WithoutQATestSellIn(norm, out)
 	memo := sellInMatchMemo{}
 	for i := range out {
 		if out[i].TenantID == "" {

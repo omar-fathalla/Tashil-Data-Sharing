@@ -28,9 +28,11 @@ func sellOutCtx(choice string) context.Context {
 	return gemini.WithRequestedPeriodDate(ctx, "2026-01-15")
 }
 
-func archivedNames(p *Processor) []string {
+func archivedNames(p *Processor) []string { return archivedNamesFor(p, "tenant-adeco") }
+
+func archivedNamesFor(p *Processor, tenant string) []string {
 	var out []string
-	for _, f := range p.ListArchivedFiles(context.Background(), "tenant-adeco", "", "", "").Files {
+	for _, f := range p.ListArchivedFiles(context.Background(), tenant, "", "", "").Files {
 		out = append(out, f.FileName+"|"+f.TargetYear+"-"+f.TargetMonth)
 	}
 	return out
@@ -39,13 +41,15 @@ func archivedNames(p *Processor) []string {
 // Dry-run on instance A, commit on instance B (same archive mount): succeeds with the sheet months,
 // the preview is never archived, and the archive month follows the "sheet" choice ("08-09").
 func TestStagedCommitAcrossInstancesSheetChoice(t *testing.T) {
+	// The fixture's items are «QA صنف», which tenant-adeco hides from memory (domain.HidesQATestData).
+	const stagedTenant = "tenant-livetest"
 	dir := t.TempDir()
 	a := newTestProcessor(t, dir)
-	res, err := a.ProcessUploadWithDryRun(sellOutCtx("sheet"), "tenant-adeco", "15_sellout_form_vs_sheet.xlsx", file15(t), true, "qa_test")
+	res, err := a.ProcessUploadWithDryRun(sellOutCtx("sheet"), stagedTenant, "15_sellout_form_vs_sheet.xlsx", file15(t), true, "qa_test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := archivedNames(a); len(got) != 0 {
+	if got := archivedNamesFor(a, stagedTenant); len(got) != 0 {
 		t.Fatalf("dry-run must not archive: %v", got)
 	}
 	for _, st := range res.DiscoveredBranches {
@@ -57,7 +61,7 @@ func TestStagedCommitAcrossInstancesSheetChoice(t *testing.T) {
 	b := newTestProcessor(t, dir)
 	// The commit request carries only the form date (as the UI does); the choice comes from staging.
 	commitCtx := gemini.WithRequestedPeriodDate(WithUploadGuards(context.Background(), UploadGuards{}), "2026-01-15")
-	out, err := b.CommitStagedUpload(commitCtx, "tenant-adeco", res.BatchID, "")
+	out, err := b.CommitStagedUpload(commitCtx, stagedTenant, res.BatchID, "")
 	if err != nil {
 		t.Fatalf("commit on B: %v", err)
 	}
@@ -67,7 +71,7 @@ func TestStagedCommitAcrossInstancesSheetChoice(t *testing.T) {
 	if out.ArchivedFile == nil || out.ArchivedFile.TargetMonth != "08-09" || out.ArchivedFile.TargetYear != "2026" {
 		t.Fatalf("archive month = %+v, want 2026 08-09", out.ArchivedFile)
 	}
-	facts := b.bqRepoFactsForTest(t, "tenant-adeco")
+	facts := b.bqRepoFactsForTest(t, stagedTenant)
 	months := map[string]bool{}
 	for _, f := range facts {
 		if f.RetailerChain != "qa_test" {
@@ -81,7 +85,7 @@ func TestStagedCommitAcrossInstancesSheetChoice(t *testing.T) {
 	if !months["2026-08"] || !months["2026-09"] || months["2026-01"] {
 		t.Fatalf("fact months = %v, want 08 and 09 only", months)
 	}
-	if _, _, err := b.loadStaged("tenant-adeco", res.BatchID); err == nil {
+	if _, _, err := b.loadStaged(stagedTenant, res.BatchID); err == nil {
 		t.Fatalf("staging must be cleared after commit")
 	}
 }

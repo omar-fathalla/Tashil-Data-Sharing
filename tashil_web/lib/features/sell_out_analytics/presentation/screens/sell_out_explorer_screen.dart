@@ -397,7 +397,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
       endDate: selectedDateRange != null ? _formatDate(selectedDateRange!.end) : null,
       year: effectiveYear,
       month: effectiveMonth,
-      limit: 1000,
+      limit: ApiClient.sellOutRecordsPageSize,
       matrixChain: activeChartChain == 'all' ? null : activeChartChain,
       matrixYear: _selectedYear > 0 ? _selectedYear : null,
       compYear: compYear,
@@ -856,7 +856,9 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
     }
   }
 
-  void _handleExportExcel() {
+  /// Exports every row matching the current filters (server-side CSV), not
+  /// just the loaded page. Offline/demo clients fall back to the loaded rows.
+  Future<void> _handleExportExcel() async {
     if (widget.apiClient.currentUser?.canExportFinancials == false) {
       M3Feedback.showError(
         context,
@@ -864,6 +866,37 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
       );
       return;
     }
+    try {
+      final export = await widget.apiClient.exportSellOutRecordsCsv(
+        chain: selectedChain,
+        storeId: selectedStoreId,
+        category: selectedCategory,
+        query: searchQuery,
+        startDate: selectedDateRange != null ? _formatDate(selectedDateRange!.start) : null,
+        endDate: selectedDateRange != null ? _formatDate(selectedDateRange!.end) : null,
+        year: (selectedDateRange == null && _selectedYear > 0) ? _selectedYear : null,
+        month: (selectedDateRange == null && _selectedMonth > 0) ? _selectedMonth : null,
+      );
+      ExcelExportService.downloadCsv(export.filename, export.csv);
+      widget.apiClient.recordAuditLog(
+        action: 'EXPORT_EXCEL',
+        resource: export.filename,
+        details: 'تصدير ${export.rowCount} صف (CSV)',
+      );
+      if (mounted) {
+        M3Feedback.showSuccess(context, 'تم تصدير ${export.rowCount} صف (CSV).');
+      }
+      return;
+    } catch (e) {
+      if (!widget.apiClient.allowMockFallback) {
+        if (mounted) {
+          M3Feedback.showError(context, 'تعذر تصدير البيانات من السيرفر. حاول مرة أخرى.');
+        }
+        return;
+      }
+      debugPrint('Sell-Out server export failed, exporting loaded rows: $e');
+    }
+    if (!mounted) return;
 
     const headers = ExportColumns.sellOutRecords;
 
@@ -1362,6 +1395,20 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
     }
   }
 
+  /// Cost and margin are «—» when no price list covers the period (no fake
+  /// 0 / 100% margin); the price-list date says from when cost exists.
+  static String _priceSummaryStripText(SellOutRecordsSummaryModel s) {
+    final cartons =
+        'الكراتين المباعة ${CurrencyFormatter.formatNumber(s.totalCartonsSold.round())} كرتونة';
+    if (!s.hasCost) {
+      final from = s.costAvailableFrom.length >= 7
+          ? ' (التكلفة متاحة من ${s.costAvailableFrom.substring(0, 7)})'
+          : '';
+      return '$cartons • تكلفة المصنع — • هامش السلسلة —$from';
+    }
+    return '$cartons • تكلفة المصنع ${CurrencyFormatter.formatCompactEGP(s.totalFactoryCost)} • هامش السلسلة ${CurrencyFormatter.formatMarginSummary(s.totalRetailerGrossProfit, s.avgRetailerMarginPct)}';
+  }
+
   Widget _buildAdecoPriceAndMarginMatrixSection(
     BuildContext context,
     ThemeData theme,
@@ -1430,7 +1477,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
                   key: const ValueKey('price_summary_strip'),
                   color: colorScheme.surfaceContainerHigh,
                   child: Text(
-                    'الكراتين المباعة ${CurrencyFormatter.formatNumber(_recordsSummary.totalCartonsSold.round())} كرتونة • تكلفة المصنع ${CurrencyFormatter.formatCompactEGP(_recordsSummary.totalFactoryCost)} • هامش السلسلة ${CurrencyFormatter.formatMarginSummary(_recordsSummary.totalRetailerGrossProfit, _recordsSummary.avgRetailerMarginPct)}',
+                    _priceSummaryStripText(_recordsSummary),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -2150,7 +2197,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
         endDate: selectedDateRange != null ? _formatDate(selectedDateRange!.end) : null,
         year: effectiveYear,
         month: effectiveMonth,
-        limit: 1000,
+        limit: ApiClient.sellOutRecordsPageSize,
         matrixChain: activeChartChain == 'all' ? null : activeChartChain,
         matrixYear: _selectedYear > 0 ? _selectedYear : null,
         compYear: compYear,

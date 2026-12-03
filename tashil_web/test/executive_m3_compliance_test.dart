@@ -472,6 +472,52 @@ void main() {
         findsNothing);
   });
 
+  testWidgets('oos_available=false shows — even with active stores',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> pumpKpis(Map<String, dynamic> json) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: BentoKpiGrid(kpis: ExecutiveKPIsModel.fromJson(json)),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final base = <String, dynamic>{
+      'total_revenue': 1000.0,
+      'active_stores_count': 35,
+      'oos_rate_pct': 0.0,
+      'osa_rate_pct': 0.0,
+      'oos_available': false,
+    };
+    await pumpKpis(base);
+    final oos = find.byKey(const ValueKey('kpi_card_exec_oos'));
+    expect(BentoKpiGrid.noOosDataLabel, 'مفيش بيانات نفاد للفترة دي');
+    expect(find.descendant(of: oos, matching: find.text('—')), findsOneWidget);
+    expect(
+      find.descendant(
+          of: oos, matching: find.text(BentoKpiGrid.noOosDataLabel)),
+      findsOneWidget,
+    );
+
+    await pumpKpis({
+      ...base,
+      'oos_rate_pct': 4.0,
+      'osa_rate_pct': 96.0,
+      'oos_available': true,
+    });
+    expect(find.descendant(of: oos, matching: find.text('4.0%')),
+        findsOneWidget);
+  });
+
   testWidgets('chain share % chip has description underneath', (tester) async {
     await _pump(tester, const Size(1440, 1400), rtl: true);
     // Mock KPI fixtures include chain shares; description under short %.

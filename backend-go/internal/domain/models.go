@@ -180,6 +180,9 @@ type ProductMasterSummaryResponse struct {
 	CompanyName         string                    `json:"company_name"`
 	SheetDateLabel      string                    `json:"sheet_date_label"`
 	SourceFilename      string                    `json:"source_filename"`
+	// EffectiveFrom (YYYY-MM-DD) is the first day the price list applies; sales months before it
+	// have no retailer cost. Derived from the file name / sheet label when not set.
+	EffectiveFrom       string                    `json:"effective_from,omitempty"`
 	DefaultDiscountPct  float64                   `json:"default_discount_pct"`
 	DefaultVATRate      float64                   `json:"default_vat_rate"`
 	TotalSKUs           int                       `json:"total_skus"`
@@ -398,6 +401,11 @@ type SellOutSKUSummary struct {
 	PriceStatus          string   `json:"price_status"`
 	ActiveStoresCount    int      `json:"active_stores_count"`
 	ActiveChains         []string `json:"active_chains"`
+	// Costed* cover only the months the price list prices; cost and margin use them. CostAvailable
+	// is false when no month in scope has a cost (the UI shows «—»).
+	CostedUnitsSold  int     `json:"costed_units_sold"`
+	CostedNetRevenue float64 `json:"costed_net_revenue"`
+	CostAvailable    bool    `json:"cost_available"`
 }
 
 // IngestionBatch records metadata for an uploaded Excel or CSV file.
@@ -624,6 +632,9 @@ type ExecutiveKPIs struct {
 	YoYAvailable          bool                   `json:"yoy_available"`
 	ActiveStoresCount     int                    `json:"active_stores_count"`
 	OOSRatePct            float64                `json:"oos_rate_pct"`
+	// OOSAvailable is false when no OOS source covers the selected period; the OOS/OSA rates,
+	// incidents and lost revenue are then 0 and must be shown as "—", not as 0%.
+	OOSAvailable          bool                   `json:"oos_available"`
 	OSARatePct            float64                `json:"osa_rate_pct"`
 	TotalOOSIncidents     int                    `json:"total_oos_incidents"`
 	EstimatedLostRevenue  float64                `json:"estimated_lost_revenue"`

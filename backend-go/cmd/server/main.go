@@ -75,7 +75,9 @@ func main() {
 	ingestProcessor.SetCustomerRegistry(customerRegistry)
 	// Product/barcode matching review queue (Phase A4) — durable in Firestore; never invents barcodes.
 	productMatchQueue := matcher.NewQueue(fsRepo)
-	ingestProcessor.OnUploadIssues(func(ctx context.Context, tenantID, filename string, unknown []ingestion.UnknownBarcode) {
+	// After every commit: re-check the tenant and auto-close unknown items now in the Product Master.
+	ingestProcessor.OnCommitted(dqService.RunAfterCommit)
+	ingestProcessor.OnUploadIssues(func(ctx context.Context, tenantID, filename string, unknown []ingestion.UnknownBarcode, fileRows int) {
 		items := make([]dataquality.UnknownItem, 0, len(unknown))
 		queries := make([]matcher.Query, 0, len(unknown))
 		for _, u := range unknown {
@@ -85,7 +87,7 @@ func main() {
 				SourceFile: filename, Rows: u.Rows, Value: u.Value,
 			})
 		}
-		if err := dqService.RecordSellInUnknownItems(ctx, tenantID, filename, items); err != nil {
+		if err := dqService.RecordSellInUnknownItems(ctx, tenantID, filename, items, fileRows); err != nil {
 			log.Printf("[data-quality] unknown items for %s: %v", filename, err)
 		}
 		cat := matcher.NewCatalog(bqRepo.GetProductMasterItems(tenantID))
@@ -421,6 +423,7 @@ func main() {
 	mux.HandleFunc("GET /api/v1/analytics/executive-summary", analyticsHandler.HandleExecutiveSummary)
 	mux.HandleFunc("GET /api/v1/analytics/executive", analyticsHandler.HandleExecutiveSummary)
 	mux.HandleFunc("GET /api/v1/analytics/records", analyticsHandler.HandleRecords)
+	mux.HandleFunc("GET /api/v1/analytics/records/export", analyticsHandler.HandleRecordsExport)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-records", analyticsHandler.HandleSellInRecords)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-monthly", analyticsHandler.HandleSellInMonthly)
 	mux.HandleFunc("GET /api/v1/analytics/competitive-monthly", analyticsHandler.HandleCompetitiveMonthly)

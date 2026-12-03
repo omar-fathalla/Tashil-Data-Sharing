@@ -229,7 +229,6 @@ func (c *Client) indexProductMasterLocked(normTenant string, summary *domain.Pro
 	if c.productMasterByName == nil {
 		c.productMasterByName = make(map[string]map[string]domain.ProductMasterItem)
 	}
-
 	rebuilt := gemini.BuildProductMasterSummary(
 		normTenant,
 		summary.CompanyName,
@@ -239,6 +238,10 @@ func (c *Client) indexProductMasterLocked(normTenant string, summary *domain.Pro
 		summary.DefaultVATRate,
 		summary.Items,
 	)
+	rebuilt.EffectiveFrom = summary.EffectiveFrom
+	if rebuilt.EffectiveFrom == "" {
+		rebuilt.EffectiveFrom = domain.PriceListEffectiveFrom(summary.SourceFilename, summary.SheetDateLabel)
+	}
 	if summary.DiffSummary != nil {
 		diffCopy := *summary.DiffSummary
 		diffCopy.TotalSKUsCompared = rebuilt.TotalSKUs
@@ -913,6 +916,49 @@ func (c *Client) GetProductMasterItems(tenantID string) []domain.ProductMasterIt
 }
 
 // LookupProductMaster resolves an item from the tenant's Product Master catalog by ItemCode, Barcode, or SKUName.
+func (c *Client) productMasterEffectiveFromLocked(normTenant string) string {
+	if pm := c.productMaster[normTenant]; pm != nil {
+		return pm.EffectiveFrom
+	}
+	return ""
+}
+
+// ProductMasterEffectiveFrom is the first day (YYYY-MM-DD) the tenant's price list applies, "" if undated.
+func (c *Client) ProductMasterEffectiveFrom(tenantID string) string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.productMasterEffectiveFromLocked(normalizeTenantKey(tenantID))
+}
+
+// SellOutUnitCostExclVAT is the retailer net unit cost excl. VAT for a Sell-Out item code (0 when the
+// item is not in the price list). loaded is false when the tenant has no price list at all.
+func (c *Client) SellOutUnitCostExclVAT(tenantID, itemCode string) (cost float64, loaded bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	byCode := c.productMasterByCode[normalizeTenantKey(tenantID)]
+	if len(byCode) == 0 {
+		return 0, false
+	}
+	if pm, ok := byCode[domain.NormalizeItemCode(itemCode)]; ok {
+		return pm.NetUnitCostExclVAT(), true
+	}
+	return 0, true
+}
+
+// SellOutUnitCostsExclVAT maps every priced item code of the tenant's price list to its net unit cost
+// excl. VAT (input for the Sell-Out cost backfill).
+func (c *Client) SellOutUnitCostsExclVAT(tenantID string) map[string]float64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := map[string]float64{}
+	for code, pm := range c.productMasterByCode[normalizeTenantKey(tenantID)] {
+		if v := pm.NetUnitCostExclVAT(); v > 0 {
+			out[code] = v
+		}
+	}
+	return out
+}
+
 func (c *Client) LookupProductMaster(tenantID, itemCode, barcode, skuName string) (domain.ProductMasterItem, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -1223,6 +1269,7 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 	// A real retailer barcode that is not in our price list (e.g. Arma 6223006125803) is a foreign item:
 	// never re-label it with an Adeco item found by fuzzy name matching.
 	foreign := c.sellOutHasForeignBarcodeLocked(normTenant, r.Barcode) && !c.isProductMasterCodeLocked(normTenant, r.ItemCode)
+	unitCost := r.FactoryUnitCost
 	if pm, ok := c.lookupProductMasterFullLocked(r.TenantID, lookupCode, r.Barcode, lookupName, "", 0, r.UnitPrice); ok && !foreign {
 		r.ItemCode = pm.ItemCode
 		if pm.Barcode != "" {
@@ -1238,7 +1285,7 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 			r.UnitsPerCarton = pm.UnitsPerCarton
 		}
 		r.ItemType = pm.ItemType
-		r.FactoryUnitCost = pm.NetUnitInvoiceCost
+		unitCost = pm.NetUnitCostExclVAT()
 		r.CartonPriceInclVAT = pm.CartonPriceInclVAT
 		r.NetCartonInvoiceCost = pm.NetCartonInvoiceCost
 		r.InvoiceDiscountPct = pm.InvoiceDiscountPct
@@ -1254,13 +1301,7 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 	if r.UnitsPerCarton > 0 && r.QuantitySold > 0 {
 		r.CartonsSold = math.Round((float64(r.QuantitySold)/float64(r.UnitsPerCarton))*100) / 100
 	}
-	if r.FactoryUnitCost > 0 && r.QuantitySold > 0 {
-		r.TotalFactoryCost = math.Round(float64(r.QuantitySold)*r.FactoryUnitCost*100) / 100
-		r.RetailerGrossProfit = math.Round((r.NetRevenue-r.TotalFactoryCost)*100) / 100
-		if r.NetRevenue > 0 {
-			r.RetailerMarginPct = math.Round((r.RetailerGrossProfit/r.NetRevenue)*1000) / 10
-		}
-	}
+	domain.ApplySellOutCost(r, unitCost, c.productMasterEffectiveFromLocked(normTenant))
 	if r.RecommendedPrice > 0 && r.UnitPrice > 0 {
 		r.PriceDeltaPct = math.Round(((r.UnitPrice-r.RecommendedPrice)/r.RecommendedPrice)*1000) / 10
 	}
