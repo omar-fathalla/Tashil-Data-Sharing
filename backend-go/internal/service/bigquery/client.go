@@ -104,7 +104,27 @@ type CPFRFilter struct {
 	SearchQuery     string
 	LeadTimeDays    int
 	SafetyStockDays int
+
+	// Month: 0 = whole year, 1..12 = that month, CPFRMonthLatest = latest month with data.
+	Month int
+	// LatestYear resolves the year to the latest one with data; the monthly list then holds that
+	// year only. Year 0 without LatestYear keeps every year in the monthly list (aggregates layer).
+	LatestYear bool
+	// POLimit caps inventory_and_po_items: 0 = legacy default (250), -1 = every row.
+	POLimit int
+	// ScopeChain / ScopeRegion are pinned by the handler from the caller's role; they override
+	// RetailerChain / RegionCode. Part of the filter so the cache key isolates scopes.
+	ScopeChain  string
+	ScopeRegion string
+	// HideFinancials blanks cost, margin and rep / manager names (non-admin, non-manager roles).
+	HideFinancials bool
 }
+
+// CPFRMonthLatest asks for the latest month with data in the resolved year.
+const CPFRMonthLatest = -1
+
+// cpfrDefaultPOLimit is the legacy cap on inventory_and_po_items when POLimit is 0.
+const cpfrDefaultPOLimit = 250
 
 // RecordFilter allows multi-dimensional slice-and-dice querying for the virtualized data grid.
 type RecordFilter struct {
