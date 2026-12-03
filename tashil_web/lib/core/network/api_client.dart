@@ -1421,6 +1421,9 @@ class StoreBenchmarkItem {
   final double monthlyAvgRevenue;
   final int monthsWithData;
 
+  /// First `YYYY-MM` with data for this branch in the period; empty on old backends.
+  final String firstMonth;
+
   /// Calendar days of the months with data — the denominator of [velocityUnitsPerDay].
   final int daysCovered;
 
@@ -1437,6 +1440,7 @@ class StoreBenchmarkItem {
     this.retailerChainName = '',
     this.monthlyAvgRevenue = 0,
     this.monthsWithData = 0,
+    this.firstMonth = '',
     this.daysCovered = 0,
   });
 
@@ -1454,6 +1458,7 @@ class StoreBenchmarkItem {
       retailerChainName: json['retailer_chain_name'] as String? ?? '',
       monthlyAvgRevenue: (json['monthly_avg_revenue'] as num?)?.toDouble() ?? 0.0,
       monthsWithData: (json['months_with_data'] as num?)?.toInt() ?? 0,
+      firstMonth: json['first_month'] as String? ?? '',
       daysCovered: (json['days_covered'] as num?)?.toInt() ?? 0,
     );
   }
@@ -1471,6 +1476,7 @@ class StoreBenchmarkItem {
         if (retailerChainName.isNotEmpty) 'retailer_chain_name': retailerChainName,
         'monthly_avg_revenue': monthlyAvgRevenue,
         'months_with_data': monthsWithData,
+        if (firstMonth.isNotEmpty) 'first_month': firstMonth,
         'days_covered': daysCovered,
       };
 }

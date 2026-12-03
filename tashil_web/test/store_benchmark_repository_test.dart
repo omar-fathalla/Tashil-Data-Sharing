@@ -23,6 +23,7 @@ Map<String, dynamic> _envelope() => {
           'rank': 1,
           'monthly_avg_revenue': 600000,
           'months_with_data': 2,
+          'first_month': '2026-02',
           'days_covered': 28,
         }
       ],
@@ -80,6 +81,8 @@ void main() {
       expect(res.stores, hasLength(1));
       expect(res.stores.first.monthlyAvgRevenue, 600000);
       expect(res.stores.first.daysCovered, 28);
+      expect(res.stores.first.monthsWithData, 2);
+      expect(res.stores.first.firstMonth, '2026-02');
       expect(res.stores.first.retailerChainName, 'بيت الجملة');
       expect(res.unallocated.totalRevenue, 900);
       expect(res.unallocated.items.single.storeId, 'bet_unallocated');

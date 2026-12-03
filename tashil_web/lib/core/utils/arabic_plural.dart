@@ -70,6 +70,10 @@ String countSheets(int n) => arabicCount(n,
 String countBranches(int n) => arabicCount(n,
     one: 'فرع واحد', two: 'فرعان', few: 'فروع', many: 'فرعًا', hundred: 'فرع');
 
+/// "شهر واحد" / "شهران" / "5 شهور" / "12 شهرًا" / "100 شهر".
+String countMonths(int n) => arabicCount(n,
+    one: 'شهر واحد', two: 'شهران', few: 'شهور', many: 'شهرًا', hundred: 'شهر');
+
 /// "سجل واحد" / "سجلان" / "5 سجلات" / "12 سجلًا" / "100 سجل".
 String countRecords(int n) => arabicCount(n,
     one: 'سجل واحد', two: 'سجلان', few: 'سجلات', many: 'سجلًا', hundred: 'سجل');

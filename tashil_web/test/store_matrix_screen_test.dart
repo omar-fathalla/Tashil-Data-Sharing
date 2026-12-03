@@ -11,6 +11,7 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
@@ -259,6 +260,65 @@ void main() {
     expect(find.descendant(of: sheet, matching: find.text('90')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('22.2 وحدة')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('فئة أ')), findsOneWidget);
+  });
+
+  testWidgets('a branch with fewer months than the period says how many and since when', (tester) async {
+    tester.view.physicalSize = const Size(2400, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final client = ApiClient();
+    final repo = StoreMatrixFixtureRepo(
+      client,
+      periodMonths: const ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08'],
+      items: [
+        smItem('fat_smouha', 'فتح الله - سموحة', revenue: 2400000, months: 8, firstMonth: '2026-01'),
+        smItem('fat_badr_city', 'فرع فتح الله - مدينة بدر',
+            region: 'القاهرة الكبرى', tier: 'Tier B', revenue: 900000, months: 4, firstMonth: '2026-05'),
+        smItem('fat_new', 'فتح الله - فرع جديد', region: 'غير محدد', tier: 'Tier C', revenue: 100000, months: 1, firstMonth: '2026-08'),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: StoreMatrixScreen(apiClient: client, repository: repo)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Row: secondary text under the branch name; none for the full-period branch.
+    expect(find.byKey(const ValueKey('store_partial_months_fat_smouha')), findsNothing);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text('4 شهور • من مايو')), findsOneWidget);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text('شهر واحد • من أغسطس')), findsOneWidget);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text('غير محدد')), findsOneWidget);
+
+    // Side sheet: a status tag with the same label.
+    await tester.tap(find.descendant(of: find.byType(DataTable), matching: find.text('فرع فتح الله - مدينة بدر')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('store_matrix_branch_fat_badr_city'));
+    expect(sheet, findsOneWidget);
+    final tag = find.descendant(of: sheet, matching: find.byKey(const ValueKey('store_matrix_partial_tag_fat_badr_city')));
+    expect(tag, findsOneWidget);
+    expect(tester.widget<TashilStatusTag>(tag).label, '4 شهور • من مايو');
+  });
+
+  test('partial-months label: only below the period count, plurals, unknown first month', () {
+    StoreBenchmarkItem item(int months, [String first = '']) =>
+        smItem('a', 'a', months: months, firstMonth: first);
+    expect(storeMatrixPartialMonthsLabel(item(6, '2026-05'), 8), '6 شهور • من مايو');
+    expect(storeMatrixPartialMonthsLabel(item(2, '2026-11'), 3), 'شهران • من نوفمبر');
+    expect(storeMatrixPartialMonthsLabel(item(11, '2026-02'), 12), '11 شهرًا • من فبراير');
+    expect(storeMatrixPartialMonthsLabel(item(6), 8), '6 شهور', reason: 'no first month from an old backend');
+    expect(storeMatrixPartialMonthsLabel(item(8, '2026-01'), 8), isNull);
+    expect(storeMatrixPartialMonthsLabel(item(3, '2026-01'), 0), isNull, reason: 'unknown period');
   });
 
   testWidgets('export writes the visible rows with Arabic headers', (tester) async {
