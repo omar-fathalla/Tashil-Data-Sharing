@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -133,6 +134,7 @@ func newScopeTestRoutes(t *testing.T) ([]scopedRoute, *middleware.AuthMiddleware
 		{"/api/v1/analytics/executive-summary", "/api/v1/analytics/executive-summary?period=YTD", analytics.HandleExecutiveSummary, S, S, ""},
 		{"/api/v1/analytics/executive", "/api/v1/analytics/executive?period=YTD", analytics.HandleExecutiveSummary, S, S, ""},
 		{"/api/v1/analytics/records", "/api/v1/analytics/records?limit=500", analytics.HandleRecords, S, S, "records"},
+		{"/api/v1/analytics/records/export", "/api/v1/analytics/records/export", analytics.HandleRecordsExport, S, S, ""},
 		{"/api/v1/analytics/sell-in-records", "/api/v1/analytics/sell-in-records?limit=1000", analytics.HandleSellInRecords, S, S, ""},
 		{"/api/v1/analytics/sell-in-monthly", "/api/v1/analytics/sell-in-monthly", analytics.HandleSellInMonthly, S, S, ""},
 		{"/api/v1/analytics/competitive-monthly", "/api/v1/analytics/competitive-monthly?year=2026", analytics.HandleCompetitiveMonthly, S, S, ""},
@@ -274,6 +276,10 @@ func checkScopedResponse(t *testing.T, rt scopedRoute, expect routeExpect, claim
 	if rec.Code != http.StatusOK {
 		return
 	}
+	if strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") {
+		checkScopedCSV(t, claims, rec.Body.String())
+		return
+	}
 	var body interface{}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		return
@@ -318,6 +324,45 @@ func checkScopedResponse(t *testing.T, rt scopedRoute, expect routeExpect, claim
 		for _, r := range resp.Records {
 			if reg := bigquery.SellInRecordRegion(r); reg != claims.AssignedRegion {
 				leaks = append(leaks, fmt.Sprintf("sell-in row %s/%s is in %q", r.CustomerBranchCode, r.CustomerName, reg))
+			}
+		}
+	}
+	if len(leaks) > 0 {
+		if len(leaks) > 10 {
+			leaks = append(leaks[:10], fmt.Sprintf("... %d more", len(leaks)-10))
+		}
+		t.Fatalf("scope leaks:\n  %s", strings.Join(leaks, "\n  "))
+	}
+}
+
+// checkScopedCSV checks the Sell-Out export: chain is column 1, store id/name columns 2-3 and the
+// cost columns 14-17 must stay blank for roles without cost access.
+func checkScopedCSV(t *testing.T, claims domain.UserClaims, body string) {
+	t.Helper()
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\uFEFF"))).ReadAll()
+	if err != nil {
+		t.Fatalf("export is not CSV: %v", err)
+	}
+	if len(rows) < 2 {
+		t.Fatalf("export has no data rows; the scope checks would pass vacuously")
+	}
+	memo := regionMemo{}
+	var leaks []string
+	for _, row := range rows[1:] {
+		if claims.AssignedChain != "" && !sameChain(row[1], claims.AssignedChain) {
+			leaks = append(leaks, fmt.Sprintf("chain %q", row[1]))
+		}
+		if claims.AssignedRegion != "" {
+			if reg := memo.sellOut(row[2], row[3]); reg != claims.AssignedRegion {
+				leaks = append(leaks, fmt.Sprintf("region row %q/%q is in %q", row[2], row[3], reg))
+			}
+		}
+		if !canSeeCost(claims.Role) {
+			for _, c := range row[14:18] {
+				if c != "" {
+					leaks = append(leaks, fmt.Sprintf("cost column %q in row %v", c, row[:4]))
+					break
+				}
 			}
 		}
 	}

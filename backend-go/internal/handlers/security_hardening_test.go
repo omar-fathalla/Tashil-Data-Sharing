@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -256,5 +257,37 @@ func TestLoadDefaultExcelIgnoresClientPath(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "passwd") || strings.Contains(rec.Body.String(), "/etc") {
 		t.Fatalf("response must not mention the client path: %s", rec.Body.String())
+	}
+}
+
+func TestRecordsExportBlanksCostForNonCostRoles(t *testing.T) {
+	handler, bqClient := setupTestAnalyticsHandler()
+	tenantID := "tenant-records-export-cost-test"
+	if err := bqClient.InsertSellOutFacts(context.Background(), []domain.SellOutFact{{
+		RecordID: "x1", TenantID: tenantID, RetailerChain: "fathalla", StoreID: "fat_001", StoreName: "فرع 1",
+		ItemCode: "A1", SKUName: "صنف أ", QuantitySold: 10, NetRevenue: 1200, TransactionDate: "2026-10-31",
+		FactoryUnitCost: 90, TotalFactoryCost: 900, RetailerGrossProfit: 300, RetailerMarginPct: 25,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	costColumns := func(role domain.UserRole) []string {
+		rec := httptest.NewRecorder()
+		handler.HandleRecordsExport(rec, authenticatedRequestAs(http.MethodGet, "/api/v1/analytics/records/export", tenantID, role))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", role, rec.Code, rec.Body.String())
+		}
+		rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(rec.Body.String(), "\uFEFF"))).ReadAll()
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("%s: rows=%v err=%v", role, rows, err)
+		}
+		return rows[1][14:18]
+	}
+	if cols := costColumns(domain.RoleVendorAdmin); cols[0] == "" || cols[1] == "" {
+		t.Fatalf("vendor_admin must see cost columns, got %q", cols)
+	}
+	for _, role := range []domain.UserRole{domain.RoleAnalyst, domain.RoleSalesUser} {
+		if cols := costColumns(role); strings.Join(cols, "") != "" {
+			t.Fatalf("%s must not see cost columns, got %q", role, cols)
+		}
 	}
 }
