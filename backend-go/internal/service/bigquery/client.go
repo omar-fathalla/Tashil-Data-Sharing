@@ -31,7 +31,11 @@ type TenantWorkbookAnalytics struct {
 	OOSAlertPairs   int
 	OOSTrackedPairs int
 	OOSMonths       []string
-	RevenueMoMPct   float64
+	// OOSSource names a real stock / out-of-stock feed behind the OOS figures. The Sell-Out workbook
+	// only yields a sales-gap guess (top SKUs with no sales in a branch), which leaves it empty, so
+	// the dashboard shows OOS / OSA as unavailable («—») rather than a guess.
+	OOSSource     string
+	RevenueMoMPct float64
 	RevenueYoYPct   float64
 	UnitsMoMPct     float64
 	UnitsYoYPct     float64
@@ -58,6 +62,12 @@ func oosCoversMonths(oosMonths []string, selected map[string]float64) bool {
 		}
 	}
 	return false
+}
+
+// workbookOOSAvailable: the dashboard shows OOS / OSA only from a real OOS source (OOSSource) that
+// tracks listings in at least one selected month.
+func workbookOOSAvailable(m TenantWorkbookAnalytics, selected map[string]float64) bool {
+	return strings.TrimSpace(m.OOSSource) != "" && m.OOSTrackedPairs > 0 && oosCoversMonths(m.OOSMonths, selected)
 }
 
 // OOSRatePct is alerted ÷ tracked listings in percent (1 decimal), 0 when nothing is tracked.
@@ -1393,6 +1403,7 @@ func (c *Client) SetTenantWorkbookAnalytics(ctx context.Context, tenantID string
 				meta.EstimatedLostRevenue = prev.EstimatedLostRevenue
 				meta.OOSAlertPairs, meta.OOSTrackedPairs = prev.OOSAlertPairs, prev.OOSTrackedPairs
 				meta.OOSMonths = prev.OOSMonths
+				meta.OOSSource = prev.OOSSource
 				meta.OOSRatePct = OOSRatePct(meta.OOSAlertPairs, meta.OOSTrackedPairs)
 			} else if nonOverlappingMultiPeriod && prev.OOSTrackedPairs > 0 && meta.OOSTrackedPairs > 0 {
 				meta.OOSIncidents += prev.OOSIncidents
@@ -1400,6 +1411,9 @@ func (c *Client) SetTenantWorkbookAnalytics(ctx context.Context, tenantID string
 				meta.OOSAlertPairs += prev.OOSAlertPairs
 				meta.OOSTrackedPairs += prev.OOSTrackedPairs
 				meta.OOSMonths = mergeMonths(prev.OOSMonths, meta.OOSMonths)
+				if meta.OOSSource == "" || prev.OOSSource == "" {
+					meta.OOSSource = ""
+				}
 				meta.OOSRatePct = OOSRatePct(meta.OOSAlertPairs, meta.OOSTrackedPairs)
 			}
 		}
@@ -2131,7 +2145,7 @@ func (c *Client) GetExecutiveKPIs(ctx context.Context, tenantID, period string, 
 		unitsMoM = wbMeta.UnitsMoMPct
 		unitsYoY = wbMeta.UnitsYoYPct
 		yoyAvailable = wbMeta.RevenueYoYPct != 0 || wbMeta.UnitsYoYPct != 0
-		if wbMeta.OOSTrackedPairs > 0 && oosCoversMonths(wbMeta.OOSMonths, filteredOwnMonthRev) {
+		if workbookOOSAvailable(wbMeta, filteredOwnMonthRev) {
 			oosAvailable = true
 			oosRate = OOSRatePct(wbMeta.OOSAlertPairs, wbMeta.OOSTrackedPairs)
 			oosIncidents = wbMeta.OOSIncidents

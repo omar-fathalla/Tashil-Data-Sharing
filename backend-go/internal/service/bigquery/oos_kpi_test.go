@@ -45,3 +45,21 @@ func TestOOSCoversSelectedMonthsOnly(t *testing.T) {
 		t.Fatal("rate edge cases")
 	}
 }
+
+// The Sell-Out workbook's OOS alerts are a sales-gap guess (no OOSSource): the dashboard must show
+// OOS / OSA as unavailable instead of e.g. 0.3% / 99.7%.
+func TestOOSNeedsARealSource(t *testing.T) {
+	sel := map[string]float64{"2026-10": 1}
+	guess := TenantWorkbookAnalytics{OOSAlertPairs: 25, OOSTrackedPairs: 8000, OOSMonths: []string{"2026-10"}}
+	if workbookOOSAvailable(guess, sel) {
+		t.Fatal("a sales-gap guess is not an OOS source")
+	}
+	real := guess
+	real.OOSSource = "stock_feed"
+	if !workbookOOSAvailable(real, sel) {
+		t.Fatal("a real OOS source covering the month is available")
+	}
+	if workbookOOSAvailable(real, map[string]float64{"2025-03": 1}) {
+		t.Fatal("a source for another period is not available")
+	}
+}
