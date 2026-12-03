@@ -157,42 +157,48 @@ func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.Sel
 	matched := make(map[string]bool)
 	chains := map[string]*bqsink.SellInGroupRow{}
 	for _, rec := range records {
+		// A return row counts against every amount (value, cases, list price, VAT...), whatever sign
+		// its file stored, so the official → net card keeps adding up.
+		net := domain.SignedSellInValue(rec)
 		t.Count++
-		t.NetValue += rec.NetValueEGP
-		t.Cases += rec.NetQtyCases
-		t.Units += int64(rec.TotalUnitsSupplied)
-		t.Tons += rec.WeightTons
-		t.Expected += rec.ExpectedValueEGP
+		t.NetValue += net
+		t.Cases += domain.SignedSellInCases(rec)
+		t.Units += int64(domain.SignedSellInUnits(rec))
+		t.Tons += domain.SignedSellInAmount(rec, rec.WeightTons)
+		t.Expected += domain.SignedSellInAmount(rec, rec.ExpectedValueEGP)
 		vatRate := rec.VATRate
 		if vatRate <= 0 {
 			vatRate = 0.14
 		}
-		listExcl := rec.OfficialListValueExclEGP
-		gross := rec.GrossValueInclVATEGP
-		if gross == 0 && rec.NetValueEGP != 0 {
-			gross = rec.NetValueEGP * (1.0 + vatRate)
+		listExcl := domain.SignedSellInAmount(rec, rec.OfficialListValueExclEGP)
+		gross := domain.SignedSellInAmount(rec, rec.GrossValueInclVATEGP)
+		if gross == 0 && net != 0 {
+			gross = net * (1.0 + vatRate)
 		}
-		vat := rec.VATAmountEGP
+		vat := domain.SignedSellInAmount(rec, rec.VATAmountEGP)
 		if vat == 0 && gross != 0 {
-			vat = gross - rec.NetValueEGP
+			vat = gross - net
 		}
 		disc := rec.DiscountGrantedEGP
-		if disc == 0 && listExcl > rec.NetValueEGP && rec.NetValueEGP > 0 {
-			disc = listExcl - rec.NetValueEGP
+		if domain.IsSellInReturn(rec) {
+			disc = listExcl - net
+		} else if disc == 0 && listExcl > net && net > 0 {
+			disc = listExcl - net
 		}
 		t.ListExcl += listExcl
 		inv, extra, expected := sellInRowWaterfall(rec)
+		inv, extra, expected = domain.SignedSellInAmount(rec, inv), domain.SignedSellInAmount(rec, extra), domain.SignedSellInAmount(rec, expected)
 		t.InvDisc += inv
 		t.ExtraDisc += extra
 		t.ExpectedNet += expected
 		unpriced := 0.0
 		if listExcl == 0 {
-			unpriced = rec.NetValueEGP
+			unpriced = net
 		}
 		t.UnpricedNet += unpriced
 		t.ListIncl += listExcl * (1.0 + vatRate)
 		if listExcl > 0 {
-			t.NetWithList += rec.NetValueEGP
+			t.NetWithList += net
 		}
 		t.Discount += disc
 		t.VAT += vat
@@ -208,8 +214,8 @@ func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.Sel
 			chains[key] = g
 		}
 		g.Count++
-		g.NetValue += rec.NetValueEGP
-		g.Cases += rec.NetQtyCases
+		g.NetValue += net
+		g.Cases += domain.SignedSellInCases(rec)
 		g.ListExcl += listExcl
 		g.Discount += disc
 		g.InvDisc += inv

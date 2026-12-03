@@ -175,19 +175,9 @@ const sellInReturnRuleAR = "المرتجع = أي سطر توريد كميته �
 	"إلغاء الفاتورة المكررة مش مرتجع، وبيتشال هو والفاتورة اللي بيلغيها من الإجمالي. " +
 	"الصافي = الإجمالي − المرتجعات، ونسبة المرتجع = المرتجعات ÷ الإجمالي."
 
-// IsSellInReturn is what counts as a return: a Sell-In row with a negative quantity or value,
-// or whose transaction type is «مرتجع» / "return". Return rows are stored as-is; callers must
-// not drop them. Invoice reversals among them are split off by classifySellInRows.
-func IsSellInReturn(r domain.SellInRecord) bool {
-	if r.NetQtyCases < 0 || r.NetValueEGP < 0 {
-		return true
-	}
-	tx := strings.TrimSpace(r.TransactionType)
-	if strings.Contains(tx, "مرتجع") || strings.EqualFold(tx, "return") {
-		return true
-	}
-	return false
-}
+// IsSellInReturn is domain.IsSellInReturn. Return rows are stored as-is; callers must not drop
+// them. Invoice reversals among them are split off by classifySellInRows.
+func IsSellInReturn(r domain.SellInRecord) bool { return domain.IsSellInReturn(r) }
 
 // sellInChainOf is the chain of a row; rows without one belong to the default chain (fathalla).
 func sellInChainOf(r domain.SellInRecord) string {

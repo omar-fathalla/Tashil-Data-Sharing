@@ -1223,11 +1223,11 @@ func toolSellInSummarySpec() ToolSpec {
 				")," +
 				" g AS (" +
 				" SELECT " + dimExpr + " AS dimension," +
-				" ROUND(IFNULL(SUM(net_value_egp), 0), 2) AS net_value_egp," +
-				" ROUND(IFNULL(SUM(net_qty_cases), 0), 2) AS net_qty_cases," +
-				" IFNULL(SUM(IF(IFNULL(total_units_supplied, 0) != 0, total_units_supplied, CAST(ROUND(net_qty_cases * IF(IFNULL(units_per_carton, 0) > 0, units_per_carton, 12)) AS INT64))), 0) AS total_units," +
-				" ROUND(IFNULL(SUM(weight_tons), 0), 2) AS weight_tons," +
-				" ROUND(IFNULL(SUM(expected_value_egp), 0), 2) AS expected_value_egp," +
+				" ROUND(IFNULL(SUM(" + bqsink.SignedSellInSQL("net_value_egp") + "), 0), 2) AS net_value_egp," +
+				" ROUND(IFNULL(SUM(" + bqsink.SignedSellInSQL("net_qty_cases") + "), 0), 2) AS net_qty_cases," +
+				" IFNULL(SUM(CAST(" + bqsink.SignedSellInSQL("IF(IFNULL(total_units_supplied, 0) != 0, total_units_supplied, CAST(ROUND(net_qty_cases * IF(IFNULL(units_per_carton, 0) > 0, units_per_carton, 12)) AS INT64))") + " AS INT64)), 0) AS total_units," +
+				" ROUND(IFNULL(SUM(" + bqsink.SignedSellInSQL("weight_tons") + "), 0), 2) AS weight_tons," +
+				" ROUND(IFNULL(SUM(" + bqsink.SignedSellInSQL("expected_value_egp") + "), 0), 2) AS expected_value_egp," +
 				" COUNT(DISTINCT COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(item_name, ''))) AS active_skus," +
 				" MAX(ingested_at) AS ts, MIN(period_month) AS min_p, MAX(period_month) AS max_p" +
 				" FROM s GROUP BY 1" +
@@ -1333,7 +1333,7 @@ func toolSellInReturnsSpec() ToolSpec {
 				{Name: "limit", Value: limit},
 			}
 
-			isReturnExpr := "(IFNULL(net_qty_cases, 0) < 0 OR IFNULL(net_value_egp, 0) < 0 OR STRPOS(IFNULL(transaction_type, ''), 'مرتجع') > 0 OR LOWER(IFNULL(transaction_type, '')) = 'return')"
+			isReturnExpr := bqsink.SellInIsReturnSQL
 			isReversalExpr := "ENDS_WITH(UPPER(REGEXP_REPLACE(TRIM(IFNULL(location_code, '')), r'\\s+', ' ')), '-SHIP DT')"
 
 			sql := "WITH s AS (" +
@@ -1943,11 +1943,11 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 				b = &bucket{skus: map[string]bool{}}
 				byMonth[k] = b
 			}
-			b.val += r.NetValueEGP
-			b.cases += r.NetQtyCases
-			b.tons += r.WeightTons
-			b.exp += r.ExpectedValueEGP
-			b.units += r.TotalUnitsSupplied
+			b.val += domain.SignedSellInValue(r)
+			b.cases += domain.SignedSellInCases(r)
+			b.tons += domain.SignedSellInAmount(r, r.WeightTons)
+			b.exp += domain.SignedSellInAmount(r, r.ExpectedValueEGP)
+			b.units += domain.SignedSellInUnits(r)
 			if r.ItemCode != "" {
 				b.skus[r.ItemCode] = true
 			} else if r.ItemName != "" {

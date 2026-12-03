@@ -221,11 +221,11 @@ func (s *Service) Ask(ctx context.Context, tenantID, question string) (*Answer, 
 		err = e
 		var rev, units float64
 		for _, r := range recs {
-			rev += r.NetValueEGP
+			rev += domain.SignedSellInValue(r)
 			if r.TotalUnitsSupplied > 0 {
-				units += float64(r.TotalUnitsSupplied)
+				units += float64(domain.SignedSellInUnits(r))
 			} else {
-				units += r.NetQtyCases
+				units += domain.SignedSellInCases(r)
 			}
 		}
 		count := total

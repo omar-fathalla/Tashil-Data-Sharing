@@ -118,7 +118,7 @@ func (a *salesAgg) sellIn(year, month int, chain string) (float64, error) {
 		}
 		m := map[string]float64{}
 		for _, r := range recs {
-			m[normChain(r.RetailerChain)] += r.NetValueEGP
+			m[normChain(r.RetailerChain)] += domain.SignedSellInValue(r)
 		}
 		a.in[key] = m
 	}
