@@ -118,6 +118,9 @@ func (h *ProductMatchHandler) HandleListReview(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	items, err := h.queue.List(r.Context(), c.TenantID, status)
 	if err != nil {
@@ -272,6 +275,9 @@ func (h *ProductMatchHandler) HandleBulkDecide(w http.ResponseWriter, r *http.Re
 func (h *ProductMatchHandler) HandleMetrics(w http.ResponseWriter, r *http.Request) {
 	c, ok := tmClaims(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	metrics, err := h.queue.Snapshot(r.Context(), c.TenantID)

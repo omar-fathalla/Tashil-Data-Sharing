@@ -145,8 +145,8 @@ func TestChainKAMNDAProtectionAndFieldSupervisorScoping(t *testing.T) {
 		AssignedChain: "carrefour",
 	}
 
-	// 1. Executive Summary masks non-Carrefour chains with NDA redaction
-	reqExec := httptest.NewRequest(http.MethodGet, "/api/v1/analytics/executive-summary?period=MTD", nil)
+	// 1. Executive Summary keeps only the assigned chain: other chains are dropped, not renamed.
+	reqExec := httptest.NewRequest(http.MethodGet, "/api/v1/analytics/executive-summary?period=MTD&chain=fathalla", nil)
 	reqExec = reqExec.WithContext(context.WithValue(reqExec.Context(), middleware.UserClaimsContextKey, kamClaims))
 	recExec := httptest.NewRecorder()
 
@@ -161,25 +161,20 @@ func TestChainKAMNDAProtectionAndFieldSupervisorScoping(t *testing.T) {
 	}
 
 	sawCarrefour := false
-	sawRedacted := false
 	for _, cs := range kpis.ChainShares {
 		if strings.EqualFold(cs.RetailerChain, "carrefour") {
 			sawCarrefour = true
-			if cs.DisplayName == "سلسلة تجزئة منافسة (محمي بـ NDA)" {
-				t.Errorf("assigned chain carrefour should not be redacted")
-			}
 		} else {
-			sawRedacted = true
-			if cs.RetailerChain != "nda_redacted" {
-				t.Errorf("expected competitor chain code to be 'nda_redacted', got %q", cs.RetailerChain)
-			}
-			if cs.DisplayName != "سلسلة تجزئة منافسة (محمي بـ NDA)" {
-				t.Errorf("expected competitor display_name to be 'سلسلة تجزئة منافسة (محمي بـ NDA)', got %q", cs.DisplayName)
-			}
+			t.Errorf("KAM executive summary leaked chain share %q", cs.RetailerChain)
 		}
 	}
-	if !sawCarrefour || !sawRedacted {
-		t.Errorf("expected both carrefour and redacted competitor chains, sawCarrefour=%v sawRedacted=%v", sawCarrefour, sawRedacted)
+	for _, cs := range kpis.AvailableChains {
+		if !strings.EqualFold(cs.RetailerChain, "carrefour") {
+			t.Errorf("KAM executive summary leaked available chain %q", cs.RetailerChain)
+		}
+	}
+	if !sawCarrefour {
+		t.Errorf("expected the assigned chain carrefour in chain shares, got %+v", kpis.ChainShares)
 	}
 
 	// 2. Records, StoreMatrix, and PricingCompliance override chain filter to KAM's AssignedChain

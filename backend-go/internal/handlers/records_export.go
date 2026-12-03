@@ -19,18 +19,26 @@ var recordsExportHeader = []string{
 
 // HandleRecordsExport serves GET /api/v1/analytics/records/export: every Sell-Out row matching the
 // explorer filter (no page limit) as UTF-8 CSV with a BOM so Excel opens Arabic correctly. Cost
-// columns are blank when the price list does not cover the row's month.
+// columns are blank when the price list does not cover the row's month, and for roles without cost access.
 func (h *AnalyticsHandler) HandleRecordsExport(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := middleware.EnforceTenantRLS(r)
 	if err != nil {
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
 		return
 	}
-	filter := recordsFilterFromRequest(r)
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	showCost := requestCanSeeCost(r)
+	filter := recordsFilterFromRequest(r, scopeChain)
 	rows, _, err := h.bqRepo.GetSellOutRecords(r.Context(), tenantID, filter)
 	if err != nil {
 		http.Error(w, `{"error":"failed to query sell out records"}`, http.StatusInternalServerError)
 		return
+	}
+	if scopeRegion != "" {
+		rows = filterSellOutByRegion(rows, scopeRegion)
 	}
 
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -42,7 +50,7 @@ func (h *AnalyticsHandler) HandleRecordsExport(w http.ResponseWriter, r *http.Re
 	num := func(v float64, decimals int) string { return strconv.FormatFloat(v, 'f', decimals, 64) }
 	for _, rec := range rows {
 		unitCost, totalCost, gp, margin := "", "", "", ""
-		if rec.FactoryUnitCost > 0 && rec.TotalFactoryCost > 0 {
+		if showCost && rec.FactoryUnitCost > 0 && rec.TotalFactoryCost > 0 {
 			unitCost, totalCost, gp, margin = num(rec.FactoryUnitCost, 3), num(rec.TotalFactoryCost, 2), num(rec.RetailerGrossProfit, 2), num(rec.RetailerMarginPct, 1)
 		}
 		_ = cw.Write([]string{

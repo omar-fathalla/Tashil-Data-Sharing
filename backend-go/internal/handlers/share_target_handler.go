@@ -23,12 +23,12 @@ func (h *AnalyticsHandler) HandleShareTargetBaseline(w http.ResponseWriter, r *h
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
 		return
 	}
-	q := r.URL.Query()
-	chain := strings.ToLower(strings.TrimSpace(q.Get("chain")))
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil &&
-		claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-		chain = strings.ToLower(strings.TrimSpace(claims.AssignedChain))
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
 	}
+	q := r.URL.Query()
+	chain := strings.ToLower(strings.TrimSpace(scopedChain(q.Get("chain"), scopeChain)))
 	year, _ := strconv.Atoi(q.Get("year"))
 	baseline, err := h.bqRepo.GetShareTargetBaseline(r.Context(), tenantID, chain, year)
 	if err != nil {
@@ -78,11 +78,11 @@ func (h *AnalyticsHandler) HandleShareTargetPreview(w http.ResponseWriter, r *ht
 		http.Error(w, `{"error":"invalid JSON payload"}`, http.StatusBadRequest)
 		return
 	}
-	chain := strings.ToLower(strings.TrimSpace(req.RetailerChain))
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil &&
-		claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-		chain = strings.ToLower(strings.TrimSpace(claims.AssignedChain))
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
 	}
+	chain := strings.ToLower(strings.TrimSpace(scopedChain(req.RetailerChain, scopeChain)))
 	year := req.Year
 	if year <= 0 {
 		year = 2026
@@ -188,11 +188,11 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 		http.Error(w, `{"error":"invalid JSON payload"}`, http.StatusBadRequest)
 		return
 	}
-	chain := strings.ToLower(strings.TrimSpace(req.RetailerChain))
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil &&
-		claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-		chain = strings.ToLower(strings.TrimSpace(claims.AssignedChain))
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
 	}
+	chain := strings.ToLower(strings.TrimSpace(scopedChain(req.RetailerChain, scopeChain)))
 	year := req.Year
 	if year <= 0 {
 		year = 2026

@@ -181,7 +181,13 @@ type AuditLogEntry struct {
 	IPAddress string    `json:"ip_address"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	// Source is "client" for entries posted by the web app (POST /audit/logs); empty for entries the
+	// server writes itself.
+	Source string `json:"source,omitempty"`
 }
+
+// AuditSourceClient marks audit entries posted by the client rather than written by the server.
+const AuditSourceClient = "client"
 
 // CreateAuditLogRequest defines the payload for recording a client-side audit action (e.g. EXPORT_EXCEL).
 type CreateAuditLogRequest struct {

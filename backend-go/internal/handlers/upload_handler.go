@@ -396,35 +396,35 @@ func (h *UploadHandler) HandleLoadLocalExcel(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	targetPath := DefaultAdcoWorkbookPath
+	// Only the bundled seed workbooks can be loaded: a client-supplied path is ignored, so this
+	// endpoint cannot read arbitrary files from the server.
 	targetChain := r.URL.Query().Get("chain")
 	var reqBody struct {
-		Path  string `json:"path"`
 		Chain string `json:"chain"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&reqBody)
-		if reqBody.Path != "" {
-			targetPath = reqBody.Path
-		}
 		if reqBody.Chain != "" {
 			targetChain = reqBody.Chain
 		}
 	}
-	if reqBody.Path == "" && targetChain == "gomla" {
+	targetPath := DefaultAdcoWorkbookPath
+	switch targetChain {
+	case "gomla":
 		targetPath = DefaultGomlaWorkbookPath
-	} else if reqBody.Path == "" && (targetChain == "sellin" || targetChain == "fathalla_sellin") {
+	case "sellin", "fathalla_sellin":
 		h.HandleLoadSellInPlan(w, r)
 		return
 	}
 
 	fileBytes, err := os.ReadFile(targetPath)
 	if err != nil {
+		log.Printf("[load-default-excel] seed workbook unavailable: %v", err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"error":   "file_not_found",
-			"message": "تعذر قراءة ملف الإكسيل: " + err.Error(),
+			"message": "ملف الإكسيل الافتراضي مش موجود على السيرفر",
 		})
 		return
 	}
@@ -441,8 +441,8 @@ func (h *UploadHandler) HandleLoadLocalExcel(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// If default load was invoked without a specific path/chain, also ingest Gomla Market and Sell-In Plan workbooks if available
-	if reqBody.Path == "" && targetChain == "" {
+	// A default load without a chain also ingests the Gomla Market and Sell-In Plan workbooks if available.
+	if targetChain == "" {
 		if gomlaBytes, gErr := os.ReadFile(DefaultGomlaWorkbookPath); gErr == nil {
 			_, _ = h.processor.ProcessUpload(r.Context(), tenantID, filepath.Base(DefaultGomlaWorkbookPath), gomlaBytes, "gomla")
 		}
@@ -852,7 +852,16 @@ func (h *UploadHandler) HandleListArchive(w http.ResponseWriter, r *http.Request
 	}
 	tenantID = applySystemTenantOverride(tenantID, tenantOverride)
 
-	chainFilter := r.URL.Query().Get("chain")
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	// Archived files cover whole chains, never one region.
+	if scopeRegion != "" {
+		writeErr(w, http.StatusForbidden, scopedRoleDenyMsg)
+		return
+	}
+	chainFilter := scopedChain(r.URL.Query().Get("chain"), scopeChain)
 	yearFilter := r.URL.Query().Get("year")
 	fileType := strings.TrimSpace(r.URL.Query().Get("file_type"))
 	if fileType == "" {
@@ -871,9 +880,13 @@ func (h *UploadHandler) HandleListArchive(w http.ResponseWriter, r *http.Request
 }
 
 // HandleDownloadArchivedFile handles GET /api/v1/ingest/archive/{id}/download (and ?id=...) to stream back the original Excel/CSV file.
+// Raw files hold every chain's rows and costs, so only ingest roles may download them.
 func (h *UploadHandler) HandleDownloadArchivedFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if _, ok := requireWriteRole(w, r, ingestWriteRoles); !ok {
 		return
 	}
 
@@ -915,11 +928,12 @@ func (h *UploadHandler) HandleDownloadArchivedFile(w http.ResponseWriter, r *htt
 
 	entry, fileBytes, err := h.processor.GetArchivedFile(r.Context(), tenantID, archiveID)
 	if err != nil {
+		log.Printf("[archive-download] tenant=%s id=%s: %v", tenantID, archiveID, err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"error":   "archive_file_not_found",
-			"message": err.Error(),
+			"message": "الملف المؤرشف مش موجود",
 		})
 		return
 	}

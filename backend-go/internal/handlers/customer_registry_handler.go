@@ -63,6 +63,9 @@ func (h *CustomerRegistryHandler) HandleList(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	reg := h.p.CustomerRegistry()
 	if reg == nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"entries": []customers.Entry{}, "count": 0})

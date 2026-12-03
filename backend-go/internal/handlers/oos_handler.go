@@ -49,11 +49,17 @@ func (h *OOSHandler) HandleOOSMonitor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+
 	rawAlerts, err := h.fsRepo.GetOOSAlerts(r.Context(), tenantID)
 	if err != nil {
 		http.Error(w, `{"error":"failed to retrieve OOS alerts"}`, http.StatusInternalServerError)
 		return
 	}
+	regions := regionMemo{}
 
 	searchQuery := strings.TrimSpace(r.URL.Query().Get("q"))
 	if searchQuery == "" {
@@ -63,6 +69,12 @@ func (h *OOSHandler) HandleOOSMonitor(w http.ResponseWriter, r *http.Request) {
 	alerts := make([]domain.OOSAlert, 0, len(rawAlerts))
 	for i := range rawAlerts {
 		a := rawAlerts[i]
+		if scopeChain != "" && !sameChain(a.RetailerChain, scopeChain) {
+			continue
+		}
+		if scopeRegion != "" && regions.sellOut(a.StoreID, a.StoreName) != scopeRegion {
+			continue
+		}
 		if h.bqRepo != nil {
 			if pm, ok := h.bqRepo.LookupProductMaster(tenantID, a.ItemCode, a.Barcode, a.SKUName); ok {
 				a.ItemCode = pm.ItemCode

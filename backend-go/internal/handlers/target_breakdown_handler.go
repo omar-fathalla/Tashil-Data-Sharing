@@ -75,9 +75,12 @@ func (h *AnalyticsHandler) HandleTargetBreakdown(w http.ResponseWriter, r *http.
 	}
 
 	chain := targetalloc.ChainFilter(target.RetailerChain)
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil &&
-		claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-		assigned := strings.ToLower(strings.TrimSpace(claims.AssignedChain))
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	if scopeChain != "" {
+		assigned := strings.ToLower(scopeChain)
 		if chain != "" && chain != assigned {
 			http.Error(w, `{"error":"target is outside your assigned chain"}`, http.StatusForbidden)
 			return

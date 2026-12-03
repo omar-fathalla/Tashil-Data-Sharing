@@ -45,6 +45,11 @@ func (h *AnalyticsHandler) HandleExecutiveSummary(w http.ResponseWriter, r *http
 		return
 	}
 
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+
 	q := r.URL.Query()
 	period := q.Get("period")
 	if period == "" {
@@ -52,7 +57,7 @@ func (h *AnalyticsHandler) HandleExecutiveSummary(w http.ResponseWriter, r *http
 	}
 	startDate := q.Get("start_date")
 	endDate := q.Get("end_date")
-	chain := q.Get("chain")
+	chain := scopedChain(q.Get("chain"), scopeChain)
 	if startDate == "" && endDate == "" {
 		yr, _ := strconv.Atoi(q.Get("year"))
 		mo, _ := strconv.Atoi(q.Get("month"))
@@ -67,21 +72,14 @@ func (h *AnalyticsHandler) HandleExecutiveSummary(w http.ResponseWriter, r *http
 		return
 	}
 
-	// Enforce Chain KAM NDA Protection on competitor chain shares
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			assigned := strings.TrimSpace(claims.AssignedChain)
-			for i := range kpis.ChainShares {
-				if !strings.EqualFold(kpis.ChainShares[i].RetailerChain, assigned) {
-					kpis.ChainShares[i].RetailerChain = "nda_redacted"
-					kpis.ChainShares[i].DisplayName = "سلسلة تجزئة منافسة (محمي بـ NDA)"
-				}
-			}
-		}
+	// Chain KAM: other chains are removed, not just renamed (their shares would still leak).
+	if scopeChain != "" {
+		kpis.ChainShares = keepChainShares(kpis.ChainShares, scopeChain)
+		kpis.AvailableChains = keepChainShares(kpis.AvailableChains, scopeChain)
 	}
 
 	// Phase C: attach Arabic monthly narrative grounded only in the KPI numbers above.
-	// Runs after NDA masking so competitor chain names are not narrated for Chain KAM.
+	// Runs after chain scoping so other chains are not narrated for Chain KAM.
 	monthlysummary.Attach(r.Context(), kpis, h.monthlySummaryOpts)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -116,8 +114,8 @@ type PaginatedRecordsResponse struct {
 const maxRecordsPageSize = 500
 
 // recordsFilterFromRequest reads the Sell-Out explorer filter (shared by the page and the export).
-// A Chain KAM is always scoped to the assigned chain.
-func recordsFilterFromRequest(r *http.Request) bigquery.RecordFilter {
+// scopeChain (from readScope) replaces any requested chain.
+func recordsFilterFromRequest(r *http.Request, scopeChain string) bigquery.RecordFilter {
 	q := r.URL.Query()
 	startDate := q.Get("start_date")
 	endDate := q.Get("end_date")
@@ -129,18 +127,13 @@ func recordsFilterFromRequest(r *http.Request) bigquery.RecordFilter {
 		}
 	}
 	filter := bigquery.RecordFilter{
-		RetailerChain: q.Get("chain"),
+		RetailerChain: scopedChain(q.Get("chain"), scopeChain),
 		StoreID:       q.Get("store_id"),
 		Category:      q.Get("category"),
 		Supplier:      q.Get("supplier"),
 		SearchQuery:   q.Get("q"),
 		StartDate:     startDate,
 		EndDate:       endDate,
-	}
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
-		}
 	}
 	return filter
 }
@@ -153,6 +146,12 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	showCost := requestCanSeeCost(r)
+
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 {
@@ -164,13 +163,19 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	if offset < 0 {
 		offset = 0
 	}
-	filter := recordsFilterFromRequest(r)
+	filter := recordsFilterFromRequest(r, scopeChain)
 
-	if resp, ok := h.recordsFromBigQuery(r.Context(), tenantID, filter, limit, offset); ok {
-		setRecordsSource(w, "bigquery")
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(resp)
-		return
+	// The BigQuery path has no store-region filter, so region-scoped callers use memory.
+	if scopeRegion == "" {
+		if resp, ok := h.recordsFromBigQuery(r.Context(), tenantID, filter, limit, offset); ok {
+			if !showCost {
+				redactRecordsCost(resp)
+			}
+			setRecordsSource(w, "bigquery")
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
 	}
 	setRecordsSource(w, "memory")
 
@@ -178,6 +183,10 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		http.Error(w, `{"error":"failed to query sell out records"}`, http.StatusInternalServerError)
 		return
+	}
+	if scopeRegion != "" {
+		allMatched = filterSellOutByRegion(allMatched, scopeRegion)
+		total = len(allMatched)
 	}
 
 	type skuAggBucket struct {
@@ -377,6 +386,9 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	if cs, ok := h.bqRepo.(sellOutCostSource); ok {
 		resp.CostAvailableFrom = cs.ProductMasterEffectiveFrom(tenantID)
 	}
+	if !showCost {
+		redactRecordsCost(&resp)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
@@ -451,14 +463,16 @@ func (h *AnalyticsHandler) HandleStoreMatrix(w http.ResponseWriter, r *http.Requ
 		LatestYear:       latest,
 	}
 
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
-			filter.ScopeChain = filter.RetailerChain
-		}
-		if claims.Role == domain.RoleFieldSupervisor && strings.TrimSpace(claims.AssignedRegion) != "" {
-			filter.Region = strings.TrimSpace(claims.AssignedRegion)
-		}
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	if scopeChain != "" {
+		filter.RetailerChain = scopeChain
+		filter.ScopeChain = scopeChain
+	}
+	if scopeRegion != "" {
+		filter.Region = scopeRegion
 	}
 
 	res, err := h.bqRepo.GetStoreMatrix(r.Context(), tenantID, filter)
@@ -487,12 +501,11 @@ func (h *AnalyticsHandler) HandleStoreMatrixMatchedMonths(w http.ResponseWriter,
 		http.Error(w, `{"error":"year and comp_year are required"}`, http.StatusBadRequest)
 		return
 	}
-	chain := q.Get("chain")
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			chain = strings.TrimSpace(claims.AssignedChain)
-		}
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
+		return
 	}
+	chain := scopedChain(q.Get("chain"), scopeChain)
 	months, err := h.bqRepo.MatchedYoYMonths(r.Context(), tenantID, chain, year, compYear)
 	if err != nil {
 		http.Error(w, `{"error":"failed to compute matched months"}`, http.StatusInternalServerError)
@@ -542,12 +555,12 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 	startDate := q.Get("start_date")
 	endDate := q.Get("end_date")
 
-	effectiveChain := q.Get("chain")
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			effectiveChain = strings.TrimSpace(claims.AssignedChain)
-		}
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
 	}
+	showCost := requestCanSeeCost(r)
+	effectiveChain := scopedChain(q.Get("chain"), scopeChain)
 
 	limitStr := q.Get("limit")
 	offsetStr := q.Get("offset")
@@ -573,6 +586,12 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 		if err != nil {
 			http.Error(w, `{"error":"failed to compute pricing compliance"}`, http.StatusInternalServerError)
 			return
+		}
+		if scopeRegion != "" {
+			items = filterPricingByRegion(items, scopeRegion)
+		}
+		if !showCost {
+			items = redactPricingCost(items)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(items)
@@ -600,6 +619,9 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 	if err != nil {
 		http.Error(w, `{"error":"failed to compute pricing compliance"}`, http.StatusInternalServerError)
 		return
+	}
+	if scopeRegion != "" {
+		allChainItems = filterPricingByRegion(allChainItems, scopeRegion)
 	}
 
 	catSeen := make(map[string]bool)
@@ -675,14 +697,24 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 		pageItems = filteredItems[offset:end]
 	}
 
-	elasticityPoints, elasticitySummary, _ := h.bqRepo.GetMonthlyPriceElasticity(r.Context(), tenantID, bigquery.PricingComplianceFilter{
-		RetailerChain: effectiveChain,
-		Category:      targetCat,
-		Year:          year,
-		Month:         month,
-		StartDate:     startDate,
-		EndDate:       endDate,
-	})
+	if !showCost {
+		pageItems = redactPricingCost(pageItems)
+	}
+
+	// Elasticity is chain-wide revenue with no region filter, so region-scoped callers do not get it.
+	var elasticityPoints []domain.MonthlyPriceElasticityPoint
+	var elasticitySummaryPtr *domain.PriceElasticitySummary
+	if scopeRegion == "" {
+		points, summary, _ := h.bqRepo.GetMonthlyPriceElasticity(r.Context(), tenantID, bigquery.PricingComplianceFilter{
+			RetailerChain: effectiveChain,
+			Category:      targetCat,
+			Year:          year,
+			Month:         month,
+			StartDate:     startDate,
+			EndDate:       endDate,
+		})
+		elasticityPoints, elasticitySummaryPtr = points, &summary
+	}
 
 	resp := PaginatedPricingComplianceResponse{
 		Items:               pageItems,
@@ -696,7 +728,7 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 		AvgPromoUpliftPct:   avgPromoUplift,
 		AvailableCategories: availableCategories,
 		MonthlyElasticity:   elasticityPoints,
-		ElasticitySummary:   &elasticitySummary,
+		ElasticitySummary:   elasticitySummaryPtr,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -708,6 +740,10 @@ func (h *AnalyticsHandler) HandleGetProductMaster(w http.ResponseWriter, r *http
 	tenantID, err := middleware.EnforceTenantRLS(r)
 	if err != nil {
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
+		return
+	}
+	scopeChain, _, ok := readScope(w, r)
+	if !ok {
 		return
 	}
 
@@ -744,6 +780,7 @@ func (h *AnalyticsHandler) HandleGetProductMaster(w http.ResponseWriter, r *http
 		http.Error(w, `{"error":"failed to query product master"}`, http.StatusInternalServerError)
 		return
 	}
+	summary = applyProductMasterRoleView(summary, scopeChain, requestCanSeeCost(r))
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(summary)
@@ -804,6 +841,9 @@ func (h *AnalyticsHandler) HandleCPFRDashboard(w http.ResponseWriter, r *http.Re
 	filter, bad := parseCPFRFilter(r.URL.Query())
 	if bad != "" {
 		writeCPFRError(w, http.StatusBadRequest, bad)
+		return
+	}
+	if _, _, ok := readScope(w, r); !ok {
 		return
 	}
 	applyCPFRRoleScope(r, &filter)
@@ -926,31 +966,24 @@ func parseCPFRFilter(q map[string][]string) (bigquery.CPFRFilter, string) {
 	return f, ""
 }
 
-// cpfrFinancialRoles may see cost, margin and rep / manager names on the CPFR page.
-var cpfrFinancialRoles = map[domain.UserRole]bool{
-	domain.RoleSuperAdmin:           true,
-	domain.RoleVendorAdmin:          true,
-	domain.RoleAdmin:                true,
-	domain.RoleNationalSalesManager: true,
-}
-
 // applyCPFRRoleScope pins chain KAMs to their chain and field supervisors to their region, and
-// hides financial detail from roles outside cpfrFinancialRoles. Requests without claims (internal
-// callers) are unscoped.
+// hides financial detail (cost, margin, rep / manager names) from roles outside costRoles.
+// Requests without claims (internal callers) are unscoped.
 func applyCPFRRoleScope(r *http.Request, f *bigquery.CPFRFilter) {
 	claims, ok := middleware.GetUserClaims(r.Context())
 	if !ok || claims == nil {
 		return
 	}
-	if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-		f.ScopeChain = strings.TrimSpace(claims.AssignedChain)
-		f.RetailerChain = f.ScopeChain
+	chain, region := middleware.ScopeOf(claims)
+	if chain != "" {
+		f.ScopeChain = chain
+		f.RetailerChain = chain
 	}
-	if claims.Role == domain.RoleFieldSupervisor && strings.TrimSpace(claims.AssignedRegion) != "" {
-		f.ScopeRegion = strings.TrimSpace(claims.AssignedRegion)
-		f.RegionCode = f.ScopeRegion
+	if region != "" {
+		f.ScopeRegion = region
+		f.RegionCode = region
 	}
-	f.HideFinancials = !cpfrFinancialRoles[claims.Role]
+	f.HideFinancials = !canSeeCost(claims.Role)
 }
 
 // yearMonthRange turns ?year=&month= into an inclusive YYYY-MM-DD range (string-compared dates).

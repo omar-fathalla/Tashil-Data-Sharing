@@ -96,9 +96,9 @@ func TestChainDiscountProfilesCRUDAuditAndTenantIsolation(t *testing.T) {
 		}
 	}
 
-	// RBAC: KAM can read but not write; no claims -> 401.
-	if rec, _ := tmDo(t, mux, kam, "GET", "/api/v1/product-master/chain-discounts", nil); rec.Code != 200 {
-		t.Fatalf("KAM read: %d", rec.Code)
+	// RBAC: per-chain discounts are cost data, so a KAM can neither read nor write; no claims -> 401.
+	if rec, _ := tmDo(t, mux, kam, "GET", "/api/v1/product-master/chain-discounts", nil); rec.Code != 403 {
+		t.Fatalf("KAM read must be 403, got %d", rec.Code)
 	}
 	if rec, _ := tmDo(t, mux, kam, "PUT", "/api/v1/product-master/chain-discounts", body); rec.Code != 403 {
 		t.Fatalf("KAM write must be 403, got %d", rec.Code)

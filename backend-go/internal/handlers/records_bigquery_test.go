@@ -107,7 +107,7 @@ func TestHandleRecordsCategoryUsesBigQueryPath(t *testing.T) {
 		"chain": {"fathalla"}, "category": {cat}, "year": {"2026"}, "month": {"1"}, "supplier": {"own"},
 	}
 	rec := httptest.NewRecorder()
-	handler.HandleRecords(rec, authenticatedRequest(http.MethodGet, "/api/v1/analytics/records?"+q.Encode(), tenantID))
+	handler.HandleRecords(rec, authenticatedRequestAs(http.MethodGet, "/api/v1/analytics/records?"+q.Encode(), tenantID, domain.RoleVendorAdmin))
 	resp := decodeRecords(t, rec)
 	if fake.calls != 1 || rec.Header().Get("X-Records-Source") != "bigquery" {
 		t.Fatalf("category must use BigQuery path, calls=%d source=%q", fake.calls, rec.Header().Get("X-Records-Source"))
@@ -145,7 +145,7 @@ func TestHandleRecordsServesBigQueryResult(t *testing.T) {
 	}}
 	handler.WithRecordsQuerier(fake)
 	rec := httptest.NewRecorder()
-	handler.HandleRecords(rec, authenticatedRequest(http.MethodGet, "/api/v1/analytics/records?chain=fathalla&limit=1&offset=1", tenantID))
+	handler.HandleRecords(rec, authenticatedRequestAs(http.MethodGet, "/api/v1/analytics/records?chain=fathalla&limit=1&offset=1", tenantID, domain.RoleVendorAdmin))
 	resp := decodeRecords(t, rec)
 	if rec.Header().Get("X-Records-Source") != "bigquery" || resp.TotalCount != 2 || !recordsHaveSingleID(resp.Records, "bq_1") {
 		t.Fatalf("unexpected BQ response: %+v", resp)

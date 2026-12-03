@@ -35,25 +35,30 @@ func (h *AnalyticsHandler) HandleSellInMonthly(w http.ResponseWriter, r *http.Re
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
 		return
 	}
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	year, _ := strconv.Atoi(q.Get("year"))
-	filter := bigquery.SellInRecordFilter{RetailerChain: q.Get("chain"), Year: year}
-	if claims, ok := middleware.GetUserClaims(r.Context()); ok && claims != nil {
-		if claims.Role == domain.RoleChainKAM && strings.TrimSpace(claims.AssignedChain) != "" {
-			filter.RetailerChain = strings.TrimSpace(claims.AssignedChain)
+	filter := bigquery.SellInRecordFilter{RetailerChain: scopedChain(q.Get("chain"), scopeChain), Year: year}
+	// BigQuery totals have no branch-region filter, so region-scoped callers use memory.
+	if scopeRegion == "" {
+		if res, ok := h.querySellInTotals(r.Context(), tenantID, filter, h.sellInChainProfiles(r.Context(), tenantID)); ok {
+			setRecordsSource(w, "bigquery")
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(SellInMonthlyResponse{Points: sellInMonthlyFromGroups(res.Groups)})
+			return
 		}
-	}
-	if res, ok := h.querySellInTotals(r.Context(), tenantID, filter, h.sellInChainProfiles(r.Context(), tenantID)); ok {
-		setRecordsSource(w, "bigquery")
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(SellInMonthlyResponse{Points: sellInMonthlyFromGroups(res.Groups)})
-		return
 	}
 	setRecordsSource(w, "memory")
 	records, _, err := h.bqRepo.GetSellInRecords(r.Context(), tenantID, filter)
 	if err != nil {
 		http.Error(w, `{"error":"failed to query sell-in records"}`, http.StatusInternalServerError)
 		return
+	}
+	if scopeRegion != "" {
+		records = filterSellInByRegion(records, scopeRegion)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

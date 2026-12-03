@@ -32,6 +32,16 @@ func authenticatedRequest(method, target string, tenantID string) *http.Request 
 	return req.WithContext(ctx)
 }
 
+// authenticatedRequestAs is authenticatedRequest with another role (e.g. a cost role, so factory
+// cost and margin are not redacted).
+func authenticatedRequestAs(method, target, tenantID string, role domain.UserRole) *http.Request {
+	req := authenticatedRequest(method, target, tenantID)
+	c, _ := middleware.GetUserClaims(req.Context())
+	cp := *c
+	cp.Role = role
+	return req.WithContext(context.WithValue(req.Context(), middleware.UserClaimsContextKey, &cp))
+}
+
 func TestStoreMatrixHandlerAndFilters(t *testing.T) {
 	handler, _ := setupTestAnalyticsHandler()
 

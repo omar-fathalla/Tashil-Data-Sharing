@@ -27,6 +27,15 @@ func (h *AnalyticsHandler) HandleGetAnalyticsAggregates(w http.ResponseWriter, r
 		writeErr(w, http.StatusUnauthorized, "unauthorized tenant context")
 		return
 	}
+	scopeChain, scopeRegion, ok := readScope(w, r)
+	if !ok {
+		return
+	}
+	// The aggregate tables have no region dimension.
+	if scopeRegion != "" {
+		writeErr(w, http.StatusForbidden, scopedRoleDenyMsg)
+		return
+	}
 	pre, ok := h.bqRepo.(precomputedAnalytics)
 	if !ok {
 		writeErr(w, http.StatusNotImplemented, "precomputed analytics unavailable")
@@ -39,8 +48,10 @@ func (h *AnalyticsHandler) HandleGetAnalyticsAggregates(w http.ResponseWriter, r
 	}
 	q := r.URL.Query()
 	table := strings.TrimSpace(q.Get("table"))
-	chain := strings.ToLower(strings.TrimSpace(q.Get("chain")))
+	chain := strings.ToLower(strings.TrimSpace(scopedChain(q.Get("chain"), scopeChain)))
 	keep := func(c string) bool { return chain == "" || strings.EqualFold(c, chain) }
+	// Profit and cost-margin tables are cost data: other roles get them empty.
+	showCost := requestCanSeeCost(r)
 
 	out := map[string]interface{}{
 		"tenant_id":  agg.TenantID,
@@ -50,7 +61,7 @@ func (h *AnalyticsHandler) HandleGetAnalyticsAggregates(w http.ResponseWriter, r
 	if table == "" || table == "agg_chain_profit_monthly" {
 		rows := []domain.AggChainProfitMonthly{}
 		for _, x := range agg.ChainProfitMonthly {
-			if keep(x.Chain) {
+			if showCost && keep(x.Chain) {
 				rows = append(rows, x)
 			}
 		}
@@ -59,7 +70,7 @@ func (h *AnalyticsHandler) HandleGetAnalyticsAggregates(w http.ResponseWriter, r
 	if table == "" || table == "agg_sku_cost_margin" {
 		rows := []domain.AggSkuCostMargin{}
 		for _, x := range agg.SkuCostMargin {
-			if keep(x.Chain) {
+			if showCost && keep(x.Chain) {
 				rows = append(rows, x)
 			}
 		}

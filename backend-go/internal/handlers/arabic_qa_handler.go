@@ -34,6 +34,9 @@ func (h *ArabicQAHandler) HandleAsk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized tenant context")
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	if h.svc == nil {
 		writeErr(w, http.StatusServiceUnavailable, "خدمة الأسئلة العربية مش متاحة")
 		return
@@ -122,6 +125,9 @@ func (h *ArabicQAHandler) HandleOOSChatAsk(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	if h.svc == nil {
 		writeErr(w, http.StatusServiceUnavailable, "خدمة محادثة البيانات غير متاحة حاليًا")
 		return
@@ -189,6 +195,9 @@ func (h *ArabicQAHandler) HandleListSavedReports(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	if h.svc == nil {
 		writeErr(w, http.StatusServiceUnavailable, "خدمة محادثة البيانات غير متاحة حاليًا")
 		return
@@ -208,6 +217,9 @@ func (h *ArabicQAHandler) HandleListSavedReports(w http.ResponseWriter, r *http.
 func (h *ArabicQAHandler) HandleCreateSavedReport(w http.ResponseWriter, r *http.Request) {
 	tenantID, userID, ok := chatIdentity(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	if h.svc == nil {
@@ -231,6 +243,9 @@ func (h *ArabicQAHandler) HandleCreateSavedReport(w http.ResponseWriter, r *http
 func (h *ArabicQAHandler) HandleGetSavedReport(w http.ResponseWriter, r *http.Request) {
 	tenantID, userID, ok := chatIdentity(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	if h.svc == nil {
@@ -309,6 +324,9 @@ func (h *ArabicQAHandler) HandleDeleteSavedReport(w http.ResponseWriter, r *http
 func (h *ArabicQAHandler) HandleRerunSavedReport(w http.ResponseWriter, r *http.Request) {
 	tenantID, userID, ok := chatIdentity(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	if h.svc == nil {

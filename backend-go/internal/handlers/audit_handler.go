@@ -59,6 +59,12 @@ func normalizeAuditTenantID(tenantID string) string {
 	return "tenant-" + slug
 }
 
+// auditReadRoles may read the audit trail (by token role; simulation headers do not count).
+var auditReadRoles = map[domain.UserRole]bool{
+	domain.RoleSuperAdmin:  true,
+	domain.RoleVendorAdmin: true,
+}
+
 // HandleGetAuditLogs serves GET /api/v1/audit/logs.
 func (h *AuditHandler) HandleGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -66,9 +72,13 @@ func (h *AuditHandler) HandleGetAuditLogs(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	claims, ok := middleware.GetUserClaims(r.Context())
+	claims, ok := middleware.WriteClaims(r.Context())
 	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
+		return
+	}
+	if !auditReadRoles[claims.Role] {
+		writeErr(w, http.StatusForbidden, "سجل المراجعة متاح لمدير الشركة فقط")
 		return
 	}
 
@@ -103,7 +113,8 @@ func (h *AuditHandler) HandleCreateAuditLog(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	claims, ok := middleware.GetUserClaims(r.Context())
+	// The token's own identity is recorded, never a simulated role.
+	claims, ok := middleware.WriteClaims(r.Context())
 	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {
 		http.Error(w, `{"error":"unauthorized tenant context"}`, http.StatusUnauthorized)
 		return
@@ -139,6 +150,7 @@ func (h *AuditHandler) HandleCreateAuditLog(w http.ResponseWriter, r *http.Reque
 		IPAddress: extractRequestIP(r),
 		Status:    "SUCCESS",
 		CreatedAt: now,
+		Source:    domain.AuditSourceClient,
 	}
 
 	if err := h.fsRepo.SaveAuditLog(r.Context(), &entry); err != nil {

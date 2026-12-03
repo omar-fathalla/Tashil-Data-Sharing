@@ -25,6 +25,9 @@ func (h *SellInAssistHandler) HandleList(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	if rejectScopedRoles(w, r) {
+		return
+	}
 	if h.svc == nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"suggestions": []sellinassist.Suggestion{}, "count": 0})
 		return
@@ -179,6 +182,9 @@ func (h *SellInAssistHandler) decide(w http.ResponseWriter, r *http.Request, app
 func (h *SellInAssistHandler) HandleMetrics(w http.ResponseWriter, r *http.Request) {
 	c, ok := tmClaims(w, r)
 	if !ok {
+		return
+	}
+	if rejectScopedRoles(w, r) {
 		return
 	}
 	_ = c

@@ -61,11 +61,11 @@ func tmClaims(w http.ResponseWriter, r *http.Request) (*domain.UserClaims, bool)
 	return claims, true
 }
 
+// kamChain is the chain a chain KAM is pinned to. A KAM without an assigned chain gets
+// middleware.ScopeUnassigned, which matches no row, so lists come back empty and writes are refused.
 func kamChain(c *domain.UserClaims) string {
-	if c.Role == domain.RoleChainKAM {
-		return strings.TrimSpace(c.AssignedChain)
-	}
-	return ""
+	chain, _ := middleware.ScopeOf(c)
+	return chain
 }
 
 func (p expensePayload) validate() error {
