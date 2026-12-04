@@ -18,8 +18,8 @@ UnitIndexPeer _peer(String bc, double price, double volume,
       if (outlier) 'outlier': true,
     });
 
-UnitIndexCompetitor _info(String name, String brand, double qty) =>
-    UnitIndexCompetitor.fromJson({'barcode': name, 'name': name, 'brand': brand, 'size': '$qty', 'qty': qty, 'unit': 'L'});
+UnitIndexCompetitor _info(String name, String brand, double qty) => UnitIndexCompetitor.fromJson(
+    {'barcode': name, 'name': name, 'brand': brand, 'size': '$qty', 'qty': qty, 'unit': 'L'});
 
 void main() {
   final info = {
@@ -52,6 +52,21 @@ void main() {
     expect(a.cheapestPack, 50);
     final c = compareGroupByBrand(peers, info).firstWhere((e) => e.brand == 'جيم');
     expect(c.weightedPrice, 20, reason: 'with nothing in the comparison, all SKUs are the basis');
+  });
+
+  test('compareMatchesSearch folds Arabic spelling and understands synonyms', () {
+    const shower = 'ديفا سائل الاستحمام 1 لتر Diva Shower Gel 6221234567890';
+    expect(compareMatchesSearch('دوش', shower), isTrue);
+    expect(compareMatchesSearch('شاور', shower), isTrue);
+    expect(compareMatchesSearch('الدوش', shower), isTrue);
+    expect(compareMatchesSearch('اســتحمام', shower), isTrue);
+    expect(compareMatchesSearch('ديفا 1 لتر', shower), isTrue);
+    expect(compareMatchesSearch('6221234', shower), isTrue);
+    expect(compareMatchesSearch('أطباق', 'صابون سائل اطباق'), isTrue);
+    expect(compareMatchesSearch('ليموني', 'ليمونى'), isTrue);
+    expect(compareMatchesSearch('دوش فيبا', shower), isFalse);
+    expect(compareMatchesSearch('جل', 'مسحوق غسيل'), isFalse);
+    expect(compareMatchesSearch('', shower), isTrue);
   });
 
   test('search keeps matching SKUs but each brand keeps its full roll-up', () {
@@ -96,7 +111,8 @@ void main() {
   test('size-band ladder skips excluded and outlier peers, marks Adeco\'s band and counts offers', () {
     final withKinds = {
       ...info,
-      'p1': UnitIndexCompetitor.fromJson({'barcode': 'p1', 'name': 'p1', 'brand': 'دال', 'qty': 1.0, 'unit': 'L', 'kind': 'multipack'}),
+      'p1': UnitIndexCompetitor.fromJson(
+          {'barcode': 'p1', 'name': 'p1', 'brand': 'دال', 'qty': 1.0, 'unit': 'L', 'kind': 'multipack'}),
     };
     final bands = compareLadder(
       peers: [..._peers(), _peer('p1', 12, 5), _peer('o1', 1, 5, excluded: true), _peer('o2', 99, 5, outlier: true)],

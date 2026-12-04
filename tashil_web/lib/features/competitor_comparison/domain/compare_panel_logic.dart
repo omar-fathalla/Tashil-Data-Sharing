@@ -102,15 +102,12 @@ List<CompareBrandGroup> compareGroupByBrand(
     if (cheapestBrand == null || e.value.price! < stats[cheapestBrand]!.price!) cheapestBrand = e.key;
   }
 
-  final needle = compareFold(search);
   final groups = <CompareBrandGroup>[];
   for (final e in byBrand.entries) {
-    final shown = needle.isEmpty
-        ? [...e.value]
-        : [
-            for (final p in e.value)
-              if (compareFold('${competitors[p.barcode]?.name ?? ''} ${e.key} ${p.barcode}').contains(needle)) p,
-          ];
+    final shown = [
+      for (final p in e.value)
+        if (compareMatchesSearch(search, '${competitors[p.barcode]?.name ?? ''} ${e.key} ${p.barcode}')) p,
+    ];
     if (shown.isEmpty) continue;
     shown.sort((a, b) {
       final r = a.unitPrice.compareTo(b.unitPrice);
@@ -150,6 +147,43 @@ String compareFold(String q) => q
     .toLowerCase()
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+const _compareSynonyms = <List<String>>[
+  ['دوش', 'شاور', 'استحمام', 'shower'],
+  ['سايل', 'ليكويد', 'liquid'],
+  ['جل', 'gel'],
+  ['صحون', 'اطباق'],
+  ['مسحوق', 'بودره', 'powder'],
+  ['شامبو', 'shampoo'],
+  ['صابون', 'soap'],
+];
+
+/// [compareFold] plus hamza-on-yeh/waw and the «ال» article per word; the same folding the
+/// server uses for the SKU search.
+String _compareSearchFold(String q) => compareFold(q)
+    .replaceAll('ئ', 'ي')
+    .replaceAll('ؤ', 'و')
+    .replaceAll('ء', '')
+    .split(' ')
+    .where((w) => w.isNotEmpty)
+    .map((w) => w.startsWith('ال') && w.length > 4 ? w.substring(2) : w)
+    .join(' ');
+
+/// Whether every word of [query] is in [haystack] (name, brand, barcode), also through the
+/// synonym groups (دوش/شاور/استحمام …). Mirrors the backend's `MatchesSearch`.
+bool compareMatchesSearch(String query, String haystack) {
+  final q = _compareSearchFold(query);
+  if (q.isEmpty) return true;
+  final hay = _compareSearchFold(haystack);
+  if (hay.replaceAll(' ', '').contains(q.replaceAll(' ', ''))) return true;
+  return q.split(' ').every((w) {
+    if (hay.contains(w)) return true;
+    for (final g in _compareSynonyms) {
+      if (g.contains(w) && g.any(hay.contains)) return true;
+    }
+    return false;
+  });
+}
 
 /// Where Adeco's price stands against [ref] (a competitor or a brand average), using
 /// the same ±[equalBand] rule as every index in the page. «أرخص» means Adeco is cheaper.

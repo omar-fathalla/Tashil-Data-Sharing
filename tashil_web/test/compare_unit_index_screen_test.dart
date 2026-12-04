@@ -592,6 +592,37 @@ void main() {
       expect(repo.skuCalls.length, greaterThanOrEqualTo(1));
     });
 
+    testWidgets('«مسح الفلاتر» collapses the open panel and it does not reopen', (tester) async {
+      final repo = await open(tester);
+      await _tap(tester, _chip('compare_filter_month', 9));
+      expect(find.byKey(panel), findsOneWidget, reason: 'the same SKU is still listed after a filter change');
+
+      await _tap(tester, find.byKey(const ValueKey('compare_clear_filters')));
+      expect(find.byKey(panel), findsNothing);
+
+      BackendHttp.dataRevision.value++;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(panel), findsNothing, reason: 'a refresh after clearing never reopens it');
+      expect(repo.calls, isNotEmpty);
+    });
+
+    testWidgets('a panel whose SKU leaves the list is dropped, not remembered', (tester) async {
+      final repo = FakeUnitIndexRepository(
+        build: (q) => compareReportJson(chain: q.chain ?? 'fathalla', search: q.search ?? '', categories: (q.search ?? '').isEmpty ? null : const []),
+      );
+      await _pump(tester, repo: repo);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(panel), findsOneWidget);
+      final field = find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byType(TextField));
+      await tester.enterText(field, 'لا يوجد');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(panel), findsNothing);
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(find.byKey(panel), findsNothing, reason: 'it does not pop back open when the SKU returns');
+    });
+
     testWidgets('survives the screen being rebuilt with the same repository', (tester) async {
       final repo = await open(tester);
       await tester.pumpWidget(_app(_owner(), repo));
@@ -622,7 +653,7 @@ void main() {
       expect(find.byKey(const ValueKey('compare_panel_112')), findsOneWidget);
     });
 
-    testWidgets('the panel goes away when its SKU leaves the data (another chain sells nothing of it)', (tester) async {
+    testWidgets('the panel goes away for good when its SKU leaves the data (another chain sells nothing of it)', (tester) async {
       final repo = FakeUnitIndexRepository(
         build: (q) => q.chain == 'kazyon'
             ? compareReportJson(chain: 'kazyon', chainLabel: 'كازيون', categories: const [])
@@ -634,7 +665,61 @@ void main() {
       await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
       expect(find.byKey(panel), findsNothing);
       await _tap(tester, _chip('compare_filter_chain', 'fathalla'));
-      expect(find.byKey(panel), findsOneWidget, reason: 'the choice is remembered while the SKU is out of the data');
+      expect(find.byKey(panel), findsNothing, reason: 'a panel closed because its SKU left the list does not reopen by itself');
+    });
+  });
+
+  group('product search', () {
+    Finder field() => find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byType(TextField));
+    String typed(WidgetTester tester) => tester.widget<TextField>(field()).controller!.text;
+
+    FakeUnitIndexRepository emptyOnSearch() => FakeUnitIndexRepository(
+          build: (q) => compareReportJson(
+            chain: q.chain ?? 'fathalla',
+            search: q.search ?? '',
+            categories: (q.search ?? '').isEmpty ? null : const [],
+          ),
+        );
+
+    testWidgets('the clear (X) button empties the typed text and reloads without the search', (tester) async {
+      final repo = await _pump(tester);
+      await tester.enterText(field(), 'فيبا');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(repo.calls.last.search, 'فيبا');
+      expect(typed(tester), 'فيبا');
+
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.last.search, '');
+      expect(find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')), findsNothing);
+      expect(tester.widget<TextField>(field()).focusNode!.hasFocus, isTrue, reason: 'the caret returns to the field so the web input re-syncs');
+    });
+
+    testWidgets('the clear (X) button also works from the «مفيش أصناف أدكو مباعة» empty state', (tester) async {
+      final repo = await _pump(tester, repo: emptyOnSearch());
+      await tester.enterText(field(), 'مفيش حاجة');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('compare_index_empty')), findsOneWidget);
+      expect(typed(tester), 'مفيش حاجة');
+
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.last.search, '');
+      expect(find.byKey(const ValueKey('compare_index_empty')), findsNothing);
+    });
+
+    testWidgets('clearing before the debounce fired still empties the field and drops the pending search', (tester) async {
+      final repo = await _pump(tester);
+      final before = repo.calls.length;
+      await tester.enterText(field(), 'فيبا');
+      await tester.pump(const Duration(milliseconds: 100));
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.length, before, reason: 'no request for a search that was cleared');
     });
   });
 
@@ -662,6 +747,29 @@ void main() {
       expect(find.text('الفرع (من فروع كازيون)'), findsOneWidget);
       expect(_chip('compare_filter_branch', 'kaz_nasr'), findsOneWidget);
       expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsNothing, reason: 'no branch of another chain');
+      expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
+    });
+
+    testWidgets('a chain round trip never leaks branches, a typed branch search or «الفرع فقط» across chains', (tester) async {
+      final repo = await _pump(tester);
+      final search = find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField));
+      await tester.enterText(search, 'سموح');
+      await tester.pumpAndSettle();
+      await _tap(tester, _chip('compare_filter_branch', 'fat_smouha'));
+      expect(repo.calls.last.store, 'fat_smouha');
+
+      await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
+      expect(repo.calls.last.store, '');
+      expect(repo.calls.last.branchOnly, isFalse);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty, reason: 'the branch search is cleared with the chain');
+      expect(_chip('compare_filter_branch', 'kaz_nasr'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsNothing);
+
+      await _tap(tester, _chip('compare_filter_chain', 'fathalla'));
+      expect(repo.calls.last.store, '');
+      expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'kaz_nasr'), findsNothing);
       expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
     });
 
