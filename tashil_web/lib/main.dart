@@ -621,6 +621,20 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
     return _routeForCurrentAppState(settings);
   }
 
+  /// Exactly one initial route for any URL. Flutter's default splits a deep
+  /// link like `/adeco/sell-in` into `/`, `/adeco` and `/adeco/sell-in`, which
+  /// mounted one AppShell (and one copy of every page load) per segment while
+  /// the session was restored, and popping them after login sent the browser
+  /// back to `/` and dropped the requested page.
+  List<Route<dynamic>> _onGenerateInitialRoutes(String initialRoute) {
+    final settings = RouteSettings(name: initialRoute);
+    final segments = Uri.tryParse(initialRoute)?.pathSegments ?? const [];
+    if (segments.isNotEmpty && segments.first == 'portal') {
+      return [_onGenerateRoute(settings) ?? _routeForCurrentAppState(settings)];
+    }
+    return [_routeForCurrentAppState(settings)];
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Locale>(
@@ -648,8 +662,8 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
           ],
 
           onGenerateRoute: _onGenerateRoute,
+          onGenerateInitialRoutes: _onGenerateInitialRoutes,
           onUnknownRoute: _onUnknownRoute,
-          home: _buildCurrentScreen(),
         );
       },
     );

@@ -33,6 +33,10 @@ class ExecutiveScreen extends StatefulWidget {
     this.repository,
   });
 
+  /// The years list normally answers in well under a second; on a cold backend
+  /// it can take its full 12 s timeout, so the KPI fetch waits at most this long.
+  static const Duration yearsWait = Duration(seconds: 3);
+
   @override
   State<ExecutiveScreen> createState() => _ExecutiveScreenState();
 }
@@ -164,15 +168,25 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
   }
 
   /// Loads [AvailableYears] (cached after first call) then kicks off the
-  /// dashboard fetch with the correct default year.
+  /// dashboard fetch with the correct default year. A slow years answer must
+  /// not hold the whole dashboard on a bare progress bar: after
+  /// [ExecutiveScreen.yearsWait]
+  /// the KPIs load for the fallback year and are reloaded if the data default
+  /// turns out to be a different year.
   Future<void> _bootstrap() async {
-    final years = await AvailableYears.load(widget.apiClient);
+    final pending = AvailableYears.load(widget.apiClient);
+    final years = await pending.timeout(ExecutiveScreen.yearsWait,
+        onTimeout: () => AvailableYears.current);
     if (!mounted) return;
     if (!_yearTouched && years.defaultYear != selectedYear) {
       setState(() => selectedYear = years.defaultYear);
     } else {
       setState(() {});
     }
+    await _loadData();
+    final late = await pending;
+    if (!mounted || _yearTouched || late.defaultYear == selectedYear) return;
+    setState(() => selectedYear = late.defaultYear);
     await _loadData();
   }
 
