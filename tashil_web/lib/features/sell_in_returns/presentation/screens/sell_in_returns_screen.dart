@@ -448,7 +448,8 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen> with DataRefr
         ),
         TashilButtonItem(
           key: const ValueKey('returns_export'),
-          label: 'تصدير CSV',
+          label: 'تصدير',
+          tooltip: 'تصدير بصيغة CSV',
           icon: Icons.download_rounded,
           kind: TashilButtonKind.outlined,
           onPressed: _isLoading || _error != null || _report.isEmpty ? null : _export,

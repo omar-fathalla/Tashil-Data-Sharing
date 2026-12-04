@@ -442,7 +442,7 @@ void main() {
     expect(find.byType(TashilButtonGroup), findsOneWidget);
     expect(find.byKey(const ValueKey('dq_refresh')), findsOneWidget);
     expect(find.byKey(const ValueKey('dq_export')), findsOneWidget);
-    expect(find.text('تصدير CSV'), findsOneWidget);
+    expect(find.text('تصدير'), findsOneWidget);
   });
 
   testWidgets('table severity/type use short tag + description underneath',
