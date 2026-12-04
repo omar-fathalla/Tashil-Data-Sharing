@@ -13,6 +13,14 @@ type TrendPoint struct {
 	RefSource string   `json:"ref_source"`
 }
 
+// CompetitorMonth is one month a competitor SKU sold in the sheet's scope.
+// Months without sales are left out, so a chart shows a gap, never a zero.
+type CompetitorMonth struct {
+	Month     string  `json:"month"`
+	UnitPrice float64 `json:"unit_price"`
+	Units     float64 `json:"units"`
+}
+
 // BranchPoint is the SKU's index in one branch of the chain.
 type BranchPoint struct {
 	StoreID   string   `json:"store_id"`
@@ -35,6 +43,9 @@ type Detail struct {
 	Trend       []TrendPoint              `json:"trend"`
 	Branches    []BranchPoint             `json:"branches"`
 	Competitors map[string]CompetitorInfo `json:"competitors"`
+	// CompetitorTrend is each candidate's monthly price per kg / L for the year,
+	// read from the same source (branch or chain) as the candidates.
+	CompetitorTrend map[string][]CompetitorMonth `json:"competitor_trend"`
 }
 
 // Detail evaluates one own SKU; ok is false when it has no sales in scope.
@@ -50,7 +61,7 @@ func (ds *Dataset) Detail(q Query, barcode string, opts Options) (Detail, bool) 
 		return Detail{}, false
 	}
 	d := Detail{SKU: e.evalSKU(it, a, true), Candidates: []Peer{}, Trend: []TrendPoint{}, Branches: []BranchPoint{},
-		Competitors: map[string]CompetitorInfo{}}
+		Competitors: map[string]CompetitorInfo{}, CompetitorTrend: map[string][]CompetitorMonth{}}
 	p := e.packOf(it)
 	if d.SKU.UnitPrice != nil {
 		src := e.sa.chain
@@ -67,10 +78,25 @@ func (ds *Dataset) Detail(q Query, barcode string, opts Options) (Detail, bool) 
 		}
 	}
 
+	useStore := q.Store != "" && d.SKU.RefSource == RefBranch
 	yq := q
 	yq.Month = 0
 	for _, m := range ds.ScopeMonths(yq) {
 		me := ds.newEvaluator(q, opts, []string{m})
+		msrc := me.sa.chain
+		if useStore {
+			msrc = me.sa.store
+		}
+		for _, c := range d.Candidates {
+			ca, ci := msrc[c.Barcode], ds.Items[c.Barcode]
+			if ca == nil || ci == nil || ca.units <= 0 || ca.revenue <= 0 {
+				continue
+			}
+			if cp := me.packOf(ci); cp.Qty > 0 {
+				d.CompetitorTrend[c.Barcode] = append(d.CompetitorTrend[c.Barcode],
+					CompetitorMonth{Month: m, UnitPrice: round2(ca.revenue / (ca.units * cp.Qty)), Units: ca.units})
+			}
+		}
 		pt := TrendPoint{Month: m}
 		if ma := me.ownScope()[barcode]; ma != nil && ma.units > 0 {
 			r := me.evalSKU(it, ma, false)

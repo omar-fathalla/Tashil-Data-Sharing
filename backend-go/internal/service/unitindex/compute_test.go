@@ -386,6 +386,31 @@ func TestDetailTrendAndBranches(t *testing.T) {
 	}
 }
 
+func TestDetailCompetitorTrendLeavesGapsForMonthsWithoutSales(t *testing.T) {
+	rows := append(baseRows(),
+		sale("own4", "فيبا 4 كجم ليمون", catDish, storeA, "2026-09-01", true, 5, 40),
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, "2026-09-01", false, 5, 48),
+		sale("own4", "فيبا 4 كجم ليمون", catDish, storeA, "2026-08-01", true, 5, 40))
+	d, ok := Prepare(rows).Detail(Query{Chain: chainFat, Year: 2026, Month: 10}, "own4", Options{})
+	if !ok {
+		t.Fatal("detail not found")
+	}
+	series := d.CompetitorTrend["c4kg"]
+	if len(series) != 2 || series[0].Month != "2026-09" || series[1].Month != "2026-10" {
+		t.Fatalf("c4kg sold in September and October only (August is a gap), series = %+v", series)
+	}
+	if series[0].UnitPrice != 12 || series[0].Units != 5 || series[1].UnitPrice != 11 || series[1].Units != 10 {
+		t.Fatalf("c4kg points = %+v, want 12 EGP/kg on 5 units then 11 on 10", series)
+	}
+	for bc, pts := range d.CompetitorTrend {
+		for _, p := range pts {
+			if p.UnitPrice <= 0 || p.Units <= 0 {
+				t.Fatalf("%s has a zero point %+v: gaps must be missing months", bc, p)
+			}
+		}
+	}
+}
+
 func TestInversionFlag(t *testing.T) {
 	d := "2026-10-01"
 	rows := []Row{

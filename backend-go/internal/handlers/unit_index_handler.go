@@ -328,10 +328,30 @@ func (h *UnitIndexHandler) options(req unitIndexRequest, res *unitindex.Result) 
 		opt.Periods = append(opt.Periods, unitIndexPeriod{Year: y, Months: ms})
 	}
 	sort.Slice(opt.Periods, func(i, j int) bool { return opt.Periods[i].Year > opt.Periods[j].Year })
+	// Every branch of the selected chain (inside the caller's allowed set), not only
+	// those with sales in the current month or category: the picker is a child of the
+	// chain filter and must list the chain's branches whatever the other filters are.
+	counts := map[string]unitindex.BranchCoverage{}
 	for _, b := range res.Quality.Branches {
-		opt.Stores = append(opt.Stores, unitIndexStoreOption{ID: b.StoreID, Name: b.StoreName, OwnSKUs: b.OwnSKUs,
-			CompetitorSKUs: b.CompetitorSKUs})
+		counts[b.StoreID] = b
 	}
+	for id, si := range ds.Stores {
+		if si == nil || si.Chain != req.q.Chain {
+			continue
+		}
+		if req.q.AllowedStores != nil && !req.q.AllowedStores[id] {
+			continue
+		}
+		b := counts[id]
+		opt.Stores = append(opt.Stores, unitIndexStoreOption{ID: id, Name: firstNonEmptyStr(si.Name, id),
+			OwnSKUs: b.OwnSKUs, CompetitorSKUs: b.CompetitorSKUs})
+	}
+	sort.Slice(opt.Stores, func(i, j int) bool {
+		if opt.Stores[i].Name != opt.Stores[j].Name {
+			return opt.Stores[i].Name < opt.Stores[j].Name
+		}
+		return opt.Stores[i].ID < opt.Stores[j].ID
+	})
 	if opt.Categories == nil {
 		opt.Categories = []string{}
 	}
@@ -518,4 +538,13 @@ func (h *UnitIndexHandler) HandleDeletePackOverride(w http.ResponseWriter, r *ht
 	}
 	h.recordAudit(r, c, "DELETE_SKU_PACK_OVERRIDE", id)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"deleted": id})
+}
+
+func firstNonEmptyStr(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

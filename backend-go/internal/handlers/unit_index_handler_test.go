@@ -242,3 +242,19 @@ func TestPackOverridesCRUDValidationAndRoles(t *testing.T) {
 		t.Fatalf("second delete: want 404, got %d", rec.Code)
 	}
 }
+
+func TestUnitIndexBranchOptionsListEveryBranchOfTheChain(t *testing.T) {
+	h, _ := newUIHandler(t)
+	mux := uiMux(h)
+	for _, path := range []string{
+		"/api/v1/analytics/competitive-unit-index?chain=fathalla&year=2026&month=10",
+		"/api/v1/analytics/competitive-unit-index?chain=fathalla&store=" + uiRehab + "&year=2026&month=10",
+		"/api/v1/analytics/competitive-unit-index?chain=fathalla&year=2026&month=0",
+	} {
+		_, out := tmDo(t, mux, uiAdmin, "GET", path, nil)
+		stores := uiPath(out, "options", "stores").([]interface{})
+		if len(stores) != 2 {
+			t.Fatalf("%s: store options = %d, want both fathalla branches whatever the store or month filter", path, len(stores))
+		}
+	}
+}
