@@ -193,7 +193,9 @@ void main() {
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
 
-    final field = find.byKey(const ValueKey('share_pct_field_فئة 1'));
+    final fieldHost = find.byKey(const ValueKey('share_pct_field_فئة 1'));
+    expect(fieldHost, findsOneWidget);
+    final field = find.descendant(of: fieldHost, matching: find.byType(TextField));
     expect(field, findsOneWidget);
 
     // Initial 39.0 must be fully visible in the controller (not clipped to "39.").
@@ -211,7 +213,20 @@ void main() {
     expect(tf.controller!.text, '35');
 
     // Second card starts at 15.0 — full digits retained.
-    final field2 = find.byKey(const ValueKey('share_pct_field_فئة 2'));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('share_pct_field_فئة 2')),
+      240,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('share_category_list')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    final field2 = find.descendant(
+      of: find.byKey(const ValueKey('share_pct_field_فئة 2')),
+      matching: find.byType(TextField),
+    );
     final tf2 = tester.widget<TextField>(field2);
     expect(tf2.controller!.text, '15.0');
   });

@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_shape.dart';
 import 'package:tashil_web/core/theme/m3_status_colors.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
-import 'package:tashil_web/core/widgets/m3_dropdown.dart';
 import 'package:tashil_web/core/widgets/m3_feedback.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 
 import '../../domain/share_target_plan.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// 3-step Sell-Out wizard: «مستهدف بالحصة السوقية».
@@ -17,7 +23,7 @@ Future<bool> showShareTargetWizard({
   String initialChain = 'fathalla',
   int initialYear = 2026,
 }) async {
-  final result = await showDialog<bool>(
+  final result = await showTashilDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => ShareTargetWizardDialog(
@@ -231,7 +237,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
     if (_step == 1) {
       final plan = _livePlan;
       if (plan == null || !plan.canProceed) {
-        M3Feedback.showError(context, 'الحصة المستهدفة لا يمكن أن تتجاوز 100%.');
+        M3Feedback.showError(context, 'الحصة المستهدفة مينفعش تعدّي 100%.');
         return;
       }
       await _loadPreview();
@@ -246,91 +252,69 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
     final cs = theme.colorScheme;
     final plan = _livePlan;
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusXl),
-        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-        title: Row(
+    return TashilDialog(
+      title: 'مستهدف بالحصة السوقية',
+      content: SizedBox(
+        width: 720,
+        height: 520,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.pie_chart_outline_rounded, color: cs.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'مستهدف بالحصة السوقية',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+            _StepHeader(step: _step),
+            TashilGap.md,
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
+                child: TashilBanner(
+                  key: const ValueKey('share_wizard_error'),
+                  tone: TashilStatusTone.error,
+                  message: _error!,
+                ),
               ),
+            Expanded(
+              child: _loading
+                  ? const TashilLoadingState()
+                  : switch (_step) {
+                      0 => _buildStep1(theme, cs),
+                      1 => _buildStep2(theme, cs, plan),
+                      _ => _buildStep3(theme, cs, plan),
+                    },
             ),
+            if (_step == 1 && plan != null) _BottomBar(plan: plan),
           ],
         ),
-        content: SizedBox(
-          width: 720,
-          height: 520,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _StepHeader(step: _step),
-              const SizedBox(height: TashilSpacing.md),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _error!,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: cs.error, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : switch (_step) {
-                        0 => _buildStep1(theme, cs),
-                        1 => _buildStep2(theme, cs, plan),
-                        _ => _buildStep3(theme, cs, plan),
-                      },
-              ),
-              if (_step == 1 && plan != null) _BottomBar(plan: plan),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
-          ),
-          if (_step > 0)
-            TextButton(
-              onPressed: _saving || _loading
-                  ? null
-                  : () => setState(() => _step -= 1),
-              child: const Text('السابق'),
-            ),
-          if (_step < 2)
-            FilledButton(
-              onPressed: _loading || _saving ? null : _next,
-              child: const Text('التالي'),
-            )
-          else
-            FilledButton.icon(
-              onPressed: _saving ||
-                      _loading ||
-                      plan == null ||
-                      !plan.canProceed
-                  ? null
-                  : _save,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_rounded, size: 18),
-              label: const Text('حفظ المستهدف'),
-            ),
-        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: const Text('إلغاء'),
+        ),
+        if (_step > 0)
+          TextButton(
+            onPressed:
+                _saving || _loading ? null : () => setState(() => _step -= 1),
+            child: const Text('السابق'),
+          ),
+        if (_step < 2)
+          FilledButton(
+            onPressed: _loading || _saving ? null : _next,
+            child: const Text('التالي'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: _saving || _loading || plan == null || !plan.canProceed
+                ? null
+                : _save,
+            icon: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_rounded, size: 18),
+            label: const Text('حفظ المستهدف'),
+          ),
+      ],
     );
   }
 
@@ -349,60 +333,47 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           ),
           const SizedBox(height: TashilSpacing.sm),
           Text(
-            'مستهدف بالحصة السوقية — الحصة الحالية من «مساهمة الفئات» (أدكو ÷ سوق الفئة) لنفس السلسلة فقط.',
+            'مستهدف بالحصة السوقية — الحصة الحالية من «مساهمة الفئات» (أدكو ÷ سوق الفئة) لنفس السلسلة بس.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: TashilSpacing.lg),
-          M3Dropdown<String>(
-            value: widget.chainOptions.any((c) => c.code == _chain)
-                ? _chain
-                : (widget.chainOptions.isNotEmpty
-                    ? widget.chainOptions.first.code
-                    : _chain),
-            label: 'السلسلة *',
-            expand: true,
-            options: m3OptionsFromMenuItems<String>(
-              widget.chainOptions
-                  .map(
-                    (c) => DropdownMenuItem(
-                      value: c.code,
-                      child: Text(c.label, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
-                  .toList(),
-            ),
-            onChanged: m3Legacy<String>((v) {
-              if (v != null) setState(() => _chain = v);
-            }),
+          Text('السلسلة *', style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          TashilFilterChipGroup<String>(
+            key: const ValueKey('share_chain_chips'),
+            singleSelect: true,
+            options: [
+              for (final c in widget.chainOptions)
+                TashilChipOption<String>(c.code, c.label),
+            ],
+            selected: {
+              widget.chainOptions.any((c) => c.code == _chain)
+                  ? _chain
+                  : (widget.chainOptions.isNotEmpty
+                      ? widget.chainOptions.first.code
+                      : _chain),
+            },
+            onChanged: (v) => setState(() => _chain = v.first),
           ),
-          const SizedBox(height: TashilSpacing.md),
-          M3Dropdown<int>(
-            value: _year,
-            label: 'السنة المستهدفة *',
-            expand: true,
-            options: m3OptionsFromMenuItems<int>(
-              years
-                  .map(
-                    (y) => DropdownMenuItem(
-                      value: y,
-                      child: Text('$y'),
-                    ),
-                  )
-                  .toList(),
-            ),
-            onChanged: m3Legacy<int>((v) {
-              if (v != null) setState(() => _year = v);
-            }),
+          TashilGap.lg,
+          Text('السنة المستهدفة *', style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          TashilConnectedButtonGroup<int>(
+            key: const ValueKey('share_year_group'),
+            segments: [
+              for (final y in years) TashilSegment<int>(value: y, label: '$y'),
+            ],
+            selected: _year,
+            onChanged: (v) => setState(() => _year = v),
           ),
-          const SizedBox(height: TashilSpacing.md),
-          TextField(
+          TashilGap.lg,
+          TashilTextField(
             key: const ValueKey('share_market_growth'),
             controller: _growthCtrl,
-            decoration: const InputDecoration(
-              labelText: 'نمو السوق المتوقع % (افتراضي 0 — ثابت)',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+            label: 'نمو السوق المتوقع %',
+            helper: 'الافتراضي 0 (ثابت)',
+            suffixText: '%',
+            normalizeDigits: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (v) {
               final n = double.tryParse(v.replaceAll(',', '').trim());
@@ -421,7 +392,8 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           ),
           Text(
             'الفروع تُحمَّل مع بيانات السلسلة عند «التالي» (الكل محدد افتراضيًا).',
-            style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
@@ -435,7 +407,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
   ) {
     final b = _baseline;
     if (b == null) {
-      return const Center(child: Text('لا توجد بيانات.'));
+      return const TashilEmptyState(title: 'مفيش بيانات');
     }
     // Every baseline category is editable — same set step 3 reviews.
     final categories = b.categories;
@@ -473,60 +445,47 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: TashilSpacing.xs),
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final br in b.branches)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: FilterChip(
-                      label: Text(br.branchName),
-                      selected: _selectedBranches.contains(br.branchKey),
-                      onSelected: (sel) {
-                        setState(() {
-                          if (sel) {
-                            _selectedBranches.add(br.branchKey);
-                          } else {
-                            _selectedBranches.remove(br.branchKey);
-                          }
-                        });
-                      },
-                    ),
-                  ),
-              ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 96),
+            child: SingleChildScrollView(
+              child: TashilFilterChipGroup<String>(
+                options: [
+                  for (final br in b.branches)
+                    TashilChipOption<String>(br.branchKey, br.branchName),
+                ],
+                selected: _selectedBranches,
+                onChanged: (next) => setState(() {
+                  _selectedBranches
+                    ..clear()
+                    ..addAll(next);
+                }),
+              ),
             ),
           ),
           const SizedBox(height: TashilSpacing.sm),
         ],
         if (plan?.hasBelowCurrent == true)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'تنبيه: بعض الفئات أقل من الحصة الحالية (تحذير فقط).',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: M3StatusColors.of(context).warning,
-                fontWeight: FontWeight.w700,
-              ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: TashilSpacing.sm),
+            child: TashilBanner(
+              tone: TashilStatusTone.warning,
+              message: 'تنبيه: بعض الفئات أقل من الحصة الحالية (تحذير بس).',
             ),
           ),
         if (plan?.hasShareOver100 == true)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'حصة أكبر من 100% — لا يمكن المتابعة أو الحفظ.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.error,
-                fontWeight: FontWeight.w700,
-              ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: TashilSpacing.sm),
+            child: TashilBanner(
+              tone: TashilStatusTone.error,
+              message: 'حصة أكبر من 100% — مينفعش تكمّل أو تحفظ.',
             ),
           ),
         Expanded(
           child: ListView.separated(
             key: const ValueKey('share_category_list'),
             itemCount: categories.length,
-            separatorBuilder: (_, __) => const SizedBox(height: TashilSpacing.sm),
+            separatorBuilder: (_, __) =>
+                const SizedBox(height: TashilSpacing.sm),
             itemBuilder: (ctx, i) {
               final c = categories[i];
               final desired = _desired[c.category] ?? c.currentSharePct;
@@ -567,7 +526,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
   ) {
     final preview = _preview;
     if (preview == null || plan == null) {
-      return const Center(child: Text('لا توجد معاينة.'));
+      return const TashilEmptyState(title: 'مفيش معاينة');
     }
     return SingleChildScrollView(
       child: Column(
@@ -623,8 +582,7 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
             const SizedBox(height: TashilSpacing.md),
             Text('أصناف أول فرع', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
-            for (final s
-                in preview.cascades.first.branches.first.skus.take(6))
+            for (final s in preview.cascades.first.branches.first.skus.take(6))
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
@@ -652,7 +610,8 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
           const SizedBox(height: TashilSpacing.md),
           Text(
             'بعد الحفظ يظهر المستهدف في صفحة التفاصيل كتوزيع عادي (فروع / أصناف / شهور).',
-            style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
@@ -678,7 +637,7 @@ class _StepHeader extends StatelessWidget {
                 color: i <= step
                     ? Theme.of(context).colorScheme.primaryContainer
                     : Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: M3Shape.radiusSm,
+                borderRadius: TashilRadius.smallBorder,
               ),
               alignment: Alignment.center,
               child: Text(
@@ -707,7 +666,7 @@ class _BottomBar extends StatelessWidget {
       padding: const EdgeInsets.all(TashilSpacing.lg),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHighest,
-        borderRadius: M3Shape.radiusMd,
+        borderRadius: TashilRadius.mediumBorder,
       ),
       child: Text(
         'الإجمالي المطلوب: ${CurrencyFormatter.formatEGP(plan.totalTargetEgp)}'
@@ -803,102 +762,87 @@ class _CategoryShareCardState extends State<_CategoryShareCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Material(
-      color: cs.surfaceContainerLowest,
-      borderRadius: M3Shape.radiusMd,
-      child: Padding(
-        padding: const EdgeInsets.all(TashilSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.category,
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
+    return TashilCard(
+      padding: TashilInsets.allMd,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.category,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                Text(
-                  'الحالية ${widget.currentSharePct.toStringAsFixed(1)}%',
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
-            ),
-            const SizedBox(height: TashilSpacing.xs),
-            Text(
-              'مبيعاتنا ${CurrencyFormatter.formatEGP(widget.ownEgp)}'
-              ' من سوق ${CurrencyFormatter.formatEGP(widget.marketEgp)}',
-              style: theme.textTheme.bodySmall,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Slider(
-                    value: widget.desiredSharePct.clamp(0, 100),
-                    min: 0,
-                    max: 100,
-                    divisions: 200,
-                    label: '${widget.desiredSharePct.toStringAsFixed(1)}%',
-                    onChanged: (v) {
-                      final n = double.parse(v.toStringAsFixed(1));
-                      if (!_focus.hasFocus) {
-                        _ctrl.text = n.toStringAsFixed(1);
-                      }
-                      widget.onChanged(n);
-                    },
-                  ),
-                ),
-                const SizedBox(width: TashilSpacing.sm),
-                SizedBox(
-                  // Was 72 — clipped multi-digit shares (39.0→"39.", 15→"5").
-                  width: 112,
-                  child: TextField(
-                    key: ValueKey('share_pct_field_${widget.category}'),
-                    controller: _ctrl,
-                    focusNode: _focus,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: TashilSpacing.md,
-                      ),
-                      suffixText: '%',
-                      errorText: widget.exceedsMarket ? '!' : null,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (v) {
-                      final n = double.tryParse(v.replaceAll(',', '').trim());
-                      if (n != null) widget.onChanged(n);
-                    },
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              'المطلوب ${CurrencyFormatter.formatEGP(widget.targetEgp)}'
-              '  •  زيادة ${CurrencyFormatter.formatEGP(widget.upliftEgp)}'
-              '  •  كمية ${CurrencyFormatter.formatNumber(widget.targetUnits.round())}'
-              '${widget.belowCurrent ? '  •  أقل من الحالية' : ''}',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: widget.exceedsMarket
-                    ? cs.error
-                    : widget.belowCurrent
-                        ? M3StatusColors.of(context).warning
-                        : null,
-                fontWeight: FontWeight.w700,
               ),
+              Text(
+                'الحالية ${widget.currentSharePct.toStringAsFixed(1)}%',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+          const SizedBox(height: TashilSpacing.xs),
+          Text(
+            'مبيعاتنا ${CurrencyFormatter.formatEGP(widget.ownEgp)}'
+            ' من سوق ${CurrencyFormatter.formatEGP(widget.marketEgp)}',
+            style: theme.textTheme.bodySmall,
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Slider(
+                  value: widget.desiredSharePct.clamp(0, 100),
+                  min: 0,
+                  max: 100,
+                  divisions: 200,
+                  label: '${widget.desiredSharePct.toStringAsFixed(1)}%',
+                  onChanged: (v) {
+                    final n = double.parse(v.toStringAsFixed(1));
+                    if (!_focus.hasFocus) {
+                      _ctrl.text = n.toStringAsFixed(1);
+                    }
+                    widget.onChanged(n);
+                  },
+                ),
+              ),
+              const SizedBox(width: TashilSpacing.sm),
+              SizedBox(
+                // Was 72 — clipped multi-digit shares (39.0→"39.", 15→"5").
+                width: 112,
+                child: TashilTextField(
+                  key: ValueKey('share_pct_field_${widget.category}'),
+                  label: 'المستهدف',
+                  controller: _ctrl,
+                  focusNode: _focus,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  suffixText: '%',
+                  normalizeDigits: true,
+                  errorText: widget.exceedsMarket ? '!' : null,
+                  onChanged: (v) {
+                    final n = double.tryParse(v.replaceAll(',', '').trim());
+                    if (n != null) widget.onChanged(n);
+                  },
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'المطلوب ${CurrencyFormatter.formatEGP(widget.targetEgp)}'
+            '  •  زيادة ${CurrencyFormatter.formatEGP(widget.upliftEgp)}'
+            '  •  كمية ${CurrencyFormatter.formatNumber(widget.targetUnits.round())}'
+            '${widget.belowCurrent ? '  •  أقل من الحالية' : ''}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: widget.exceedsMarket
+                  ? cs.error
+                  : widget.belowCurrent
+                      ? M3StatusColors.of(context).warning
+                      : null,
+              fontWeight: FontWeight.w700,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

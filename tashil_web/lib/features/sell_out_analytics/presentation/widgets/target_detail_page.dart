@@ -3,23 +3,23 @@ import 'package:flutter/material.dart';
 import '../../../../core/data/result.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/testing/test_semantics.dart';
-import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_segmented_button_group.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../../data/target_breakdown_models.dart';
 import '../../data/target_repository.dart';
 import '../../domain/target_achievement_status.dart';
 import '../../domain/target_monthly_series.dart';
 import 'target_status_pill.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'target_kpi_card.dart';
 
 enum TargetDetailTab { monthly, branches, skus }
 
@@ -53,14 +53,17 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
   late TargetDetailTab _tab;
   late int _monthFilter; // 0 = all months
   bool _monthLocked = false;
+
   /// Live branch filter for Monthly / KPIs / chart / Items (`null` = كل الفروع).
   String? _filterBranchKey;
+
   /// Which branch row is focused in the Branches tab SKU panel.
   String? _focusedBranchKey;
   TargetMetricMode _metric = TargetMetricMode.value;
 
   TargetBreakdownModel? _data;
-  /// Full chain branch list for the filter dropdown (kept when a branch is selected).
+
+  /// Full chain branch list for the branch filter (kept when a branch is selected).
   List<TargetBreakdownBranchModel> _allBranches = const [];
   String? _error;
   bool _loading = true;
@@ -106,8 +109,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
       _loading = false;
       switch (res) {
         case Success<TargetBreakdownModel>(:final value):
-          final branches = [...value.branches]
-            ..sort((a, b) {
+          final branches = [...value.branches]..sort((a, b) {
               final aa = a.achievementPct ?? -1;
               final bb = b.achievementPct ?? -1;
               return aa.compareTo(bb);
@@ -162,7 +164,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                 branches.isEmpty ? null : branches.first.branchKey;
           }
         case Failure<TargetBreakdownModel>():
-          _error = 'تعذّر تحميل توزيع المستهدف. حاول مرة أخرى.';
+          _error = 'تعذّر تحميل توزيع المستهدف.';
       }
     });
   }
@@ -212,7 +214,8 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
 
     // Bounded height so this page works inside the explorer's
     // SingleChildScrollView (Expanded would be unbounded there).
-    final bodyHeight = (MediaQuery.sizeOf(context).height - 320).clamp(420.0, 900.0);
+    final bodyHeight =
+        (MediaQuery.sizeOf(context).height - 320).clamp(420.0, 900.0);
 
     return Directionality(
       key: const ValueKey('target_detail_page'),
@@ -236,39 +239,39 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
     final theme = Theme.of(context);
     return Row(
       children: [
-        TestSemantics.button(
-          identifier: TestIds.selloutTargetDetailBack,
-          label: 'رجوع',
-          onPressed: widget.onBack,
-          child: TextButton.icon(
-            key: const ValueKey('target_detail_back'),
-            onPressed: widget.onBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('رجوع'),
-          ),
+        TashilButtonGroup(
+          items: [
+            TashilButtonItem(
+              key: const ValueKey('target_detail_back'),
+              label: 'رجوع',
+              icon: Icons.arrow_back_rounded,
+              kind: TashilButtonKind.text,
+              semanticsIdentifier: TestIds.selloutTargetDetailBack,
+              onPressed: widget.onBack,
+            ),
+          ],
         ),
-        const SizedBox(width: TashilSpacing.sm),
+        TashilGap.hSm,
         Expanded(
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
+            spacing: TashilSpacing.sm,
             children: [
               Text(
                 'المستهدفات',
                 key: const ValueKey('target_detail_crumb_root'),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: theme.textTheme.labelLarge
+                    ?.copyWith(color: theme.colorScheme.primary),
               ),
-              Icon(Icons.chevron_left_rounded,
-                  size: 18, color: theme.colorScheme.onSurfaceVariant),
+              Icon(
+                Icons.chevron_left_rounded,
+                size: 18.0,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               Text(
                 title,
                 key: const ValueKey('target_detail_crumb_current'),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: theme.textTheme.headlineSmall,
               ),
             ],
           ),
@@ -338,7 +341,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
         spacing: TashilSpacing.lg,
         runSpacing: TashilSpacing.lg,
         children: [
-          M3SummaryKpiCard(
+          TargetKpiCard(
             key: const ValueKey('target_detail_kpi_year'),
             title: targetTitle,
             value: ltrIsolate(CurrencyFormatter.formatCompactEGP(yearly)),
@@ -350,7 +353,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
             icon: Icons.flag_circle_rounded,
             color: cs.primary,
           ),
-          M3SummaryKpiCard(
+          TargetKpiCard(
             key: const ValueKey('target_detail_kpi_actual'),
             title: 'المحقق',
             value: actual == null
@@ -360,7 +363,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
             icon: Icons.insights_rounded,
             color: accents.teal,
           ),
-          M3SummaryKpiCard(
+          TargetKpiCard(
             key: const ValueKey('target_detail_kpi_achievement'),
             title: 'نسبة التحقيق',
             value: ach == null ? '—' : ltrIsolate('${ach.toStringAsFixed(1)}%'),
@@ -374,7 +377,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                         ? cs.error
                         : cs.onSurfaceVariant,
           ),
-          M3SummaryKpiCard(
+          TargetKpiCard(
             key: const ValueKey('target_detail_kpi_gap'),
             title: 'الفرق',
             value: gap == null
@@ -393,81 +396,106 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
     );
   }
 
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
   Widget _buildFilters(BuildContext context) {
-    final monthOptions = <DropdownMenuItem<int>>[
-      const DropdownMenuItem(value: 0, child: Text('كل الشهور')),
+    final theme = Theme.of(context);
+    final monthOptions = <TashilChipOption<int>>[
+      TashilChipOption(0, 'كل الشهور', enabled: !_monthLocked),
       for (var m = 1; m <= 12; m++)
-        DropdownMenuItem(value: m, child: Text(monthLabelsAr[m - 1])),
+        TashilChipOption(m, monthLabelsAr[m - 1], enabled: !_monthLocked),
     ];
     final branchSrc = _allBranches.isNotEmpty
         ? _allBranches
         : (_data?.branches ?? const <TargetBreakdownBranchModel>[]);
-    final branchOptions = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(value: '', child: Text('كل الفروع')),
+    final branchOptions = <TashilChipOption<String>>[
+      const TashilChipOption('', 'كل الفروع'),
       for (final b in branchSrc)
-        DropdownMenuItem(
-          value: b.branchKey,
-          child: Text(_displayBranch(b.branchName), overflow: TextOverflow.ellipsis),
-        ),
+        TashilChipOption(b.branchKey, _displayBranch(b.branchName)),
     ];
+    final selectedBranch = (_filterBranchKey != null &&
+            branchOptions.any((o) => o.value == _filterBranchKey))
+        ? _filterBranchKey!
+        : '';
 
-    return Wrap(
-      spacing: TashilSpacing.lg,
-      runSpacing: TashilSpacing.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        M3SegmentedButtonGroup<TargetDetailTab>(
-          key: const ValueKey('target_detail_tabs'),
-          selectedValue: _tab,
-          onSelectionChanged: (v) => setState(() => _tab = v),
-          segments: const [
-            M3SegmentItem(value: TargetDetailTab.monthly, label: 'شهري'),
-            M3SegmentItem(value: TargetDetailTab.branches, label: 'الفروع'),
-            M3SegmentItem(value: TargetDetailTab.skus, label: 'الأصناف'),
+        Wrap(
+          spacing: TashilSpacing.xl,
+          runSpacing: TashilSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TashilConnectedButtonGroup<TargetDetailTab>(
+              key: const ValueKey('target_detail_tabs'),
+              selected: _tab,
+              onChanged: (v) => setState(() => _tab = v),
+              segments: const [
+                TashilSegment(value: TargetDetailTab.monthly, label: 'شهري'),
+                TashilSegment(value: TargetDetailTab.branches, label: 'الفروع'),
+                TashilSegment(value: TargetDetailTab.skus, label: 'الأصناف'),
+              ],
+            ),
+            TashilConnectedButtonGroup<TargetMetricMode>(
+              key: const ValueKey('target_detail_metric_mode'),
+              selected: _metric,
+              onChanged: (v) => setState(() => _metric = v),
+              segments: const [
+                TashilSegment(value: TargetMetricMode.value, label: 'قيمة'),
+                TashilSegment(value: TargetMetricMode.units, label: 'وحدات'),
+              ],
+            ),
           ],
         ),
-        M3Dropdown<int>(
-          key: const ValueKey('target_detail_month_filter'),
-          width: 160,
-          fitOptions: true,
-          enabled: !_monthLocked,
-          value: _monthFilter,
-          label: 'الشهر',
-          options: m3OptionsFromMenuItems(monthOptions),
-          onChanged: m3Legacy<int>(_onMonthFilterChanged),
-        ),
-        if (_monthLocked)
-          TextButton(
-            key: const ValueKey('target_detail_unlock_month'),
-            onPressed: () {
-              setState(() {
-                _monthLocked = false;
-                _monthFilter = 0;
-              });
-              _loadBreakdown();
-            },
-            child: const Text('إلغاء قفل الشهر'),
+        TashilGap.lg,
+        _filterRow(
+          theme,
+          'الشهر',
+          Wrap(
+            spacing: TashilSpacing.md,
+            runSpacing: TashilSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TashilFilterChipGroup<int>(
+                key: const ValueKey('target_detail_month_filter'),
+                singleSelect: true,
+                options: monthOptions,
+                selected: {_monthFilter},
+                onChanged: (v) => _onMonthFilterChanged(v.first),
+              ),
+              if (_monthLocked)
+                TextButton(
+                  key: const ValueKey('target_detail_unlock_month'),
+                  onPressed: () {
+                    setState(() {
+                      _monthLocked = false;
+                      _monthFilter = 0;
+                    });
+                    _loadBreakdown();
+                  },
+                  child: const Text('إلغاء قفل الشهر'),
+                ),
+            ],
           ),
-        M3Dropdown<String>(
-          key: const ValueKey('target_detail_branch_filter'),
-          width: 220,
-          fitOptions: true,
-          value: (_filterBranchKey != null &&
-                  branchOptions.any((o) => o.value == _filterBranchKey))
-              ? _filterBranchKey!
-              : '',
-          label: 'الفرع',
-          options: m3OptionsFromMenuItems(branchOptions),
-          onChanged: m3Legacy<String>(_onBranchFilterChanged),
         ),
-        M3SegmentedButtonGroup<TargetMetricMode>(
-          key: const ValueKey('target_detail_metric_mode'),
-          selectedValue: _metric,
-          onSelectionChanged: (v) => setState(() => _metric = v),
-          segments: const [
-            M3SegmentItem(value: TargetMetricMode.value, label: 'قيمة'),
-            M3SegmentItem(value: TargetMetricMode.units, label: 'وحدات'),
-          ],
+        TashilGap.lg,
+        _filterRow(
+          theme,
+          'الفرع',
+          TashilFilterChipGroup<String>(
+            key: const ValueKey('target_detail_branch_filter'),
+            singleSelect: true,
+            options: branchOptions,
+            selected: {selectedBranch},
+            onChanged: (v) => _onBranchFilterChanged(v.first),
+          ),
         ),
       ],
     );
@@ -478,22 +506,14 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
       return _buildMonthlyTab(context);
     }
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const TashilLoadingState();
     }
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!),
-            const SizedBox(height: TashilSpacing.md),
-            FilledButton(
-              key: const ValueKey('target_detail_retry'),
-              onPressed: () => _loadBreakdown(forceRefresh: true),
-              child: const Text('إعادة المحاولة'),
-            ),
-          ],
-        ),
+      return TashilErrorState(
+        key: const ValueKey('target_detail_retry'),
+        title: _error!,
+        message: 'حصلت مشكلة أثناء التحميل. جرّب تاني.',
+        onRetry: () => _loadBreakdown(forceRefresh: true),
       );
     }
     if (_tab == TargetDetailTab.branches) {
@@ -566,14 +586,8 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
       children: [
         Expanded(
           flex: 3,
-          child: Container(
-            decoration: BoxDecoration(
-              color: M3TableSurface.color(Theme.of(context).colorScheme),
-              borderRadius: M3Shape.radiusLg,
-              border: Border.all(
-                color: Theme.of(context).colorScheme.outlineVariant.withOpacity(0.5),
-              ),
-            ),
+          child: TashilCard(
+            padding: EdgeInsets.zero,
             child: ListView.separated(
               itemCount: branches.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
@@ -594,7 +608,7 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
                     _displayBranch(b.branchName),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                   subtitle: Text(
                     _metric == TargetMetricMode.value
@@ -607,29 +621,20 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
             ),
           ),
         ),
-        const SizedBox(width: TashilSpacing.lg),
+        TashilGap.hLg,
         Expanded(
           flex: 8,
-          child: Container(
+          child: TashilCard(
             key: const ValueKey('target_detail_branch_skus_panel'),
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-            decoration: BoxDecoration(
-              color: M3TableSurface.color(Theme.of(context).colorScheme),
-              borderRadius: M3Shape.radiusLg,
-              border: Border.all(
-                color: Theme.of(context).colorScheme.outlineVariant.withOpacity(0.5),
-              ),
-            ),
             child: selected == null
-                ? const Center(child: Text('اختر فرعاً لعرض أصنافه'))
+                ? const TashilEmptyState(title: 'اختار فرع عشان تشوف أصنافه')
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         'أصناف · ${_displayBranch(selected.branchName)}',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                       TashilGap.lg,
                       Expanded(
@@ -654,15 +659,8 @@ class _TargetDetailPageState extends State<TargetDetailPage> {
     for (final b in data.branches) {
       skus.addAll(b.skus);
     }
-    return Container(
+    return SingleChildScrollView(
       key: const ValueKey('target_detail_skus_tab'),
-      decoration: BoxDecoration(
-        color: M3TableSurface.color(Theme.of(context).colorScheme),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant.withOpacity(0.5),
-        ),
-      ),
       child: _SkuTable(skus: skus, metric: _metric),
     );
   }
@@ -689,7 +687,8 @@ class _MonthCard extends StatelessWidget {
     final actualText = !point.hasActuals
         ? '—'
         : metric == TargetMetricMode.value
-            ? ltrIsolate(CurrencyFormatter.formatCompactEGP(point.actualRevenue))
+            ? ltrIsolate(
+                CurrencyFormatter.formatCompactEGP(point.actualRevenue))
             : CurrencyFormatter.formatNumber(point.actualUnits.round());
     final gapText = !point.hasActuals
         ? '—'
@@ -698,50 +697,35 @@ class _MonthCard extends StatelessWidget {
             : CurrencyFormatter.formatNumber(
                 (point.actualUnits - point.targetUnits).round());
 
-    return Material(
-      color: theme.colorScheme.surfaceContainerLowest,
-      borderRadius: M3Shape.radiusMd,
-      child: InkWell(
-        borderRadius: M3Shape.radiusMd,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(TashilSpacing.md),
-          decoration: BoxDecoration(
-            borderRadius: M3Shape.radiusMd,
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant.withOpacity(0.6),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return TashilCard(
+      padding: TashilInsets.allMd,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      point.labelAr,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  TargetStatusPill(status: point.status, compact: true),
-                ],
+              Expanded(
+                child: Text(
+                  point.labelAr,
+                  style: theme.textTheme.titleSmall,
+                ),
               ),
-              const SizedBox(height: TashilSpacing.sm),
-              _kv(context, 'المستهدف', targetText),
-              _kv(context, 'المحقق', actualText),
-              _kv(
-                context,
-                'نسبة التحقيق',
-                point.achievementPct == null
-                    ? '—'
-                    : '${point.achievementPct!.toStringAsFixed(1)}%',
-              ),
-              _kv(context, 'الفرق', gapText),
+              TargetStatusPill(status: point.status, compact: true),
             ],
           ),
-        ),
+          TashilGap.sm,
+          _kv(context, 'المستهدف', targetText),
+          _kv(context, 'المحقق', actualText),
+          _kv(
+            context,
+            'نسبة التحقيق',
+            point.achievementPct == null
+                ? '—'
+                : '${point.achievementPct!.toStringAsFixed(1)}%',
+          ),
+          _kv(context, 'الفرق', gapText),
+        ],
       ),
     );
   }
@@ -843,23 +827,24 @@ class _CumulativeChartState extends State<_CumulativeChart> {
     return Material(
       key: const ValueKey('target_detail_chart_tooltip'),
       elevation: 4,
-      borderRadius: M3Shape.radiusMd,
+      borderRadius: TashilRadius.mediumBorder,
       color: theme.colorScheme.surfaceContainerHighest,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+            horizontal: TashilSpacing.md, vertical: 8),
         child: DefaultTextStyle(
-          style: theme.textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w500),
+          style: theme.textTheme.bodySmall!,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(cum.labelAr, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text(cum.labelAr, style: theme.textTheme.titleSmall),
               const SizedBox(height: TashilSpacing.xs),
               Text('المستهدف: ${ltrIsolate(_fmtValue(targetShow))}'),
               Text(
                 has
                     ? 'المحقق: ${ltrIsolate(_fmtValue(actualShow))}'
-                    : 'المحقق: لا توجد بيانات',
+                    : 'المحقق: مفيش بيانات',
               ),
               Text(
                 ach == null
@@ -886,142 +871,138 @@ class _CumulativeChartState extends State<_CumulativeChart> {
     // solid positiveStrong = المحقق; dashed indigo = المستهدف.
     final actualColor = accents.positiveStrong;
     final targetColor = accents.indigo;
-    final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.w500,
-        );
+    final labelStyle = Theme.of(context)
+        .textTheme
+        .labelSmall
+        ?.copyWith(color: cs.onSurfaceVariant);
     final maxY = _chartMaxY(widget.points);
     final yTicks = <double>[maxY, maxY * 0.75, maxY * 0.5, maxY * 0.25, 0];
 
-    return Container(
+    return SizedBox(
       height: 280,
-      padding: const EdgeInsets.fromLTRB(8, 16, 12, 8),
-      decoration: BoxDecoration(
-        color: M3TableSurface.color(cs),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'تراكمي: المستهدف مقابل المحقق',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: TashilSpacing.sm),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  key: const ValueKey('target_detail_chart_y_axis'),
-                  width: 56,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final v in yTicks)
-                        Text(
-                          _yTick(v),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: labelStyle,
-                        ),
-                    ],
+      child: TashilCard(
+        padding: const EdgeInsets.fromLTRB(8, 16, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'تراكمي: المستهدف مقابل المحقق',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    key: const ValueKey('target_detail_chart_y_axis'),
+                    width: 56,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final v in yTicks)
+                          Text(
+                            _yTick(v),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: labelStyle,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            return MouseRegion(
-                              onHover: (e) {
-                                final idx = _indexForLocalX(
-                                  e.localPosition.dx,
-                                  constraints.maxWidth,
-                                );
-                                if (idx != _hoverIndex) {
-                                  setState(() => _hoverIndex = idx);
-                                }
-                              },
-                              onExit: (_) => setState(() => _hoverIndex = null),
-                              child: GestureDetector(
-                                onTapDown: (d) {
-                                  setState(() {
-                                    _hoverIndex = _indexForLocalX(
-                                      d.localPosition.dx,
-                                      constraints.maxWidth,
-                                    );
-                                  });
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return MouseRegion(
+                                onHover: (e) {
+                                  final idx = _indexForLocalX(
+                                    e.localPosition.dx,
+                                    constraints.maxWidth,
+                                  );
+                                  if (idx != _hoverIndex) {
+                                    setState(() => _hoverIndex = idx);
+                                  }
                                 },
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Positioned.fill(
-                                      child: CustomPaint(
-                                        painter: _CumulativePainter(
-                                          points: widget.points,
-                                          maxY: maxY,
-                                          targetColor: targetColor,
-                                          actualColor: actualColor,
-                                          gridColor: cs.outlineVariant
-                                              .withOpacity(0.4),
-                                          hoverIndex: _hoverIndex,
-                                          crosshairColor: cs.onSurfaceVariant,
+                                onExit: (_) =>
+                                    setState(() => _hoverIndex = null),
+                                child: GestureDetector(
+                                  onTapDown: (d) {
+                                    setState(() {
+                                      _hoverIndex = _indexForLocalX(
+                                        d.localPosition.dx,
+                                        constraints.maxWidth,
+                                      );
+                                    });
+                                  },
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Positioned.fill(
+                                        child: CustomPaint(
+                                          painter: _CumulativePainter(
+                                            points: widget.points,
+                                            maxY: maxY,
+                                            targetColor: targetColor,
+                                            actualColor: actualColor,
+                                            gridColor: cs.outlineVariant
+                                                .withValues(alpha: 0.4),
+                                            hoverIndex: _hoverIndex,
+                                            crosshairColor: cs.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    if (_tooltip(context) != null)
-                                      Positioned(
-                                        top: 4,
-                                        left: 8,
-                                        child: _tooltip(context)!,
-                                      ),
-                                  ],
+                                      if (_tooltip(context) != null)
+                                        Positioned(
+                                          top: 4,
+                                          left: 8,
+                                          child: _tooltip(context)!,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: TashilSpacing.xs),
+                        Row(
+                          key: const ValueKey('target_detail_chart_x_axis'),
+                          children: [
+                            for (final p in widget.points)
+                              Expanded(
+                                child: Text(
+                                  _xTick(p),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.clip,
+                                  style: labelStyle,
                                 ),
                               ),
-                            );
-                          },
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: TashilSpacing.xs),
-                      Row(
-                        key: const ValueKey('target_detail_chart_x_axis'),
-                        children: [
-                          for (final p in widget.points)
-                            Expanded(
-                              child: Text(
-                                _xTick(p),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.clip,
-                                style: labelStyle,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
+            const SizedBox(height: TashilSpacing.xs),
+            Row(
+              children: [
+                _legend(context, targetColor, 'المستهدف', dashed: true),
+                const SizedBox(width: TashilSpacing.md),
+                _legend(context, actualColor, 'المحقق', dashed: false),
               ],
             ),
-          ),
-          const SizedBox(height: TashilSpacing.xs),
-          Row(
-            children: [
-              _legend(context, targetColor, 'المستهدف', dashed: true),
-              const SizedBox(width: TashilSpacing.md),
-              _legend(context, actualColor, 'المحقق', dashed: false),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1062,7 +1043,8 @@ class _LegendLinePainter extends CustomPainter {
     const gap = 2.0;
     var x = 0.0;
     while (x < size.width) {
-      canvas.drawLine(Offset(x, y), Offset((x + dash).clamp(0, size.width), y), paint);
+      canvas.drawLine(
+          Offset(x, y), Offset((x + dash).clamp(0, size.width), y), paint);
       x += dash + gap;
     }
   }
@@ -1110,7 +1092,8 @@ class _CumulativePainter extends CustomPainter {
     }
 
     Offset pt(int i, double v) {
-      final x = padL + (points.length == 1 ? w / 2 : w * i / (points.length - 1));
+      final x =
+          padL + (points.length == 1 ? w / 2 : w * i / (points.length - 1));
       final y = padT + h * (1 - (v / maxY).clamp(0.0, 1.0));
       return Offset(x, y);
     }
@@ -1164,10 +1147,11 @@ class _CumulativePainter extends CustomPainter {
     if (hi != null && hi >= 0 && hi < points.length) {
       final x = pt(hi, 0).dx;
       final cross = Paint()
-        ..color = crosshairColor.withOpacity(0.55)
+        ..color = crosshairColor.withValues(alpha: 0.55)
         ..strokeWidth = 1;
       canvas.drawLine(Offset(x, padT), Offset(x, padT + h), cross);
-      canvas.drawCircle(pt(hi, points[hi].cumulativeTarget), 4, Paint()..color = targetColor);
+      canvas.drawCircle(
+          pt(hi, points[hi].cumulativeTarget), 4, Paint()..color = targetColor);
       if (hi <= lastActual && points[hi].hasActuals) {
         canvas.drawCircle(
           pt(hi, points[hi].cumulativeActual),
@@ -1200,7 +1184,7 @@ class _CumulativePainter extends CustomPainter {
       oldDelegate.actualColor != actualColor;
 }
 
-class _SkuTable extends StatelessWidget {
+class _SkuTable extends StatefulWidget {
   const _SkuTable({
     required this.skus,
     required this.metric,
@@ -1209,34 +1193,73 @@ class _SkuTable extends StatelessWidget {
 
   final List<TargetBreakdownSkuModel> skus;
   final TargetMetricMode metric;
+
   /// Branch-panel layout: flex columns that fit ~1280 without h-scroll.
   final bool compact;
 
   @override
+  State<_SkuTable> createState() => _SkuTableState();
+}
+
+class _SkuTableState extends State<_SkuTable> {
+  int? _sortColumn;
+  bool _sortAscending = true;
+
+  List<TargetBreakdownSkuModel> get skus => widget.skus;
+  TargetMetricMode get metric => widget.metric;
+
+  double _sortValue(TargetBreakdownSkuModel s, int column) {
+    final byValue = metric == TargetMetricMode.value;
+    return switch (column) {
+      1 => byValue ? s.allocatedTargetEgp : (s.allocatedUnits ?? 0).toDouble(),
+      2 => byValue ? s.actualRevenueEgp : s.actualUnits.toDouble(),
+      3 => s.achievementPct ?? -1,
+      _ => s.gapEgp,
+    };
+  }
+
+  List<TargetBreakdownSkuModel> _sorted() {
+    final col = _sortColumn;
+    if (col == null) return skus;
+    final out = [...skus];
+    out.sort((a, b) {
+      final c = col == 0
+          ? a.skuName.compareTo(b.skuName)
+          : _sortValue(a, col).compareTo(_sortValue(b, col));
+      return _sortAscending ? c : -c;
+    });
+    return out;
+  }
+
+  void _onSort(int column, bool ascending) => setState(() {
+        _sortColumn = column;
+        _sortAscending = ascending;
+      });
+
+  @override
   Widget build(BuildContext context) {
-    if (compact) return _buildCompact(context);
-    return TableScrollContainer(
+    if (widget.compact) return _buildCompact(context);
+    return TashilDataTable(
       key: const ValueKey('target_detail_sku_table'),
-      columnFlex: const [2.4, 1.2, 1.2, 1.3, 1.1],
-      child: DataTable(
-        headingRowHeight: 40,
-        dataRowMinHeight: 44,
-        dataRowMaxHeight: 56,
-        columns: const [
-          DataColumn(label: Text('الصنف')),
-          DataColumn(label: Text('المستهدف')),
-          DataColumn(label: Text('المحقق')),
-          DataColumn(label: Text('نسبة التحقيق')),
-          DataColumn(label: Text('الفرق')),
-        ],
-        rows: [
-          for (final s in skus) _dataRow(context, s),
-        ],
-      ),
+      density: TashilTableDensity.compact,
+      sortColumnIndex: _sortColumn,
+      sortAscending: _sortAscending,
+      columns: [
+        TashilTableCells.column('الصنف', onSort: _onSort),
+        TashilTableCells.column('المستهدف', onSort: _onSort),
+        TashilTableCells.column('المحقق', onSort: _onSort),
+        TashilTableCells.column('نسبة التحقيق', onSort: _onSort),
+        TashilTableCells.column('الفرق', onSort: _onSort),
+      ],
+      rows: [
+        for (final s in _sorted()) _dataRow(context, s),
+      ],
+      emptyState: const TashilEmptyState(title: 'مفيش أصناف للعرض'),
     );
   }
 
   DataRow _dataRow(BuildContext context, TargetBreakdownSkuModel s) {
+    final theme = Theme.of(context);
     return DataRow(
       key: ValueKey('target_detail_sku_${s.skuKey}'),
       cells: [
@@ -1249,21 +1272,20 @@ class _SkuTable extends StatelessWidget {
                 s.skuName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: theme.textTheme.titleSmall,
               ),
               Text(
                 ltrIsolate(s.skuKey),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
-        DataCell(Text(_targetText(s))),
-        DataCell(Text(_actualText(s))),
-        DataCell(Text(_achText(s))),
-        DataCell(Text(_gapText(s))),
+        TashilTableCells.number(_targetText(s)),
+        TashilTableCells.number(_actualText(s)),
+        TashilTableCells.number(_achText(s)),
+        TashilTableCells.number(_gapText(s)),
       ],
     );
   }
@@ -1281,7 +1303,8 @@ class _SkuTable extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+                horizontal: TashilSpacing.xs, vertical: 6),
             child: Row(
               children: [
                 Expanded(
@@ -1296,36 +1319,41 @@ class _SkuTable extends StatelessWidget {
                 ),
                 Expanded(
                   flex: 2,
-                  child: Text('المستهدف', maxLines: 1, softWrap: false, style: headerStyle),
+                  child: Text('المستهدف',
+                      maxLines: 1, softWrap: false, style: headerStyle),
                 ),
                 Expanded(
                   flex: 2,
-                  child: Text('المحقق', maxLines: 1, softWrap: false, style: headerStyle),
+                  child: Text('المحقق',
+                      maxLines: 1, softWrap: false, style: headerStyle),
                 ),
                 Expanded(
                   flex: 2,
-                  child: Text('التحقيق %', maxLines: 1, softWrap: false, style: headerStyle),
+                  child: Text('التحقيق %',
+                      maxLines: 1, softWrap: false, style: headerStyle),
                 ),
                 Expanded(
                   flex: 2,
-                  child: Text('الفرق', maxLines: 1, softWrap: false, style: headerStyle),
+                  child: Text('الفرق',
+                      maxLines: 1, softWrap: false, style: headerStyle),
                 ),
               ],
             ),
           ),
-          Divider(height: 1, color: cs.outlineVariant.withOpacity(0.5)),
+          Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
           Expanded(
             child: ListView.separated(
               itemCount: skus.length,
               separatorBuilder: (_, __) => Divider(
                 height: 1,
-                color: cs.outlineVariant.withOpacity(0.35),
+                color: cs.outlineVariant.withValues(alpha: 0.35),
               ),
               itemBuilder: (context, i) {
                 final s = skus[i];
                 return Padding(
                   key: ValueKey('target_detail_sku_${s.skuKey}'),
-                  padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: TashilSpacing.xs, vertical: 8),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -1338,7 +1366,8 @@ class _SkuTable extends StatelessWidget {
                               s.skuName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             Text(
                               ltrIsolate(s.skuKey),
@@ -1353,19 +1382,23 @@ class _SkuTable extends StatelessWidget {
                       ),
                       Expanded(
                         flex: 2,
-                        child: Text(_targetText(s), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_targetText(s),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       Expanded(
                         flex: 2,
-                        child: Text(_actualText(s), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_actualText(s),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       Expanded(
                         flex: 2,
-                        child: Text(_achText(s), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_achText(s),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       Expanded(
                         flex: 2,
-                        child: Text(_gapText(s), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_gapText(s),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
@@ -1378,13 +1411,15 @@ class _SkuTable extends StatelessWidget {
     );
   }
 
-  String _targetText(TargetBreakdownSkuModel s) => metric == TargetMetricMode.value
-      ? ltrIsolate(CurrencyFormatter.formatCompactEGP(s.allocatedTargetEgp))
-      : '${s.allocatedUnits ?? '—'}';
+  String _targetText(TargetBreakdownSkuModel s) =>
+      metric == TargetMetricMode.value
+          ? ltrIsolate(CurrencyFormatter.formatCompactEGP(s.allocatedTargetEgp))
+          : '${s.allocatedUnits ?? '—'}';
 
-  String _actualText(TargetBreakdownSkuModel s) => metric == TargetMetricMode.value
-      ? ltrIsolate(CurrencyFormatter.formatCompactEGP(s.actualRevenueEgp))
-      : '${s.actualUnits}';
+  String _actualText(TargetBreakdownSkuModel s) =>
+      metric == TargetMetricMode.value
+          ? ltrIsolate(CurrencyFormatter.formatCompactEGP(s.actualRevenueEgp))
+          : '${s.actualUnits}';
 
   String _achText(TargetBreakdownSkuModel s) => s.achievementPct == null
       ? '—'
@@ -1393,4 +1428,3 @@ class _SkuTable extends StatelessWidget {
   String _gapText(TargetBreakdownSkuModel s) =>
       ltrIsolate(CurrencyFormatter.formatCompactEGP(s.gapEgp));
 }
-
