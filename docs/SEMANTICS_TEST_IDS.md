@@ -87,7 +87,8 @@ Compact “More” sheet items for Sell-Out / Sell-In also carry `nav-sell-out` 
 | `compare-panel-export` / `compare-panel-close` | Panel «تصدير» (CSV) and «إغلاق» |
 | `compare-panel-head-to-head` / `compare-panel-coverage` | Panel head-to-head strip and coverage strip |
 | `compare-brand-<brand>` | A brand roll-up row in the panel's competitor table (toggles its SKUs) |
-| `compare-peer-<chart\|pin\|unpin\|exclude\|unexclude>-<barcode>` | Add to the price chart / pin / exclude a competitor in the SKU panel |
+| `compare-peer-menu-<barcode>` | The ⋮ button of a competitor row in the SKU panel; opens the actions menu |
+| `compare-peer-<chart\|pin\|unpin\|exclude\|unexclude>-<barcode>` | Items of that menu: add to / remove from the price chart, pin, exclude a competitor (only in the DOM while the menu is open) |
 | `compare-ai-run-batch` / `compare-ai-generate-all` / `compare-ai-stop` / `compare-ai-page-prev` / `compare-ai-page-next` | AI suggestion queue header and pager |
 | `compare-ai-<approve\|reject>-<suggestion id>` / `compare-ai-approve-all-<own barcode>` | Approve / reject suggestions |
 | `compare-override-<barcode>` / `compare-override-save` | Open / save the pack-size form |

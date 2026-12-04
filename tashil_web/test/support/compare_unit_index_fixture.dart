@@ -470,6 +470,9 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
   /// When set, [load] waits for it (stale-response tests).
   Completer<void>? gate;
 
+  /// When set, [setCompetitorChoice] waits for it (the «saving» spinner in a competitor row).
+  Completer<void>? choiceGate;
+
   @override
   Future<Result<UnitIndexReport>> load(UnitIndexQuery q, {bool forceRefresh = false}) async {
     calls.add(q);
@@ -503,6 +506,8 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
     String competitorBrand = '',
   }) async {
     choices.add(CompareChoiceCall(chain, ownBarcode, competitorBarcode, kind));
+    final g = choiceGate;
+    if (g != null) await g.future;
     return const Success(null);
   }
 

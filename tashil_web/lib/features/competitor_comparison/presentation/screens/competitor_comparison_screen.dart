@@ -392,7 +392,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
   /// Branches of the selected chain only (the API lists the chain's stores), shown as a
   /// child of the chain filter: an indented, always-visible block with its own search.
-  Widget _branchPicker(ThemeData theme) {
+  Widget _branchPicker(ThemeData theme, {required bool wide}) {
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final chainName = _report.scope.chainLabel.isEmpty ? _report.scope.chain : _report.scope.chainLabel;
     final stale = _isLoading && _report.scope.chain != (_chain ?? _report.scope.chain);
@@ -410,6 +410,43 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           o.competitorSkus > 0 ? '${compareShort(o.name.isEmpty ? o.id : o.name, 28)} · ${o.competitorSkus} منافس' : compareShort(o.name.isEmpty ? o.id : o.name, 28),
         ),
     ];
+    final chipList = ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 152),
+      child: Scrollbar(
+        child: SingleChildScrollView(
+          key: const ValueKey('compare_branch_list'),
+          child: Semantics(
+            container: true,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: options,
+                selected: {_store.isEmpty ? all : _store},
+                onChanged: (s) {
+                  final v = s.first;
+                  _branchSearch.clear();
+                  _setFilter(() {
+                    _branchQuery = '';
+                    _store = v == all ? '' : v;
+                    if (_store.isEmpty) _branchOnly = false;
+                  });
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scope = TashilConnectedButtonGroup<bool>(
+      key: const ValueKey('compare_branch_only'),
+      segments: const [
+        TashilSegment(value: false, label: 'مع سعر السلسلة'),
+        TashilSegment(value: true, label: 'الفرع فقط', semanticsIdentifier: TestIds.compareBranchOnly),
+      ],
+      selected: _branchOnly,
+      onChanged: (v) => _setFilter(() => _branchOnly = v),
+    );
     final Widget body;
     if (stale) {
       body = const TashilSkeleton(height: TashilSpacing.xxl);
@@ -428,49 +465,23 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             onCleared: () => setState(() => _branchQuery = ''),
           ),
           TashilGap.sm,
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 152),
-            child: Scrollbar(
-              child: SingleChildScrollView(
-                key: const ValueKey('compare_branch_list'),
-                child: Semantics(
-                  container: true,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TashilFilterChipGroup<String>(
-                      singleSelect: true,
-                      options: options,
-                      selected: {_store.isEmpty ? all : _store},
-                      onChanged: (s) {
-                        final v = s.first;
-                        _branchSearch.clear();
-                        _setFilter(() {
-                          _branchQuery = '';
-                          _store = v == all ? '' : v;
-                          if (_store.isEmpty) _branchOnly = false;
-                        });
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          if (_store.isEmpty)
+            chipList
+          else if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Expanded(child: chipList), TashilGap.hLg, scope],
+            )
+          else ...[
+            chipList,
+            TashilGap.md,
+            Align(alignment: AlignmentDirectional.centerStart, child: scope),
+          ],
           if (q.isNotEmpty && matches.isEmpty) ...[
             TashilGap.xs,
             Text('مفيش فرع مطابق', style: muted),
           ],
           if (_store.isNotEmpty) ...[
-            TashilGap.md,
-            TashilConnectedButtonGroup<bool>(
-              key: const ValueKey('compare_branch_only'),
-              segments: const [
-                TashilSegment(value: false, label: 'مع سعر السلسلة'),
-                TashilSegment(value: true, label: 'الفرع فقط', semanticsIdentifier: TestIds.compareBranchOnly),
-              ],
-              selected: _branchOnly,
-              onChanged: (v) => _setFilter(() => _branchOnly = v),
-            ),
             TashilGap.xs,
             Text(
               _branchOnly
@@ -515,116 +526,137 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
       const TashilChipOption(allCategories, 'كل التصنيفات'),
       for (final c in r.options.categories) TashilChipOption(c, compareShort(c, 28)),
     ];
-    return TashilCard(
-      key: const ValueKey('compare_filters'),
-      padding: TashilInsets.allLg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!_isKam && chainOptions.isNotEmpty) ...[
-            _filterRow(
-              theme,
-              const ValueKey('compare_filter_chain'),
-              'السلسلة',
-              Semantics(
-                identifier: TestIds.compareFilterChain,
-                container: true,
-                child: TashilFilterChipGroup<String>(
-                  singleSelect: true,
-                  options: chainOptions,
-                  selected: {s.chain},
-                  onChanged: (v) => _setFilter(() {
-                    _chain = v.first;
-                    _resetBranch();
-                  }),
-                ),
-              ),
-            ),
-            if (!_isKam) TashilGap.md,
-          ],
-          _branchPicker(theme),
-          if (periods.isNotEmpty) ...[
-            TashilGap.lg,
-            _filterRow(
-              theme,
-              const ValueKey('compare_filter_year'),
-              'السنة',
-              TashilConnectedButtonGroup<int>(
-                shape: TashilConnectedShape.pill,
-                segments: [
-                  for (final p in periods.take(5))
-                    TashilSegment(value: p.year, label: '${p.year}', semanticsIdentifier: '${TestIds.compareFilterYear}-${p.year}'),
-                ],
-                selected: year,
-                onChanged: (y) => _setFilter(() {
-                  _year = y;
-                  _month = 0;
+    final chain = _isKam || chainOptions.isEmpty
+        ? null
+        : _filterRow(
+            theme,
+            const ValueKey('compare_filter_chain'),
+            'السلسلة',
+            Semantics(
+              identifier: TestIds.compareFilterChain,
+              container: true,
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: chainOptions,
+                selected: {s.chain},
+                onChanged: (v) => _setFilter(() {
+                  _chain = v.first;
+                  _resetBranch();
                 }),
               ),
             ),
-            TashilGap.lg,
-            _filterRow(
-              theme,
-              const ValueKey('compare_filter_month'),
-              'الشهر',
-              Semantics(
-                identifier: TestIds.compareFilterMonth,
-                container: true,
-                child: TashilFilterChipGroup<int>(
-                  singleSelect: true,
-                  options: [
-                    const TashilChipOption(0, 'كل الشهور'),
-                    for (final m in months) TashilChipOption(m, compareMonthName(m)),
-                  ],
-                  selected: {s.month},
-                  onChanged: (v) => _setFilter(() {
-                    _year = year;
-                    _month = v.first;
-                  }),
-                ),
-              ),
-            ),
-          ],
-          if (r.options.categories.isNotEmpty) ...[
-            TashilGap.lg,
-            _filterRow(
-              theme,
-              const ValueKey('compare_filter_category'),
-              'التصنيف',
-              Semantics(
-                identifier: TestIds.compareFilterCategory,
-                container: true,
-                child: TashilFilterChipGroup<String>(
-                  singleSelect: true,
-                  options: categoryOptions,
-                  selected: {_category.isEmpty ? allCategories : _category},
-                  onChanged: (v) => _setFilter(() => _category = v.first == allCategories ? '' : v.first),
-                ),
-              ),
-            ),
-          ],
-          TashilGap.lg,
-          _filterRow(
+          );
+    final yearRow = periods.isEmpty
+        ? null
+        : _filterRow(
             theme,
-            const ValueKey('compare_filter_search'),
-            'الصنف',
-            TashilSearchField(
-              key: const ValueKey('compare_search'),
-              semanticsIdentifier: TestIds.compareSearch,
-              controller: _skuSearch,
-              hintText: 'ابحث باسم صنف أدكو أو الباركود',
-              onDebouncedChanged: (v) {
-                final next = v.trim();
-                if (next == _search) return;
-                _setFilter(() => _search = next);
-              },
-              onCleared: () {
-                if (_search.isEmpty) return;
-                _setFilter(() => _search = '');
-              },
+            const ValueKey('compare_filter_year'),
+            'السنة',
+            TashilConnectedButtonGroup<int>(
+              shape: TashilConnectedShape.pill,
+              segments: [
+                for (final p in periods.take(5))
+                  TashilSegment(value: p.year, label: '${p.year}', semanticsIdentifier: '${TestIds.compareFilterYear}-${p.year}'),
+              ],
+              selected: year,
+              onChanged: (y) => _setFilter(() {
+                _year = y;
+                _month = 0;
+              }),
             ),
-          ),
-        ],
+          );
+    return TashilCard(
+      key: const ValueKey('compare_filters'),
+      padding: TashilInsets.allLg,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= TashilBreakpoint.expanded.minWidth;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (chain != null || yearRow != null) ...[
+                // «السلسلة» and «السنة» share the first row on wide cards (chain at the start, year
+                // at the end); they stack when narrow, and a KAM (no chain filter) gets «السنة» alone.
+                if (chain != null && yearRow != null && wide)
+                  Row(
+                    key: const ValueKey('compare_filter_chain_year'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [Expanded(child: chain), TashilGap.hLg, Expanded(child: yearRow)],
+                  )
+                else ...[
+                  if (chain != null) chain,
+                  if (chain != null && yearRow != null) TashilGap.lg,
+                  if (yearRow != null) yearRow,
+                ],
+                TashilGap.md,
+              ],
+              _branchPicker(theme, wide: wide),
+              if (periods.isNotEmpty) ...[
+                TashilGap.lg,
+                _filterRow(
+                  theme,
+                  const ValueKey('compare_filter_month'),
+                  'الشهر',
+                  Semantics(
+                    identifier: TestIds.compareFilterMonth,
+                    container: true,
+                    child: TashilFilterChipGroup<int>(
+                      singleSelect: true,
+                      options: [
+                        const TashilChipOption(0, 'كل الشهور'),
+                        for (final m in months) TashilChipOption(m, compareMonthName(m)),
+                      ],
+                      selected: {s.month},
+                      onChanged: (v) => _setFilter(() {
+                        _year = year;
+                        _month = v.first;
+                      }),
+                    ),
+                  ),
+                ),
+              ],
+              if (r.options.categories.isNotEmpty) ...[
+                TashilGap.lg,
+                _filterRow(
+                  theme,
+                  const ValueKey('compare_filter_category'),
+                  'التصنيف',
+                  Semantics(
+                    identifier: TestIds.compareFilterCategory,
+                    container: true,
+                    child: TashilFilterChipGroup<String>(
+                      singleSelect: true,
+                      options: categoryOptions,
+                      selected: {_category.isEmpty ? allCategories : _category},
+                      onChanged: (v) => _setFilter(() => _category = v.first == allCategories ? '' : v.first),
+                    ),
+                  ),
+                ),
+              ],
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                const ValueKey('compare_filter_search'),
+                'الصنف',
+                TashilSearchField(
+                  key: const ValueKey('compare_search'),
+                  semanticsIdentifier: TestIds.compareSearch,
+                  controller: _skuSearch,
+                  hintText: 'ابحث باسم صنف أدكو أو الباركود',
+                  onDebouncedChanged: (v) {
+                    final next = v.trim();
+                    if (next == _search) return;
+                    _setFilter(() => _search = next);
+                  },
+                  onCleared: () {
+                    if (_search.isEmpty) return;
+                    _setFilter(() => _search = '');
+                  },
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

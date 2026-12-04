@@ -105,7 +105,8 @@ class TestIds {
   /// Expands / collapses the SKU panel: `compare-sku-<barcode>`.
   static String compareSku(String barcode) => 'compare-sku-${fileToken(barcode)}';
 
-  /// Pin / exclude / clear one competitor in the SKU panel (`chart` adds it to the price chart): `compare-peer-<action>-<barcode>`.
+  /// The ⋮ menu of a competitor row in the SKU panel (`menu` opens it); its items pin / exclude / clear the
+  /// competitor (`chart` adds it to the price chart): `compare-peer-<action>-<barcode>`.
   static String comparePeerAction(String action, String barcode) => 'compare-peer-$action-${fileToken(barcode)}';
 
   /// AI suggestion actions: `compare-ai-<approve|reject|approve-all>-<id or own barcode>`.

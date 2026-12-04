@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
@@ -74,6 +75,12 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 String _text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+/// Opens a competitor row's ⋮ menu and taps one of its items (chart / pin / unpin / exclude / unexclude).
+Future<void> _menuAction(WidgetTester tester, String action, String barcode) async {
+  await _tap(tester, find.byKey(ValueKey('compare_peer_menu_$barcode')));
+  await _tap(tester, find.byKey(ValueKey('compare_peer_${action}_$barcode')));
+}
 
 void main() {
   setUp(() {
@@ -205,7 +212,7 @@ void main() {
     await _tap(tester, find.byKey(const ValueKey('compare_brand_وفير')));
     expect(find.text('الحجم خارج النطاق'), findsOneWidget);
 
-    await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_901')));
+    await _menuAction(tester, 'exclude', '901');
     expect(repo.choices, isEmpty, reason: 'nothing is written before the owner confirms');
     await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.single.kind, 'exclude');
@@ -213,11 +220,11 @@ void main() {
     expect(repo.choices.single.ownBarcode, '111');
     expect(find.text('مستبعد'), findsOneWidget);
 
-    await _tap(tester, find.byKey(const ValueKey('compare_peer_unexclude_901')));
+    await _menuAction(tester, 'unexclude', '901');
     await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.last.kind, isNull);
 
-    await _tap(tester, find.byKey(const ValueKey('compare_peer_pin_902')));
+    await _menuAction(tester, 'pin', '902');
     await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.last.kind, 'pin');
     expect(repo.choices.last.competitorBarcode, '902');
@@ -238,6 +245,7 @@ void main() {
     expect(find.byKey(const ValueKey('compare_peer_exclude_901')), findsNothing);
     expect(find.byKey(const ValueKey('compare_peer_pin_901')), findsNothing);
     expect(find.byKey(const ValueKey('compare_peer_chart_901')), findsNothing, reason: 'the chart picker belongs to the editing roles');
+    expect(find.byKey(const ValueKey('compare_peer_menu_901')), findsNothing, reason: 'no ⋮ button without edit rights');
   });
 
   testWidgets('offers tab: shrink packs in the index, mixed bundles shown only here', (tester) async {
@@ -431,14 +439,14 @@ void main() {
     testWidgets('pin and exclude ask first, say it applies to everyone, and cancel writes nothing', (tester) async {
       final repo = await open(tester);
       await _tap(tester, find.byKey(const ValueKey('compare_brand_دوش')));
-      await _tap(tester, find.byKey(const ValueKey('compare_peer_pin_d1')));
+      await _menuAction(tester, 'pin', 'd1');
       expect(find.textContaining('لكل اللي بيستخدموا الصفحة دي'), findsOneWidget);
       await tester.tap(find.text('إلغاء').last);
       await tester.pumpAndSettle();
       expect(repo.choices, isEmpty);
       expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget, reason: 'cancel leaves the panel open');
 
-      await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_d1')));
+      await _menuAction(tester, 'exclude', 'd1');
       await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
       expect(repo.choices.single.kind, 'exclude');
       expect(repo.choices.single.competitorBarcode, 'd1');
@@ -495,7 +503,7 @@ void main() {
       for (final b in ['دوش', 'بريل', 'فيري', 'لوكس', 'ديتول']) {
         await _tap(tester, find.byKey(ValueKey('compare_brand_$b')));
       }
-      Future<void> tick(String bc) => _tap(tester, find.byKey(ValueKey('compare_peer_chart_$bc')));
+      Future<void> tick(String bc) => _menuAction(tester, 'chart', bc);
       List<String> ids() => tester.widget<TashilLineChart>(find.byKey(const ValueKey('compare_price_chart'))).series.map((x) => x.id).toList();
 
       await tick('b1');
@@ -504,8 +512,12 @@ void main() {
       await tick('f1');
       await tick('l1');
       expect(ids().where((i) => i.startsWith('peer_')), hasLength(compareMaxChartLines));
-      final blocked = tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('compare_peer_chart_t1')));
+      await _tap(tester, find.byKey(const ValueKey('compare_peer_menu_t1')));
+      final blocked = tester.widget<MenuItemButton>(find.byKey(const ValueKey('compare_peer_chart_t1')));
       expect(blocked.onPressed, isNull, reason: 'a seventh line is not allowed');
+      expect(find.text('الحد الأقصى $compareMaxChartLines منافسين في الرسم'), findsOneWidget, reason: 'the menu says why');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
       await tick('b1');
       expect(ids(), isNot(contains('peer_b1')), reason: 'unticking frees a slot');
 
@@ -580,7 +592,7 @@ void main() {
     testWidgets('keeps the open panel and its chart ticks when the page reloads for a filter or a refresh', (tester) async {
       final repo = await open(tester);
       await _tap(tester, find.byKey(const ValueKey('compare_brand_وفير')));
-      await _tap(tester, find.byKey(const ValueKey('compare_peer_chart_902')));
+      await _menuAction(tester, 'chart', '902');
       await _tap(tester, find.byKey(const ValueKey('compare_refresh')));
       expect(find.byKey(panel), findsOneWidget);
       expect(find.byType(TashilLineChart), findsOneWidget);
