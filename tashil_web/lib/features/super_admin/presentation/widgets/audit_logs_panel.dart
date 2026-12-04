@@ -154,6 +154,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
 
   List<AuditLogEntryModel> _logs = [];
   bool _isLoading = true;
+  bool _loadFailed = false;
   String _selectedActionFilter = 'all';
   String _searchQuery = '';
   int _currentPage = 1;
@@ -189,7 +190,14 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
       if (!mounted) return;
       setState(() {
         _logs = list;
+        _loadFailed = false;
         _currentPage = 1;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _logs = [];
+        _loadFailed = true;
       });
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -341,6 +349,21 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
           TashilGap.lg,
           if (_isLoading)
             const TashilLoadingState(message: 'جارٍ تحميل سجلات التدقيق…')
+          else if (_loadFailed)
+            TashilEmptyState(
+              key: const ValueKey('audit_logs_error'),
+              icon: Icons.cloud_off_rounded,
+              title: 'تعذّر تحميل سجلات التدقيق',
+              message: 'لم نتمكن من الاتصال بالخادم. أعد المحاولة بعد قليل.',
+              action: TashilButtonGroup(items: [
+                TashilButtonItem(
+                  key: const ValueKey('audit_logs_retry'),
+                  label: 'إعادة المحاولة',
+                  icon: Icons.refresh_rounded,
+                  onPressed: _loadAuditLogs,
+                ),
+              ]),
+            )
           else if (filtered.isEmpty)
             const TashilEmptyState(
               icon: Icons.inbox_rounded,

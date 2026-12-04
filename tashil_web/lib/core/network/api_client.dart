@@ -7401,6 +7401,11 @@ class ApiClient {
   }
 
   /// Retrieves security audit logs isolated by tenant (or all tenants for super_admin).
+  ///
+  /// A backend answer (including an empty list) is returned as is: the built-in
+  /// demo entries are never mixed into it. Only the explicit offline/demo mode
+  /// ([allowMockFallback]) falls back to the local entries when the backend
+  /// cannot be reached; otherwise a [ServerConnectionException] is thrown.
   Future<List<AuditLogEntryModel>> getAuditLogs({String? actionFilter}) async {
     final cleanTenant = normalizeTenantSlug(tenantId);
     final isSuper = currentUser?.role == 'super_admin' ||
@@ -7408,6 +7413,7 @@ class ApiClient {
         cleanTenant == 'admin' ||
         cleanTenant == 'superadmin';
 
+    Object failure = 'audit logs unavailable';
     try {
       final params = <String, String>{};
       if (actionFilter != null &&
@@ -7433,12 +7439,6 @@ class ApiClient {
         var logs = rawList
             .map((e) => AuditLogEntryModel.fromJson(e as Map<String, dynamic>))
             .toList();
-        final existingIds = logs.map((e) => e.logId).toSet();
-        for (final localLog in _inMemoryAuditLogs) {
-          if (!existingIds.contains(localLog.logId)) {
-            logs.add(localLog);
-          }
-        }
         if (!isSuper) {
           final targetSlug = normalizeDataTenantSlug(tenantId);
           logs = logs
@@ -7447,8 +7447,19 @@ class ApiClient {
         }
         return _filterAuditLogsByAction(logs, actionFilter);
       }
+      failure = 'HTTP ${resp.statusCode}';
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getAuditLogs: $e');
+      failure = e;
+      debugPrint('[ApiClient] getAuditLogs failed: $e');
+    }
+
+    if (!allowMockFallback) {
+      isServerOnline.value = false;
+      lastConnectionError = failure.toString();
+      throw ServerConnectionException(
+        'تعذّر تحميل سجل التدقيق من الخادم. حاول مرة أخرى بعد قليل.',
+        failure,
+      );
     }
 
     var logs = List<AuditLogEntryModel>.from(_inMemoryAuditLogs);
