@@ -309,7 +309,7 @@ void main() {
 
       expect(_hScrollExtent(tester, table), isNull);
       expect(find.text('يمين'), findsNothing);
-      expect(find.text('شمال'), findsNothing);
+      expect(find.text('يسار'), findsNothing);
       expect(find.textContaining('اسحب'), findsNothing);
       // Records table must not wrap TableScrollContainer.
       expect(

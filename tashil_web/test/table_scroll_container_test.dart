@@ -52,14 +52,14 @@ void main() {
     expect(find.text('جدول تجريبي'), findsOneWidget);
     expect(find.text('اسحب أو تحرك:'), findsOneWidget);
     expect(find.text('يمين'), findsOneWidget);
-    expect(find.text('شمال'), findsOneWidget);
+    expect(find.text('يسار'), findsOneWidget);
 
     // Verify Scrollbar exists
     expect(find.byType(Scrollbar), findsOneWidget);
 
-    // In RTL, initial offset is 0.0. Tapping "شمال" scrolls towards remaining columns (positive offset).
+    // In RTL, initial offset is 0.0. Tapping "يسار" scrolls towards remaining columns (positive offset).
     final initialOffset = controller.offset;
-    await tester.tap(find.text('شمال'));
+    await tester.tap(find.text('يسار'));
     await tester.pumpAndSettle();
     expect(controller.offset, greaterThan(initialOffset));
 
@@ -103,7 +103,7 @@ void main() {
 
     expect(find.text('جدول شاشة صغيرة'), findsOneWidget);
     expect(find.text('يمين'), findsOneWidget);
-    expect(find.text('شمال'), findsOneWidget);
+    expect(find.text('يسار'), findsOneWidget);
     expect(find.byType(Scrollbar), findsOneWidget);
   });
 }

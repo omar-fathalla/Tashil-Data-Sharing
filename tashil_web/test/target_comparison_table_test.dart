@@ -237,7 +237,7 @@ void main() {
     );
     expect(find.text('اسحب أو تحرك:'), findsNothing);
     expect(find.text('يمين'), findsNothing);
-    expect(find.text('شمال'), findsNothing);
+    expect(find.text('يسار'), findsNothing);
 
     for (final label in _headers) {
       final head = find.descendant(of: table, matching: find.text(label));
