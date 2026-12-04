@@ -25,9 +25,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_rtlApp(Row(
+    await tester.pumpWidget(_rtlApp(const Row(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
+      children: [
         SizedBox(
           width: 180,
           child: TashilKpiCard(
