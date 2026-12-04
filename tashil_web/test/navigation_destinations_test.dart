@@ -47,19 +47,19 @@ void main() {
       );
 
       // Verify destination labels exist
-      expect(find.text('Dashboard'), findsOneWidget);
-      expect(find.text('Sell-Out'), findsOneWidget);
-      expect(find.text('Sell-In'), findsOneWidget);
-      expect(find.text('Returns'), findsOneWidget);
+      expect(find.text('لوحة القيادة'), findsOneWidget);
+      expect(find.text('مبيعات السلاسل'), findsOneWidget);
+      expect(find.text('التوريد للسلاسل'), findsOneWidget);
+      expect(find.text('المرتجعات'), findsOneWidget);
       expect(find.text('اسأل بياناتك'), findsOneWidget);
-      expect(find.text('Store Matrix'), findsOneWidget);
-      expect(find.text('Pricing & Promos'), findsOneWidget);
+      expect(find.text('مصفوفة الفروع'), findsOneWidget);
+      expect(find.text('الأسعار والعروض'), findsOneWidget);
       expect(find.text('الرئيسية'), findsOneWidget);
       expect(find.text('الإدخالات'), findsOneWidget);
       expect(find.text('التسويق'), findsOneWidget);
       expect(find.text('النظام'), findsOneWidget);
       expect(find.text('التحليلات'), findsNothing);
-      expect(find.text('Upload'), findsNothing);
+      expect(find.text('رفع البيانات'), findsNothing);
 
       // Verify store matrix icon
       expect(find.byIcon(Icons.store_mall_directory_rounded), findsWidgets);
@@ -75,31 +75,31 @@ void main() {
       }
 
       // Route indexes stay stable even though the menu is grouped.
-      await tapLabel('Sell-In');
+      await tapLabel('التوريد للسلاسل');
       expect(selectedDestination, 2);
 
-      await tapLabel('Returns');
+      await tapLabel('المرتجعات');
       expect(selectedDestination, 3);
 
-      await tapLabel('Store Matrix');
+      await tapLabel('مصفوفة الفروع');
       expect(selectedDestination, 5);
 
-      await tapLabel('Pricing & Promos');
+      await tapLabel('الأسعار والعروض');
       expect(selectedDestination, 6);
 
-      await tapLabel('Compare');
+      await tapLabel('مقارنة المنافسين');
       expect(selectedDestination, 7);
 
-      await tapLabel('Trade Marketing & ROI');
+      await tapLabel('التسويق والعائد');
       expect(selectedDestination, 8);
 
-      await tapLabel('CPFR Replenishment');
+      await tapLabel('التجديد وأوامر الشراء');
       expect(selectedDestination, 9);
 
-      await tapLabel('Product Master');
+      await tapLabel('كارتة الأصناف');
       expect(selectedDestination, 11);
 
-      await tapLabel('Errors');
+      await tapLabel('الأخطاء');
       expect(selectedDestination, 12);
     });
 
@@ -131,18 +131,18 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap on 'Store Matrix'
-      await tester.tap(find.text('Store Matrix'));
+      await tester.tap(find.text('مصفوفة الفروع'));
       await tester.pumpAndSettle();
 
       // Check StoreMatrixScreen is rendered
       expect(find.byType(StoreMatrixScreen), findsOneWidget);
 
       // Tap on 'Pricing & Promos'
-      await tester.tap(find.text('Pricing & Promos'));
+      await tester.tap(find.text('الأسعار والعروض'));
       await tester.pumpAndSettle();
 
       // Check PricingComplianceScreen is rendered (short title matches sidebar)
-      expect(find.text('Pricing & Promos'), findsWidgets);
+      expect(find.text('الأسعار والعروض'), findsWidgets);
     });
 
     testWidgets(
@@ -177,7 +177,7 @@ void main() {
       expect(rail, findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       expect(
-        find.descendant(of: rail, matching: find.text('Upload')),
+        find.descendant(of: rail, matching: find.text('رفع البيانات')),
         findsNothing,
       );
       expect(
@@ -191,18 +191,18 @@ void main() {
         find.descendant(of: rail, matching: find.text('الإدخالات')),
         findsNothing,
       );
-      expect(find.text('Matrix'), findsOneWidget);
-      expect(find.text('Pricing'), findsOneWidget);
+      expect(find.text('الفروع'), findsOneWidget);
+      expect(find.text('الأسعار'), findsOneWidget);
 
       // Tap on 'Matrix' (Store Matrix)
-      await tester.tap(find.text('Matrix'));
+      await tester.tap(find.text('الفروع'));
       await tester.pumpAndSettle();
       expect(find.byType(StoreMatrixScreen), findsOneWidget);
 
       // Tap on 'Pricing' (Pricing Compliance)
-      await tester.tap(find.text('Pricing'));
+      await tester.tap(find.text('الأسعار'));
       await tester.pumpAndSettle();
-      expect(find.text('Pricing & Promos'), findsWidgets);
+      expect(find.text('الأسعار والعروض'), findsWidgets);
     });
 
     testWidgets(
@@ -234,14 +234,14 @@ void main() {
 
       // There is no drawer: every other section lives in the More sheet.
       expect(find.byType(NavigationDrawer), findsNothing);
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('المزيد'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Store Matrix'), findsOneWidget);
-      expect(find.text('Pricing & Promos'), findsOneWidget);
+      expect(find.text('مصفوفة الفروع'), findsOneWidget);
+      expect(find.text('الأسعار والعروض'), findsOneWidget);
 
       // Tap on 'Store Matrix'
-      await tester.tap(find.text('Store Matrix'));
+      await tester.tap(find.text('مصفوفة الفروع'));
       await tester.pumpAndSettle();
       expect(find.byType(StoreMatrixScreen), findsOneWidget);
     });

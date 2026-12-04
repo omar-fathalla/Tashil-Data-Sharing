@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsHitTestBehavior;
 
 import 'package:flutter/material.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../core/storage/session_storage.dart';
 import '../app_page_route.dart';
@@ -125,7 +126,7 @@ class _AppShellState extends State<AppShell> {
   int? get _navHighlightIndex => _unknownSlug != null ? null : _selectedIndex;
 
   void _openUserProfile() {
-    showDialog(
+    showTashilDialog<void>(
       context: context,
       builder: (ctx) => UserProfileDialog(
         apiClient: widget.apiClient,
@@ -161,7 +162,7 @@ class _AppShellState extends State<AppShell> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Tashil Sections',
+                      Text('أقسام تسهيل',
                           style: theme.textTheme.titleMedium),
                       Text(
                         ApiClient.getEnglishDisplayNameForTenant(
@@ -192,11 +193,11 @@ class _AppShellState extends State<AppShell> {
               ),
               leading: const Icon(Icons.manage_accounts_rounded),
               title: Text(
-                user?.fullName ?? user?.email ?? 'Profile',
+                user?.fullName ?? user?.email ?? 'حسابي',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(user?.role ?? 'User'),
+              subtitle: Text(user?.roleDisplayAr ?? 'مستخدم'),
               onTap: () {
                 Navigator.pop(sheetCtx);
                 _openUserProfile();
@@ -209,7 +210,7 @@ class _AppShellState extends State<AppShell> {
                   borderRadius: M3Shape.radiusMd,
                 ),
                 leading: const Icon(Icons.admin_panel_settings_rounded),
-                title: const Text('Admin Panel'),
+                title: const Text('لوحة مدير النظام'),
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   widget.onNavigateToAdmin!();
@@ -218,7 +219,7 @@ class _AppShellState extends State<AppShell> {
             if (widget.onLogout != null)
               TestSemantics(
                 identifier: TestIds.logout,
-                label: 'Log Out',
+                label: 'تسجيل الخروج',
                 button: true,
                 child: ListTile(
                   dense: true,
@@ -230,7 +231,7 @@ class _AppShellState extends State<AppShell> {
                     color: colorScheme.error,
                   ),
                   title: Text(
-                    'Log Out',
+                    'تسجيل الخروج',
                     style: TextStyle(color: colorScheme.error),
                   ),
                   onTap: () {
@@ -260,7 +261,7 @@ class _AppShellState extends State<AppShell> {
     final attachNavId =
         navId != null && !primaryCompactIndexes.contains(dest.routeIndex);
     Widget title = Text(
-      dest.labelEn,
+      dest.labelAr,
       style: theme.textTheme.bodyMedium?.copyWith(
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         color: isSelected
@@ -578,7 +579,7 @@ class _AppShellState extends State<AppShell> {
                         widget.apiClient.currentUser?.isSuperAdmin == true)
                       IconButton(
                         icon: const Icon(Icons.admin_panel_settings_rounded),
-                        tooltip: 'Admin Panel',
+                        tooltip: 'لوحة مدير النظام',
                         visualDensity: VisualDensity.compact,
                         onPressed: widget.onNavigateToAdmin,
                       ),
@@ -628,7 +629,7 @@ class _AppShellState extends State<AppShell> {
             const NavigationDestination(
               icon: Icon(Icons.dashboard_rounded),
               selectedIcon: Icon(Icons.dashboard_rounded),
-              label: 'Dashboard',
+              label: 'القيادة',
             ),
             // NavigationBar swaps icon ↔ selectedIcon; tag both so
             // nav-sell-out stays present in selected and unselected states.
@@ -636,20 +637,20 @@ class _AppShellState extends State<AppShell> {
             const NavigationDestination(
               icon: TestSemantics.navTarget(
                 identifier: TestIds.navSellOut,
-                label: 'Sell-Out',
+                label: 'المبيعات',
                 child: Icon(Icons.analytics_rounded),
               ),
               selectedIcon: TestSemantics.navTarget(
                 identifier: TestIds.navSellOut,
-                label: 'Sell-Out',
+                label: 'المبيعات',
                 child: Icon(Icons.analytics_rounded),
               ),
-              label: 'Sell-Out',
+              label: 'المبيعات',
             ),
             const NavigationDestination(
               icon: Icon(Icons.price_change_rounded),
               selectedIcon: Icon(Icons.price_change_rounded),
-              label: 'Pricing',
+              label: 'الأسعار',
             ),
             const NavigationDestination(
               icon: Icon(Icons.auto_awesome_rounded),
@@ -665,7 +666,7 @@ class _AppShellState extends State<AppShell> {
                     ? activeItem.selectedIcon
                     : Icons.apps_rounded,
               ),
-              label: isSecondarySelected ? activeItem.shortLabel : 'More',
+              label: isSecondarySelected ? activeItem.shortLabel : 'المزيد',
             ),
           ],
         ),

@@ -15,7 +15,7 @@ void main() {
   });
 
   testWidgets(
-      'RTL: sidebar sits on the right, labels are Arabic+English, '
+      'RTL: sidebar sits on the right, labels are Arabic, '
       'footer does not overlap the last destination', (tester) async {
     tester.view.physicalSize = const Size(1280, 640); // short viewport
     tester.view.devicePixelRatio = 1.0;
@@ -53,20 +53,19 @@ void main() {
     expect(sidebarRect.left, greaterThan(contentRect.left),
         reason: 'In RTL the sidebar must be on the start (right) side');
 
-    expect(find.text('لوحة القيادة'), findsNothing);
-    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('لوحة القيادة'), findsOneWidget);
     expect(find.text('الإدخالات'), findsOneWidget);
-    expect(find.text('Upload'), findsNothing);
+    expect(find.text('رفع البيانات'), findsNothing);
 
     // Scroll the nav list to the end; the last item must sit fully above the footer.
     final list = find.descendant(
         of: find.byType(DesktopSidebar), matching: find.byType(Scrollable));
-    await tester.scrollUntilVisible(find.text('Errors'), 50.0,
+    await tester.scrollUntilVisible(find.text('الأخطاء'), 50.0,
         scrollable: list.first);
     await tester.pumpAndSettle();
     final footerTop =
         tester.getRect(find.byKey(const ValueKey('sidebar_footer_status'))).top;
-    final lastBottom = tester.getRect(find.text('Errors')).bottom;
+    final lastBottom = tester.getRect(find.text('الأخطاء')).bottom;
     expect(lastBottom, lessThanOrEqualTo(footerTop));
   });
 }

@@ -118,7 +118,7 @@ class NarrowSidebar extends StatelessWidget {
                   if (isSuperAdmin && onNavigateToAdmin != null)
                     IconButton(
                       icon: const Icon(Icons.admin_panel_settings_rounded),
-                      tooltip: 'Super Admin Portal',
+                      tooltip: 'بوابة مدير النظام',
                       onPressed: onNavigateToAdmin,
                     ),
                   IconButton(
@@ -129,14 +129,14 @@ class NarrowSidebar extends StatelessWidget {
                   if (onLogout != null)
                     TestSemantics(
                       identifier: TestIds.logout,
-                      label: 'Log Out',
+                      label: 'تسجيل الخروج',
                       button: true,
                       child: IconButton(
                         icon: Icon(
                           Icons.logout_rounded,
                           color: colorScheme.error,
                         ),
-                        tooltip: 'Log Out',
+                        tooltip: 'تسجيل الخروج',
                         onPressed: onLogout,
                       ),
                     ),
@@ -188,7 +188,7 @@ class _NarrowDestination extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2.0),
       child: InkWell(
-        key: ValueKey('narrow_nav_${item.shortLabel}'),
+        key: ValueKey('narrow_nav_${item.narrowKeyId}'),
         onTap: onTap,
         borderRadius: const BorderRadius.all(Radius.circular(16.0)),
         child: Padding(

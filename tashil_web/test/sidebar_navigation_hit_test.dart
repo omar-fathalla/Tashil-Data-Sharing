@@ -79,7 +79,7 @@ void main() {
       (tester) async {
     await _pumpShell(tester);
 
-    await _mouseTap(tester, _sidebarLabel('Pricing & Promos'));
+    await _mouseTap(tester, _sidebarLabel('الأسعار والعروض'));
     expect(find.byType(PricingComplianceScreen), findsOneWidget);
     expect(_sidebarNav('Pricing & Promos'), findsOneWidget);
 
@@ -87,7 +87,7 @@ void main() {
     await _mouseTap(tester, _sidebarLabel('اسأل بياناتك'));
     expect(find.byType(OOSDashboardScreen), findsOneWidget);
 
-    await _mouseTap(tester, _sidebarLabel('Pricing & Promos'));
+    await _mouseTap(tester, _sidebarLabel('الأسعار والعروض'));
     expect(find.byType(PricingComplianceScreen), findsOneWidget);
 
     // Failure path: Compare from Pricing stayed on Pricing in live v187.
@@ -104,7 +104,7 @@ void main() {
       'AppShell 1280x800: Compare sidebar item owns button semantics onTap',
       (tester) async {
     await _pumpShell(tester);
-    await _mouseTap(tester, _sidebarLabel('Pricing & Promos'));
+    await _mouseTap(tester, _sidebarLabel('الأسعار والعروض'));
     expect(find.byType(PricingComplianceScreen), findsOneWidget);
 
     final compare = _sidebarNav('Compare');
@@ -113,7 +113,7 @@ void main() {
     expect(
       sem,
       matchesSemantics(
-        label: 'Compare',
+        label: 'مقارنة المنافسين',
         isButton: true,
         hasTapAction: true,
       ),

@@ -76,7 +76,7 @@ void main() {
       PricingComplianceScreen(apiClient: pricing_support.PricingShotApiClient()),
       width: 1280,
     );
-    expect(find.text('Pricing & Promos'), findsOneWidget);
+    expect(find.text('الأسعار والعروض'), findsOneWidget);
     expect(find.textContaining('Pricing & Promo Compliance'), findsNothing);
   });
 
@@ -192,15 +192,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Product Master'));
-    await tester.tap(find.text('Product Master'));
+    await tester.ensureVisible(find.text('كارتة الأصناف'));
+    await tester.tap(find.text('كارتة الأصناف'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductMasterScreen), findsOneWidget);
 
     // Direct jump to Store Matrix (the failure path: previously needed
     // visiting another page first when PM overflow stole sidebar hits).
-    await tester.ensureVisible(find.text('Store Matrix'));
-    await tester.tap(find.text('Store Matrix'));
+    await tester.ensureVisible(find.text('مصفوفة الفروع'));
+    await tester.tap(find.text('مصفوفة الفروع'));
     await tester.pumpAndSettle();
     expect(find.byType(StoreMatrixScreen), findsOneWidget);
     expect(

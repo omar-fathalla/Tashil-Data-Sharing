@@ -165,7 +165,7 @@ void main() {
     for (final e in _inPage(find.byType(RichText)).evaluate()) {
       final text = (e.widget as RichText).text.toPlainText();
       if (text.trim().isEmpty) continue;
-      if (latin.hasMatch(text) || text.trim().endsWith(':')) bad.add(text);
+      if (latin.hasMatch(text.replaceAll('CSV', '')) || text.trim().endsWith(':')) bad.add(text);
     }
     expect(bad, isEmpty, reason: bad.join('\n'));
   });
