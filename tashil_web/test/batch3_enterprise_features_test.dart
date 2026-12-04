@@ -355,15 +355,23 @@ void main() {
     });
 
     testWidgets(
-        'UserProfileDialog switches between the 5 RBAC personas and updates user scope',
+        'UserProfileDialog: a super admin previews personas; same role does not toast',
         (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.physicalSize = const Size(1440, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      UserProfileDialog.signedInRoles.clear();
 
       final apiClient = ApiClient(tenantId: 'tenant-adeco');
-      bool roleChangedCalled = false;
+      apiClient.currentUser = TenantUserModel(
+        userId: 'root-1',
+        tenantId: 'adeco',
+        email: 'root@tashil.test',
+        fullName: 'مدير تجريبي',
+        role: 'super_admin',
+      );
+      var roleChanges = 0;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -372,47 +380,84 @@ void main() {
             body: UserProfileDialog(
               apiClient: apiClient,
               tenantSlug: 'adeco',
-              onRoleChanged: () => roleChangedCalled = true,
+              onRoleChanged: () => roleChanges++,
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('RBAC Role Switcher'), findsOneWidget);
-      expect(find.text('Audit Logs'), findsOneWidget);
+      expect(find.text('معاينة الأدوار'), findsOneWidget);
+      expect(find.text('RBAC Role Switcher'), findsNothing);
+      expect(find.text('سجل العمليات'), findsOneWidget);
 
-      // Open Audit Logs dialog from UserProfileDialog and verify AuditLogsPanel renders
-      await tester.tap(find.text('Audit Logs'));
+      await tester.tap(find.text('سجل العمليات'));
       await tester.pumpAndSettle();
       expect(find.byType(AuditLogsPanel), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 
-      // Switch to Chain KAM (Carrefour)
+      // Tapping the active role does nothing: no toast, no callback.
+      final superAdmin = find.byKey(const ValueKey('rbac_persona_super_admin'));
+      await tester.ensureVisible(superAdmin);
+      await tester.tap(superAdmin);
+      await tester.pump();
+      expect(roleChanges, 0);
+      expect(find.byType(SnackBar), findsNothing);
+
       final kamOption =
           find.byKey(const ValueKey('rbac_persona_chain_kam_carrefour'));
       await tester.ensureVisible(kamOption);
       await tester.tap(kamOption);
       await tester.pumpAndSettle();
 
-      expect(roleChangedCalled, isTrue);
+      expect(roleChanges, 1);
       expect(apiClient.currentUser?.role, equals('chain_kam'));
       expect(apiClient.currentUser?.assignedChain, equals('carrefour'));
-      expect(find.text('Carrefour Chain'), findsOneWidget);
-      // Audit logs button should be hidden for chain_kam
-      expect(find.text('Audit Logs'), findsNothing);
+      expect(find.text('سلسلة كارفور'), findsOneWidget);
+      expect(find.text('سجل العمليات'), findsNothing);
+      ScaffoldMessenger.of(tester.element(kamOption)).clearSnackBars();
+      await tester.pumpAndSettle();
 
-      // Switch to Field Supervisor (Alexandria)
+      // Still a super admin underneath: every persona stays listed.
       final supOption =
           find.byKey(const ValueKey('rbac_persona_field_supervisor_alex'));
       await tester.ensureVisible(supOption);
       await tester.tap(supOption);
       await tester.pumpAndSettle();
 
+      expect(roleChanges, 2);
       expect(apiClient.currentUser?.role, equals('field_supervisor'));
       expect(apiClient.currentUser?.assignedRegion, equals('شرق الإسكندرية'));
-      expect(find.text('East Alexandria Region'), findsOneWidget);
+      expect(find.text('منطقة شرق الإسكندرية'), findsOneWidget);
+    });
+
+    testWidgets('UserProfileDialog lists no roles the user does not hold',
+        (WidgetTester tester) async {
+      UserProfileDialog.signedInRoles.clear();
+      final apiClient = ApiClient(tenantId: 'tenant-adeco');
+      apiClient.currentUser = TenantUserModel(
+        userId: 'kam-1',
+        tenantId: 'adeco',
+        email: 'kam@adeco.test',
+        fullName: 'مدير حساب',
+        role: 'chain_kam',
+        assignedChain: 'fathalla',
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: UserProfileDialog(apiClient: apiClient, tenantSlug: 'adeco'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('معاينة الأدوار'), findsNothing);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w.key is ValueKey<String> &&
+              (w.key as ValueKey<String>).value.startsWith('rbac_persona_')),
+          findsNothing);
+      expect(find.text('سلسلة فتح الله'), findsOneWidget);
     });
 
     testWidgets(

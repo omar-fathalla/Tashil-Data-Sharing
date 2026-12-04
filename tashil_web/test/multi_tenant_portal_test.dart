@@ -208,14 +208,27 @@ void main() {
 
       expect(find.text('أحمد المنشاوي'), findsWidgets);
       expect(find.text('admin@adeco-retail.com'), findsOneWidget);
-      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('كلمة المرور'), findsOneWidget);
 
-      await tester.tap(find.text('Password'));
+      await tester.tap(find.text('كلمة المرور'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Current Password'), findsOneWidget);
-      expect(find.text('New Password (min. 8 characters)'), findsOneWidget);
-      expect(find.text('Confirm New Password'), findsOneWidget);
+      expect(find.text('كلمة المرور الحالية'), findsOneWidget);
+      expect(find.text('كلمة المرور الجديدة'), findsOneWidget);
+      expect(find.text('8 حروف على الأقل'), findsOneWidget);
+      expect(find.text('تأكيد كلمة المرور الجديدة'), findsOneWidget);
+
+      // Passwords go to the API exactly as typed (no trimming).
+      await tester.enterText(
+          find.byKey(const ValueKey('profile_new_password')), ' secret12 ');
+      expect(
+          tester
+              .widget<EditableText>(find.descendant(
+                  of: find.byKey(const ValueKey('profile_new_password')),
+                  matching: find.byType(EditableText)))
+              .controller
+              .text,
+          ' secret12 ');
     });
   });
 

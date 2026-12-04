@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/testing/test_semantics.dart';
-import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../super_admin/presentation/widgets/audit_logs_panel.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
-/// UserProfileDialog displays account info in English (LTR), allows editing
-/// the full name (email is read-only), changing password, viewing security audit logs,
-/// and switching RBAC roles using Material Design 3 standards.
+/// Account dialog (Arabic, RTL): account details, edit full name (email is
+/// read-only), change password, audit logs, and the role preview switcher.
+///
+/// The switcher lists only roles the signed-in user holds: a super admin can
+/// preview every persona; everyone else sees no switcher (their single role is
+/// shown in the details).
 class UserProfileDialog extends StatefulWidget {
   final ApiClient apiClient;
   final String tenantSlug;
@@ -24,6 +29,12 @@ class UserProfileDialog extends StatefulWidget {
     this.onLogout,
     this.onRoleChanged,
   });
+
+  /// Role each user signed in with, by user id. Previewing a persona rewrites
+  /// `currentUser.role`, so the switcher needs the original to know which
+  /// personas the user really holds.
+  @visibleForTesting
+  static final Map<String, String> signedInRoles = {};
 
   @override
   State<UserProfileDialog> createState() => _UserProfileDialogState();
@@ -47,6 +58,35 @@ class _RbacPersonaOption {
   });
 }
 
+const _alexandriaEast = 'شرق الإسكندرية';
+
+const _chainNamesAr = {
+  'carrefour': 'كارفور',
+  'fathalla': 'فتح الله',
+  'spinneys': 'سبينيس',
+  'gomla': 'جملة ماركت',
+  'beet-elgomla': 'بيت الجملة',
+  'seoudi': 'سعودي',
+  'kazyon': 'كازيون',
+  'metro': 'مترو',
+  'zahran': 'زهران',
+  'el-wakala': 'الوكالة',
+};
+
+String _roleLabelAr(String role) => switch (role.trim().toLowerCase()) {
+      'super_admin' => 'مدير النظام',
+      'national_sales_manager' || 'sales_director' => 'مدير المبيعات',
+      'chain_kam' => 'مدير حساب سلسلة',
+      'field_supervisor' => 'مشرف ميداني',
+      _ => 'مدير الشركة',
+    };
+
+/// «ادكو (Adeco)» → «ادكو».
+String _arabicPart(String bilingual) {
+  final i = bilingual.indexOf(' (');
+  return i > 0 ? bilingual.substring(0, i).trim() : bilingual.trim();
+}
+
 class _UserProfileDialogState extends State<UserProfileDialog> {
   late final TextEditingController _nameController;
   final _oldPasswordController = TextEditingController();
@@ -59,37 +99,43 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
 
   static const List<_RbacPersonaOption> _personas = [
     _RbacPersonaOption(
+      id: 'super_admin',
+      label: 'مدير النظام',
+      subtitle: 'كل الشركات والصلاحيات',
+      role: 'super_admin',
+    ),
+    _RbacPersonaOption(
       id: 'vendor_admin',
-      label: 'Vendor Admin',
-      subtitle: 'Full access: file uploads, report exports, and audit logs',
+      label: 'مدير الشركة',
+      subtitle: 'صلاحيات كاملة: رفع الملفات وتصدير التقارير وسجل العمليات',
       role: 'vendor_admin',
     ),
     _RbacPersonaOption(
       id: 'sales_director',
-      label: 'Sales Director',
-      subtitle: 'All chains & regions: view and export financial analytics',
+      label: 'مدير المبيعات',
+      subtitle: 'كل السلاسل والمناطق: عرض وتصدير التحليلات المالية',
       role: 'sales_director',
     ),
     _RbacPersonaOption(
       id: 'chain_kam_carrefour',
-      label: 'Chain KAM (Carrefour)',
-      subtitle: 'Restricted to Carrefour chain with NDA competitor masking',
+      label: 'مدير حساب كارفور',
+      subtitle: 'سلسلة كارفور بس، وبيانات المنافسين مخفية',
       role: 'chain_kam',
       assignedChain: 'carrefour',
     ),
     _RbacPersonaOption(
       id: 'chain_kam_fathalla',
-      label: 'Chain KAM (Fathalla)',
-      subtitle: 'Restricted to Fathalla chain with NDA competitor masking',
+      label: 'مدير حساب فتح الله',
+      subtitle: 'سلسلة فتح الله بس، وبيانات المنافسين مخفية',
       role: 'chain_kam',
       assignedChain: 'fathalla',
     ),
     _RbacPersonaOption(
       id: 'field_supervisor_alex',
-      label: 'Field Supervisor (Alexandria)',
-      subtitle: 'Restricted to East Alexandria region (no financial exports or uploads)',
+      label: 'مشرف ميداني (الإسكندرية)',
+      subtitle: 'منطقة شرق الإسكندرية بس، من غير تصدير مالي أو رفع ملفات',
       role: 'field_supervisor',
-      assignedRegion: 'شرق الإسكندرية',
+      assignedRegion: _alexandriaEast,
     ),
   ];
 
@@ -112,12 +158,11 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
   @override
   void initState() {
     super.initState();
-    final cleanSlug = ApiClient.normalizeDataTenantSlug(widget.tenantSlug);
-    final companyEn = ApiClient.getEnglishDisplayNameForTenant(cleanSlug);
     final user = widget.apiClient.currentUser;
-    final resolvedName = _resolveCleanDisplayName(user?.fullName, companyEn);
-
-    _nameController = TextEditingController(text: resolvedName);
+    UserProfileDialog.signedInRoles
+        .putIfAbsent(_userKey(user), () => user?.role ?? 'vendor_admin');
+    _nameController = TextEditingController(
+        text: _resolveCleanDisplayName(user?.fullName, _companyAr));
   }
 
   @override
@@ -129,51 +174,67 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     super.dispose();
   }
 
-  String _resolveCleanDisplayName(String? rawName, String companyEn) {
+  String _userKey(TenantUserModel? user) =>
+      '${user?.tenantId ?? widget.tenantSlug}/${user?.userId ?? user?.email ?? 'anonymous'}';
+
+  String get _cleanSlug => ApiClient.normalizeDataTenantSlug(widget.tenantSlug);
+
+  String get _companyAr =>
+      _arabicPart(ApiClient.getDisplayNameForTenant(_cleanSlug));
+
+  /// Personas the signed-in user holds; a super admin holds them all.
+  List<_RbacPersonaOption> _availablePersonas(TenantUserModel? user) {
+    final home = UserProfileDialog.signedInRoles[_userKey(user)] ??
+        user?.role ??
+        'vendor_admin';
+    if (home == 'super_admin') return _personas;
+    return const [];
+  }
+
+  String _resolveCleanDisplayName(String? rawName, String company) {
     final trimmed = (rawName ?? '').trim();
-    if (trimmed.isEmpty) return '$companyEn Admin';
+    if (trimmed.isEmpty) return 'مدير $company';
     if (_legacyAutoGeneratedNames.contains(trimmed) ||
         trimmed.startsWith('مدير عمليات') ||
         trimmed.startsWith('مدير ') ||
         trimmed.startsWith('مشرف ميداني')) {
-      return '$companyEn Admin';
+      return 'مدير $company';
     }
     return trimmed;
   }
 
   void _applyPersona(_RbacPersonaOption persona) {
     final existing = widget.apiClient.currentUser;
-    final cleanSlug = ApiClient.normalizeDataTenantSlug(widget.tenantSlug);
-    final companyEn = ApiClient.getEnglishDisplayNameForTenant(cleanSlug);
+    if (_isPersonaSelected(persona, existing)) return;
     final preservedName = _resolveCleanDisplayName(
       _nameController.text.isNotEmpty ? _nameController.text : existing?.fullName,
-      companyEn,
+      _companyAr,
     );
-    final preservedEmail = existing?.email ?? 'admin@$cleanSlug-retail.com';
+    final preservedEmail = existing?.email ?? 'admin@$_cleanSlug-retail.com';
 
     final updated = TenantUserModel(
-      userId: existing?.userId ?? 'user-$cleanSlug-${persona.id}',
-      tenantId: existing?.tenantId ?? cleanSlug,
+      userId: existing?.userId ?? 'user-$_cleanSlug-${persona.id}',
+      tenantId: existing?.tenantId ?? _cleanSlug,
       email: preservedEmail,
       fullName: preservedName,
       role: persona.role,
       assignedChain: persona.assignedChain,
       assignedRegion: persona.assignedRegion,
     );
+    final key = _userKey(existing);
+    final home = UserProfileDialog.signedInRoles[key];
     setState(() {
       widget.apiClient.currentUser = updated;
     });
+    if (home != null) UserProfileDialog.signedInRoles[_userKey(updated)] = home;
     widget.apiClient.persistSession();
     widget.apiClient.recordAuditLog(
       action: 'RBAC_ROLE_SWITCH',
       resource: 'user_profile_dialog',
-      details: 'Switched active RBAC role to: ${persona.label}',
+      details: 'Switched active RBAC role to: ${persona.id}',
     );
     widget.onRoleChanged?.call();
-    M3Feedback.showSuccess(
-      context,
-      'Active role switched to ${persona.label}',
-    );
+    M3Feedback.showSuccess(context, 'الدور الحالي: ${persona.label}');
   }
 
   bool _isPersonaSelected(_RbacPersonaOption persona, TenantUserModel? user) {
@@ -184,42 +245,28 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           (persona.assignedChain ?? '').toLowerCase();
     }
     if (persona.role == 'field_supervisor') {
-      return (user?.assignedRegion ?? 'شرق الإسكندرية') ==
-          persona.assignedRegion;
+      return (user?.assignedRegion ?? _alexandriaEast) == persona.assignedRegion;
     }
     return true;
   }
 
-  String _formatScopeLabelEn(TenantUserModel? user) {
-    if (user == null) return 'All Chains & Regions';
-    if (user.role == 'chain_kam' &&
-        user.assignedChain != null &&
-        user.assignedChain!.isNotEmpty) {
-      final chainLower = user.assignedChain!.toLowerCase();
-      final chainEn = chainLower == 'carrefour'
-          ? 'Carrefour'
-          : chainLower == 'fathalla'
-              ? 'Fathalla'
-              : ApiClient.formatBrandTitle(chainLower);
-      return '$chainEn Chain';
+  String _scopeLabel(TenantUserModel? user) {
+    if (user == null) return 'كل السلاسل والمناطق';
+    final chain = user.assignedChain?.trim().toLowerCase() ?? '';
+    if (user.role == 'chain_kam' && chain.isNotEmpty) {
+      return 'سلسلة ${_chainNamesAr[chain] ?? ApiClient.formatBrandTitle(chain)}';
     }
-    if (user.role == 'field_supervisor' &&
-        user.assignedRegion != null &&
-        user.assignedRegion!.isNotEmpty) {
-      final reg = user.assignedRegion!;
-      if (reg.contains('الإسكندرية')) {
-        return 'East Alexandria Region';
-      }
-      return reg;
+    final region = user.assignedRegion?.trim() ?? '';
+    if (user.role == 'field_supervisor' && region.isNotEmpty) {
+      return 'منطقة $region';
     }
-    return 'All Chains & Regions';
+    return 'كل السلاسل والمناطق';
   }
 
   Future<void> _submitProfileUpdate() async {
     final newName = _nameController.text.trim();
-
     if (newName.isEmpty) {
-      M3Feedback.showError(context, 'Please enter a valid full name');
+      M3Feedback.showError(context, 'اكتب اسمك بالكامل');
       return;
     }
 
@@ -227,9 +274,10 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
     try {
       await widget.apiClient.updateUserProfile(fullName: newName);
     } catch (e) {
+      debugPrint('updateUserProfile failed: $e');
       if (mounted) {
         setState(() => _isLoading = false);
-        M3Feedback.showError(context, e.toString());
+        M3Feedback.showError(context, 'تعذر حفظ بياناتك. جرّب تاني.');
       }
       return;
     }
@@ -240,25 +288,28 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
         _isEditingProfile = false;
       });
       widget.onRoleChanged?.call();
-      M3Feedback.showSuccess(context, 'Profile updated successfully');
+      M3Feedback.showSuccess(context, 'تم حفظ بياناتك');
     }
   }
 
   Future<void> _submitChangePassword() async {
-    final oldPass = _oldPasswordController.text.trim();
-    final newPass = _newPasswordController.text.trim();
-    final confirmPass = _confirmPasswordController.text.trim();
+    // Passwords are sent exactly as typed: spaces are valid characters.
+    final oldPass = _oldPasswordController.text;
+    final newPass = _newPasswordController.text;
+    final confirmPass = _confirmPasswordController.text;
 
     if (oldPass.isEmpty || newPass.isEmpty) {
-      M3Feedback.showError(context, 'Please enter current and new passwords');
+      M3Feedback.showError(context, 'اكتب كلمة المرور الحالية والجديدة');
       return;
     }
     if (newPass.length < 8) {
-      M3Feedback.showError(context, 'New password must be at least 8 characters');
+      M3Feedback.showError(
+          context, 'كلمة المرور الجديدة لازم تكون 8 حروف على الأقل');
       return;
     }
     if (newPass != confirmPass) {
-      M3Feedback.showError(context, 'New password and confirmation do not match');
+      M3Feedback.showError(
+          context, 'كلمة المرور الجديدة والتأكيد مش متطابقين');
       return;
     }
 
@@ -276,12 +327,14 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
           _newPasswordController.clear();
           _confirmPasswordController.clear();
         });
-        M3Feedback.showSuccess(context, 'Password updated successfully');
+        M3Feedback.showSuccess(context, 'تم تغيير كلمة المرور');
       }
     } catch (e) {
+      debugPrint('changePassword failed: $e');
       if (mounted) {
         setState(() => _isLoading = false);
-        M3Feedback.showError(context, e.toString());
+        M3Feedback.showError(context,
+            'تعذر تغيير كلمة المرور. اتأكد من كلمة المرور الحالية وجرّب تاني.');
       }
     }
   }
@@ -289,466 +342,329 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final cleanSlug = ApiClient.normalizeDataTenantSlug(widget.tenantSlug);
-    final companyNameEn = ApiClient.getEnglishDisplayNameForTenant(cleanSlug);
+    final scheme = theme.colorScheme;
     final user = widget.apiClient.currentUser;
+    final company = _companyAr;
 
-    final displayName = _resolveCleanDisplayName(user?.fullName, companyNameEn);
+    final displayName = _resolveCleanDisplayName(user?.fullName, company);
     final email = (user?.email != null && user!.email.trim().isNotEmpty)
         ? user.email.trim()
-        : 'admin@$cleanSlug-retail.com';
-    final role = user?.role ?? 'vendor_admin';
-    final roleEn = TenantUserModel.mapRoleToEnglish(role);
-    final scopeLabelEn = _formatScopeLabelEn(user);
+        : 'admin@$_cleanSlug-retail.com';
+    final roleAr = _roleLabelAr(user?.role ?? 'vendor_admin');
     final canViewAudit = user?.canViewAuditLogs ?? true;
-    final avatarInitial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
+    final avatarInitial =
+        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'م';
+    final personas = _availablePersonas(user);
 
     return Directionality(
-      textDirection: TextDirection.ltr,
-      child: AlertDialog(
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: M3Shape.radiusXl,
-          side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
-        ),
-        titlePadding: const EdgeInsetsDirectional.fromSTEB(24.0, 24.0, 24.0, 12.0),
-        contentPadding: const EdgeInsetsDirectional.fromSTEB(24.0, 8.0, 24.0, 16.0),
-        actionsPadding: const EdgeInsetsDirectional.fromSTEB(24.0, 8.0, 24.0, 20.0),
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 22.0,
-              backgroundColor: colorScheme.primary,
-              child: Text(
-                avatarInitial,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colorScheme.onPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14.0),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    displayName,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2.0),
-                  Text(
-                    companyNameEn,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 6.0),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                borderRadius: M3Shape.radiusLg,
-              ),
-              child: Text(
-                roleEn,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
+      textDirection: TextDirection.rtl,
+      child: TashilDialog(
+        title: 'حسابي',
         content: SizedBox(
           width: 540.0,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Account Details Card (M3 surfaceContainerLow)
-                Container(
-                  padding: const EdgeInsets.all(TashilSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerLow,
-                    borderRadius: M3Shape.radiusLg,
-                    border: Border.all(
-                      color: colorScheme.outlineVariant.withOpacity(0.5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22.0,
+                    backgroundColor: scheme.primary,
+                    child: Text(
+                      avatarInitial,
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(color: scheme.onPrimary),
                     ),
                   ),
+                  TashilGap.hMd,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayName,
+                          style: theme.textTheme.titleLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          company,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TashilStatusTag(
+                    key: const ValueKey('profile_role_tag'),
+                    label: roleAr,
+                    tone: TashilStatusTone.neutral,
+                  ),
+                ],
+              ),
+              TashilGap.lg,
+              TashilCard(
+                variant: TashilCardVariant.filled,
+                child: Column(
+                  children: [
+                    _infoRow(theme, 'الاسم', displayName),
+                    const Divider(height: 20.0),
+                    _infoRow(theme, 'البريد الإلكتروني', email, ltr: true),
+                    const Divider(height: 20.0),
+                    _infoRow(theme, 'الشركة', company),
+                    const Divider(height: 20.0),
+                    _infoRow(theme, 'الدور', roleAr),
+                    const Divider(height: 20.0),
+                    _infoRow(theme, 'نطاق الوصول', _scopeLabel(user)),
+                    const Divider(height: 20.0),
+                    _infoRow(theme, 'عزل البيانات',
+                        'مفعّل ومقفول على بيانات $company'),
+                  ],
+                ),
+              ),
+              TashilGap.lg,
+              TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    key: const ValueKey('profile_edit_button'),
+                    label: 'تعديل البيانات',
+                    icon: Icons.edit_outlined,
+                    kind: TashilButtonKind.outlined,
+                    selected: _isEditingProfile,
+                    onPressed: () => setState(() {
+                      _isEditingProfile = !_isEditingProfile;
+                      if (_isEditingProfile) {
+                        _isChangingPassword = false;
+                        _nameController.text = displayName;
+                      }
+                    }),
+                  ),
+                  TashilButtonItem(
+                    key: const ValueKey('profile_password_button'),
+                    label: 'كلمة المرور',
+                    icon: Icons.lock_outline_rounded,
+                    kind: TashilButtonKind.outlined,
+                    selected: _isChangingPassword,
+                    onPressed: () => setState(() {
+                      _isChangingPassword = !_isChangingPassword;
+                      if (_isChangingPassword) _isEditingProfile = false;
+                    }),
+                  ),
+                  if (canViewAudit)
+                    TashilButtonItem(
+                      key: const ValueKey('profile_audit_logs_button'),
+                      label: 'سجل العمليات',
+                      icon: Icons.policy_outlined,
+                      kind: TashilButtonKind.outlined,
+                      onPressed: () => AuditLogsPanel.showAuditLogsDialog(
+                          context, widget.apiClient),
+                    ),
+                ],
+              ),
+              if (_isEditingProfile) ...[
+                TashilGap.lg,
+                TashilCard(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _infoRow(theme, colorScheme, 'Full Name', displayName),
-                      const Divider(height: 20.0),
-                      _infoRow(theme, colorScheme, 'Email Address', email),
-                      const Divider(height: 20.0),
-                      _infoRow(theme, colorScheme, 'Company', companyNameEn),
-                      const Divider(height: 20.0),
-                      _infoRow(theme, colorScheme, 'Role', roleEn),
-                      const Divider(height: 20.0),
-                      _infoRow(theme, colorScheme, 'Access Scope', scopeLabelEn),
-                      const Divider(height: 20.0),
-                      _infoRow(
-                        theme,
-                        colorScheme,
-                        'RLS Isolation',
-                        'Active & Locked to $companyNameEn',
+                      Text('تعديل بياناتك', style: theme.textTheme.titleSmall),
+                      TashilGap.md,
+                      TashilTextField(
+                        key: const ValueKey('profile_full_name_input'),
+                        controller: _nameController,
+                        label: 'الاسم بالكامل',
+                        hint: 'مثال: محمد فتح الله',
+                        leadingIcon: Icons.person_outline_rounded,
+                      ),
+                      TashilGap.md,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TashilButtonGroup(items: [
+                          TashilButtonItem(
+                            label: 'إلغاء',
+                            kind: TashilButtonKind.text,
+                            onPressed: () =>
+                                setState(() => _isEditingProfile = false),
+                          ),
+                          TashilButtonItem(
+                            key: const ValueKey('profile_save_button'),
+                            label: 'حفظ',
+                            icon: Icons.check_rounded,
+                            kind: TashilButtonKind.filled,
+                            isLoading: _isLoading,
+                            onPressed: _submitProfileUpdate,
+                          ),
+                        ]),
                       ),
                     ],
                   ),
                 ),
-
-                const SizedBox(height: TashilSpacing.lg),
-
-                // Connected M3 Action Button Group (Edit Profile | Password | Audit Logs)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: M3ActionButtonGroup(
-                    actions: [
-                      M3ActionItem(
-                        label: 'Edit Profile',
-                        icon: Icons.edit_rounded,
-                        isPrimary: _isEditingProfile,
-                        onPressed: () {
-                          setState(() {
-                            _isEditingProfile = !_isEditingProfile;
-                            if (_isEditingProfile) {
-                              _isChangingPassword = false;
-                              _nameController.text = displayName;
-                            }
-                          });
-                        },
-                      ),
-                      M3ActionItem(
-                        label: 'Password',
-                        icon: Icons.lock_outline_rounded,
-                        isPrimary: _isChangingPassword,
-                        onPressed: () {
-                          setState(() {
-                            _isChangingPassword = !_isChangingPassword;
-                            if (_isChangingPassword) {
-                              _isEditingProfile = false;
-                            }
-                          });
-                        },
-                      ),
-                      if (canViewAudit)
-                        M3ActionItem(
-                          label: 'Audit Logs',
-                          icon: Icons.policy_rounded,
-                          onPressed: () {
-                            AuditLogsPanel.showAuditLogsDialog(
-                              context,
-                              widget.apiClient,
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-
-                // Inline Edit Profile Form (Full Name only)
-                if (_isEditingProfile) ...[
-                  const SizedBox(height: TashilSpacing.lg),
-                  Container(
-                    padding: const EdgeInsets.all(TashilSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerLow,
-                      borderRadius: M3Shape.radiusLg,
-                      border: Border.all(
-                        color: colorScheme.primary.withOpacity(0.4),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Edit Profile Details',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        TextField(
-                          key: const ValueKey('profile_full_name_input'),
-                          controller: _nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Full Name',
-                            hintText: 'e.g. Mohamed Fathalla',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 14.0),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: M3ActionButtonGroup(
-                            actions: [
-                              M3ActionItem(
-                                label: 'Cancel',
-                                icon: Icons.close_rounded,
-                                onPressed: () =>
-                                    setState(() => _isEditingProfile = false),
-                              ),
-                              M3ActionItem(
-                                label: 'Save Profile',
-                                icon: Icons.check_rounded,
-                                isPrimary: true,
-                                isLoading: _isLoading,
-                                onPressed:
-                                    _isLoading ? null : _submitProfileUpdate,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // Inline Change Password Form
-                if (_isChangingPassword) ...[
-                  const SizedBox(height: TashilSpacing.lg),
-                  Container(
-                    padding: const EdgeInsets.all(TashilSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerLow,
-                      borderRadius: M3Shape.radiusLg,
-                      border: Border.all(
-                        color: colorScheme.primary.withOpacity(0.4),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Update Password',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        TextField(
-                          controller: _oldPasswordController,
-                          obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Current Password',
-                            prefixIcon: Icon(Icons.key_rounded),
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        TextField(
-                          controller: _newPasswordController,
-                          obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'New Password (min. 8 characters)',
-                            prefixIcon: Icon(Icons.lock_outline_rounded),
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        TextField(
-                          controller: _confirmPasswordController,
-                          obscureText: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Confirm New Password',
-                            prefixIcon: Icon(Icons.lock_reset_rounded),
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 14.0),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: M3ActionButtonGroup(
-                            actions: [
-                              M3ActionItem(
-                                label: 'Cancel',
-                                icon: Icons.close_rounded,
-                                onPressed: () =>
-                                    setState(() => _isChangingPassword = false),
-                              ),
-                              M3ActionItem(
-                                label: 'Save Password',
-                                icon: Icons.check_rounded,
-                                isPrimary: true,
-                                isLoading: _isLoading,
-                                onPressed:
-                                    _isLoading ? null : _submitChangePassword,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 18.0),
-                const Divider(height: 1.0),
-                const SizedBox(height: 14.0),
-
-                // 5-Role Enterprise RBAC Role Switcher (100% English)
-                Text(
-                  'RBAC Role Switcher',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: TashilSpacing.xs),
-                Text(
-                  'Select a role to preview access permissions and NDA chain isolation in real time:',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10.0),
-                ..._personas.map((persona) {
-                  final selected = _isPersonaSelected(persona, user);
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: InkWell(
-                      key: ValueKey('rbac_persona_${persona.id}'),
-                      borderRadius: M3Shape.radiusMd,
-                      onTap: () => _applyPersona(persona),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14.0,
-                          vertical: 10.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? colorScheme.secondaryContainer.withOpacity(0.55)
-                              : colorScheme.surfaceContainerLow,
-                          borderRadius: M3Shape.radiusMd,
-                          border: Border.all(
-                            color: selected
-                                ? colorScheme.primary
-                                : colorScheme.outlineVariant.withOpacity(0.5),
-                            width: selected ? 1.5 : 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selected
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_off_rounded,
-                              size: 20.0,
-                              color: selected
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 10.0),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    persona.label,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2.0),
-                                  Text(
-                                    persona.subtitle,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontSize: M3FontSize.labelSmallPlus,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
               ],
-            ),
+              if (_isChangingPassword) ...[
+                TashilGap.lg,
+                TashilCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('تغيير كلمة المرور',
+                          style: theme.textTheme.titleSmall),
+                      TashilGap.md,
+                      TashilTextField(
+                        key: const ValueKey('profile_current_password'),
+                        controller: _oldPasswordController,
+                        label: 'كلمة المرور الحالية',
+                        obscureText: true,
+                        leadingIcon: Icons.key_rounded,
+                        autofillHints: const [AutofillHints.password],
+                      ),
+                      TashilGap.md,
+                      TashilTextField(
+                        key: const ValueKey('profile_new_password'),
+                        controller: _newPasswordController,
+                        label: 'كلمة المرور الجديدة',
+                        helper: '8 حروف على الأقل',
+                        obscureText: true,
+                        leadingIcon: Icons.lock_outline_rounded,
+                        autofillHints: const [AutofillHints.newPassword],
+                      ),
+                      TashilGap.md,
+                      TashilTextField(
+                        key: const ValueKey('profile_confirm_password'),
+                        controller: _confirmPasswordController,
+                        label: 'تأكيد كلمة المرور الجديدة',
+                        obscureText: true,
+                        leadingIcon: Icons.lock_reset_rounded,
+                        autofillHints: const [AutofillHints.newPassword],
+                      ),
+                      TashilGap.md,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TashilButtonGroup(items: [
+                          TashilButtonItem(
+                            label: 'إلغاء',
+                            kind: TashilButtonKind.text,
+                            onPressed: () =>
+                                setState(() => _isChangingPassword = false),
+                          ),
+                          TashilButtonItem(
+                            key: const ValueKey('profile_save_password_button'),
+                            label: 'حفظ كلمة المرور',
+                            icon: Icons.check_rounded,
+                            kind: TashilButtonKind.filled,
+                            isLoading: _isLoading,
+                            onPressed: _submitChangePassword,
+                          ),
+                        ]),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (personas.isNotEmpty) ...[
+                TashilGap.lg,
+                const Divider(height: 1.0),
+                TashilGap.md,
+                Text('معاينة الأدوار', style: theme.textTheme.titleSmall),
+                TashilGap.xs,
+                Text(
+                  'اختار دور عشان تشوف صلاحياته وعزل السلاسل على طول:',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                TashilGap.sm,
+                for (final persona in personas)
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.only(bottom: TashilSpacing.sm),
+                    child: _personaTile(theme, persona,
+                        _isPersonaSelected(persona, user)),
+                  ),
+              ],
+            ],
           ),
         ),
         actions: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.onLogout != null)
-                M3ActionButtonGroup(
-                  actions: [
-                    M3ActionItem(
-                      label: 'Sign Out',
-                      icon: Icons.logout_rounded,
-                      isDestructive: true,
-                      semanticsIdentifier: TestIds.logout,
-                      onPressed: () {
-                        Navigator.pop(context);
-                        widget.onLogout!();
-                      },
-                    ),
-                    M3ActionItem(
-                      label: 'Close',
-                      icon: Icons.check_rounded,
-                      isPrimary: true,
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                )
-              else
-                M3Button.primary(
-                  label: 'Close',
-                  icon: Icons.check_rounded,
-                  onPressed: () => Navigator.pop(context),
+          TashilButtonGroup(items: [
+            if (widget.onLogout != null)
+              TashilButtonItem(
+                key: const ValueKey('profile_sign_out_button'),
+                label: 'تسجيل الخروج',
+                icon: Icons.logout_rounded,
+                kind: TashilButtonKind.danger,
+                semanticsIdentifier: TestIds.logout,
+                onPressed: () {
+                  Navigator.pop(context);
+                  widget.onLogout!();
+                },
+              ),
+            TashilButtonItem(
+              key: const ValueKey('profile_close_button'),
+              label: 'إغلاق',
+              kind: TashilButtonKind.filled,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _personaTile(
+      ThemeData theme, _RbacPersonaOption persona, bool selected) {
+    final scheme = theme.colorScheme;
+    return TashilCard(
+      key: ValueKey('rbac_persona_${persona.id}'),
+      variant: selected ? TashilCardVariant.filled : TashilCardVariant.outlined,
+      padding: TashilInsets.allMd,
+      onTap: () => _applyPersona(persona),
+      semanticsLabel: persona.label,
+      child: Row(
+        children: [
+          Icon(
+            selected
+                ? Icons.radio_button_checked_rounded
+                : Icons.radio_button_off_rounded,
+            size: 20.0,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+          TashilGap.hMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(persona.label, style: theme.textTheme.titleSmall),
+                Text(
+                  persona.subtitle,
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _infoRow(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    String label,
-    String value,
-  ) {
+  Widget _infoRow(ThemeData theme, String label, String value,
+      {bool ltr = false}) {
+    final scheme = theme.colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-          ),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
         ),
-        const SizedBox(width: TashilSpacing.lg),
+        TashilGap.hLg,
         Flexible(
           child: Text(
             value,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-            textAlign: TextAlign.right,
+            textDirection: ltr ? TextDirection.ltr : null,
+            style: theme.textTheme.bodyMedium,
+            textAlign: TextAlign.end,
             overflow: TextOverflow.ellipsis,
           ),
         ),
