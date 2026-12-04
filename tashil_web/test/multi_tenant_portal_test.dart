@@ -153,15 +153,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tashil'), findsOneWidget);
-      expect(find.text('Data Sharing'), findsOneWidget);
-      expect(find.text('Welcome back, please enter your details'), findsOneWidget);
+      expect(find.text('Data Sharing Platform'), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Secure access to your workspace'), findsOneWidget);
+      expect(
+        find.text('Sign in to access your company data and reports.'),
+        findsOneWidget,
+      );
       expect(find.text('Email'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Remember Me'), findsOneWidget);
       expect(find.text('Forgot Password?'), findsOneWidget);
       expect(find.text('Login'), findsWidgets);
-      expect(find.text("Don't have an account?"), findsOneWidget);
-      expect(find.text('01211857725'), findsOneWidget);
+      expect(find.text('Need help signing in?'), findsOneWidget);
+      expect(find.text('Contact support'), findsOneWidget);
+      // The support number now lives in the support dialog.
+      expect(find.text('01211857725'), findsNothing);
     });
 
     testWidgets('ForgotPasswordDialog shows contact-admin note (no self-serve token)', (WidgetTester tester) async {

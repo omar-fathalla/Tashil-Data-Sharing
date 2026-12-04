@@ -466,6 +466,7 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
         apiClient: _apiClient,
         tenantSlug: _activeTenant,
         isGenericCompanyPortal: _isGenericCompanyPortal,
+        useTenantBrand: !_isGenericCompanyPortal,
         onLoginSuccess: _handleVendorLoginSuccess,
         onNavigateToAdmin: null,
       );
@@ -537,6 +538,7 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
               tenantSlug: slug,
               onLoginSuccess: _handleVendorLoginSuccess,
               onNavigateToAdmin: null,
+              useTenantBrand: true,
             ),
           ),
         );
