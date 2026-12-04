@@ -242,10 +242,11 @@ void main() {
       expect(_hScrollExtent(tester, mon), lessThanOrEqualTo(0.5));
       expect(_hintIn(tester, mon), isFalse,
           reason: 'monthly fits: no scroll hint');
-      // Chip text wraps (<= 3 lines) and the full label is in a tooltip.
+      // The chip holds a short one-line label (TashilStatusTag); the wrapped
+      // detail sits under it and the full label is in a tooltip.
       final label =
           find.descendant(of: chips.first, matching: find.byType(Text));
-      expect(tester.widget<Text>(label.first).maxLines, 3);
+      expect(tester.widget<Text>(label.first).maxLines, lessThanOrEqualTo(3));
       expect(find.ancestor(of: chips.first, matching: find.byType(Tooltip)),
           findsWidgets);
       expect(find.byKey(const ValueKey('sellin_monthly_status_detail')),

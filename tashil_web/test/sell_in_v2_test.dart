@@ -6,13 +6,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 
 import 'support/real_fonts.dart';
@@ -195,24 +195,29 @@ void main() {
       (tester) async {
     await http.runWithClient(() async {
       await _pump(tester, tab: 1);
-      final cs = Theme.of(tester.element(find.byType(SellInExplorerScreen)))
-          .colorScheme;
       final chips = find.byKey(const ValueKey('sellin_sku_status'));
       expect(chips, findsNWidgets(3));
-      final colors =
-          tester.widgetList<M3ChipSurface>(chips).map((c) => c.color).toList();
-      expect(colors,
-          [cs.errorContainer, cs.tertiaryContainer, cs.surfaceContainerHigh]);
+      final tones =
+          tester.widgetList<TashilStatusTag>(chips).map((c) => c.tone).toList();
+      expect(tones, [
+        TashilStatusTone.error,
+        TashilStatusTone.warning,
+        TashilStatusTone.neutral,
+      ]);
       for (final e in chips.evaluate()) {
         expect(tester.getSize(find.byWidget(e.widget)).height, 32.0);
       }
       // Monthly status uses the same chip.
       expect(find.byKey(const ValueKey('sellin_monthly_status')), findsWidgets);
-      for (final c in tester.widgetList<M3ChipSurface>(
+      for (final c in tester.widgetList<TashilStatusTag>(
           find.byKey(const ValueKey('sellin_monthly_status')))) {
         expect(
-            [cs.errorContainer, cs.tertiaryContainer, cs.surfaceContainerHigh],
-            contains(c.color));
+            [
+              TashilStatusTone.error,
+              TashilStatusTone.warning,
+              TashilStatusTone.neutral
+            ],
+            contains(c.tone));
       }
     }, _client);
   });

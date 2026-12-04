@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -142,7 +143,10 @@ List<String> _textIssues(WidgetTester tester, Finder scope) {
     final size = style.fontSize ?? 14.0;
     if (size < 11.0) out.add('font $size "$data"');
     final inChip = find
-        .ancestor(of: find.byWidget(t), matching: find.byType(M3ChipSurface))
+        .ancestor(
+            of: find.byWidget(t),
+            matching: find.byWidgetPredicate(
+                (w) => w is M3ChipSurface || w is TashilStatusTag))
         .evaluate()
         .isNotEmpty;
     final hasTooltip = find

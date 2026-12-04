@@ -362,7 +362,7 @@ void main() {
       expect(find.text('رفع ملف المستهدفات'), findsNothing);
       expect(find.text('تنزيل القالب'), findsNothing);
 
-      expect(find.text('تصدير'), findsOneWidget);
+      expect(find.text('تصدير CSV'), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_year_filter')), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_chain_filter')), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_brand_filter')), findsOneWidget);
@@ -554,18 +554,15 @@ void main() {
       await _pump(tester, repo);
       expect(find.text('250,000 قطعة'), findsOneWidget);
 
-      await tester
-          .tap(find.byKey(const ValueKey('sellin_brand_filter_button')));
-      await tester.pumpAndSettle();
       expect(find.text(kNoBrandLabelAr), findsOneWidget);
       expect(find.text('ديفا'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('sellin_brand_option_فيبا')).first);
+      await tester.tap(find.byKey(const ValueKey('tashil_chip_فيبا')).first);
       await tester.pumpAndSettle();
       expect(repo.brandCalls.last, ['فيبا']);
       expect(find.text('150,000 قطعة'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('sellin_brand_option_ديفا')).first);
+      await tester.tap(find.byKey(const ValueKey('tashil_chip_ديفا')).first);
       await tester.pumpAndSettle();
       expect(repo.brandCalls.last.toSet(), {'فيبا', 'ديفا'});
       // Nothing matches both: filtered-empty state with its own message.
@@ -592,7 +589,11 @@ void main() {
       expect(
           find.byKey(const ValueKey('sellin_targets_detail')), findsOneWidget);
       expect(find.text('فرع المعادي'), findsOneWidget);
-      expect(find.text('فيبا'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('sellin_skus_table')),
+              matching: find.text('فيبا')),
+          findsOneWidget);
       expect(find.text(kNoBrandLabelAr), findsWidgets);
       expect(_hScroll(tester, find.byKey(const ValueKey('sellin_skus_table'))),
           lessThan(2.0));
@@ -716,13 +717,7 @@ void main() {
     testWidgets('branch SKUs respect the brand filter', (tester) async {
       final repo = _FakeRepo((_) => _summaryJson([_branchItem()]));
       await _pump(tester, repo);
-      await tester
-          .tap(find.byKey(const ValueKey('sellin_brand_filter_button')));
-      await tester.pumpAndSettle();
-      await tester
-          .tap(find.byKey(const ValueKey('sellin_brand_option_فيبا')).first);
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(5, 5));
+      await tester.tap(find.byKey(const ValueKey('tashil_chip_فيبا')).first);
       await tester.pumpAndSettle();
       await _openBranchDrillDown(tester);
       await _toggleBranch(tester, 'fat_smouha', 'فرع فتح الله - سموحة');
@@ -735,7 +730,7 @@ void main() {
     });
 
     testWidgets(
-        'per-branch export holds only that branch; «تصدير كل الفروع» holds all',
+        'per-branch export holds only that branch; «تصدير CSV» for all branches holds all',
         (tester) async {
       ExcelExportService.resetDownloadHistory();
       addTearDown(ExcelExportService.resetDownloadHistory);
@@ -806,7 +801,7 @@ void main() {
 
       expect(sellInCalls, 1);
       expect(find.byKey(const ValueKey('sellin_targets_error')), findsNothing);
-      expect(find.text('تعذّر تحميل مستهدفات Sell-In.'), findsNothing);
+      expect(find.text('تعذر تحميل مستهدفات Sell-In'), findsNothing);
       expect(find.text('250,000 قطعة'), findsOneWidget);
     });
   });

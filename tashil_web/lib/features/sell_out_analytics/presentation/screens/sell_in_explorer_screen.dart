@@ -1,21 +1,14 @@
-import 'package:tashil_web/core/widgets/m3_search_field.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:tashil_web/core/utils/sheet_name_utils.dart';
-import 'package:tashil_web/core/widgets/m3_states.dart';
 import 'package:flutter/material.dart';
 import '../../../data_ingestion/presentation/widgets/upload_checks.dart';
 import '../../../data_ingestion/presentation/widgets/sell_in_upload_target.dart';
 import 'package:flutter/services.dart';
 import 'package:tashil_web/core/theme/m3_text_variants.dart';
 import 'package:tashil_web/core/theme/m3_status_colors.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/utils/export_columns.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/data/cache_store.dart';
@@ -34,7 +27,6 @@ import '../../../../core/utils/excel_export_service.dart';
 import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/archive_actions_group.dart';
-import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_responsive_tab_bar.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
@@ -44,12 +36,21 @@ import '../widgets/sell_in_price_waterfall_card.dart';
 import '../widgets/target_management_panel.dart';
 import '../widgets/sell_table_shared.dart';
 import '../utils/monthly_status_text.dart';
+import '../utils/sell_in_chain_label.dart';
 import '../../data/sell_in_explorer_repository.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../customer_registry/presentation/pending_customers_screen.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/typography.dart';
 
 /// SellInExplorerScreen provides dedicated Supplier Sell-In (توريدات السلاسل):
 /// - Tab 0: بيانات وحركات الـ Sell-In (Sell-In Explorer Table, KPIs, Filters, Upload/Export)
@@ -263,12 +264,13 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     final loaded = await _repo.load(_sellInQuery(page: page));
     if (!mounted || gen != _sellInGeneration) return;
     if (loaded case Failure(:final error)) {
+      debugPrint('Sell-In records load failed: $error');
       setState(() {
         _isLoading = false;
         _isPageLoading = false;
-        _loadError = error.toString();
+        _loadError = 'تعذر تحميل بيانات Sell-In';
       });
-      M3Feedback.showError(context, 'تعذّر تحميل بيانات Sell-In. حاول مرة أخرى.');
+      M3Feedback.showError(context, 'تعذر تحميل بيانات Sell-In. جرّب تاني.');
       return;
     }
     final res = loaded.valueOrNull!;
@@ -312,7 +314,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     );
     if (!mounted || !_isCurrentSellInFilter(q)) return null;
     if (loaded case Failure()) {
-      M3Feedback.showError(context, 'تعذّر تجهيز بيانات التصدير. حاول مرة أخرى.');
+      M3Feedback.showError(context, 'تعذر تجهيز بيانات التصدير. جرّب تاني.');
       return null;
     }
     return loaded.valueOrNull;
@@ -376,21 +378,21 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       if (!mounted) return;
       M3Feedback.showSuccess(
         context,
-        'جارٍ تنزيل ${file.fileName}',
+        'جاري تنزيل ${file.fileName}',
       );
     } catch (e) {
       if (!mounted) return;
-      M3Feedback.showError(context, 'تعذّر تنزيل الملف.');
+      M3Feedback.showError(context, 'تعذر تنزيل الملف.');
     }
   }
 
   static String _formatFileSize(int bytes) {
     if (bytes <= 0) return 'ملف Excel';
-    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024) return '$bytes بايت';
     final kb = bytes / 1024.0;
-    if (kb < 1024.0) return '${kb.toStringAsFixed(1)} KB';
+    if (kb < 1024.0) return '${kb.toStringAsFixed(1)} ك.ب';
     final mb = kb / 1024.0;
-    return '${mb.toStringAsFixed(2)} MB';
+    return '${mb.toStringAsFixed(2)} م.ب';
   }
 
   Future<void> _loadChains() async {
@@ -514,34 +516,27 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
   }
 
   Future<void> _confirmAndDeleteSellInSheet(ArchivedExcelFileModel file) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showTashilDialog<bool>(
       context: context,
       builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusLg),
-          title: Row(
-            children: [
-              Icon(Icons.delete_forever_rounded, color: cs.error, size: 24.0),
-              const SizedBox(width: 10.0),
-              const Expanded(
-                child: Text(
-                  'حذف الملف؟',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
+        final theme = Theme.of(ctx);
+        final cs = theme.colorScheme;
+        return TashilDialog(
+          title: 'حذف الملف؟',
+          icon: Icons.delete_forever_rounded,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(rtlEnd('سيتم حذف هذا الملف وبياناته من ${ltrIsolate('Sell-In')}.')),
-              const SizedBox(height: TashilSpacing.md),
+              Text(
+                rtlEnd('الملف ده وبياناته هيتشالوا من ${ltrIsolate('Sell-In')}.'),
+                style: theme.textTheme.bodyMedium,
+              ),
+              TashilGap.md,
               Container(
                 padding: const EdgeInsets.all(TashilSpacing.md),
                 decoration: BoxDecoration(
-                  color: cs.errorContainer.withOpacity(0.35),
+                  color: cs.errorContainer.withValues(alpha: 0.35),
                   borderRadius: M3Shape.radiusMd,
                 ),
                 child: Column(
@@ -550,17 +545,17 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                     Text(
                       file.fileName,
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall,
                     ),
-                    const SizedBox(height: TashilSpacing.xs),
+                    TashilGap.xs,
                     Text(
-                      'السلسلة ${file.retailChain.toUpperCase()} • الصفوف ${file.rowsIngested} • صافي Sell-In ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}',
-                      style: Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontSize: M3FontSize.bodySmall)),
+                      'السلسلة ${_chainNameAr(file.retailChain)} • الصفوف ${file.rowsIngested} • صافي Sell-In ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}',
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10.0),
+              TashilGap.md,
               Text(
                 sellInDeleteConsequenceText(
                   coversAllMonths: archiveFileCoversAllMonths(
@@ -568,7 +563,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                     isLastFile: _archivedSellInFiles.length <= 1,
                   ),
                 ),
-                style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(fontSize: M3FontSize.bodySmall, color: cs.onSurfaceVariant)),
+                style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
             ],
           ),
@@ -588,11 +583,11 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               onPressed: () => Navigator.of(ctx).pop(true),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: cs.error,
-                  foregroundColor: cs.onError,
+                  backgroundColor: cs.errorContainer,
+                  foregroundColor: cs.onErrorContainer,
                 ),
                 onPressed: () => Navigator.of(ctx).pop(true),
-                icon: const Icon(Icons.delete_outline_rounded, size: 18.0),
+                icon: const Icon(Icons.delete_outline_rounded),
                 label: const Text('حذف'),
               ),
             ),
@@ -623,7 +618,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       if (!mounted) return;
       final msg = e is ArchiveDeleteException
           ? e.message
-          : 'تعذّر حذف الملف.';
+          : 'تعذر حذف الملف.';
       M3Feedback.showError(context, msg);
       await _loadAllData(forceRefresh: true);
     } finally {
@@ -650,7 +645,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       if (res.items.isEmpty) {
         M3Feedback.showError(
           context,
-          'الصنف غير موجود في قائمة الأصناف.',
+          'الصنف مش موجود في قائمة الأصناف.',
         );
         return;
       }
@@ -684,7 +679,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       );
     } catch (e) {
       if (!mounted) return;
-      M3Feedback.showError(context, 'تعذّر فتح بيانات الصنف.');
+      M3Feedback.showError(context, 'تعذر فتح بيانات الصنف.');
     }
   }
 
@@ -692,7 +687,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     if (widget.apiClient.currentUser?.canExportFinancials == false) {
       M3Feedback.showError(
         context,
-        'ليس لديك صلاحية تصدير التقارير.',
+        'مش مصرّح لك تصدّر التقارير.',
       );
       return;
     }
@@ -743,7 +738,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     if (widget.apiClient.currentUser?.canExportFinancials == false) {
       M3Feedback.showError(
         context,
-        'ليس لديك صلاحية تصدير التقارير.',
+        'مش مصرّح لك تصدّر التقارير.',
       );
       return;
     }
@@ -879,6 +874,57 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     );
   }
 
+  static const List<String> _monthNamesAr = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+  ];
+
+  Widget _header(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Sell-In', style: theme.textTheme.headlineSmall),
+        TashilGap.xs,
+        Text(
+          'التوريد للسلاسل والمخزون المتبقي والمستهدفات',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
+  /// Chain chips from the tenant chains list (rendered only; the list source is loaded elsewhere).
+  List<TashilChipOption<String>> _chainChipOptions({bool registeredOnly = false, bool withAll = false}) => [
+        if (withAll) const TashilChipOption('all', 'كل السلاسل'),
+        for (final c in _chains)
+          if (isExplicitChain(c.code) && (!registeredOnly || c.registered))
+            TashilChipOption(c.code, _chainNameAr(c.displayName.isNotEmpty ? c.displayName : c.code)),
+      ];
+
+  Widget _yearFilter(ThemeData theme, {required ValueChanged<int> onChanged}) {
+    final years = AvailableYears.current.including(_selectedYear).toList();
+    return TashilConnectedButtonGroup<int>(
+      key: const ValueKey('sellin_year_segments'),
+      shape: TashilConnectedShape.pill,
+      segments: [
+        const TashilSegment(value: 0, label: 'كل السنوات'),
+        for (final y in years) TashilSegment(value: y, label: '$y'),
+      ],
+      selected: _selectedYear,
+      onChanged: onChanged,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -894,11 +940,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const M3PageHeader(
-              titleEn: 'Sell-In',
-              subtitleAr:
-                  'التوريد للسلاسل والمخزون المتبقي والمستهدفات',
-            ),
+            _header(theme),
 
             TashilGap.lg,
 
@@ -957,11 +999,10 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
             else if (_activeTab == 3)
               _buildUploadedSellInSheetsTab(context, theme, colorScheme)
             else if (!_isLoading && _loadError != null && _records.isEmpty)
-              M3ErrorState(
+              TashilErrorState(
                 key: const ValueKey('sell_in_error_state'),
-                title: 'تعذّر تحميل بيانات Sell-In',
-                message: _loadError,
-                retryLabel: 'إعادة المحاولة',
+                title: 'تعذر تحميل بيانات Sell-In',
+                message: 'اتأكد من الاتصال وجرّب تاني.',
                 onRetry: _loadSellInRecords,
               )
             else
@@ -1529,16 +1570,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     return [
       _primary(context, period, weight: FontWeight.w400, maxLines: 1),
       col([
-        M3ChipSurface(
-          color: colorScheme.surfaceContainerHigh,
-          child: Text(
-            _chainNameAr(r.retailerChain),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ),
+        TashilStatusTag(label: _chainNameAr(r.retailerChain)),
         if (r.governorate.isNotEmpty)
           _secondary(context, _displayLocation(r.governorate)),
       ]),
@@ -1713,21 +1745,10 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       final diffText =
           '\u2066$sign${CurrencyFormatter.formatEGP(diff.abs(), showDecimals: true)} ($sign${diffPct.abs().toStringAsFixed(1)}%)\u2069';
       final below = diff < 0;
-      tag = M3ChipSurface(
-        color: below ? colorScheme.errorContainer : colorScheme.tertiaryContainer,
-        child: Text(
-          diffText,
-          key: const ValueKey('sellin_record_expected_carton_diff'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: below
-                    ? colorScheme.onErrorContainer
-                    : colorScheme.onTertiaryContainer,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-        ),
+      tag = TashilStatusTag(
+        key: const ValueKey('sellin_record_expected_carton_diff'),
+        label: diffText,
+        tone: below ? TashilStatusTone.error : TashilStatusTone.warning,
       );
     }
     return Column(
@@ -1786,13 +1807,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     );
   }
 
-  String _chainNameAr(String chain) {
-    final c = chain.toLowerCase();
-    if (c.contains('fathalla') || chain.contains('فتح الله')) return 'فتح الله';
-    if (c.contains('gomla') || chain.contains('جملة')) return 'جملة ماركت';
-    if (c.contains('carrefour') || chain.contains('كارفور')) return 'كارفور';
-    return chain;
-  }
+  String _chainNameAr(String chain) => sellInChainLabelAr(chain);
 
   // ===========================================================================
   // TAB 0: SELL-IN DATA & TRANSACTIONS EXPLORER
@@ -1897,135 +1912,116 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
-              color: colorScheme.outlineVariant.withOpacity(0.5),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
           ),
-          child: Wrap(
-            spacing: TashilSpacing.lg,
-            runSpacing: TashilSpacing.sm,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _filterRow(
+                theme,
+                'السنة',
+                _yearFilter(
+                  theme,
+                  onChanged: (v) {
+                    setState(() {
+                      _selectedYear = v;
+                      _yearTouched = true;
+                      _resetRecordsPage();
+                    });
+                    _loadSellInRecords();
+                    _loadStockReconciliationReport();
+                  },
+                ),
+              ),
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'الشهر',
+                TashilFilterChipGroup<int>(
+                  key: const ValueKey('sellin_month_chips'),
+                  singleSelect: true,
+                  options: [
+                    const TashilChipOption(0, 'كل الشهور'),
+                    for (var m = 1; m <= 12; m++) TashilChipOption(m, _monthNamesAr[m - 1]),
+                  ],
+                  selected: {_selectedMonth},
+                  onChanged: (s) {
+                    setState(() {
+                      _selectedMonth = s.first;
+                      _resetRecordsPage();
+                    });
+                    _loadSellInRecords();
+                  },
+                ),
+              ),
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'السلسلة',
+                TashilFilterChipGroup<String>(
+                  key: const ValueKey('sellin_chain_chips'),
+                  singleSelect: true,
+                  options: _chainChipOptions(withAll: true),
+                  selected: {_selectedChain},
+                  onChanged: (s) {
+                    setState(() {
+                      _selectedChain = s.first;
+                      _resetRecordsPage();
+                    });
+                    _loadSellInRecords();
+                    _loadStockReconciliationReport();
+                  },
+                ),
+              ),
+              TashilGap.lg,
               Wrap(
                 spacing: TashilSpacing.lg,
                 runSpacing: TashilSpacing.sm,
+                alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  M3Dropdown<String>(
-width: 190.0,
-fitOptions: true,
-value: _selectedChain,
-label: 'السلسلة',
-options: m3OptionsFromMenuItems<String>([
-                        const DropdownMenuItem(
-                          value: 'all',
-                          child: Text('كل السلاسل'),
-                        ),
-                        for (final c in _chains)
-                          if (isExplicitChain(c.code))
-                            DropdownMenuItem(value: c.code, child: Text(c.displayName.isNotEmpty ? c.displayName : c.code)),
-                      ]),
-onChanged: m3Legacy<String>((v) {
-                        if (v != null) {
-                          setState(() {
-                            _selectedChain = v;
-                            _resetRecordsPage();
-                          });
-                          _loadSellInRecords();
-                          _loadStockReconciliationReport();
-                        }
-                      }),
-),
-                  M3Dropdown<int>(
-width: 130.0,
-fitOptions: true,
-value: _selectedYear,
-label: 'سنة البيانات',
-options: m3OptionsFromMenuItems<int>([
-                        const DropdownMenuItem(value: 0, child: Text('كل السنوات')),
-                        for (final y in AvailableYears.current.including(_selectedYear))
-                          DropdownMenuItem(value: y, child: Text('$y')),
-                      ]),
-onChanged: m3Legacy<int>((v) {
-                        if (v != null) {
-                          setState(() {
-                            _selectedYear = v;
-                            _yearTouched = true;
-                            _resetRecordsPage();
-                          });
-                          _loadSellInRecords();
-                          _loadStockReconciliationReport();
-                        }
-                      }),
-),
-                  M3Dropdown<int>(
-width: 150.0,
-fitOptions: true,
-value: _selectedMonth,
-label: 'الشهر',
-options: m3OptionsFromMenuItems<int>([
-                        const DropdownMenuItem(value: 0, child: Text('كل الشهور')),
-                        const DropdownMenuItem(value: 1, child: Text('يناير (01)')),
-                        const DropdownMenuItem(value: 2, child: Text('فبراير (02)')),
-                        const DropdownMenuItem(value: 3, child: Text('مارس (03)')),
-                        const DropdownMenuItem(value: 4, child: Text('أبريل (04)')),
-                        const DropdownMenuItem(value: 5, child: Text('مايو (05)')),
-                        const DropdownMenuItem(value: 6, child: Text('يونيو (06)')),
-                        const DropdownMenuItem(value: 7, child: Text('يوليو (07)')),
-                        const DropdownMenuItem(value: 8, child: Text('أغسطس (08)')),
-                        const DropdownMenuItem(value: 9, child: Text('سبتمبر (09)')),
-                        const DropdownMenuItem(value: 10, child: Text('أكتوبر (10)')),
-                        const DropdownMenuItem(value: 11, child: Text('نوفمبر (11)')),
-                        const DropdownMenuItem(value: 12, child: Text('ديسمبر (12)')),
-                      ]),
-onChanged: m3Legacy<int>((v) {
-                        if (v != null) {
-                          setState(() {
-                            _selectedMonth = v;
-                            _resetRecordsPage();
-                          });
-                          _loadSellInRecords();
-                        }
-                      }),
-),
-                  M3SearchFieldWidth(
-                    hintText: 'ابحث بالصنف أو الكود أو الباركود',
-                    hintStyle: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w300),
-                    width: 220.0,
-                    child: TextField(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 280.0, maxWidth: 420.0),
+                    child: TashilSearchField(
                       key: const ValueKey('sellin_records_search_field'),
-                      decoration: InputDecoration(
-                        hintText: 'ابحث بالصنف أو الكود أو الباركود',
-                        hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w300,
-                          color: colorScheme.onSurfaceVariant.withOpacity(0.7),
-                        ),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18.0),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: TashilSpacing.md,
-                          vertical: 10.0,
-                        ),
-                        border: const OutlineInputBorder(
-                          borderRadius: M3Shape.radiusMd,
-                        ),
-                      ),
-                      onChanged: (val) {
+                      hintText: 'ابحث بالصنف أو الكود أو الباركود',
+                      onDebouncedChanged: (val) {
                         _searchQuery = val;
                         _resetRecordsPage();
                         _loadSellInRecords();
                       },
                     ),
                   ),
+                  TashilButtonGroup(
+                    key: const ValueKey('sell_action_buttons_row'),
+                    items: [
+                      TashilButtonItem(
+                        key: const ValueKey('upload_sellout_button'),
+                        label: 'رفع ملف Sell-In',
+                        icon: AppIcons.uploadFile,
+                        kind: TashilButtonKind.filled,
+                        isLoading: _isUploading,
+                        onPressed: () => _pickAndUploadSellInFile(),
+                      ),
+                      TashilButtonItem(
+                        key: const ValueKey('export_pdf_button'),
+                        label: 'طباعة',
+                        icon: AppIcons.print,
+                        kind: TashilButtonKind.outlined,
+                        onPressed: _handleExportPdf,
+                      ),
+                      TashilButtonItem(
+                        key: const ValueKey('export_excel_button'),
+                        label: 'تصدير CSV',
+                        icon: AppIcons.fileDownload,
+                        kind: TashilButtonKind.outlined,
+                        tooltip: 'تصدير كل الصفوف المفلترة (CSV)',
+                        onPressed: _handleExportExcel,
+                      ),
+                    ],
+                  ),
                 ],
-              ),
-              SellActionButtons.row(
-                context,
-                uploadLabel: 'رفع ملف Sell-In',
-                onUpload: () => _pickAndUploadSellInFile(),
-                isUploading: _isUploading,
-                onExportPdf: _handleExportPdf,
-                onExportExcel: _handleExportExcel,
               ),
             ],
           ),
@@ -2044,19 +2040,15 @@ onChanged: m3Legacy<int>((v) {
           clipBehavior: Clip.antiAlias,
           child: _isLoading
               ? const Padding(
-                  padding: EdgeInsets.all(48.0),
-                  child: Center(child: CircularProgressIndicator(year2023: false)),
+                  padding: EdgeInsets.all(TashilSpacing.xl),
+                  child: TashilLoadingState(),
                 )
               : _records.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(48.0),
-                      child: Center(
-                        child: Text(
-                          'لا توجد نتائج. جرّب تغيير الفلاتر.',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                  ? const Padding(
+                      padding: EdgeInsets.all(TashilSpacing.xl),
+                      child: TashilEmptyState(
+                        title: 'مفيش نتايج',
+                        message: 'جرّب تغيّر الفلاتر.',
                       ),
                     )
                   : LayoutBuilder(builder: (context, constraints) {
@@ -2089,19 +2081,14 @@ onChanged: m3Legacy<int>((v) {
     final d = _stockDashboard;
     if (_isLoadingStockReport && d == null) {
       return const Padding(
-        padding: EdgeInsets.all(64.0),
-        child: Center(child: CircularProgressIndicator()),
+        padding: EdgeInsets.all(TashilSpacing.xxl),
+        child: TashilLoadingState(),
       );
     }
     if (d == null) {
-      return Padding(
-        padding: const EdgeInsets.all(48.0),
-        child: Center(
-          child: Text(
-            'لا توجد بيانات كافية لحساب المخزون.',
-            style: theme.textTheme.titleMedium,
-          ),
-        ),
+      return const Padding(
+        padding: EdgeInsets.all(TashilSpacing.xl),
+        child: TashilEmptyState(title: 'مفيش بيانات كفاية لحساب المخزون'),
       );
     }
 
@@ -2177,7 +2164,7 @@ onChanged: m3Legacy<int>((v) {
             color: colorScheme.surfaceContainerHigh,
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
-              color: colorScheme.outlineVariant.withOpacity(0.5),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
           ),
           child: Wrap(
@@ -2250,9 +2237,9 @@ onChanged: m3Legacy<int>((v) {
                         vertical: 6.0,
                       ),
                       decoration: BoxDecoration(
-                        color: M3StatusColors.of(context).accents.highlightSurface.withOpacity(0.85),
+                        color: M3StatusColors.of(context).accents.highlightSurface.withValues(alpha: 0.85),
                         borderRadius: M3Shape.radiusSm,
-                        border: Border.all(color: M3StatusColors.of(context).accents.highlightBorder.withOpacity(0.5)),
+                        border: Border.all(color: M3StatusColors.of(context).accents.highlightBorder.withValues(alpha: 0.5)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -2265,7 +2252,7 @@ onChanged: m3Legacy<int>((v) {
                           const SizedBox(width: 6.0),
                           Text(
                             'بانتظار Sell-Out ($pendingLabel): ${CurrencyFormatter.formatNumber(d.pendingSellOutCases.round())} كرتونة (${CurrencyFormatter.formatCompactEGP(d.pendingSellOutValueEgp)})',
-                            style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                               fontSize: M3FontSize.bodySmall,                               fontWeight: FontWeight.w700,                               color: M3StatusColors.of(context).accents.highlight,                             )),
+                            style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.highlight),
                           ),
                         ],
                       ),
@@ -2417,104 +2404,84 @@ onChanged: m3Legacy<int>((v) {
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
-              color: colorScheme.outlineVariant.withOpacity(0.5),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
           ),
-          child: Wrap(
-            spacing: TashilSpacing.lg,
-            runSpacing: TashilSpacing.sm,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: TashilSpacing.lg,
-                runSpacing: TashilSpacing.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  M3Dropdown<String>(
-width: 190.0,
-fitOptions: true,
-value: _selectedChain,
-label: 'السلسلة',
-options: m3OptionsFromMenuItems<String>([
-                        const DropdownMenuItem(value: 'all', child: Text('كل السلاسل')),
-                        for (final c in _chains)
-                          if (isExplicitChain(c.code))
-                            DropdownMenuItem(value: c.code, child: Text(c.displayName.isNotEmpty ? c.displayName : c.code)),
-                      ]),
-onChanged: m3Legacy<String>((v) {
-                        if (v != null) {
-                          setState(() => _selectedChain = v);
-                          _loadStockReconciliationReport();
-                          _loadSellInRecords();
-                        }
-                      }),
-),
-                  M3Dropdown<int>(
-width: 140.0,
-fitOptions: true,
-value: _selectedYear,
-label: 'سنة البيانات',
-options: m3OptionsFromMenuItems<int>([
-                        const DropdownMenuItem(value: 0, child: Text('كل السنوات')),
-                        for (final y in AvailableYears.current.including(_selectedYear))
-                          DropdownMenuItem(value: y, child: Text('$y')),
-                      ]),
-onChanged: m3Legacy<int>((v) {
-                        if (v != null) {
-                          setState(() {
-                            _selectedYear = v;
-                            _yearTouched = true;
-                          });
-                          _loadStockReconciliationReport();
-                          _loadSellInRecords();
-                        }
-                      }),
-),
-                  M3Dropdown<String>(
-width: 210.0,
-fitOptions: true,
-value: _stockStatusFilter,
-label: 'حالة المخزون',
-options: m3OptionsFromMenuItems<String>([
-                        const DropdownMenuItem(value: 'all', child: Text('كل الحالات')),
-                        const DropdownMenuItem(
-                          value: 'urgent_replenishment',
-                          child: Text('إعادة طلب عاجلة'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'optimal',
-                          child: Text('مخزون مناسب'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'overstock',
-                          child: Text('مخزون زائد / بطيء الحركة'),
-                        ),
-                      ]),
-onChanged: m3Legacy<String>((v) {
-                        if (v != null) {
-                          setState(() => _stockStatusFilter = v);
-                          _loadStockReconciliationReport();
-                        }
-                      }),
-),
-                ],
+              _filterRow(
+                theme,
+                'السنة',
+                _yearFilter(
+                  theme,
+                  onChanged: (v) {
+                    setState(() {
+                      _selectedYear = v;
+                      _yearTouched = true;
+                    });
+                    _loadStockReconciliationReport();
+                    _loadSellInRecords();
+                  },
+                ),
               ),
-              Wrap(
-                spacing: TashilSpacing.sm,
-                runSpacing: TashilSpacing.sm,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _handleExportStockBalanceExcel,
-                    icon: const Icon(Icons.download_rounded, size: 20.0),
-                    label: const Text('تصدير CSV'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: _handlePrintStockBalancePdf,
-                    icon: const Icon(Icons.print_rounded, size: 20.0),
-                    label: const Text('طباعة'),
-                  ),
-                ],
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'السلسلة',
+                TashilFilterChipGroup<String>(
+                  key: const ValueKey('sellin_stock_chain_chips'),
+                  singleSelect: true,
+                  options: _chainChipOptions(withAll: true),
+                  selected: {_selectedChain},
+                  onChanged: (s) {
+                    setState(() => _selectedChain = s.first);
+                    _loadStockReconciliationReport();
+                    _loadSellInRecords();
+                  },
+                ),
+              ),
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'حالة المخزون',
+                TashilFilterChipGroup<String>(
+                  key: const ValueKey('sellin_stock_status_filter_chips'),
+                  singleSelect: true,
+                  options: const [
+                    TashilChipOption('all', 'كل الحالات'),
+                    TashilChipOption('urgent_replenishment', 'إعادة طلب عاجلة'),
+                    TashilChipOption('optimal', 'مخزون مناسب'),
+                    TashilChipOption('overstock', 'مخزون زائد / بطيء الحركة'),
+                  ],
+                  selected: {_stockStatusFilter},
+                  onChanged: (s) {
+                    setState(() => _stockStatusFilter = s.first);
+                    _loadStockReconciliationReport();
+                  },
+                ),
+              ),
+              TashilGap.lg,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      key: const ValueKey('sellin_stock_export_csv'),
+                      label: 'تصدير CSV',
+                      icon: Icons.download_rounded,
+                      kind: TashilButtonKind.outlined,
+                      onPressed: _handleExportStockBalanceExcel,
+                    ),
+                    TashilButtonItem(
+                      key: const ValueKey('sellin_stock_print'),
+                      label: 'طباعة',
+                      icon: Icons.print_rounded,
+                      kind: TashilButtonKind.tonal,
+                      onPressed: _handlePrintStockBalancePdf,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -2526,10 +2493,10 @@ onChanged: m3Legacy<String>((v) {
         Container(
           padding: const EdgeInsets.all(18.0),
           decoration: BoxDecoration(
-            color: M3TableSurface.color(colorScheme),
+            color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
-              color: colorScheme.outlineVariant.withOpacity(0.5),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
           ),
           child: Column(
@@ -2579,7 +2546,7 @@ onChanged: m3Legacy<String>((v) {
                   dataRowMinHeight: 64.0,
                   dataRowMaxHeight: 128.0,
                   headingRowColor: WidgetStatePropertyAll(
-                    colorScheme.surfaceContainerHigh.withOpacity(0.5),
+                    colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
                   ),
                   columns: const [
                     DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الشهر / السنة')),
@@ -2611,7 +2578,7 @@ onChanged: m3Legacy<String>((v) {
                               if (!m.hasActualSellOut)
                                 _mText(
                                   'بانتظار ملف Sell-Out',
-                                  style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                     fontSize: M3FontSize.bodySmall,                                     fontWeight: FontWeight.w700,                                     color: M3StatusColors.of(context).accents.highlight,                                   )),
+                                  style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.highlight),
                                 ),
                             ],
                           ),
@@ -2624,7 +2591,7 @@ onChanged: m3Legacy<String>((v) {
                               _mText(CurrencyFormatter.formatCompactEGP(m.openingStockValueEgp)),
                               _mText(
                                 '${CurrencyFormatter.formatNumber(m.openingStockCases.round())} كرتونة',
-                                style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                   fontSize: M3FontSize.bodySmall,                                   color: colorScheme.onSurfaceVariant,                                 )),
+                                style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -2643,12 +2610,12 @@ onChanged: m3Legacy<String>((v) {
                               ),
                               _mText(
                                 '${_signedCount(m.sellInCases.round(), positive: true)} كرتونة',
-                                style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                   fontSize: M3FontSize.bodySmall,                                   fontWeight: FontWeight.w700,                                   color: colorScheme.onSurfaceVariant,                                 )),
+                                style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: colorScheme.onSurfaceVariant),
                               ),
                               if (m.sellInGrossInclVatEgp > 0)
                                 _mText(
                                   'شامل الضريبة: ${CurrencyFormatter.formatCompactEGP(m.sellInGrossInclVatEgp)}',
-                                  style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                     fontSize: M3FontSize.bodySmall,                                     color: M3StatusColors.of(context).accents.tealStrong,                                   )),
+                                  style: Theme.of(context).textTheme.bodySmall!.copyWith(color: M3StatusColors.of(context).accents.tealStrong),
                                 ),
                             ],
                           ),
@@ -2668,18 +2635,18 @@ onChanged: m3Legacy<String>((v) {
                                     ),
                                     _mText(
                                       '${_signedCount(m.sellOutEstCases.round(), positive: false)} كرتونة',
-                                      style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                         fontSize: M3FontSize.bodySmall,                                         fontWeight: FontWeight.w700,                                         color: colorScheme.onSurfaceVariant,                                       )),
+                                      style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: colorScheme.onSurfaceVariant),
                                     ),
                                     if (m.sellOutFactoryCostExclVatEgp > 0)
                                       _mText(
                                         'تكلفة المصنع: ${CurrencyFormatter.formatCompactEGP(m.sellOutFactoryCostExclVatEgp)}',
-                                        style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                           fontSize: M3FontSize.bodySmall,                                           color: colorScheme.onSurfaceVariant,                                         )),
+                                        style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
                                       ),
                                   ],
                                 )
                               : _mText(
                                   'بانتظار ملف Sell-Out',
-                                  style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                     fontSize: M3FontSize.bodySmall,                                     fontWeight: FontWeight.w700,                                     color: M3StatusColors.of(context).accents.highlight,                                   )),
+                                  style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.highlight),
                                 ),
                         ),
                         _fitCell(_monthlyCellMaxWidth, 
@@ -2699,7 +2666,7 @@ onChanged: m3Legacy<String>((v) {
                                     ),
                                     _mText(
                                       CurrencyFormatter.formatMarginPct(m.chainGrossMarginPct),
-                                      style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                         fontSize: M3FontSize.bodySmall,                                         fontWeight: FontWeight.w700,                                         color: M3StatusColors.of(context).accents.positive,                                       )),
+                                      style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.positive),
                                     ),
                                   ],
                                 )
@@ -2722,7 +2689,7 @@ onChanged: m3Legacy<String>((v) {
                                     ),
                                     _mText(
                                       'العام السابق: ${CurrencyFormatter.formatCompactEGP(m.prevYearSellOutValueEgp)}',
-                                      style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                         fontSize: M3FontSize.bodySmall,                                         color: colorScheme.onSurfaceVariant,                                       )),
+                                      style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
                                     ),
                                   ],
                                 )
@@ -2876,10 +2843,10 @@ onChanged: m3Legacy<String>((v) {
             return Container(
               padding: const EdgeInsets.all(18.0),
               decoration: BoxDecoration(
-                color: M3TableSurface.color(colorScheme),
+                color: colorScheme.surfaceContainerLow,
                 borderRadius: M3Shape.radiusLg,
                 border: Border.all(
-                  color: colorScheme.outlineVariant.withOpacity(0.5),
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
                 ),
               ),
               child: Column(
@@ -2918,203 +2885,81 @@ onChanged: m3Legacy<String>((v) {
                   Container(
                     padding: TashilInsets.allLg,
                     decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHigh.withOpacity(0.35),
+                      color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.35),
                       borderRadius: M3Shape.radiusMd,
-                      border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.4)),
+                      border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
                     ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final isNarrow = constraints.maxWidth < 800;
-                            final searchField = TextField(
-                              controller: _skuSearchController,
-                              decoration: InputDecoration(
-                                hintText: 'ابحث بالصنف أو العلامة التجارية',
-                                hintStyle: M3TextVariants.compactLabel.copyWith(color: colorScheme.onSurfaceVariant),
-                                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                                suffixIcon: _skuSearchQuery.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(Icons.clear_rounded, size: 18),
-                                        onPressed: () {
-                                          _skuSearchController.clear();
-                                          setState(() {
-                                            _skuSearchQuery = '';
-                                            _skuCurrentPage = 0;
-                                          });
-                                        },
-                                      )
-                                    : null,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-                                border: OutlineInputBorder(
-                                  borderRadius: M3Shape.radiusSm,
-                                  borderSide: BorderSide(color: colorScheme.outlineVariant),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: M3Shape.radiusSm,
-                                  borderSide: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.6)),
-                                ),
-                                filled: true,
-                                fillColor: colorScheme.surface,
-                              ),
-                              onChanged: (val) {
-                                setState(() {
-                                  _skuSearchQuery = val;
-                                  _skuCurrentPage = 0;
-                                });
-                              },
-                            );
-
-                            final brandDropdown = M3Dropdown<String>(
-key: const ValueKey('sellin_stock_brand_dropdown'),
-fitOptions: true,
-value: availableBrands.contains(_selectedSkuBrand) ? _selectedSkuBrand : 'all',
-label: 'العلامة التجارية',
-leadingIcon: Icons.branding_watermark_rounded,
-options: m3OptionsFromMenuItems<String>([
-                                DropdownMenuItem(
-                                  value: 'all',
-                                  child: Text(
-                                    'كل العلامات التجارية (${d.inventoryAndPoItems.length})',
-                                    style: M3TextVariants.compactLabelBold,
-                                  ),
-                                ),
-                                ...availableBrands.map(
-                                  (b) => DropdownMenuItem(
-                                    value: b,
-                                    child: Text(
-                                      '$b (${brandItemCounts[b] ?? 0})',
-                                      style: M3TextVariants.compactLabel,
-                                    ),
-                                  ),
-                                ),
-                              ]),
-onChanged: m3Legacy<String>((val) {
-                                if (val != null) {
-                                  setState(() {
-                                    _selectedSkuBrand = val;
-                                    _skuCurrentPage = 0;
-                                  });
-                                }
-                              }),
-);
-
-                            final statusDropdown = M3Dropdown<String>(
-fitOptions: true,
-value: _skuStockStatusFilter,
-label: 'حالة المخزون',
-leadingIcon: Icons.filter_alt_rounded,
-options: m3OptionsFromMenuItems<String>([
-                                const DropdownMenuItem(
-                                  value: 'all',
-                                  child: Text('كل الحالات'),
-                                ),
-                                const DropdownMenuItem(
-                                  value: 'urgent_replenishment',
-                                  child: Text(
-                                    'إعادة طلب عاجلة',
-                                  ),
-                                ),
-                                const DropdownMenuItem(
-                                  value: 'optimal',
-                                  child: Text('مخزون مناسب'),
-                                ),
-                                const DropdownMenuItem(
-                                  value: 'overstock',
-                                  child: Text('مخزون زائد'),
-                                ),
-                              ]),
-onChanged: m3Legacy<String>((val) {
-                                if (val != null) {
-                                  setState(() {
-                                    _skuStockStatusFilter = val;
-                                    _skuCurrentPage = 0;
-                                  });
-                                }
-                              }),
-);
-
-                            if (isNarrow) {
-                              return Column(
-                                children: [
-                                  searchField,
-                                  const SizedBox(height: 10.0),
-                                  Row(
-                                    children: [
-                                      Expanded(child: brandDropdown),
-                                      const SizedBox(width: TashilSpacing.sm),
-                                      Expanded(child: statusDropdown),
-                                    ],
-                                  ),
-                                ],
-                              );
-                            }
-
-                            // Dropdowns take the width of their longest option
-                            // (never clipped); search fills the rest.
-                            return Row(
-                              children: [
-                                Expanded(child: searchField),
-                                const SizedBox(width: TashilSpacing.md),
-                                brandDropdown,
-                                const SizedBox(width: TashilSpacing.md),
-                                statusDropdown,
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 10.0),
-                        SellTableFilterChips(
-                          key: const ValueKey('sell_in_margin_chips'),
-                          options: SellTableFilterChips.marginOptions(
-                            all: d.inventoryAndPoItems.length,
-                            healthy: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'healthy')).length,
-                            lowMargin: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'low_margin')).length,
-                            negativeMargin: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'negative_margin')).length,
-                            promo: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'promo')).length,
-                          ),
-                          selected: _skuMarginFilter,
-                          onSelected: (v) => setState(() {
-                            _skuMarginFilter = v;
+                        TashilSearchField(
+                          key: const ValueKey('sellin_sku_search_field'),
+                          controller: _skuSearchController,
+                          hintText: 'ابحث بالصنف أو العلامة التجارية',
+                          onDebouncedChanged: (val) => setState(() {
+                            _skuSearchQuery = val;
                             _skuCurrentPage = 0;
                           }),
                         ),
-                        if (availableBrands.isNotEmpty) ...[
-                          const SizedBox(height: 10.0),
-                          Wrap(
-                            spacing: 6.0,
-                            runSpacing: 6.0,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'العلامات التجارية: ',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              SellTableFilterChips(
-                                key: const ValueKey('sell_in_brand_chips'),
-                                options: [
-                                  SellTableFilterOption(
-                                    value: 'all',
-                                    label: 'الكل',
-                                    count: d.inventoryAndPoItems.length,
-                                  ),
-                                  ...availableBrands.take(12).map((b) => SellTableFilterOption(
-                                        value: b,
-                                        label: b,
-                                        count: brandItemCounts[b] ?? 0,
-                                      )),
-                                ],
-                                selected: _selectedSkuBrand,
-                                onSelected: (v) => setState(() {
-                                  _selectedSkuBrand = (v == _selectedSkuBrand) ? 'all' : v;
-                                  _skuCurrentPage = 0;
-                                }),
-                              ),
+                        TashilGap.lg,
+                        _filterRow(
+                          theme,
+                          'حالة المخزون',
+                          TashilFilterChipGroup<String>(
+                            key: const ValueKey('sell_in_stock_status_chips'),
+                            singleSelect: true,
+                            options: const [
+                              TashilChipOption('all', 'كل الحالات'),
+                              TashilChipOption('urgent_replenishment', 'إعادة طلب عاجلة'),
+                              TashilChipOption('optimal', 'مخزون مناسب'),
+                              TashilChipOption('overstock', 'مخزون زائد'),
                             ],
+                            selected: {_skuStockStatusFilter},
+                            onChanged: (s) => setState(() {
+                              _skuStockStatusFilter = s.first;
+                              _skuCurrentPage = 0;
+                            }),
+                          ),
+                        ),
+                        TashilGap.lg,
+                        _filterRow(
+                          theme,
+                          'الهامش',
+                          SellTableFilterChips(
+                            key: const ValueKey('sell_in_margin_chips'),
+                            options: SellTableFilterChips.marginOptions(
+                              all: d.inventoryAndPoItems.length,
+                              healthy: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'healthy')).length,
+                              lowMargin: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'low_margin')).length,
+                              negativeMargin: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'negative_margin')).length,
+                              promo: d.inventoryAndPoItems.where((i) => matchesSellInMarginFilter(i, 'promo')).length,
+                            ),
+                            selected: _skuMarginFilter,
+                            onSelected: (v) => setState(() {
+                              _skuMarginFilter = v;
+                              _skuCurrentPage = 0;
+                            }),
+                          ),
+                        ),
+                        if (availableBrands.isNotEmpty) ...[
+                          TashilGap.lg,
+                          _filterRow(
+                            theme,
+                            'العلامة التجارية',
+                            TashilFilterChipGroup<String>(
+                              key: const ValueKey('sell_in_brand_chips'),
+                              singleSelect: true,
+                              options: [
+                                TashilChipOption('all', 'كل العلامات التجارية (${d.inventoryAndPoItems.length})'),
+                                for (final b in availableBrands)
+                                  TashilChipOption(b, '$b (${brandItemCounts[b] ?? 0})'),
+                              ],
+                              selected: {availableBrands.contains(_selectedSkuBrand) ? _selectedSkuBrand : 'all'},
+                              onChanged: (s) => setState(() {
+                                _selectedSkuBrand = s.first;
+                                _skuCurrentPage = 0;
+                              }),
+                            ),
                           ),
                         ],
                       ],
@@ -3140,7 +2985,7 @@ onChanged: m3Legacy<String>((val) {
                       dataRowMinHeight: _skuRowHeight,
                       dataRowMaxHeight: _skuRowHeight,
                       headingRowColor: WidgetStatePropertyAll(
-                        colorScheme.surfaceContainerHigh.withOpacity(0.5),
+                        colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
                       ),
                       columns: [
                         DataColumn(headingRowAlignment: MainAxisAlignment.center, 
@@ -3249,7 +3094,7 @@ onChanged: m3Legacy<String>((val) {
                                   if (item.officialCartonExclVatEgp > 0)
                                     _mText(
                                       'سعر القائمة: ${CurrencyFormatter.formatEGP(item.officialCartonExclVatEgp)}',
-                                      style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                         fontSize: M3FontSize.bodySmall,                                         color: colorScheme.onSurfaceVariant,                                       )), maxLines: 3),
+                                      style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant), maxLines: 3),
                                 ],
                               ),
                             ),
@@ -3263,7 +3108,7 @@ onChanged: m3Legacy<String>((val) {
                                     style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 3),
                                   _mText(
                                     '${CurrencyFormatter.formatNumber(sellInUnits)} وحدة • ${CurrencyFormatter.formatCompactEGP(item.sellInValueEgp)}',
-                                    style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                       fontSize: M3FontSize.bodySmall,                                       color: colorScheme.primary,                                       fontWeight: FontWeight.w700,                                     )), maxLines: 3),
+                                    style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.primary, fontWeight: FontWeight.w700), maxLines: 3),
                                 ],
                               ),
                             ),
@@ -3277,7 +3122,7 @@ onChanged: m3Legacy<String>((val) {
                                     style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 3),
                                   _mText(
                                     '${CurrencyFormatter.formatNumber(sellOutUnits)} وحدة • ${CurrencyFormatter.formatCompactEGP(item.sellOutValueEgp)}${item.retailerMarginPct != 0 ? " • هامش ${item.retailerMarginPct.toStringAsFixed(0)}%" : ""}',
-                                    style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                       fontSize: M3FontSize.bodySmall,                                       color: M3StatusColors.of(context).accents.teal,                                       fontWeight: FontWeight.w700,                                     )), maxLines: 3),
+                                    style: Theme.of(context).textTheme.bodySmall!.copyWith(color: M3StatusColors.of(context).accents.teal, fontWeight: FontWeight.w700), maxLines: 3),
                                 ],
                               ),
                             ),
@@ -3294,7 +3139,7 @@ onChanged: m3Legacy<String>((val) {
                                     ), maxLines: 3),
                                   _mText(
                                     '${CurrencyFormatter.formatNumber(stockUnits)} وحدة • ${CurrencyFormatter.formatCompactEGP(stockVal)}',
-                                    style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                       fontSize: M3FontSize.bodySmall,                                       fontWeight: FontWeight.w700,                                       color: colorScheme.onSurfaceVariant,                                     )), maxLines: 3),
+                                    style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: colorScheme.onSurfaceVariant), maxLines: 3),
                                 ],
                               ),
                             ),
@@ -3326,10 +3171,10 @@ onChanged: m3Legacy<String>((val) {
                                       children: [
                                         _mText(
                                           '${item.suggestedPoCases} كرتونة',
-                                          style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontWeight: FontWeight.w700,                                             color: M3StatusColors.of(context).accents.alertStrong,                                             fontSize: M3FontSize.bodySmall,                                           )), maxLines: 3),
+                                          style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.alertStrong), maxLines: 3),
                                         _mText(
                                           '${CurrencyFormatter.formatCompactEGP(item.suggestedPoValueEgp)} • شامل الضريبة ${CurrencyFormatter.formatCompactEGP(poGrossInclVat)}',
-                                          style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontSize: M3FontSize.bodySmall,                                             fontWeight: FontWeight.w700,                                             color: M3StatusColors.of(context).accents.tealStrong,                                           )), maxLines: 3),
+                                          style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, color: M3StatusColors.of(context).accents.tealStrong), maxLines: 3),
                                       ],
                                     )
                                   : _mText(
@@ -3350,9 +3195,9 @@ onChanged: m3Legacy<String>((val) {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 10.0),
                     decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHigh.withOpacity(0.3),
+                      color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.3),
                       borderRadius: M3Shape.radiusMd,
-                      border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.4)),
+                      border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
                     ),
                     // Wraps on phones so the pager never overflows at 390dp.
                     child: Wrap(
@@ -3363,7 +3208,7 @@ onChanged: m3Legacy<String>((val) {
                       runSpacing: TashilSpacing.sm,
                       children: [
                         Text(
-                          'عرض ${totalSkuCount == 0 ? 0 : startIdx + 1} - $endIdx من إجمالي $totalSkuCount صنف (25 صنف بالصفحة)',
+                          'عرض ${totalSkuCount == 0 ? 0 : startIdx + 1} - $endIdx من إجمالي $totalSkuCount صنف (25 صنف في الصفحة)',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colorScheme.onSurfaceVariant,
@@ -3374,13 +3219,18 @@ onChanged: m3Legacy<String>((val) {
                           runSpacing: TashilSpacing.sm,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                        // Previous Page Button
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.arrow_forward_rounded, size: 18.0),
-                          label: const Text('السابق'),
-                          onPressed: clampedCurrentPage > 0
-                              ? () => setState(() => _skuCurrentPage = clampedCurrentPage - 1)
-                              : null,
+                        TashilButtonGroup(
+                          items: [
+                            TashilButtonItem(
+                              key: const ValueKey('sellin_sku_prev_btn'),
+                              label: 'السابق',
+                              icon: Icons.arrow_forward_rounded,
+                              kind: TashilButtonKind.outlined,
+                              onPressed: clampedCurrentPage > 0
+                                  ? () => setState(() => _skuCurrentPage = clampedCurrentPage - 1)
+                                  : null,
+                            ),
+                          ],
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
@@ -3396,13 +3246,18 @@ onChanged: m3Legacy<String>((val) {
                             ),
                           ),
                         ),
-                        // Next Page Button
-                        FilledButton.tonalIcon(
-                          icon: const Icon(Icons.arrow_back_rounded, size: 18.0),
-                          label: const Text('التالي'),
-                          onPressed: clampedCurrentPage < totalSkuPages - 1
-                              ? () => setState(() => _skuCurrentPage = clampedCurrentPage + 1)
-                              : null,
+                        TashilButtonGroup(
+                          items: [
+                            TashilButtonItem(
+                              key: const ValueKey('sellin_sku_next_btn'),
+                              label: 'التالي',
+                              icon: Icons.arrow_back_rounded,
+                              kind: TashilButtonKind.tonal,
+                              onPressed: clampedCurrentPage < totalSkuPages - 1
+                                  ? () => setState(() => _skuCurrentPage = clampedCurrentPage + 1)
+                                  : null,
+                            ),
+                          ],
                         ),
                           ],
                         ),
@@ -3436,7 +3291,7 @@ onChanged: m3Legacy<String>((val) {
             color: colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
             border: Border.all(
-              color: colorScheme.outlineVariant.withOpacity(0.6),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.6),
             ),
           ),
           child: Column(
@@ -3480,124 +3335,80 @@ onChanged: m3Legacy<String>((val) {
                 ],
               ),
               const SizedBox(height: TashilSpacing.lg),
-              Wrap(
-                spacing: TashilSpacing.lg,
-                runSpacing: TashilSpacing.sm,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Wrap(
-                    spacing: TashilSpacing.lg,
-                    runSpacing: TashilSpacing.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      M3Dropdown<String>(
-value: _archiveUploadChain,
-fitOptions: true,
-label: 'السلسلة',
-hint: 'اختار السلسلة',
-options: chainOptions(_chains),
-onChanged: m3Legacy<String>((v) {
-                            if (v != null) {
-                              setState(() => _archiveUploadChain = v);
-                            }
-                          }),
-),
-                      M3Dropdown<int>(
-value: _archiveUploadYear,
-fitOptions: true,
-label: 'السنة (اختياري)',
-options: m3OptionsFromMenuItems<int>([
-                            const DropdownMenuItem(
-                              value: 0,
-                              child: Text('من الملف تلقائيًا'),
-                            ),
-                            for (final y in AvailableYears.current.including(_archiveUploadYear))
-                              DropdownMenuItem(value: y, child: Text('$y')),
-                          ]),
-onChanged: m3Legacy<int>((v) {
-                            if (v != null) {
-                              setState(() => _archiveUploadYear = v);
-                            }
-                          }),
-),
-                      M3Dropdown<int>(
-value: _archiveUploadMonth,
-fitOptions: true,
-label: 'الشهر (اختياري)',
-options: m3OptionsFromMenuItems<int>([
-                            const DropdownMenuItem(
-                              value: 0,
-                              child: Text('من الملف تلقائيًا'),
-                            ),
-                            const DropdownMenuItem(value: 1, child: Text('يناير (01)')),
-                            const DropdownMenuItem(value: 2, child: Text('فبراير (02)')),
-                            const DropdownMenuItem(value: 3, child: Text('مارس (03)')),
-                            const DropdownMenuItem(value: 4, child: Text('أبريل (04)')),
-                            const DropdownMenuItem(value: 5, child: Text('مايو (05)')),
-                            const DropdownMenuItem(value: 6, child: Text('يونيو (06)')),
-                            const DropdownMenuItem(value: 7, child: Text('يوليو (07)')),
-                            const DropdownMenuItem(value: 8, child: Text('أغسطس (08)')),
-                            const DropdownMenuItem(value: 9, child: Text('سبتمبر (09)')),
-                            const DropdownMenuItem(value: 10, child: Text('أكتوبر (10)')),
-                            const DropdownMenuItem(value: 11, child: Text('نوفمبر (11)')),
-                            const DropdownMenuItem(value: 12, child: Text('ديسمبر (12)')),
-                          ]),
-onChanged: m3Legacy<int>((v) {
-                            if (v != null) {
-                              setState(() => _archiveUploadMonth = v);
-                            }
-                          }),
-),
-                    ],
+              _filterRow(
+                theme,
+                'السلسلة',
+                TashilFilterChipGroup<String>(
+                  key: const ValueKey('sellin_upload_chain_chips'),
+                  singleSelect: true,
+                  options: _chainChipOptions(registeredOnly: true),
+                  selected: {_archiveUploadChain},
+                  onChanged: (s) => setState(() => _archiveUploadChain = s.first),
+                ),
+              ),
+              if (_chainChipOptions(registeredOnly: true).isEmpty || !isExplicitChain(_archiveUploadChain))
+                Padding(
+                  padding: const EdgeInsets.only(top: TashilSpacing.xs),
+                  child: Text(
+                    _chainChipOptions(registeredOnly: true).isEmpty
+                        ? 'مفيش سلاسل متسجلة. ضيف السلسلة من صفحة الأدمن الأول.'
+                        : 'اختار السلسلة الأول عشان تقدر ترفع الملف.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
-                  Wrap(
-                    spacing: TashilSpacing.lg,
-                    runSpacing: TashilSpacing.sm,
-                    children: [
-                      TestSemantics.button(
-                        identifier: TestIds.sellinUploadButton,
-                        label: 'رفع ملف Sell-In',
-                        onPressed: _isUploading ||
-                                !isExplicitChain(_archiveUploadChain)
-                            ? null
-                            : () => _pickAndUploadSellInFile(
-                                  forceChain: _archiveUploadChain,
-                                  forceYear: _archiveUploadYear > 0
-                                      ? _archiveUploadYear
-                                      : null,
-                                  forceMonth: _archiveUploadMonth > 0
-                                      ? _archiveUploadMonth
-                                      : null,
-                                ),
-                        child: FilledButton.icon(
-                          onPressed: _isUploading || !isExplicitChain(_archiveUploadChain)
-                              ? null
-                              : () => _pickAndUploadSellInFile(
-                                    forceChain: _archiveUploadChain,
-                                    forceYear: _archiveUploadYear > 0
-                                        ? _archiveUploadYear
-                                        : null,
-                                    forceMonth: _archiveUploadMonth > 0
-                                        ? _archiveUploadMonth
-                                        : null,
-                                  ),
-                          icon: _isUploading && _replacingFileId == null
-                              ? const SizedBox(
-                                  width: 18.0,
-                                  height: 18.0,
-                                  child: CircularProgressIndicator(strokeWidth: 2.0),
-                                )
-                              : const Icon(Icons.upload_file_rounded, size: 20.0),
-                          label: const Text('رفع ملف Sell-In'),
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _isLoadingArchive ? null : () => _loadSellInArchive(forceRefresh: true),
-                        icon: const Icon(Icons.refresh_rounded, size: 18.0),
-                        label: const Text('تحديث'),
-                      ),
-                    ],
+                ),
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'السنة (اختياري)',
+                TashilFilterChipGroup<int>(
+                  key: const ValueKey('sellin_upload_year_chips'),
+                  singleSelect: true,
+                  options: [
+                    const TashilChipOption(0, 'من الملف تلقائيًا'),
+                    for (final y in AvailableYears.current.including(_archiveUploadYear))
+                      TashilChipOption(y, '$y'),
+                  ],
+                  selected: {_archiveUploadYear},
+                  onChanged: (s) => setState(() => _archiveUploadYear = s.first),
+                ),
+              ),
+              TashilGap.lg,
+              _filterRow(
+                theme,
+                'الشهر (اختياري)',
+                TashilFilterChipGroup<int>(
+                  key: const ValueKey('sellin_upload_month_chips'),
+                  singleSelect: true,
+                  options: [
+                    const TashilChipOption(0, 'من الملف تلقائيًا'),
+                    for (var m = 1; m <= 12; m++) TashilChipOption(m, _monthNamesAr[m - 1]),
+                  ],
+                  selected: {_archiveUploadMonth},
+                  onChanged: (s) => setState(() => _archiveUploadMonth = s.first),
+                ),
+              ),
+              TashilGap.lg,
+              TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    label: 'رفع ملف Sell-In',
+                    icon: Icons.upload_file_rounded,
+                    kind: TashilButtonKind.filled,
+                    semanticsIdentifier: TestIds.sellinUploadButton,
+                    isLoading: _isUploading && _replacingFileId == null,
+                    onPressed: _isUploading || !isExplicitChain(_archiveUploadChain)
+                        ? null
+                        : () => _pickAndUploadSellInFile(
+                              forceChain: _archiveUploadChain,
+                              forceYear: _archiveUploadYear > 0 ? _archiveUploadYear : null,
+                              forceMonth: _archiveUploadMonth > 0 ? _archiveUploadMonth : null,
+                            ),
+                  ),
+                  TashilButtonItem(
+                    label: 'تحديث',
+                    icon: Icons.refresh_rounded,
+                    kind: TashilButtonKind.outlined,
+                    onPressed: _isLoadingArchive ? null : () => _loadSellInArchive(forceRefresh: true),
                   ),
                 ],
               ),
@@ -3615,55 +3426,34 @@ onChanged: m3Legacy<int>((v) {
           child: Container(
             key: const ValueKey('sellin_uploaded_files_section'),
             decoration: BoxDecoration(
-              color: M3TableSurface.color(colorScheme),
+              color: colorScheme.surfaceContainerLow,
               borderRadius: M3Shape.radiusLg,
               border: Border.all(
-                color: colorScheme.outlineVariant.withOpacity(0.5),
+                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
               ),
             ),
             child: _isLoadingArchive
                 ? const Padding(
-                    padding: EdgeInsets.all(48.0),
-                    child: Center(child: CircularProgressIndicator()),
+                    padding: EdgeInsets.all(TashilSpacing.xl),
+                    child: TashilLoadingState(),
                   )
                 : _archiveLoadFailed && _archivedSellInFiles.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.all(TashilSpacing.xl),
-                        child: M3ErrorState(
+                        child: TashilErrorState(
                           key: const ValueKey('sell_in_archive_load_error'),
-                          title: 'تعذّر تحميل الملفات المرفوعة',
-                          message: 'الخادم مشغول أو الاتصال انقطع. حاول مرة أخرى بعد لحظات.',
+                          title: 'تعذر تحميل الملفات المرفوعة',
+                          message: 'السيرفر مشغول أو النت قطع. جرّب تاني بعد شوية.',
                           onRetry: () => _loadSellInArchive(forceRefresh: true),
                         ),
                       )
                 : _archivedSellInFiles.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(48.0),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.folder_off_rounded,
-                                size: 48.0,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(height: TashilSpacing.md),
-                              Text(
-                                'لا توجد ملفات مرفوعة بعد.',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 6.0),
-                              Text(
-                                'ارفع أول ملف لتبدأ.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                    ? const Padding(
+                        padding: EdgeInsets.all(TashilSpacing.xl),
+                        child: TashilEmptyState(
+                          title: 'مفيش ملفات مرفوعة لسه',
+                          message: 'ارفع أول ملف عشان تبدأ.',
+                          icon: Icons.folder_off_rounded,
                         ),
                       )
                     : TableScrollContainer(
@@ -3682,7 +3472,7 @@ onChanged: m3Legacy<int>((v) {
                           dataRowMinHeight: _archiveRowHeight,
                           dataRowMaxHeight: _archiveRowHeight,
                           headingRowColor: WidgetStatePropertyAll(
-                            colorScheme.surfaceContainerHigh.withOpacity(0.5),
+                            colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
                           ),
                           columns: [
                             const DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الملف')),
@@ -3732,7 +3522,7 @@ onChanged: m3Legacy<int>((v) {
                                             ),
                                             Text(
                                               _formatFileSize(file.fileSizeBytes),
-                                              style: Theme.of(context).textTheme.bodyMedium!.merge(TextStyle(                                             fontSize: M3FontSize.bodySmall,                                             color: colorScheme.onSurfaceVariant,                                           )),
+                                              style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
                                             ),
                                           ],
                                         ),
@@ -3741,13 +3531,9 @@ onChanged: m3Legacy<int>((v) {
                                   ),
                                 ),
                                 DataCell(
-                                  M3ChipSurface(
+                                  TashilStatusTag(
                                     key: const ValueKey('sellin_file_chain_chip'),
-                                    color: colorScheme.surfaceContainerHigh,
-                                    child: Text(
-                                      file.retailChain.toUpperCase(),
-                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: colorScheme.onSurfaceVariant),
-                                    ),
+                                    label: _chainNameAr(file.retailChain),
                                   ),
                                 ),
                                 DataCell(
@@ -3827,9 +3613,11 @@ onChanged: m3Legacy<int>((v) {
     final cs = Theme.of(context).colorScheme;
     final urgent = status.contains('urgent') || status.contains('stockout') || status.contains('negative');
     final over = status == 'overstock';
-    final bg = urgent ? cs.errorContainer : over ? cs.tertiaryContainer : cs.surfaceContainerHigh;
-    final fg = urgent ? cs.onErrorContainer : over ? cs.onTertiaryContainer : cs.onSurfaceVariant;
-    final style = Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: fg);
+    final tone = urgent
+        ? TashilStatusTone.error
+        : over
+            ? TashilStatusTone.warning
+            : TashilStatusTone.neutral;
     if (wrapWidth != null) {
       // The chip is a short label (1-2 words); the description sits under it
       // in smaller grey text (up to 3 centred lines). The full backend label
@@ -3844,20 +3632,7 @@ onChanged: m3Legacy<int>((v) {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              M3ChipSurface(
-                key: key,
-                color: bg,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs),
-                  child: Text(
-                    head,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: style,
-                  ),
-                ),
-              ),
+              TashilStatusTag(key: key, label: head, tone: tone, dense: false),
               if (detail.isNotEmpty) ...[
                 const SizedBox(height: TashilSpacing.xs),
                 Text(
@@ -3874,16 +3649,7 @@ onChanged: m3Legacy<int>((v) {
         ),
       );
     }
-    return M3ChipSurface(
-      key: key,
-      color: bg,
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      ),
-    );
+    return TashilStatusTag(key: key, label: label, tone: tone, dense: false);
   }
 
   static const double _skuHeadingHeight = 56.0;
@@ -3907,7 +3673,7 @@ onChanged: m3Legacy<int>((v) {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Material(
-              color: cs.surfaceContainerHigh.withOpacity(0.5),
+              color: cs.surfaceContainerHigh.withValues(alpha: 0.5),
               child: InkWell(
                 onTap: () => _onSortSku(0, true),
                 child: Container(
@@ -3997,7 +3763,7 @@ onChanged: m3Legacy<int>((v) {
               height: _archiveHeadingHeight,
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
-              color: colorScheme.surfaceContainerHigh.withOpacity(0.5),
+              color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
               child: Text('الإجراءات', style: theme.dataTableTheme.headingTextStyle ?? theme.textTheme.titleSmall),
             ),
             for (final file in _archivedSellInFiles)
@@ -4070,7 +3836,7 @@ onChanged: m3Legacy<int>((v) {
       'tashil_missing_cost_items_${DateTime.now().millisecondsSinceEpoch}.csv',
       csvData,
     );
-    M3Feedback.showSuccess(context, 'تم تصدير ${items.length} صنف بلا تكلفة (CSV).');
+    M3Feedback.showSuccess(context, 'تم تصدير ${items.length} صنف من غير تكلفة (CSV).');
   }
 
   /// Flagged list of Sell-Out items with no real factory cost. Their cost and
@@ -4093,7 +3859,7 @@ onChanged: m3Legacy<int>((v) {
         color: hasItems ? status.warningContainer : colorScheme.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
         border: Border.all(
-          color: hasItems ? status.warning : colorScheme.outlineVariant.withOpacity(0.5),
+          color: hasItems ? status.warning : colorScheme.outlineVariant.withValues(alpha: 0.5),
         ),
       ),
       child: Column(
@@ -4106,64 +3872,66 @@ onChanged: m3Legacy<int>((v) {
               Expanded(
                 child: Text(
                   hasItems
-                      ? 'أصناف بلا تكلفة (${items.length}) — مطلوب أسعارها من المورد'
-                      : 'كل الأصناف لها تكلفة',
+                      ? 'أصناف من غير تكلفة (${items.length}) — محتاجين أسعارها من المورد'
+                      : 'كل الأصناف ليها تكلفة',
                   style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: fg),
                 ),
               ),
               if (hasItems)
-                M3Button.tonal(
-                  label: 'تصدير القائمة (CSV)',
-                  icon: AppIcons.fileDownload,
-                  onPressed: () => _exportMissingCostItems(items),
+                TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      key: const ValueKey('sellin_missing_cost_export'),
+                      label: 'تصدير CSV',
+                      icon: AppIcons.fileDownload,
+                      kind: TashilButtonKind.tonal,
+                      onPressed: () => _exportMissingCostItems(items),
+                    ),
+                  ],
                 ),
             ],
           ),
           const SizedBox(height: 6.0),
           Text(
             hasItems
-                ? 'التكلفة والهامش غير متاحين لهذه الأصناف ومستبعدان من الإجماليات. مبيعاتها ${CurrencyFormatter.formatCompactEGP(totalValue)} (${CurrencyFormatter.formatNumber(totalUnits)} وحدة).'
-                : 'التكلفة من ملف Sell-Out أو قائمة الأصناف فقط، بلا تقدير.',
+                ? 'التكلفة والهامش مش متاحين للأصناف دي ومش داخلين في الإجماليات. مبيعاتها ${CurrencyFormatter.formatCompactEGP(totalValue)} (${CurrencyFormatter.formatNumber(totalUnits)} وحدة).'
+                : 'التكلفة بتيجي من ملف Sell-Out أو قائمة الأصناف بس، من غير تقدير.',
             style: theme.textTheme.bodySmall?.copyWith(color: fg),
           ),
           if (hasItems) ...[
             const SizedBox(height: 10.0),
-            TableScrollContainer(
-              child: DataTable(
-                headingRowHeight: 40.0,
-                dataRowMinHeight: 40.0,
-                dataRowMaxHeight: 56.0,
-                columns: const [
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الصنف')),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الكود / الباركود')),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('السلاسل')),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الوحدات'), numeric: true),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('المبيعات'), numeric: true),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('التكلفة / الربح')),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('السبب')),
-                ],
-                rows: items
-                    .take(50)
-                    .map((i) => DataRow(cells: [
-                          DataCell(Text(i.skuName)),
-                          DataCell(Text(
-                            [i.itemCode, i.barcode].where((e) => e.isNotEmpty).join(' • '),
-                            textDirection: TextDirection.ltr,
-                          )),
-                          DataCell(Text(i.chains.join('، '))),
-                          DataCell(Text(CurrencyFormatter.formatNumber(i.unitsSold))),
-                          DataCell(Text(CurrencyFormatter.formatEGP(i.salesValueEgp))),
-                          const DataCell(Text('—')),
-                          DataCell(Text(i.reasonAr)),
-                        ]))
-                    .toList(),
-              ),
+            TashilDataTable(
+              key: const ValueKey('sellin_missing_cost_table'),
+              density: TashilTableDensity.compact,
+              columns: [
+                TashilTableCells.column('الصنف'),
+                TashilTableCells.column('الكود / الباركود'),
+                TashilTableCells.column('السلاسل'),
+                TashilTableCells.column('الوحدات', numeric: true),
+                TashilTableCells.column('المبيعات', numeric: true),
+                TashilTableCells.column('التكلفة / الربح'),
+                TashilTableCells.column('السبب'),
+              ],
+              rows: items
+                  .take(50)
+                  .map((i) => DataRow(cells: [
+                        TashilTableCells.text(i.skuName),
+                        TashilTableCells.text(
+                          ltrIsolate([i.itemCode, i.barcode].where((e) => e.isNotEmpty).join(' • ')),
+                        ),
+                        TashilTableCells.text(i.chains.join('، ')),
+                        TashilTableCells.number(CurrencyFormatter.formatNumber(i.unitsSold)),
+                        TashilTableCells.number(CurrencyFormatter.formatEGP(i.salesValueEgp)),
+                        TashilTableCells.text('—'),
+                        TashilTableCells.text(i.reasonAr),
+                      ]))
+                  .toList(),
             ),
             if (items.length > 50)
               Padding(
                 padding: const EdgeInsets.only(top: 6.0),
                 child: Text(
-                  'أعلى 50 صنفًا بالمبيعات • القائمة الكاملة في ملف التصدير',
+                  'أعلى 50 صنف في المبيعات • القائمة كاملة في ملف التصدير',
                   style: theme.textTheme.bodySmall?.copyWith(color: fg),
                 ),
               ),
@@ -4203,7 +3971,7 @@ onChanged: m3Legacy<int>((v) {
     String? titleTooltip,
     String? subtitleTooltip,
   }) {
-    return M3SummaryKpiCard(
+    return _SellInKpiCard(
       key: ValueKey('kpi_card_$titleEn'),
       valueKey: ValueKey('kpi_value_$titleEn'),
       subtitleKey: ValueKey('kpi_subtitle_$titleEn'),
@@ -4215,9 +3983,107 @@ onChanged: m3Legacy<int>((v) {
       color: color,
       titleTooltip: titleTooltip,
       subtitleTooltip: subtitleTooltip,
-      titleMaxLines: 1,
-      subtitleMaxLines: 1,
       isLoading: _isLoading,
+    );
+  }
+}
+
+/// Summary KPI on [TashilCard]: tinted icon + title, headline value, detail line.
+class _SellInKpiCard extends StatelessWidget {
+  const _SellInKpiCard({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.isLoading,
+    this.valueKey,
+    this.subtitleKey,
+    this.loadingKey,
+    this.titleTooltip,
+    this.subtitleTooltip,
+  });
+
+  final String title;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final bool isLoading;
+  final Key? valueKey;
+  final Key? subtitleKey;
+  final Key? loadingKey;
+  final String? titleTooltip;
+  final String? subtitleTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget withTip(String? tip, Widget child) =>
+        tip == null ? child : Tooltip(message: tip, child: child);
+    final titleText = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(color: scheme.onSurface),
+    );
+    return TashilCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: TashilRadius.mediumBorder,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(TashilSpacing.sm),
+                  child: Icon(icon, color: color, size: 20.0),
+                ),
+              ),
+              TashilGap.hSm,
+              Expanded(child: withTip(titleTooltip, titleText)),
+            ],
+          ),
+          TashilGap.md,
+          if (isLoading) ...[
+            TashilSkeleton(key: loadingKey, width: 120.0, height: 28.0),
+            TashilGap.xs,
+            const TashilSkeleton(width: 180.0, height: 12.0),
+          ] else ...[
+            Tooltip(
+              message: value,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  value,
+                  key: valueKey,
+                  maxLines: 1,
+                  style: TashilType.emphasized(
+                      theme.textTheme, TashilTextRole.headlineSmall),
+                ),
+              ),
+            ),
+            TashilGap.xs,
+            withTip(
+              subtitleTooltip,
+              Text(
+                subtitle,
+                key: subtitleKey,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
