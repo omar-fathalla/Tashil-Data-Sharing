@@ -83,6 +83,15 @@ var goldenCases = []golden{
 	{"parts plus count ambiguous", comp("بريل سائل اطباق 600 جم 2ق + بريل 465 جم"), 1.065, UnitKg, 1, KindMultipack, ConfReview, false, 0},
 	{"arabic-indic digits", comp("فيبا ٣ كجم ليمون"), 3, UnitKg, 1, KindSingle, ConfHigh, true, 0},
 	{"عبوتين", comp("ديتول 500 مل عبوتين"), 1, UnitL, 2, KindMultipack, ConfMed, true, 0},
+
+	// Verification fixes (October 2026 serving view).
+	{"ثنائى is a 2-pack", comp("ديتول مطهر عام 950 مل ثنائى"), 1.9, UnitL, 2, KindMultipack, ConfMed, true, 0},
+	{"ثنائي after size", own("ديتول مطهر عام ثنائي 950 مل"), 1.9, UnitL, 2, KindMultipack, ConfMed, true, 0},
+	{"ثلاثي is a 3-pack", comp("ديتول مطهر عام 950 مل ثلاثي"), 2.85, UnitL, 3, KindMultipack, ConfMed, true, 0},
+	{"ثنائي not doubled by explicit count", comp("ديتول 500 مل ثنائي 2ق"), 1, UnitL, 2, KindMultipack, ConfMed, true, 0},
+	{"pump+refill without size stays unread", own("ديفا هند سوب (1 مضخة +1 غيار)"), 0, "", 1, KindSingle, ConfNone, false, 0},
+	{"pump+refill with size in the name", own("ديفا هند سوب 500 مل (1 مضخة +1 غيار)"), 0.5, UnitL, 1, KindSingle, ConfHigh, true, 0},
+	{"pump+refill before the size", own("ديفا هند سوب (1 مضخه + 1 غيار) 400 مل"), 0.4, UnitL, 1, KindSingle, ConfHigh, true, 0},
 }
 
 func TestParseGolden(t *testing.T) {

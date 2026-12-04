@@ -2,6 +2,7 @@ package unitindex
 
 import (
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -12,7 +13,8 @@ const (
 	BandMax           = 2.0  // competitor pack ≤ 2× the Adeco pack
 	EqualBand         = 1.5  // index within 100 ± 1.5 reads «مساوي»
 	LowCoverageN      = 3    // fewer peers than this is low coverage / branch fallback
-	OutlierFactor     = 4.0  // peers outside [median/4, median×4] leave the reference
+	OutlierFactor     = 6.0  // isolated peers outside [wmedian/6, wmedian×6] leave the reference
+	tierFactor        = 2.0  // a peer with a neighbour within ×/÷2 belongs to a price tier, not an outlier
 	MismatchTolerance = 0.05 // price×qty vs revenue gap that drops a row
 	priceCheckLow     = 0.55
 	priceCheckHigh    = 1.6
@@ -231,13 +233,39 @@ func confRank(c Confidence) int {
 	}
 }
 
+var reOfferMarker = regexp.MustCompile(`عرض|شرنك|ثنائي|ثلاثي|عبوتين|[&+*]|(?:^|[^a-z])x\s*\d|\d\s*x(?:\s|$)|\(\s*\d+\s*عبو[هة]?\s*\)`)
+
+// hasPackMarker reports an offer, shrink or multipack marker in a name; when
+// one is present the name's total size is authoritative.
+func hasPackMarker(name string) bool {
+	return reOfferMarker.MatchString(Normalize(name))
+}
+
+// bestParse reads the pack size from sku_name. The retailer's raw name is only
+// a fallback: when sku_name carries no size at all, or an unreliable one and no
+// offer/shrink/multipack marker explains it, the raw name may supply a usable
+// size. A marked sku_name always wins, because the raw name often describes a
+// single unit of the offer («فيبا 3 كجم 1 روائح عاديه + 1 روائح خاصه»).
 func bestParse(it *Item) PackSize {
 	best := Parse(ParseInput{Name: it.Name, IsOwn: it.IsOwn, IsOffer: it.IsOffer})
-	if it.RawName != "" && Normalize(it.RawName) != Normalize(it.Name) {
-		alt := Parse(ParseInput{Name: it.RawName, IsOwn: it.IsOwn, IsOffer: it.IsOffer})
-		if confRank(alt.Confidence) > confRank(best.Confidence) {
-			best = alt
+	if it.RawName == "" || Normalize(it.RawName) == Normalize(it.Name) {
+		return best
+	}
+	if best.Qty > 0 && (best.Confidence.Usable() || hasPackMarker(it.Name)) {
+		return best
+	}
+	alt := Parse(ParseInput{Name: it.RawName, IsOwn: it.IsOwn, IsOffer: it.IsOffer})
+	if alt.Qty <= 0 && alt.BareNumber <= 0 {
+		return best
+	}
+	if best.Qty <= 0 {
+		if alt.Qty > 0 {
+			return alt
 		}
+		return best
+	}
+	if confRank(alt.Confidence) > confRank(best.Confidence) {
+		return alt
 	}
 	return best
 }
@@ -494,4 +522,31 @@ func (ds *Dataset) LatestCompleteMonth(chain, current string) string {
 		return months[i]
 	}
 	return ""
+}
+
+// weightedMedian is the smallest value whose cumulative weight reaches half of
+// the total weight; it falls back to the plain median without positive weights.
+func weightedMedian(vals, weights []float64) float64 {
+	type vw struct{ v, w float64 }
+	list := make([]vw, 0, len(vals))
+	total := 0.0
+	for i, v := range vals {
+		w := weights[i]
+		if w > 0 {
+			list = append(list, vw{v, w})
+			total += w
+		}
+	}
+	if total <= 0 {
+		return median(vals)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].v < list[j].v })
+	acc := 0.0
+	for _, x := range list {
+		acc += x.w
+		if acc >= total/2-1e-12 {
+			return x.v
+		}
+	}
+	return list[len(list)-1].v
 }

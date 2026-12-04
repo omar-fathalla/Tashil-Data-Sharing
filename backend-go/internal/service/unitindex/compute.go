@@ -181,6 +181,19 @@ type QualityItem struct {
 	Override   *Override  `json:"override,omitempty"`
 }
 
+// OutlierItem is a competitor SKU dropped from reference prices because its
+// unit price was extreme and isolated (see markOutliers).
+type OutlierItem struct {
+	Barcode   string  `json:"barcode"`
+	Name      string  `json:"name"`
+	Category  string  `json:"category"`
+	Unit      Unit    `json:"unit"`
+	UnitPrice float64 `json:"unit_price"`
+	RefMedian float64 `json:"ref_median"`
+	Revenue   float64 `json:"revenue"`
+	Rows      int     `json:"rows"`
+}
+
 // BranchCoverage reports how much competitor data a branch has.
 type BranchCoverage struct {
 	StoreID         string  `json:"store_id"`
@@ -198,6 +211,8 @@ type Quality struct {
 	CompetitorCounts map[string]int   `json:"competitor_counts"`
 	OwnCounts        map[string]int   `json:"own_counts"`
 	Exclusions       ExclusionStats   `json:"exclusions"`
+	OutlierSKUs      int              `json:"outlier_skus"`
+	Outliers         []OutlierItem    `json:"outliers"`
 	Branches         []BranchCoverage `json:"branches"`
 	Overrides        int              `json:"overrides"`
 }
@@ -321,6 +336,7 @@ type evaluator struct {
 	compByCat map[string][]string
 	leaders   map[string]string
 	packs     map[string]PackSize
+	outliers  map[string]*OutlierItem
 }
 
 func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluator {
@@ -329,7 +345,8 @@ func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluat
 		set[m] = true
 	}
 	e := &evaluator{ds: ds, q: q, opts: opts, sa: ds.aggregate(q, set),
-		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{}}
+		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{},
+		outliers: map[string]*OutlierItem{}}
 	brandRev := map[string]map[string]float64{}
 	for bc, a := range e.sa.chain {
 		it := ds.Items[bc]
@@ -416,18 +433,7 @@ func (e *evaluator) peers(own *Item, op PackSize, src map[string]*agg, includeOu
 	for _, bc := range e.compByCat[own.Category] {
 		consider(bc, false)
 	}
-	var prices []float64
-	for _, p := range out {
-		if !p.Excluded && (!p.OutOfBand || p.Pinned) {
-			prices = append(prices, p.UnitPrice)
-		}
-	}
-	med := median(prices)
-	for i := range out {
-		if med > 0 && (out[i].UnitPrice < med/OutlierFactor || out[i].UnitPrice > med*OutlierFactor) {
-			out[i].Outlier = true
-		}
-	}
+	markOutliers(out)
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].UnitPrice != out[j].UnitPrice {
 			return out[i].UnitPrice < out[j].UnitPrice
@@ -435,6 +441,44 @@ func (e *evaluator) peers(own *Item, op PackSize, src map[string]*agg, includeOu
 		return out[i].Barcode < out[j].Barcode
 	})
 	return out
+}
+
+// markOutliers flags only extreme, isolated unit prices: beyond ×/÷OutlierFactor
+// of the revenue-weighted median and with no neighbour within ×/÷2. Two price
+// tiers in one category (cheap cleaners vs Dettol) are both kept, because a
+// tier's members support each other.
+func markOutliers(ps []Peer) {
+	var prices, weights []float64
+	for _, p := range ps {
+		if !p.Excluded && (!p.OutOfBand || p.Pinned) {
+			prices = append(prices, p.UnitPrice)
+			weights = append(weights, p.Revenue)
+		}
+	}
+	med := weightedMedian(prices, weights)
+	if med <= 0 {
+		return
+	}
+	for i := range ps {
+		if ps[i].Excluded || (ps[i].OutOfBand && !ps[i].Pinned) {
+			continue
+		}
+		up := ps[i].UnitPrice
+		if up >= med/OutlierFactor && up <= med*OutlierFactor {
+			continue
+		}
+		isolated := true
+		for j, o := range ps {
+			if j == i || o.Excluded || (o.OutOfBand && !o.Pinned) {
+				continue
+			}
+			if o.UnitPrice >= up/tierFactor && o.UnitPrice <= up*tierFactor {
+				isolated = false
+				break
+			}
+		}
+		ps[i].Outlier = isolated
+	}
 }
 
 func counted(p Peer) bool { return !p.Outlier && !p.Excluded && (!p.OutOfBand || p.Pinned) }
@@ -479,6 +523,25 @@ func refsOf(ps []Peer) refs {
 		r.leader = lrev / lvol
 	}
 	return r
+}
+
+func (e *evaluator) noteOutliers(ps []Peer, refMedian float64) {
+	for _, p := range ps {
+		if !p.Outlier {
+			continue
+		}
+		o := e.outliers[p.Barcode]
+		if o == nil {
+			it := e.ds.Items[p.Barcode]
+			o = &OutlierItem{Barcode: p.Barcode, Unit: e.packOf(it).Unit, UnitPrice: round2(p.UnitPrice),
+				RefMedian: round2(refMedian), Revenue: round2(p.Revenue)}
+			if it != nil {
+				o.Name, o.Category = firstNonEmpty(it.Name, it.RawName), it.Category
+			}
+			e.outliers[p.Barcode] = o
+		}
+		o.Rows++
+	}
 }
 
 func (e *evaluator) ownScope() map[string]*agg {
@@ -543,6 +606,7 @@ func (e *evaluator) evalSKU(it *Item, a *agg, withPeers bool) SKURow {
 		ps = e.peers(it, p, e.sa.chain, false)
 	}
 	r := refsOf(ps)
+	e.noteOutliers(ps, r.med)
 	row.NPeers = r.n
 	row.LowCoverage = r.n < LowCoverageN
 	if withPeers {
@@ -828,7 +892,7 @@ func (e *evaluator) offers(rows []SKURow) []OfferRow {
 }
 
 func (e *evaluator) quality(rows []SKURow) Quality {
-	q := Quality{OwnIssues: []QualityItem{}, CompetitorIssues: []QualityItem{}, CompetitorCounts: map[string]int{},
+	q := Quality{Outliers: []OutlierItem{}, OwnIssues: []QualityItem{}, CompetitorIssues: []QualityItem{}, CompetitorCounts: map[string]int{},
 		OwnCounts: map[string]int{}, Exclusions: e.ds.Exclusions, Branches: []BranchCoverage{}, Overrides: len(e.opts.Overrides)}
 	issue := func(it *Item, rev float64) QualityItem {
 		p := e.packOf(it)
@@ -869,6 +933,19 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 			}
 			return list[i].Barcode < list[j].Barcode
 		})
+	}
+	for _, o := range e.outliers {
+		q.Outliers = append(q.Outliers, *o)
+	}
+	sort.Slice(q.Outliers, func(i, j int) bool {
+		if q.Outliers[i].Revenue != q.Outliers[j].Revenue {
+			return q.Outliers[i].Revenue > q.Outliers[j].Revenue
+		}
+		return q.Outliers[i].Barcode < q.Outliers[j].Barcode
+	})
+	q.OutlierSKUs = len(q.Outliers)
+	if len(q.Outliers) > 50 {
+		q.Outliers = q.Outliers[:50]
 	}
 	byRev(q.OwnIssues)
 	byRev(q.CompetitorIssues)
