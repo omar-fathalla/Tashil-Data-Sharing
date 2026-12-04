@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../layout.dart';
 import '../motion.dart';
@@ -65,11 +66,16 @@ class _SheetBody extends StatelessWidget {
 /// Side sheet: a panel that slides in from the end edge (the left in Arabic)
 /// from `medium` width up, for detail or filter panels that keep the page
 /// visible. On compact widths it falls back to a bottom sheet.
+///
+/// The panel closes only from its close button, the scrim or Escape. A browser
+/// history step (back button or a trackpad swipe) would otherwise pop it while
+/// the reader is still working, so it is ignored unless [dismissOnBrowserBack].
 Future<T?> showTashilSideSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   required String title,
   double width = TashilSizes.paneFixedExpanded,
+  bool dismissOnBrowserBack = false,
 }) {
   if (TashilLayout.breakpointOf(context) == TashilBreakpoint.compact) {
     return showTashilBottomSheet<T>(
@@ -83,7 +89,7 @@ Future<T?> showTashilSideSheet<T>({
   final direction = Directionality.maybeOf(context) ?? TextDirection.rtl;
   return showGeneralDialog<T>(
     context: context,
-    barrierDismissible: true,
+    barrierDismissible: false,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: scheme.scrim.withValues(alpha: 0.32),
     transitionDuration: TashilEasing.emphasizedDecelerate.duration,
@@ -109,7 +115,7 @@ Future<T?> showTashilSideSheet<T>({
     },
     pageBuilder: (ctx, _, __) {
       final theme = Theme.of(ctx);
-      return Align(
+      final panel = Align(
         alignment: AlignmentDirectional.centerEnd,
         child: Semantics(
           explicitChildNodes: true,
@@ -160,6 +166,30 @@ Future<T?> showTashilSideSheet<T>({
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      );
+      return PopScope(
+        canPop: dismissOnBrowserBack,
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                Navigator.of(ctx).pop(),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('tashil_side_sheet_scrim'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(ctx).pop(),
+                  ),
+                ),
+                panel,
+              ],
             ),
           ),
         ),

@@ -207,7 +207,7 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
         Text('المنافسين', style: theme.textTheme.titleSmall),
         TashilGap.xs,
         Text(
-          'بحجم من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو. «ثبّت» بيدخّل المنافس حتى لو حجمه برّه النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي.',
+          'بحجم من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو. «ثبّت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي.',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         TashilGap.md,
@@ -284,7 +284,7 @@ class _PeerCard extends StatelessWidget {
       if (p.counted) const TashilStatusTag(label: 'في المقارنة', tone: TashilStatusTone.success, dense: true),
       if (p.pinned) const TashilStatusTag(label: 'مثبّت', tone: TashilStatusTone.info, dense: true),
       if (p.excluded) const TashilStatusTag(label: 'مستبعد', tone: TashilStatusTone.error, dense: true),
-      if (p.outOfBand && !p.pinned) const TashilStatusTag(label: 'حجمه برّه النطاق', dense: true),
+      if (p.outOfBand && !p.pinned) const TashilStatusTag(label: 'الحجم خارج النطاق', dense: true),
       if (p.outlier && !p.excluded) const TashilStatusTag(label: 'سعر شاذ', tone: TashilStatusTone.warning, dense: true),
       if (p.leader) const TashilStatusTag(label: 'المنافس الأول', tone: TashilStatusTone.info, dense: true),
     ];

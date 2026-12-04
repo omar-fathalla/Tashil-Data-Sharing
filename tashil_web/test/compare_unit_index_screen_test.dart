@@ -5,11 +5,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/core/network/backend_http.dart';
 import 'package:tashil_web/core/testing/test_semantics.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
@@ -196,7 +198,7 @@ void main() {
     expect(repo.skuCalls, ['111']);
     expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget);
     expect(find.text('بريل جل 4 كجم'), findsOneWidget);
-    expect(find.text('حجمه برّه النطاق'), findsOneWidget);
+    expect(find.text('الحجم خارج النطاق'), findsOneWidget);
     expect(find.text('المنافس الأول (بريل)'), findsOneWidget);
     expect(find.text('سبتمبر 2026'), findsOneWidget);
 
@@ -345,5 +347,59 @@ void main() {
     await _pump(tester, size: const Size(420, 5000));
     expect(find.byType(TashilDataTable), findsNWidgets(2));
     expect(tester.takeException(), isNull);
+  });
+
+  group('SKU sheet lifetime', () {
+    const sheet = ValueKey('compare_sku_sheet_111');
+
+    Future<FakeUnitIndexRepository> open(WidgetTester tester) async {
+      final repo = await _pump(tester);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(sheet), findsOneWidget);
+      return repo;
+    }
+
+    testWidgets('stays open across a data refresh, a rebuild and idle time', (tester) async {
+      final repo = await open(tester);
+      final callsBefore = repo.calls.length;
+
+      BackendHttp.dataRevision.value++;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(repo.calls.length, greaterThan(callsBefore), reason: 'the page refreshed silently behind the sheet');
+      expect(find.byKey(sheet), findsOneWidget);
+
+      await tester.pumpWidget(_app(_owner(), repo));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(sheet), findsOneWidget, reason: 'a rebuild of the page must not pop the sheet');
+
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.byKey(sheet), findsOneWidget);
+    });
+
+    testWidgets('ignores a browser history step (back button or trackpad swipe)', (tester) async {
+      await open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(sheet), findsOneWidget);
+    });
+
+    testWidgets('closes from the close button, the scrim and Escape', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('إغلاق'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(sheet), findsNothing);
+
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(sheet), findsOneWidget);
+      await tester.tapAt(const Offset(2300, 300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(sheet), findsNothing);
+
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(sheet), findsNothing);
+    });
   });
 }
