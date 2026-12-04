@@ -13,24 +13,25 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/design/typography.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/excel_export_service.dart';
-import '../../../../core/widgets/m3_table_text.dart';
 import '../../data/unit_index_repository.dart';
 import '../../domain/compare_panel_logic.dart';
 import '../../domain/unit_index_models.dart';
 import '../screens/competitor_comparison_screen.dart';
+import 'compare_grid_table.dart';
 
 /// Brand groups shown before «عرض الكل».
 const int compareTopBrands = 5;
 
-/// Fixed widths of the competitor table columns, so it fits a 1030dp page.
-const double _wName = 170;
-const double _wSize = 80;
-const double _wUnits = 60;
-const double _wPrice = 96;
-const double _wGap = 96;
-const double _wMom = 70;
-const double _wStatus = 104;
-const double _wActions = 164;
+/// Competitor table grid (Figma 52:2473): the name column flexes (never under 184dp), the
+/// figure and status columns are 128dp each and the actions column is the 48dp ⋮ button.
+const double _wNameMin = 160;
+const double _wColumn = 128;
+const double _wColumnMin = 104;
+const double _wActions = 48;
+
+/// Size-band ladder: the band column is 256dp, the five figure columns share the rest equally.
+const double _wLadderBand = 256;
+const double _wLadderFigureMin = 96;
 
 /// The inline SKU detail panel under a row of the comparison table: head-to-head against
 /// the leading and the cheapest brand, coverage, the summary, the price chart, every
@@ -505,8 +506,9 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     );
   }
 
-  Widget _tile(ThemeData theme, String label, String value, {String? key}) => SizedBox(
+  Widget _tile(ThemeData theme, String label, String value, {String? key}) => ConstrainedBox(
         key: key == null ? null : ValueKey(key),
+        constraints: const BoxConstraints(minHeight: 64),
         child: TashilCard.filled(
           padding: TashilInsets.allMd,
           child: Column(
@@ -516,9 +518,8 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
               Text(label, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               TashilGap.xs,
               Text(value,
-                  style: TashilType.tabular(TashilType.emphasized(theme.textTheme, TashilTextRole.bodyMedium)),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
+                  style: TashilType.tabular(TashilType.emphasized(theme.textTheme, TashilTextRole.bodyMedium))
+                      .copyWith(color: theme.colorScheme.onSurface)),
             ],
           ),
         ),
@@ -547,13 +548,30 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     ];
     return LayoutBuilder(
       builder: (context, box) {
+        // Two rows of five on desktop (Figma 52:2584), then 3 per row, then 2. Every tile
+        // takes the height of the tallest tile in its row.
         final perRow = box.maxWidth >= 900 ? 5 : (box.maxWidth >= 600 ? 3 : 2);
-        final w = (box.maxWidth - (perRow - 1) * TashilSpacing.md) / perRow;
-        return Wrap(
+        final rows = <Widget>[];
+        for (var i = 0; i < tiles.length; i += perRow) {
+          final slice = tiles.sublist(i, (i + perRow).clamp(0, tiles.length));
+          rows.add(IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = 0; j < perRow; j++) ...[
+                  if (j > 0) TashilGap.hMd,
+                  Expanded(child: j < slice.length ? slice[j] : const SizedBox.shrink()),
+                ],
+              ],
+            ),
+          ));
+        }
+        return Column(
           key: const ValueKey('compare_summary_tiles'),
-          spacing: TashilSpacing.md,
-          runSpacing: TashilSpacing.md,
-          children: [for (final t in tiles) SizedBox(width: w, child: t)],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[if (i > 0) TashilGap.md, rows[i]],
+          ],
         );
       },
     );
@@ -680,15 +698,6 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     );
   }
 
-  DataCell _cell(double w, Widget child, {VoidCallback? onTap}) =>
-      DataCell(SizedBox(width: w, child: Center(child: child)), onTap: onTap);
-
-  Widget _num(BuildContext context, String v) => Text(v,
-      maxLines: 1,
-      softWrap: false,
-      textAlign: TextAlign.center,
-      style: TashilType.tabular(DefaultTextStyle.of(context).style));
-
   Widget _competitors(BuildContext context, ThemeData theme, UnitIndexDetail d) {
     final s = d.sku;
     final groups = compareGroupByBrand(d.candidates, d.competitors, search: _search.text);
@@ -701,10 +710,14 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
         Text('المنافسين (${d.candidates.length} منتج)', style: theme.textTheme.titleSmall),
         TashilGap.xs,
         Text(
-          'دي كل منتجات المنافسين المباعة في نفس التصنيف والفترة، مقسّمة بالماركة: المنافس الأول ثم الأرخص ثم الأكبر مبيعًا. '
-          'اللي حجمه من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو بيدخل المقارنة. '
-          '«ثبّت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي. '
-          'أي تغيير بيتسجّل ويسري على كل اللي بيستخدموا الصفحة.',
+          [
+            'دي كل منتجات المنافسين المباعة في نفس التصنيف والفترة، مقسّمة بالماركة: المنافس الأول ثم الأرخص ثم الأكبر مبيعًا.',
+            'اللي حجمه من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو بيدخل المقارنة.',
+            if (widget.canEdit) ...[
+              'من قائمة ⋮ على كل منتج: «تثبيت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعاد» بيطلّعه من المقارنة في السلسلة دي، و«إضافة للرسم» بيضيفه لرسم المقارنة.',
+              'أي تغيير بيتسجّل ويسري على كل اللي بيستخدموا الصفحة.',
+            ],
+          ].join(' '),
           key: const ValueKey('compare_peer_help'),
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -741,23 +754,28 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
               message: 'جرّب اسم تاني أو ماركة تانية',
             )
           else
-            TashilDataTable(
+            CompareGridTable(
               key: const ValueKey('compare_peer_table'),
-              density: TashilTableDensity.compact,
-              columnSpacing: TashilSpacing.sm,
-              horizontalMargin: TashilSpacing.md,
-              rowMaxHeight: 168,
               semanticsLabel: 'جدول المنافسين بالماركة',
               columns: [
-                TashilTableCells.column('الاسم'),
-                TashilTableCells.column('الحجم'),
-                TashilTableCells.column('المباع', tooltip: 'الكمية المباعة'),
-                TashilTableCells.column('سعر الوحدة', tooltip: 'ج.م لكل كجم أو لتر'),
-                TashilTableCells.column('أدكو مقابله',
+                const CompareGridColumn('الاسم', minWidth: _wNameMin),
+                const CompareGridColumn('الحجم', width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd),
+                const CompareGridColumn('المباع',
+                    width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd, tooltip: 'الكمية المباعة'),
+                const CompareGridColumn('سعر الوحدة',
+                    width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd, tooltip: 'ج.م لكل كجم أو لتر'),
+                CompareGridColumn('أدكو مقابله',
+                    width: _wColumn, minWidth: _wColumnMin,
+                    align: AlignmentDirectional.center,
                     tooltip: 'موقع أدكو مقارنةً بالمنافس ده، بنفس نطاق ±${compareQtyText(widget.rules.equalBand)}%'),
-                TashilTableCells.column('شهريًا', tooltip: 'تغيير سعر المنافس عن الشهر اللي قبله'),
-                TashilTableCells.column('الحالة'),
-                if (widget.canEdit) TashilTableCells.column('إجراء'),
+                const CompareGridColumn('شهريًا',
+                    width: _wColumn, minWidth: _wColumnMin,
+                    align: AlignmentDirectional.centerEnd,
+                    tooltip: 'تغيير سعر المنافس عن الشهر اللي قبله'),
+                const CompareGridColumn('الحالة', width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.center),
+                if (widget.canEdit)
+                  const CompareGridColumn('إجراء',
+                      width: _wActions, align: AlignmentDirectional.center, cellPadding: 0),
               ],
               rows: [
                 for (final g in visible) ...[
@@ -795,7 +813,27 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     );
   }
 
-  DataRow _brandRow(BuildContext context, ThemeData theme, CompareBrandGroup g, UnitIndexSku s, bool searching) {
+  /// Table text on the row's own axis: [TextAlign.end] for figures, centred for chips.
+  Widget _text(ThemeData theme, String value,
+      {TextAlign align = TextAlign.end, bool emphasized = false, bool figure = false, int maxLines = 1}) {
+    var style = (emphasized
+            ? TashilType.emphasized(theme.textTheme, TashilTextRole.bodyMedium)
+            : theme.textTheme.bodyMedium)
+        ?.copyWith(color: theme.colorScheme.onSurface);
+    if (figure && style != null) style = TashilType.tabular(style);
+    return Text(value, maxLines: maxLines, overflow: TextOverflow.ellipsis, textAlign: align, style: style);
+  }
+
+  Widget _note(ThemeData theme, String value, {Key? key, TextAlign align = TextAlign.end, int maxLines = 1}) => Text(
+        value,
+        key: key,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: align,
+        style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      );
+
+  CompareGridRow _brandRow(BuildContext context, ThemeData theme, CompareBrandGroup g, UnitIndexSku s, bool searching) {
     final open = searching || _openBrands.contains(g.brand);
     void toggle() => setState(() {
           if (!_openBrands.remove(g.brand)) _openBrands.add(g.brand);
@@ -804,189 +842,203 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
       if (g.leader) const TashilStatusTag(label: 'المنافس الأول', tone: TashilStatusTone.info),
       if (g.cheapest) const TashilStatusTag(label: 'الأرخص', tone: TashilStatusTone.success),
     ];
-    return DataRow(
-      color: WidgetStatePropertyAll(theme.colorScheme.surfaceContainerHighest),
+    return CompareGridRow(
+      rowKey: ValueKey('compare_brand_row_${g.brand}'),
+      color: theme.colorScheme.surfaceContainerHighest,
+      onTap: toggle,
       cells: [
-        _cell(
-          _wName,
-          Semantics(
-            identifier: TestIds.compareBrand(g.brand),
-            button: true,
-            child: KeyedSubtree(
-              key: ValueKey('compare_brand_${g.brand}'),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(open ? Icons.expand_more_rounded : Icons.chevron_left_rounded, size: 20),
-                      TashilGap.hXs,
-                      Flexible(
-                        child: Text(g.brand,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TashilType.emphasized(theme.textTheme, TashilTextRole.bodyMedium)),
-                      ),
-                    ],
-                  ),
-                  if (tags.isNotEmpty) ...[
-                    const SizedBox(height: TashilSpacing.xs),
-                    Wrap(
-                        spacing: TashilSpacing.xs,
-                        runSpacing: TashilSpacing.xs,
-                        alignment: WrapAlignment.center,
-                        children: tags),
+        Semantics(
+          identifier: TestIds.compareBrand(g.brand),
+          button: true,
+          child: KeyedSubtree(
+            key: ValueKey('compare_brand_${g.brand}'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(open ? Icons.expand_more_rounded : Icons.chevron_left_rounded, size: 20),
+                    TashilGap.hXs,
+                    Flexible(child: _text(theme, g.brand, align: TextAlign.start, emphasized: true)),
                   ],
+                ),
+                if (tags.isNotEmpty) ...[
+                  const SizedBox(height: TashilSpacing.xs),
+                  Wrap(spacing: TashilSpacing.xs, runSpacing: TashilSpacing.xs, children: tags),
                 ],
-              ),
+              ],
             ),
           ),
-          onTap: toggle,
         ),
-        _cell(
-          _wSize,
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('${g.skuCount} منتج', maxLines: 1, softWrap: false),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _text(theme, '${g.skuCount} منتج'),
             if (g.cheapestPack != null)
-              Text('أرخص عبوة ${comparePriceText(g.cheapestPack!)}',
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          ]),
+              _note(theme, 'أرخص عبوة ${comparePriceText(g.cheapestPack!)}', maxLines: 2),
+          ],
         ),
-        _cell(_wUnits, _num(context, compareQtyText(g.units))),
-        _cell(_wPrice, _num(context, compareUnitPriceText(g.weightedPrice, s.unit))),
-        _cell(_wGap, _gapChip(s.unitPrice, g.weightedPrice)),
-        _cell(_wMom, const Text(compareNoValue)),
-        _cell(_wStatus,
-            Text('${g.countedCount} في المقارنة', maxLines: 1, softWrap: false, style: theme.textTheme.labelMedium)),
-        if (widget.canEdit) _cell(_wActions, const SizedBox.shrink()),
+        _text(theme, compareQtyText(g.units), figure: true),
+        _text(theme, compareUnitPriceText(g.weightedPrice, s.unit), figure: true),
+        _gapChip(s.unitPrice, g.weightedPrice),
+        _text(theme, compareNoValue),
+        Text('${g.countedCount} في المقارنة',
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurface)),
+        if (widget.canEdit) const SizedBox.shrink(),
       ],
     );
   }
 
-  DataRow _peerRow(BuildContext context, ThemeData theme, UnitIndexDetail d, UnitIndexPeer p) {
+  CompareGridRow _peerRow(BuildContext context, ThemeData theme, UnitIndexDetail d, UnitIndexPeer p) {
     final s = d.sku;
     final info = d.competitors[p.barcode];
     final name = (info?.name ?? '').isEmpty ? p.barcode : info!.name;
     final promos = compareInferPromos(info?.name ?? '');
     final mom = compareMonthOverMonth(d.competitorTrend[p.barcode], _monthKey);
-    final busy = _busyBarcode == p.barcode;
     final inChart = _chartLines.contains(p.barcode);
-    final chartFull = !inChart && _chartLines.length >= compareMaxChartLines;
     final tags = <Widget>[
       if (p.leader) const TashilStatusTag(label: 'المنافس الأول', tone: TashilStatusTone.info),
       for (final w in promos) TashilStatusTag(label: w, dense: true),
     ];
     final status = <Widget>[
-      if (p.counted) const TashilStatusTag(label: 'في المقارنة', tone: TashilStatusTone.success),
       if (p.pinned) const TashilStatusTag(label: 'مثبّت', tone: TashilStatusTone.info),
+      if (p.counted) const TashilStatusTag(label: 'في المقارنة', tone: TashilStatusTone.success),
       if (p.excluded) const TashilStatusTag(label: 'مستبعد', tone: TashilStatusTone.error),
       if (p.outOfBand && !p.pinned) const TashilStatusTag(label: 'الحجم خارج النطاق'),
       if (p.outlier && !p.excluded) const TashilStatusTag(label: 'سعر شاذ', tone: TashilStatusTone.warning),
+      if (inChart) TashilStatusTag(key: ValueKey('compare_peer_in_chart_${p.barcode}'), label: 'في الرسم'),
     ];
-    return DataRow(
+    return CompareGridRow(
+      rowKey: ValueKey('compare_peer_row_${p.barcode}'),
       cells: [
-        _cell(
-          _wName,
-          KeyedSubtree(
-            key: ValueKey('compare_peer_${p.barcode}'),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: TashilSpacing.lg),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                M3TableText(name, maxLines: 2),
-                if (tags.isNotEmpty) ...[
-                  const SizedBox(height: TashilSpacing.xs),
-                  Wrap(
-                      spacing: TashilSpacing.xs,
-                      runSpacing: TashilSpacing.xs,
-                      alignment: WrapAlignment.center,
-                      children: tags),
-                ],
-                if (promos.isNotEmpty)
-                  Text('مستنتج من الاسم',
-                      key: ValueKey('compare_peer_promo_${p.barcode}'),
-                      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              ]),
+        KeyedSubtree(
+          key: ValueKey('compare_peer_${p.barcode}'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _text(theme, name, align: TextAlign.start, maxLines: 2),
+              if (tags.isNotEmpty) ...[
+                const SizedBox(height: TashilSpacing.xs),
+                Wrap(spacing: TashilSpacing.xs, runSpacing: TashilSpacing.xs, children: tags),
+              ],
+              if (promos.isNotEmpty)
+                _note(theme, 'مستنتج من الاسم',
+                    key: ValueKey('compare_peer_promo_${p.barcode}'), align: TextAlign.start),
+            ],
+          ),
+        ),
+        _text(theme, (info?.size ?? '').isEmpty ? compareNoValue : info!.size, maxLines: 2),
+        _text(theme, compareQtyText(p.units), figure: true),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _text(theme, compareUnitPriceText(p.unitPrice, s.unit), figure: true),
+            _note(theme, 'عبوة ${comparePriceText(p.packPrice)}'),
+          ],
+        ),
+        _gapChip(s.unitPrice, p.unitPrice),
+        _text(theme, mom == null ? compareNoValue : '${compareDeltaText(mom)}%', figure: true),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (var i = 0; i < status.length; i++) ...[if (i > 0) TashilGap.xs, status[i]],
+          ],
+        ),
+        if (widget.canEdit) _peerActions(theme, p, inChart: inChart),
+      ],
+    );
+  }
+
+  /// The ⋮ button of a competitor row: chart, pin and exclude live in its menu. While a
+  /// pin / exclude is being saved it shows a small spinner in the same 48dp cell.
+  Widget _peerActions(ThemeData theme, UnitIndexPeer p, {required bool inChart}) {
+    final scheme = theme.colorScheme;
+    if (_busyBarcode == p.barcode) {
+      return SizedBox.square(
+        key: ValueKey('compare_peer_busy_${p.barcode}'),
+        dimension: TashilSizes.minTouch,
+        child: Center(
+          child: Semantics(
+            label: 'جاري الحفظ',
+            excludeSemantics: true,
+            child: const SizedBox.square(
+              key: ValueKey('compare_peer_busy_spinner'),
+              dimension: 20,
+              child: FittedBox(child: SizedBox.square(dimension: 40, child: TashilLoadingState())),
             ),
           ),
         ),
-        _cell(_wSize, M3TableText((info?.size ?? '').isEmpty ? compareNoValue : info!.size, maxLines: 2)),
-        _cell(_wUnits, _num(context, compareQtyText(p.units))),
-        _cell(
-          _wPrice,
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            _num(context, compareUnitPriceText(p.unitPrice, s.unit)),
-            Text('عبوة ${comparePriceText(p.packPrice)}',
-                maxLines: 1,
-                softWrap: false,
-                style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          ]),
+      );
+    }
+    final chartFull = !inChart && _chartLines.length >= compareMaxChartLines;
+    final danger = ButtonStyle(
+      foregroundColor: WidgetStatePropertyAll(scheme.error),
+      iconColor: WidgetStatePropertyAll(scheme.error),
+    );
+    Widget label(String text, {String? note}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(text),
+            if (note != null)
+              Text(note, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ],
+        );
+    MenuItemButton item(
+      String action,
+      IconData icon,
+      String text, {
+      required VoidCallback? onPressed,
+      String? note,
+      bool selected = false,
+      ButtonStyle? style,
+    }) =>
+        MenuItemButton(
+          key: ValueKey('compare_peer_${action}_${p.barcode}'),
+          style: style,
+          leadingIcon: Icon(icon),
+          trailingIcon: selected ? const Icon(Icons.check_rounded) : null,
+          onPressed: onPressed,
+          child: Semantics(identifier: TestIds.comparePeerAction(action, p.barcode), child: label(text, note: note)),
+        );
+    return MenuAnchor(
+      menuChildren: [
+        item(
+          'chart',
+          Icons.show_chart_rounded,
+          inChart ? 'إزالة من الرسم' : 'إضافة للرسم',
+          selected: inChart,
+          note: chartFull ? 'الحد الأقصى $compareMaxChartLines منافسين في الرسم' : null,
+          onPressed: chartFull ? null : () => _toggleLine(p.barcode),
         ),
-        _cell(_wGap, _gapChip(s.unitPrice, p.unitPrice)),
-        _cell(_wMom, _num(context, mom == null ? compareNoValue : '${compareDeltaText(mom)}%')),
-        _cell(
-          _wStatus,
-          Wrap(
-              spacing: TashilSpacing.xs,
-              runSpacing: TashilSpacing.xs,
-              alignment: WrapAlignment.center,
-              children: status),
-        ),
-        if (widget.canEdit)
-          _cell(
-            _wActions,
-            TashilButtonGroup(items: [
-              TashilButtonItem(
-                key: ValueKey('compare_peer_chart_${p.barcode}'),
-                semanticsIdentifier: TestIds.comparePeerAction('chart', p.barcode),
-                label: 'رسم',
-                tooltip: chartFull
-                    ? 'الحد الأقصى $compareMaxChartLines منافسين في الرسم'
-                    : 'إضافة أو إزالة المنافس من رسم الأسعار',
-                kind: TashilButtonKind.text,
-                selected: inChart,
-                onPressed: chartFull ? null : () => _toggleLine(p.barcode),
-              ),
-              if (p.pinned)
-                TashilButtonItem(
-                  key: ValueKey('compare_peer_unpin_${p.barcode}'),
-                  semanticsIdentifier: TestIds.comparePeerAction('unpin', p.barcode),
-                  label: 'إلغاء التثبيت',
-                  kind: TashilButtonKind.text,
-                  isLoading: busy,
-                  onPressed: busy ? null : () => _choose(p, null),
-                )
-              else if (!p.excluded)
-                TashilButtonItem(
-                  key: ValueKey('compare_peer_pin_${p.barcode}'),
-                  semanticsIdentifier: TestIds.comparePeerAction('pin', p.barcode),
-                  label: 'ثبّت',
-                  kind: TashilButtonKind.text,
-                  isLoading: busy,
-                  onPressed: busy ? null : () => _choose(p, 'pin'),
-                ),
-              if (p.excluded)
-                TashilButtonItem(
-                  key: ValueKey('compare_peer_unexclude_${p.barcode}'),
-                  semanticsIdentifier: TestIds.comparePeerAction('unexclude', p.barcode),
-                  label: 'إلغاء الاستبعاد',
-                  kind: TashilButtonKind.text,
-                  isLoading: busy,
-                  onPressed: busy ? null : () => _choose(p, null),
-                )
-              else
-                TashilButtonItem(
-                  key: ValueKey('compare_peer_exclude_${p.barcode}'),
-                  semanticsIdentifier: TestIds.comparePeerAction('exclude', p.barcode),
-                  label: 'استبعد',
-                  kind: TashilButtonKind.text,
-                  onPressed: busy ? null : () => _choose(p, 'exclude'),
-                ),
-            ]),
-          ),
+        if (p.pinned)
+          item('unpin', Icons.push_pin_rounded, 'إلغاء التثبيت', onPressed: () => _choose(p, null))
+        else if (!p.excluded)
+          item('pin', Icons.push_pin_rounded, 'تثبيت', onPressed: () => _choose(p, 'pin')),
+        if (p.excluded)
+          item('unexclude', Icons.block_rounded, 'إلغاء الاستبعاد', style: danger, onPressed: () => _choose(p, null))
+        else
+          item('exclude', Icons.block_rounded, 'استبعاد', style: danger, onPressed: () => _choose(p, 'exclude')),
       ],
+      builder: (context, controller, _) => Semantics(
+        identifier: TestIds.comparePeerAction('menu', p.barcode),
+        child: IconButton(
+          key: ValueKey('compare_peer_menu_${p.barcode}'),
+          tooltip: 'إجراءات المنافس',
+          style: IconButton.styleFrom(fixedSize: const Size.square(TashilSizes.minTouch)),
+          icon: const Icon(Icons.more_vert_rounded),
+          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+        ),
+      ),
     );
   }
 
@@ -994,39 +1046,40 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     final s = d.sku;
     final bands = compareLadder(peers: d.candidates, info: d.competitors, ownQty: s.qty, ownUnitPrice: s.unitPrice);
     final theme = Theme.of(context);
-    return TashilDataTable(
+    Widget cell(String v, {TextAlign align = TextAlign.end}) => Text(v,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        textAlign: align,
+        style: TashilType.tabular(theme.textTheme.bodyMedium!.copyWith(color: theme.colorScheme.onSurface)));
+    return CompareGridTable(
       key: const ValueKey('compare_ladder_table'),
       title: 'سلّم الأسعار بالحجم',
       subtitle:
           'شرايح حجم العبوة (${compareUnitLabel(s.unit)}) وسعر الكيلو / اللتر في كل شريحة. الصف المظلّل فيه عبوة أدكو، والعروض والشرنك معدودة لكل شريحة',
       semanticsLabel: 'سلّم الأسعار بالحجم',
-      density: TashilTableDensity.compact,
-      columnSpacing: TashilSpacing.md,
-      horizontalMargin: TashilSpacing.md,
       emptyState: const TashilEmptyState(
         icon: Icons.stacked_bar_chart_rounded,
         title: 'مفيش شرايح',
         message: 'مفيش منافسين بحجم مقروء',
       ),
       columns: [
-        TashilTableCells.column('شريحة الحجم'),
-        TashilTableCells.column('المنافسين', numeric: true),
-        TashilTableCells.column('الأرخص', numeric: true),
-        TashilTableCells.column('المتوسط المرجّح', numeric: true),
-        TashilTableCells.column('عروض', numeric: true),
-        TashilTableCells.column('أدكو', numeric: true),
+        const CompareGridColumn('شريحة الحجم', width: _wLadderBand),
+        for (final label in ['المنافسين', 'الأرخص', 'المتوسط المرجّح', 'عروض', 'أدكو'])
+          CompareGridColumn(label, minWidth: _wLadderFigureMin, align: AlignmentDirectional.centerEnd),
       ],
       rows: [
         for (final b in bands)
-          DataRow(
-            color: b.own == null ? null : WidgetStatePropertyAll(theme.colorScheme.secondaryContainer),
+          CompareGridRow(
+            minHeight: CompareGridTable.ladderRowMinHeight,
+            color: b.own == null ? null : theme.colorScheme.secondaryContainer,
             cells: [
-              TashilTableCells.text(b.own == null ? b.label : '${b.label} · شريحة أدكو'),
-              TashilTableCells.number('${b.competitors}'),
-              TashilTableCells.number(compareUnitPriceText(b.cheapest, s.unit)),
-              TashilTableCells.number(compareUnitPriceText(b.weighted, s.unit)),
-              TashilTableCells.number(b.offers == 0 ? compareNoValue : '${b.offers}'),
-              TashilTableCells.number(b.own == null ? compareNoValue : compareUnitPriceText(b.own, s.unit)),
+              cell(b.own == null ? b.label : '${b.label} · شريحة أدكو', align: TextAlign.start),
+              cell('${b.competitors}'),
+              cell(compareUnitPriceText(b.cheapest, s.unit)),
+              cell(compareUnitPriceText(b.weighted, s.unit)),
+              cell(b.offers == 0 ? compareNoValue : '${b.offers}'),
+              cell(b.own == null ? compareNoValue : compareUnitPriceText(b.own, s.unit)),
             ],
           ),
       ],

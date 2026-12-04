@@ -24,6 +24,7 @@ import '../../sell_out_analytics/presentation/screens/sell_out_explorer_screen.d
 import '../../sell_in_returns/presentation/screens/sell_in_returns_screen.dart';
 import '../../auth/presentation/widgets/user_profile_dialog.dart';
 import '../../competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
+import '../../competitor_comparison/data/unit_index_repository.dart';
 import '../../pricing_compliance/presentation/screens/pricing_compliance_screen.dart';
 import '../../store_benchmark/presentation/screens/store_matrix_screen.dart';
 import '../../cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart';
@@ -47,6 +48,10 @@ class AppShell extends StatefulWidget {
   /// and non-web). A real URL such as `/adeco/upload` still wins.
   final int? initialPageIndex;
 
+  /// Replaces the competitor comparison data source (widget tests and screenshots).
+  @visibleForTesting
+  final UnitIndexRepository? compareRepository;
+
   const AppShell({
     super.key,
     required this.apiClient,
@@ -55,6 +60,7 @@ class AppShell extends StatefulWidget {
     this.onNavigateToAdmin,
     this.onLogout,
     this.initialPageIndex,
+    this.compareRepository,
   });
 
   @override
@@ -370,6 +376,7 @@ class _AppShellState extends State<AppShell> {
       CompetitorComparisonScreen(
         key: ValueKey('compare_$stateKey'),
         apiClient: widget.apiClient,
+        repository: widget.compareRepository,
       ),
       TradeMarketingRoiScreen(
         key: ValueKey('trade_roi_$stateKey'),
