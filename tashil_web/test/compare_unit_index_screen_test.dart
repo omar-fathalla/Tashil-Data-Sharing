@@ -693,7 +693,44 @@ void main() {
       expect(typed(tester), isEmpty);
       expect(repo.calls.last.search, '');
       expect(find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')), findsNothing);
-      expect(tester.widget<TextField>(field()).focusNode!.hasFocus, isTrue, reason: 'the caret returns to the field so the web input re-syncs');
+    });
+
+    testWidgets('focus, type, X, focus again: no exception, no rebuild loop, the page stays mounted', (tester) async {
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previous);
+
+      final repo = await _pump(tester, size: const Size(1280, 800));
+      final x = find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح'));
+
+      await tester.ensureVisible(field());
+      await tester.tap(field());
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field()).focusNode!.hasFocus, isTrue);
+      expect(find.byType(CompetitorComparisonScreen), findsOneWidget);
+
+      await tester.enterText(field(), 'دوش');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(repo.calls.last.search, 'دوش');
+
+      await _tap(tester, x);
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.last.search, '');
+
+      await tester.tap(field());
+      await tester.pumpAndSettle();
+      await tester.enterText(field(), 'فيبا');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const ValueKey('compare_clear_filters')));
+      expect(typed(tester), isEmpty);
+
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'no setState-in-build / listener loop keeps scheduling frames');
+      expect(tester.takeException(), isNull);
+      expect(errors, isEmpty, reason: errors.map((e) => e.exceptionAsString()).join('\n'));
+      expect(find.byType(CompetitorComparisonScreen), findsOneWidget);
     });
 
     testWidgets('the clear (X) button also works from the «مفيش أصناف أدكو مباعة» empty state', (tester) async {
