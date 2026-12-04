@@ -38,8 +38,10 @@ class ApiEndpoints {
   static String get recordsExport => '$baseUrl/api/v1/analytics/records/export';
   static String get sellInRecords => '$baseUrl/api/v1/analytics/sell-in-records';
   static String get sellInMonthly => '$baseUrl/api/v1/analytics/sell-in-monthly';
-  /// Server-side barcode × month price aggregate for Compare (no raw record paging).
-  static String get competitiveMonthly => '$baseUrl/api/v1/analytics/competitive-monthly';
+  /// Compare: Adeco price per kg / L against equivalent-size competitors (unit-price index).
+  static String get competitiveUnitIndex => '$baseUrl/api/v1/analytics/competitive-unit-index';
+  static String competitiveUnitIndexSku(String barcode) =>
+      '$baseUrl/api/v1/analytics/competitive-unit-index/sku/${Uri.encodeComponent(barcode)}';
   static String get sellInReturns => '$baseUrl/api/v1/analytics/sell-in-returns';
   static String get targets => '$baseUrl/api/v1/analytics/targets';
   static String get targetsUpload => '$baseUrl/api/v1/analytics/targets/upload';
@@ -118,22 +120,20 @@ class ApiEndpoints {
   static String get tradeMarketingExpensesUpload => '$baseUrl/api/v1/trade-marketing/expenses/upload';
   static String get tradeMarketingRoi => '$baseUrl/api/v1/trade-marketing/roi';
 
-  // Competitor Comparison: custom competitor SKUs persisted in Firestore
-  static String get customCompetitorSkus => '$baseUrl/api/v1/competitors/custom-skus';
-  static String customCompetitorSku(String id) =>
-      '$baseUrl/api/v1/competitors/custom-skus/${Uri.encodeComponent(id)}';
-
-  // Owner-approved own→competitor barcode mappings (no auto-match; empty until owner saves)
+  // Owner pins («ثبّت») and exclusions («استبعد») of competitor SKUs per Adeco SKU and chain
   static String get competitorMappings => '$baseUrl/api/v1/competitors/mappings';
   static String competitorMapping(String id) =>
       '$baseUrl/api/v1/competitors/mappings/${Uri.encodeComponent(id)}';
+
+  // Pack sizes set by hand for barcodes whose name has no readable size
+  static String get skuPackOverrides => '$baseUrl/api/v1/competitors/pack-overrides';
+  static String skuPackOverride(String id) =>
+      '$baseUrl/api/v1/competitors/pack-overrides/${Uri.encodeComponent(id)}';
 
   // AI competitor suggestions quarantine (pending never feeds Compare KPIs)
   static String get competitorSuggestions => '$baseUrl/api/v1/competitors/suggestions';
   static String get competitorSuggestionsRun =>
       '$baseUrl/api/v1/competitors/suggestions/run';
-  static String get competitorSuggestionsSku =>
-      '$baseUrl/api/v1/competitors/suggestions/sku';
   static String get competitorSuggestionsApprove =>
       '$baseUrl/api/v1/competitors/suggestions/approve';
   static String get competitorSuggestionsReject =>

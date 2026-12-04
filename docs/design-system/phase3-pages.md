@@ -173,16 +173,36 @@
 - Go: `cpfr_dashboard_test.go` (التواريخ، الفترة، فلتر السلسلة، التوزيع، حد أمر الشراء، المناطق، التصريف، التوقع، QA Test، الصلاحيات، الكاش)، `cpfr_chain_match_test.go` (الكروت بتختلف لكل سلسلة، المطابقة لكل سلسلة × شهر، `chain_breakdown`، الملخص = مجموع الشهور، `sections`، الـ snapshot)، `cpfr_dashboard_bench_test.go`، و`cpfr_handler_test.go` (400، `latest`، `po_limit`، الأدوار، `chain` من الطلب للكروت، `sections`).
 - Flutter: `cpfr_screen_test` فيه كمان: الـ chip بيوصل للـ URL عن طريق `ApiCpfrRepository` و`ApiClient` الحقيقيين، الـ debounce وشريط التحميل، الرد القديم بيتجاهل، تحميل كل قسم لوحده، تنبيهات وجدول السلاسل، «مسح الفلاتر» بيصفّر كل حاجة، البحث اللاتيني والهندي وزر المسح، تصدير المبدّل التاني، و2025 من غير Sell-Out «—».
 
-## Trade Marketing و Compare
+## Trade Marketing
 
-- مسافات وأوزان بالـ codemod: `trade_marketing_roi_screen.dart`، و`competitor_comparison_screen.dart` وwidgets الاقتراحات (`competitor_suggestions_review`, `competitor_ai_picks_row`).
-- حوار حذف منتج منافس في Compare بقى `showTashilConfirmDialog` (danger).
-- التغيير المرئي: الأوزان أخف شوية؛ حوار الحذف بقى بشكل `TashilDialog` وزر التأكيد tonal-error بدل زر primary بأيقونة.
-- `FilterChip` تبديل المسار الزمني (`compare_timeline_toggle`) فضل زي ما هو: ده filter chip حقيقي (toggle مستقل).
+- مسافات وأوزان بالـ codemod: `trade_marketing_roi_screen.dart`.
 
 ### مؤجل
 - حوارات Trade Marketing الأربعة (مصروف جديد، رفع Excel/CSV، محاكي ROI، وحوار الحملة): فيها نماذج ومحتوى مخصص، محتاجة `TashilDialog` يدعم `titleWidget` ومحتوى نموذج.
-- حوار اقتراحات المنافسين (`showDialog` بمحتوى كبير).
+
+## Compare (مقارنة المنافسين)
+
+الصفحة (`/<tenant>/compare`) اتبنت من الأول بمكونات الـ playground بس، بنفس طريقة Returns وCPFR. المقارنة بقت بسعر الكيلو/اللتر بدل سعر العبوة، والـ 14 صنف المكتوبين في الكود (`rawDefs`) ومحاكي السعر وصف اقتراحات الذكاء الاصطناعي في الجدول اتشالوا.
+
+- **الهيدر**: «مقارنة المنافسين» + وصف. `TashilButtonGroup`: تحديث، تصدير CSV، مسح الفلاتر.
+- **الفلاتر** في `TashilCard`: السلسلة chips (مقفولة لمدير حساب السلسلة)، الفرع (بحث + chips، `fat_rehab_city` = مدينة الرحاب)، ولما يتختار فرع `TashilConnectedButtonGroup` «مع سعر السلسلة» / «الفرع فقط». السنة pill، والشهر chips + «كل الشهور». التصنيف chips (التصنيفات زي ما هي، مفيش دمج). بحث الصنف `TashilSearchField` بـ debounce بيتبعت للباك إند. أول تحميل مابيبعتش أي فلتر: الباك إند بيختار السلسلة اللي فيها أكبر مبيعات أدكو وآخر شهر مكتمل.
+- **التنبيهات** (`TashilBanner`): النطاق (السلسلة · الفرع · الشهر «آخر شهر مكتمل»)، الأسعار «شامل الضريبة»، نطاق الحجم 0.5×–2×، والكيلو = اللتر في السوائل والجل بس. ولو فيه أصناف في الفرع اتقارنت بـ «سعر السلسلة» (منافسين الفرع أقل من 3) تنبيه بزر «الفرع فقط».
+- **الكروت الخمسة**: مؤشر السعر (المتوسط المرجّح بالحجم، والفرق عن الشهر اللي قبله بالنقط، والوسيط)، التغطية (أصناف متقارنة من المباعة + نسبة المبيعات)، أرخص / مساوي / أغلى (±1.5)، المؤشر مقابل المنافس الأول في كل تصنيف، وحصة أدكو من الحجم «من مبيعات <السلسلة> للتصنيف».
+- **الأقسام** (`TashilConnectedButtonGroup`): «المقارنة» (جدول `TashilDataTable` لكل تصنيف فيه كل أصناف أدكو المباعة: الحجم، الكمية، سعر الوحدة لأدكو، متوسط ووسيط المنافسين، المؤشر كـ `TashilStatusTag`، وعدد المنافسين مع «سعر السلسلة» / «تغطية قليلة»؛ الصنف اللي مالوش مقارنة بيفضل ظاهر بحالته)، «العروض والشرنك» (العبوات المضاعفة والشرنك داخلين المؤشر، والعروض المجمّعة هنا بس، مع الخصم عن العبوة الفردية)، «جودة البيانات» (الصفوف المستبعدة، أحجام أدكو والمنافسين اللي مش مقروءة، فورم تعديل الحجم، الأحجام المتعدّلة، تغطية الفروع)، و«اقتراحات الذكاء الاصطناعي» (`CompetitorSuggestionsReview` زي ما هو).
+- **الـ side sheet**: الضغط على الصنف بيفتح `showTashilSideSheet` من `GET .../competitive-unit-index/sku/{barcode}`: الحسبة كلها، كل المنافسين المرشحين (في المقارنة، مثبّت، مستبعد، حجمه برّه النطاق، سعر شاذ، المنافس الأول) مع «ثبّت» / «استبعد» / إلغاء للأدوار اللي ليها كتابة، وشهر بشهر، والفروع. التثبيت والاستبعاد بيتحفظوا في `competitor_mappings` (`kind` = `pin` / `exclude`).
+- **الحالات**: رقم تسلسل لكل طلب، كاش `CacheStore` مفتاحه الدور والنطاق، `DataRefreshMixin` بيعيد التحميل بهدوء بعد أي حفظ، `TashilErrorState` برسالة الباك إند العربي، والـ skeleton في أول تحميل بس.
+- **اتشال**: `rawDefs` و`_buildRichCompetitiveGroups` والمحاكي و`competitor_ai_picks_row` و`competitor_month_options` و`chart_callout_layout` والأصناف اليدوية (`custom-skus` في الواجهة) و`getCompetitiveMonthly`.
+
+### الباك إند (`GET /api/v1/analytics/competitive-unit-index`)
+
+- `internal/service/unitindex`: قراءة الحجم من الاسم (`sizeparse.go`)، التصنيف والشكل، تجهيز البيانات (استبعاد صفوف `fat_unallocated` الصفرية، والصفوف اللي السعر × الكمية فيها بيختلف عن القيمة بأكتر من 5%، والتكرار على الباركود × الفرع × اليوم)، والحساب: سعر الوحدة = Σالقيمة ÷ Σ(الكمية × حجم العبوة)، المرجع = المتوسط المرجّح بالحجم + الوسيط، الشاذ برّه [الوسيط/4، الوسيط×4] مستبعد، المؤشر = أدكو ÷ المرجع × 100، والتجميع مرجّح بالمبيعات على الأصناف المتقارنة بس. نفس المنطق في السلسلة والفرع والشهر و«كل الشهور».
+- الفلاتر: `chain`، `store`، `year` (`latest` أو 2000–2100)، `month` (`latest` أو 0–12)، `category`، `search` (80 حرف)، `branch_only`. أي قيمة غلط = 400 برسالة عربي؛ الفرع برّه منطقة المشرف = 403.
+- التعديلات اليدوية للحجم في Firestore `sku_pack_overrides` (`GET/POST /api/v1/competitors/pack-overrides`، `DELETE .../{id}`)، والـ id ثابت لكل باركود فالحفظ upsert.
+
+### الاختبارات
+- Flutter: `compare_unit_index_screen_test` (الافتراضي من الباك إند، كل فلتر بيوصل للطلب، «سعر السلسلة» و«الفرع فقط»، الكروت، الجداول، الـ side sheet والتثبيت/الاستبعاد، العروض، جودة البيانات والفورم، الذكاء الاصطناعي، الخطأ، الرد القديم، التصدير، العربي بس، وsemantics `compare-*`)، و`compare_unit_index_models_test` (الموديلات، الباراميترات، التنسيق، CSV، الترتيب، و`ApiClient` بالـ URL والـ body).
+- `m3_conventions_test`: Compare خرجت من الـ allowlist القديمة، واتضافت قاعدة «Compare uses only design-system playground components and tokens» (ماعدا `competitor_suggestions_review.dart` اللي اتنقل زي ما هو).
+- Go: golden cases لقراءة الحجم، الحساب، الـ handler، والـ routes.
 
 ## Upload
 
@@ -217,7 +237,7 @@
 ## ملخص ما تبقى بعد Phase 3
 
 - **جداول**: Sell-Out/Sell-In (virtualized)، Product Master، Errors، Pending Customers → `TashilDataTable`.
-- **حوارات**: نماذج Upload وTrade Marketing وCompare ومساعد الحوارات (`titleWidget` + محتوى نموذج في `TashilDialog`).
+- **حوارات**: نماذج Upload وTrade Marketing ومساعد الحوارات (`titleWidget` + محتوى نموذج في `TashilDialog`).
 - **كروت** ذات السطح الخاص (`surfaceContainerLow` + `radiusLg`): قرار تصميمي على سطح الكروت قبل التحويل لـ `TashilCard`.
 - **حقول**: `TextField` في الصفحات (login وبحث) → `TashilTextField` / `TashilSearchField`.
 - تفعيل قواعد `m3_conventions_test` الجديدة وتقليص الـ allowlist.

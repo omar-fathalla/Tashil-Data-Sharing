@@ -50,6 +50,9 @@ func (c *Client) SaveCompetitorMapping(ctx context.Context, m *domain.Competitor
 	m.OwnBarcode = strings.TrimSpace(m.OwnBarcode)
 	m.CompetitorBarcode = strings.TrimSpace(m.CompetitorBarcode)
 	m.RetailerChain = strings.TrimSpace(m.RetailerChain)
+	if m.Kind != domain.CompetitorMappingExclude {
+		m.Kind = domain.CompetitorMappingPin
+	}
 	if m.OwnBarcode == "" || m.CompetitorBarcode == "" || m.RetailerChain == "" {
 		return fmt.Errorf("own_barcode, competitor_barcode, and retailer_chain are required")
 	}

@@ -34,6 +34,7 @@ func writeGateMux(t *testing.T) (http.Handler, *middleware.AuthMiddleware) {
 	dq := NewDataQualityHandler(nil, fs)
 	tm := NewTradeMarketingHandler(fs, fs)
 	comp := NewCompetitorHandler(fs, fs)
+	ui := NewUnitIndexHandler(bq, fs, fs, fs)
 	sia := NewSellInAssistHandler(sellinassist.New("", "", true))
 
 	mux := http.NewServeMux()
@@ -78,6 +79,8 @@ func writeGateMux(t *testing.T) (http.Handler, *middleware.AuthMiddleware) {
 		"DELETE /api/v1/trade-marketing/expenses/{id}":   tm.HandleDeleteExpense,
 		"POST /api/v1/competitors/custom-skus":           comp.HandleSaveCustomSku,
 		"DELETE /api/v1/competitors/custom-skus/{id}":    comp.HandleDeleteCustomSku,
+		"POST /api/v1/competitors/pack-overrides":        ui.HandleSavePackOverride,
+		"DELETE /api/v1/competitors/pack-overrides/{id}": ui.HandleDeletePackOverride,
 	} {
 		mux.HandleFunc(pattern, h)
 	}
@@ -123,6 +126,7 @@ var writeRoutes = [][2]string{
 	{"POST", "/api/v1/trade-marketing/expenses"}, {"POST", "/api/v1/trade-marketing/expenses/upload"},
 	{"PUT", "/api/v1/trade-marketing/expenses/e1"}, {"DELETE", "/api/v1/trade-marketing/expenses/e1"},
 	{"POST", "/api/v1/competitors/custom-skus"}, {"DELETE", "/api/v1/competitors/custom-skus/s1"},
+	{"POST", "/api/v1/competitors/pack-overrides"}, {"DELETE", "/api/v1/competitors/pack-overrides/p1"},
 }
 
 // A role-less user is refused on every write route, and no header can escalate it.

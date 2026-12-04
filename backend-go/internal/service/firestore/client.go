@@ -120,6 +120,9 @@ type Client struct {
 	cmapMu sync.RWMutex
 	cmaps  map[string]domain.CompetitorMapping
 
+	packOvMu sync.RWMutex
+	packOvs  map[string]domain.SkuPackOverride
+
 	csugMu sync.RWMutex
 	csugs  map[string]domain.CompetitorSuggestion
 

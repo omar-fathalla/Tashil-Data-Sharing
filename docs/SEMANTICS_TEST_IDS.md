@@ -29,6 +29,7 @@ Kebab-case tokens. Prefer a short **area prefix**, then the control role.
 | `snackbar-*` | Snackbar / toast feedback | `snackbar-error`, `snackbar-success`, `snackbar-message` |
 | `oos-chat-send` / `oos-chat-input` | OOS data chat composer (`/{tenant}/ask-data`) | `oos-chat-send` |
 | `oos-chat-save` / `oos-chat-saved-toggle` | Save an answer / open saved reports sheet (compact) | `oos-chat-save` |
+| `compare-*` | Compare page (`/{tenant}/compare`) controls, KPIs and tabs | `compare-filter-branch`, `compare-kpi-index`, `compare-sku-<barcode>` |
 
 ### File / archive token sanitization
 
@@ -73,6 +74,17 @@ Compact “More” sheet items for Sell-Out / Sell-In also carry `nav-sell-out` 
 | `snackbar-error` | Error snackbar |
 | `snackbar-success` | Success snackbar |
 | `snackbar-message` | Warning / info snackbar |
+| `compare-refresh` / `compare-export` / `compare-clear-filters` | Compare header actions |
+| `compare-filter-chain` / `compare-filter-branch` / `compare-filter-month` / `compare-filter-category` | Compare filter groups (chain chips, branch search, month chips, category chips) |
+| `compare-filter-year-<year>` | Compare year segment |
+| `compare-branch-only` | Compare «الفرع فقط» segment (shown once a branch is picked) |
+| `compare-search` | Compare SKU search field |
+| `compare-scope-banner` | Compare scope banner (chain · branch · month, «شامل الضريبة») |
+| `compare-kpi-index` / `compare-kpi-coverage` / `compare-kpi-position` / `compare-kpi-leader` / `compare-kpi-share` | Compare KPI cards |
+| `compare-tab-index` / `compare-tab-offers` / `compare-tab-quality` / `compare-tab-ai` | Compare sections |
+| `compare-sku-<barcode>` | Opens one Adeco SKU's side sheet |
+| `compare-peer-<pin\|unpin\|exclude\|unexclude>-<barcode>` | Pin / exclude a competitor in the SKU sheet |
+| `compare-override-<barcode>` / `compare-override-save` | Open / save the pack-size form |
 
 ## Interactive controls (required for Playwright)
 

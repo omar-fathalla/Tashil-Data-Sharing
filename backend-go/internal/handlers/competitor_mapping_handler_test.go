@@ -59,3 +59,28 @@ func TestCompetitorMappingsEmptyUntilOwnerSaves(t *testing.T) {
 		t.Fatalf("after delete: %v", out)
 	}
 }
+
+func TestCompetitorMappingKindPinExclude(t *testing.T) {
+	fs := firestore.NewClient("test-db", true)
+	mux := cmapMux(NewCompetitorHandler(fs, fs))
+	admin := &domain.UserClaims{UserID: "u1", TenantID: "adeco", Email: "a@adeco.com", Role: domain.RoleVendorAdmin}
+
+	body := validMapping("fathalla")
+	_, out := tmDo(t, mux, admin, "POST", "/api/v1/competitors/mappings", body)
+	if k := out["mapping"].(map[string]interface{})["kind"]; k != domain.CompetitorMappingPin {
+		t.Fatalf("default kind = %v", k)
+	}
+	body["kind"] = "exclude"
+	rec, out := tmDo(t, mux, admin, "POST", "/api/v1/competitors/mappings", body)
+	if rec.Code != http.StatusOK || out["mapping"].(map[string]interface{})["kind"] != domain.CompetitorMappingExclude {
+		t.Fatalf("switch to exclude: %d %v", rec.Code, out)
+	}
+	_, out = tmDo(t, mux, admin, "GET", "/api/v1/competitors/mappings?chain=fathalla", nil)
+	if out["count"].(float64) != 1 {
+		t.Fatalf("pin and exclude share one document: %v", out)
+	}
+	body["kind"] = "maybe"
+	if rec, _ = tmDo(t, mux, admin, "POST", "/api/v1/competitors/mappings", body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid kind: want 400, got %d", rec.Code)
+	}
+}

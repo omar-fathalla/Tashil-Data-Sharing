@@ -297,6 +297,7 @@ func main() {
 	auditHandler := handlers.NewAuditHandler(fsRepo)
 	tradeMarketingHandler := handlers.NewTradeMarketingHandler(fsRepo, fsRepo).WithSalesSource(bqRepo)
 	competitorHandler := handlers.NewCompetitorHandler(fsRepo, fsRepo)
+	unitIndexHandler := handlers.NewUnitIndexHandler(bqRepo, fsRepo, fsRepo, fsRepo)
 	competitorSuggestRanker := &competitorsuggest.GeminiRanker{
 		APIKey:     cfg.GeminiAPIKey,
 		Model:      cfg.GeminiModel,
@@ -443,6 +444,9 @@ func main() {
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-records", analyticsHandler.HandleSellInRecords)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-monthly", analyticsHandler.HandleSellInMonthly)
 	mux.HandleFunc("GET /api/v1/analytics/competitive-monthly", analyticsHandler.HandleCompetitiveMonthly)
+	// Compare page: unit-price index vs same-category, equivalent-size competitors.
+	mux.HandleFunc("GET /api/v1/analytics/competitive-unit-index", unitIndexHandler.HandleIndex)
+	mux.HandleFunc("GET /api/v1/analytics/competitive-unit-index/sku/{barcode}", unitIndexHandler.HandleSKU)
 	mux.HandleFunc("GET /api/v1/analytics/sell-in-returns", analyticsHandler.HandleSellInReturns)
 	mux.HandleFunc("GET /api/v1/analytics/targets", analyticsHandler.HandleTargets)
 	mux.HandleFunc("POST /api/v1/analytics/targets", analyticsHandler.HandleTargets)
@@ -508,6 +512,9 @@ func main() {
 	mux.HandleFunc("GET /api/v1/competitors/mappings", competitorHandler.HandleListCompetitorMappings)
 	mux.HandleFunc("POST /api/v1/competitors/mappings", competitorHandler.HandleSaveCompetitorMapping)
 	mux.HandleFunc("DELETE /api/v1/competitors/mappings/{id}", competitorHandler.HandleDeleteCompetitorMapping)
+	mux.HandleFunc("GET /api/v1/competitors/pack-overrides", unitIndexHandler.HandleListPackOverrides)
+	mux.HandleFunc("POST /api/v1/competitors/pack-overrides", unitIndexHandler.HandleSavePackOverride)
+	mux.HandleFunc("DELETE /api/v1/competitors/pack-overrides/{id}", unitIndexHandler.HandleDeletePackOverride)
 	// AI competitor suggestions quarantine — owner approval required; pending never feeds Compare KPIs.
 	mux.HandleFunc("GET /api/v1/competitors/suggestions", competitorSuggestionsHandler.HandleListSuggestions)
 	mux.HandleFunc("POST /api/v1/competitors/suggestions/run", competitorSuggestionsHandler.HandleRunSuggestions)

@@ -209,12 +209,17 @@ type competitorMappingPayload struct {
 	CompetitorBrand    string `json:"competitor_brand"`
 	CompetitorSupplier string `json:"competitor_supplier"`
 	RetailerChain      string `json:"retailer_chain"`
+	Kind               string `json:"kind"` // pin (default) | exclude
 }
 
 func (p *competitorMappingPayload) normalize() {
 	for _, s := range []*string{&p.OwnBarcode, &p.CompetitorBarcode, &p.CompetitorSkuName,
-		&p.CompetitorBrand, &p.CompetitorSupplier, &p.RetailerChain} {
+		&p.CompetitorBrand, &p.CompetitorSupplier, &p.RetailerChain, &p.Kind} {
 		*s = strings.TrimSpace(*s)
+	}
+	p.Kind = strings.ToLower(p.Kind)
+	if p.Kind == "" {
+		p.Kind = domain.CompetitorMappingPin
 	}
 }
 
@@ -228,12 +233,14 @@ func (p competitorMappingPayload) validate() error {
 	if p.RetailerChain == "" {
 		return fmt.Errorf("retailer_chain is required")
 	}
+	if p.Kind != domain.CompetitorMappingPin && p.Kind != domain.CompetitorMappingExclude {
+		return fmt.Errorf("kind must be pin or exclude")
+	}
 	return nil
 }
 
 // HandleListCompetitorMappings serves GET /api/v1/competitors/mappings?chain=&own_barcode=
-// Owner-approved pins only — never auto-matched. Empty until an owner saves one
-// (this PR does not backfill production seed mappings).
+// Owner-approved pins and exclusions only — never auto-matched.
 func (h *CompetitorHandler) HandleListCompetitorMappings(w http.ResponseWriter, r *http.Request) {
 	c, ok := tmClaims(w, r)
 	if !ok {
@@ -281,7 +288,7 @@ func (h *CompetitorHandler) HandleSaveCompetitorMapping(w http.ResponseWriter, r
 	m := &domain.CompetitorMapping{
 		TenantID: c.TenantID, OwnBarcode: p.OwnBarcode, CompetitorBarcode: p.CompetitorBarcode,
 		CompetitorSkuName: p.CompetitorSkuName, CompetitorBrand: p.CompetitorBrand,
-		CompetitorSupplier: p.CompetitorSupplier, RetailerChain: p.RetailerChain, CreatedBy: c.Email,
+		CompetitorSupplier: p.CompetitorSupplier, RetailerChain: p.RetailerChain, Kind: p.Kind, CreatedBy: c.Email,
 	}
 	id := firestore.CompetitorMappingID(m)
 	existing, err := h.repo.ListCompetitorMappings(r.Context(), c.TenantID, domain.CompetitorMappingFilter{})
@@ -301,7 +308,7 @@ func (h *CompetitorHandler) HandleSaveCompetitorMapping(w http.ResponseWriter, r
 	if isUpdate {
 		action, status = "UPDATE_COMPETITOR_MAPPING", http.StatusOK
 	}
-	h.recordAudit(r, c, action, fmt.Sprintf("%s own=%s competitor=%s chain=%s", m.ID, m.OwnBarcode, m.CompetitorBarcode, m.RetailerChain))
+	h.recordAudit(r, c, action, fmt.Sprintf("%s own=%s competitor=%s chain=%s kind=%s", m.ID, m.OwnBarcode, m.CompetitorBarcode, m.RetailerChain, m.Kind))
 	writeJSON(w, status, map[string]interface{}{"mapping": m, "updated": isUpdate})
 }
 

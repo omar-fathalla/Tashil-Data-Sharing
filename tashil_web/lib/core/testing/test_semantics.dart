@@ -62,6 +62,38 @@ class TestIds {
   static const oosChatSavedToggle = 'oos-chat-saved-toggle';
   static const oosChatSave = 'oos-chat-save';
 
+  /// Compare (`/{tenant}/compare`): Adeco unit-price index against competitors.
+  static const compareRefresh = 'compare-refresh';
+  static const compareExport = 'compare-export';
+  static const compareClearFilters = 'compare-clear-filters';
+  static const compareFilterChain = 'compare-filter-chain';
+  static const compareFilterBranch = 'compare-filter-branch';
+  static const compareBranchOnly = 'compare-branch-only';
+  static const compareFilterYear = 'compare-filter-year';
+  static const compareFilterMonth = 'compare-filter-month';
+  static const compareFilterCategory = 'compare-filter-category';
+  static const compareSearch = 'compare-search';
+  static const compareScopeBanner = 'compare-scope-banner';
+  static const compareKpiIndex = 'compare-kpi-index';
+  static const compareKpiCoverage = 'compare-kpi-coverage';
+  static const compareKpiPosition = 'compare-kpi-position';
+  static const compareKpiLeader = 'compare-kpi-leader';
+  static const compareKpiShare = 'compare-kpi-share';
+  static const compareTabIndex = 'compare-tab-index';
+  static const compareTabOffers = 'compare-tab-offers';
+  static const compareTabQuality = 'compare-tab-quality';
+  static const compareTabAi = 'compare-tab-ai';
+  static const compareOverrideSave = 'compare-override-save';
+
+  /// Opens the SKU side sheet: `compare-sku-<barcode>`.
+  static String compareSku(String barcode) => 'compare-sku-${fileToken(barcode)}';
+
+  /// Pin / exclude / clear one competitor in the SKU sheet: `compare-peer-<action>-<barcode>`.
+  static String comparePeerAction(String action, String barcode) => 'compare-peer-$action-${fileToken(barcode)}';
+
+  /// Opens the pack-size form for a barcode: `compare-override-<barcode>`.
+  static String compareOverride(String barcode) => 'compare-override-${fileToken(barcode)}';
+
   static const snackbarError = 'snackbar-error';
   static const snackbarSuccess = 'snackbar-success';
   static const snackbarMessage = 'snackbar-message';
