@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 import 'package:tashil_web/features/oos_chat/data/oos_chat_models.dart';
 import 'package:tashil_web/features/oos_chat/data/oos_chat_repository.dart';
 import 'package:tashil_web/features/oos_chat/presentation/oos_chat_workspace.dart';
@@ -43,11 +44,6 @@ Future<void> _ask(WidgetTester tester, String q) async {
   await tester.enterText(find.byKey(const ValueKey('oos_chat_input')), q);
   await tester.pump();
   await tester.tap(find.byKey(const ValueKey('oos_chat_send')));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _openMenu(WidgetTester tester, String id) async {
-  await tester.tap(find.byKey(ValueKey('oos_saved_menu_$id')));
   await tester.pumpAndSettle();
 }
 
@@ -140,7 +136,6 @@ void main() {
     testWidgets('rename validates and updates the title', (tester) async {
       final repo = FakeOosChatRepository(saved: base);
       await _pump(tester, repo);
-      await _openMenu(tester, 'b');
       await _tapMenuItem(tester, 'oos_saved_rename_b');
       expect(find.byKey(const ValueKey('oos_rename_dialog')), findsOneWidget);
 
@@ -163,7 +158,6 @@ void main() {
         (tester) async {
       final repo = FakeOosChatRepository(saved: base);
       await _pump(tester, repo);
-      await _openMenu(tester, 'a');
       await _tapMenuItem(tester, 'oos_saved_delete_a');
       expect(find.text('حذف التقرير؟'), findsOneWidget);
       expect(find.textContaining('تقرير أ'), findsWidgets);
@@ -172,7 +166,6 @@ void main() {
       expect(repo.calls.where((c) => c.startsWith('delete:')), isEmpty);
       expect(order(tester).toList(), ['c', 'b', 'a']);
 
-      await _openMenu(tester, 'a');
       await _tapMenuItem(tester, 'oos_saved_delete_a');
       await tester.tap(find.descendant(
         of: find.byType(AlertDialog),
@@ -191,7 +184,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('oos_saved_open_a')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('oos_saved_badge')), findsOneWidget);
-      await _openMenu(tester, 'a');
       await _tapMenuItem(tester, 'oos_saved_delete_a');
       await tester.tap(find.descendant(
         of: find.byType(AlertDialog),
@@ -201,21 +193,18 @@ void main() {
       expect(find.byKey(const ValueKey('oos_saved_badge')), findsNothing);
     });
 
-    testWidgets('switch mode via the menu', (tester) async {
+    testWidgets('switch mode from the tile', (tester) async {
       final repo = FakeOosChatRepository(saved: base);
       await _pump(tester, repo);
-      await _openMenu(tester, 'b');
-      expect(find.text('تحويل إلى إعادة تشغيل'), findsOneWidget);
       await _tapMenuItem(tester, 'oos_saved_mode_b');
       expect(repo.calls, contains('update:b:::rerun'));
       expect(find.text('تم تغيير طريقة الحفظ'), findsOneWidget);
     });
 
-    testWidgets('rerun from the menu refreshes the report and quota',
+    testWidgets('rerun from the tile refreshes the report and quota',
         (tester) async {
       final repo = FakeOosChatRepository(saved: base);
       await _pump(tester, repo);
-      await _openMenu(tester, 'b');
       await _tapMenuItem(tester, 'oos_saved_rerun_b');
       expect(repo.calls, contains('rerun:b'));
       expect(find.text('نتيجة محدّثة'), findsOneWidget);
@@ -244,9 +233,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('oos_save_dialog')), findsOneWidget);
-      final field =
-          tester.widget<TextField>(find.byKey(const ValueKey('oos_save_name')));
-      expect(field.controller!.text, 'العلامات الأكثر نقصًا هذا الشهر');
+      final field = tester.widget<EditableText>(find.descendant(
+          of: find.byKey(const ValueKey('oos_save_name')),
+          matching: find.byType(EditableText)));
+      expect(field.controller.text, 'العلامات الأكثر نقصًا هذا الشهر');
       await tester.tap(find.byKey(const ValueKey('oos_save_confirm')));
       await tester.pumpAndSettle();
 
@@ -267,7 +257,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
           find.byKey(const ValueKey('oos_save_name')), 'تقريري الشهري');
-      await tester.tap(find.byKey(const ValueKey('oos_save_mode_rerun')));
+      await tester
+          .tap(find.byKey(const ValueKey('tashil_segment_OosSaveMode.rerun')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('oos_save_confirm')));
       await tester.pumpAndSettle();
@@ -352,19 +343,15 @@ void main() {
       expect(find.text('العلامات الأكثر نقصًا هذا الشهر'), findsOneWidget);
     });
 
-    testWidgets('the sheet and dialogs keep the English language',
-        (tester) async {
+    testWidgets('the sheet and dialogs are Arabic only', (tester) async {
       final repo = FakeOosChatRepository(saved: base);
       await _pump(tester, repo, width: 390, height: 860);
-      await tester.tap(find.byKey(const ValueKey('oos_language_toggle')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('oos_language_toggle')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('oos_saved_toggle')));
       await tester.pumpAndSettle();
-      expect(find.text('Private to you'), findsOneWidget);
-      await _openMenu(tester, 'b');
-      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('خاصة بك فقط'), findsOneWidget);
       await _tapMenuItem(tester, 'oos_saved_delete_b');
-      expect(find.text('Delete this report?'), findsOneWidget);
+      expect(find.byType(TashilConfirmDialog), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -374,7 +361,6 @@ void main() {
       await _pump(tester, repo, width: 390, height: 860);
       await tester.tap(find.byKey(const ValueKey('oos_saved_toggle')));
       await tester.pumpAndSettle();
-      await _openMenu(tester, 'a');
       await _tapMenuItem(tester, 'oos_saved_rerun_a');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('oos_saved_panel')), findsNothing);

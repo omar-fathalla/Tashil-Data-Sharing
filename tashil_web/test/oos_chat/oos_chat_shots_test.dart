@@ -112,19 +112,6 @@ void main() {
       await saveOosShot(t, '$dir/chat-ar-$tag-report-findings.png');
     });
 
-    testWidgets('en $tag', (t) async {
-      final repo = FakeOosChatRepository();
-      await open(t, repo, w);
-      await t.tap(find.byKey(const ValueKey('oos_language_toggle')));
-      await t.pumpAndSettle();
-      await saveOosShot(t, '$dir/chat-en-$tag-empty.png');
-      await ask(t, 'Which brands are out of stock?');
-      await scrollTo(t, find.text('نسبة التوافر'));
-      await saveOosShot(t, '$dir/chat-en-$tag-report-top.png');
-      await scrollTo(t, find.text('Findings'));
-      await saveOosShot(t, '$dir/chat-en-$tag-report-findings.png');
-    });
-
     testWidgets('insufficient $tag', (t) async {
       final repo = FakeOosChatRepository()
         ..askResult = (q) => OosReport.fromJson(reportJson(
@@ -178,17 +165,6 @@ void main() {
     await t.tap(find.byKey(const ValueKey('oos_saved_open_c')));
     await t.pumpAndSettle();
     await saveOosShot(t, '$dir/saved-ar-expanded-panel.png');
-    await t.tap(find.byKey(const ValueKey('oos_saved_menu_a')));
-    await t.pumpAndSettle();
-    await saveOosShot(t, '$dir/saved-ar-expanded-menu.png');
-  });
-
-  testWidgets('saved panel expanded en', (t) async {
-    final repo = FakeOosChatRepository(saved: saved);
-    await open(t, repo, 1280);
-    await t.tap(find.byKey(const ValueKey('oos_language_toggle')));
-    await t.pumpAndSettle();
-    await saveOosShot(t, '$dir/saved-en-expanded-panel.png');
   });
 
   testWidgets('save dialog expanded ar', (t) async {
@@ -203,8 +179,6 @@ void main() {
   testWidgets('delete confirm expanded ar', (t) async {
     final repo = FakeOosChatRepository(saved: saved);
     await openOverlay(t, repo, 1280);
-    await t.tap(find.byKey(const ValueKey('oos_saved_menu_b')));
-    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('oos_saved_delete_b')));
     await t.pumpAndSettle();
     await saveOosShot(t, '$dir/saved-ar-expanded-delete-confirm.png');
@@ -217,16 +191,6 @@ void main() {
     await t.tap(find.byKey(const ValueKey('oos_saved_toggle')));
     await t.pumpAndSettle();
     await saveOosShot(t, '$dir/saved-ar-compact-sheet.png');
-  });
-
-  testWidgets('saved sheet compact en', (t) async {
-    final repo = FakeOosChatRepository(saved: saved);
-    await openOverlay(t, repo, 390);
-    await t.tap(find.byKey(const ValueKey('oos_language_toggle')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('oos_saved_toggle')));
-    await t.pumpAndSettle();
-    await saveOosShot(t, '$dir/saved-en-compact-sheet.png');
   });
 
   testWidgets('large text compact ar', (t) async {

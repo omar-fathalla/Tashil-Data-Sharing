@@ -239,24 +239,11 @@ void main() {
     expect(find.byKey(const ValueKey('oos_disabled')), findsNothing);
   });
 
-  testWidgets('the language toggle switches the chat to English and back',
-      (tester) async {
+  testWidgets('the page is Arabic only: no language toggle', (tester) async {
     final repo = FakeOosChatRepository();
     await _pump(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('oos_language_toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('Ask your data'), findsOneWidget);
-    expect(find.text('Left today: 47 of 50'), findsOneWidget);
-    expect(find.text('Ask'), findsOneWidget);
-
-    await _ask(tester, 'Which brands are out of stock?');
-    expect(find.text('Findings'), findsOneWidget);
-    expect(find.text('Sources (1)'), findsOneWidget);
-    // Server content stays as the server sent it.
-    expect(find.text('العلامات الأكثر نقصًا هذا الشهر'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('oos_language_toggle')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('oos_language_toggle')), findsNothing);
+    expect(find.text('English'), findsNothing);
     expect(find.text('اسأل بياناتك'), findsOneWidget);
   });
 

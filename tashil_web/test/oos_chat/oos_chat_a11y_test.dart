@@ -68,6 +68,9 @@ void main() {
         await tester.pumpAndSettle();
 
         if (width < 840) {
+          await tester
+              .ensureVisible(find.byKey(const ValueKey('oos_saved_toggle')));
+          await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('oos_saved_toggle')));
           await tester.pumpAndSettle();
         }
@@ -85,9 +88,9 @@ void main() {
     await _ask(tester, 'سؤال');
     for (final key in [
       'oos_chat_send',
-      'oos_language_toggle',
       'oos_saved_pin_a',
-      'oos_saved_menu_a',
+      'oos_saved_rename_a',
+      'oos_saved_delete_a',
       'oos_saved_refresh',
     ]) {
       final size = tester.getSize(find.byKey(ValueKey(key)));
