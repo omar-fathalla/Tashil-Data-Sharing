@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/typography.dart';
-import 'package:tashil_web/core/widgets/m3_section_title.dart';
 
 /// Same height as the Sell-Out explorer KPI cards.
 const double kTargetKpiCardHeight = 138.0;
@@ -49,22 +48,16 @@ class TargetKpiCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  padding: TashilInsets.allSm,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: TashilRadius.smallBorder,
-                  ),
-                  child: Icon(icon, color: color, size: 20.0),
-                ),
+                Icon(icon, color: color, size: 20.0),
                 TashilGap.hSm,
                 Expanded(
                   child: withTip(
                     titleTooltip,
-                    M3SectionTitle(
+                    Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
                     ),
                   ),
                 ),

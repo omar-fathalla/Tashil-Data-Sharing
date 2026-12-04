@@ -39,6 +39,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
@@ -3830,59 +3831,55 @@ class _SellOutKpiCard extends StatelessWidget {
       theme.textTheme,
       textValue ? TashilTextRole.titleLarge : TashilTextRole.headlineSmall,
     );
-    return TashilCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: TashilInsets.allSm,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: TashilRadius.smallBorder,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: TashilKpiCard.minHeight),
+      child: TashilCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: color, size: 20.0),
+                TashilGap.hSm,
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
-                child: Icon(icon, color: color, size: 20.0),
-              ),
-              TashilGap.hSm,
-              Expanded(
+              ],
+            ),
+            TashilGap.sm,
+            if (isLoading) ...[
+              TashilSkeleton(key: loadingKey, width: 120.0, height: 28.0),
+              TashilGap.xs,
+              const TashilSkeleton(width: 180.0, height: 12.0),
+            ] else ...[
+              Tooltip(
+                message: value,
                 child: Text(
-                  title,
-                  maxLines: 1,
+                  value,
+                  key: valueKey,
+                  maxLines: singleLineValue ? 1 : 2,
+                  softWrap: singleLineValue ? false : null,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                  style: valueStyle,
                 ),
+              ),
+              TashilGap.xs,
+              Text(
+                subtitle,
+                key: subtitleKey,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
-          ),
-          TashilGap.sm,
-          if (isLoading) ...[
-            TashilSkeleton(key: loadingKey, width: 120.0, height: 28.0),
-            TashilGap.xs,
-            const TashilSkeleton(width: 180.0, height: 12.0),
-          ] else ...[
-            Tooltip(
-              message: value,
-              child: Text(
-                value,
-                key: valueKey,
-                maxLines: singleLineValue ? 1 : 2,
-                softWrap: singleLineValue ? false : null,
-                overflow: TextOverflow.ellipsis,
-                style: valueStyle,
-              ),
-            ),
-            TashilGap.xs,
-            Text(
-              subtitle,
-              key: subtitleKey,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
