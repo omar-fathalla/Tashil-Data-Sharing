@@ -1,4 +1,8 @@
 import 'package:tashil_web/core/widgets/m3_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/layout.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/widgets/m3_states.dart';
@@ -126,65 +130,39 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
-  void _confirmDeleteTenant(TenantProfileModel tenant) {
-    final theme = Theme.of(context);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusLg),
-        title: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
-            const SizedBox(width: TashilSpacing.sm),
-            const Text('تأكيد حذف الشركة وإيقاف البوابة'),
-          ],
-        ),
-        content: Text(
-          'هل أنت متأكد من حذف شركة "${tenant.displayName}" (${tenant.slug}) نهائياً؟\n\n'
-          'سيتم إيقاف رابط البوابة المخصص (${ApiClient.buildPortalUrl(tenant.slug)}) وإلغاء صلاحيات الدخول المرتبطة بها.',
-        ),
-        actions: [
-          M3ActionButtonGroup(
-            actions: [
-              M3ActionItem(
-                label: 'Cancel',
-                icon: Icons.close_rounded,
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-              M3ActionItem(
-                label: 'Delete',
-                icon: Icons.delete_forever_rounded,
-                isPrimary: true,
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  setState(() {
-                    _tenants = _tenants
-                        .where((t) =>
-                            t.slug.toLowerCase() != tenant.slug.toLowerCase())
-                        .toList();
-                  });
-                  try {
-                    await widget.apiClient.deleteTenant(tenant.slug);
-                    await _loadTenants();
-                    if (mounted) {
-                      M3Feedback.showSuccess(
-                        context,
-                        'تم حذف شركة "${tenant.displayName}" وإيقاف بوابتها بنجاح',
-                      );
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      _loadTenants();
-                      M3Feedback.showError(context, 'فشل حذف الشركة: $e');
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
+  Future<void> _confirmDeleteTenant(TenantProfileModel tenant) async {
+    final confirmed = await showTashilConfirmDialog(
+      context,
+      title: 'حذف الشركة وإيقاف البوابة؟',
+      message:
+          'هتتحذف شركة "${tenant.displayName}" (${tenant.slug}) نهائيًا، ويتقفل رابط البوابة '
+          '(${ApiClient.buildPortalUrl(tenant.slug)}) وكل صلاحيات الدخول المرتبطة بيها.',
+      confirmLabel: 'حذف الشركة',
+      danger: true,
+      confirmKey: const ValueKey('super_admin_confirm_delete'),
     );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _tenants = _tenants
+          .where((t) => t.slug.toLowerCase() != tenant.slug.toLowerCase())
+          .toList();
+    });
+    try {
+      await widget.apiClient.deleteTenant(tenant.slug);
+      await _loadTenants();
+      if (mounted) {
+        M3Feedback.showSuccess(
+          context,
+          'تم حذف شركة "${tenant.displayName}" وإيقاف بوابتها',
+        );
+      }
+    } catch (e) {
+      debugPrint('deleteTenant failed: $e');
+      if (mounted) {
+        _loadTenants();
+        M3Feedback.showError(context, 'تعذر حذف الشركة. جرّب تاني.');
+      }
+    }
   }
 
   void _openResetPasswordModal(TenantProfileModel tenant) {
@@ -226,39 +204,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Unified M3 Page Header (Left English Bold Title + Right Arabic Subtitle + Connected Action Group)
-              M3PageHeader(
-                leading: const DataSharingLogo(size: 40, showSquircle: true),
-                titleEn: 'Super Admin Executive Portal',
-                subtitleAr:
-                    'لوحة التحكم المركزية لإدارة بوابات الشركات المستقلة ومعايير الأمان وتدقيق العمليات',
-                actions: M3ActionButtonGroup(
-                  actions: [
-                    M3ActionItem(
-                      label: 'New Company',
-                      icon: Icons.add_business_rounded,
-                      isPrimary: true,
-                      onPressed: _openProvisionWizard,
-                    ),
-                    M3ActionItem(
-                      label: 'AI Usage',
-                      icon: Icons.auto_awesome_rounded,
-                      onPressed: _openAiUsage,
-                    ),
-                    M3ActionItem(
-                      label: 'Refresh',
-                      icon: Icons.refresh_rounded,
-                      onPressed: _loadData,
-                    ),
-                    if (widget.onLogout != null)
-                      M3ActionItem(
-                        label: 'Sign Out',
-                        icon: Icons.logout_rounded,
-                        onPressed: widget.onLogout,
-                      ),
-                  ],
-                ),
-              ),
+              _header(theme),
               const SizedBox(height: 20),
               const SystemVersionCard(),
               const SizedBox(height: 20),
@@ -283,6 +229,75 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
+  Widget _header(ThemeData theme) {
+    final title = Row(
+      children: [
+        const DataSharingLogo(size: 40, showSquircle: true),
+        TashilGap.hMd,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('بوابة مدير النظام', style: theme.textTheme.headlineSmall),
+              TashilGap.xs,
+              Text(
+                'إدارة بوابات الشركات ومعايير الأمان وسجل العمليات من مكان واحد',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = TashilButtonGroup(items: [
+      TashilButtonItem(
+        key: const ValueKey('super_admin_new_company'),
+        label: 'شركة جديدة',
+        icon: Icons.add_business_rounded,
+        kind: TashilButtonKind.filled,
+        onPressed: _openProvisionWizard,
+      ),
+      TashilButtonItem(
+        key: const ValueKey('super_admin_ai_usage'),
+        label: 'استهلاك الذكاء الاصطناعي',
+        icon: Icons.auto_awesome_rounded,
+        kind: TashilButtonKind.outlined,
+        onPressed: _openAiUsage,
+      ),
+      TashilButtonItem(
+        key: const ValueKey('super_admin_refresh'),
+        label: 'تحديث',
+        icon: Icons.refresh_rounded,
+        kind: TashilButtonKind.outlined,
+        onPressed: _loadData,
+      ),
+      if (widget.onLogout != null)
+        TashilButtonItem(
+          key: const ValueKey('super_admin_sign_out'),
+          label: 'تسجيل الخروج',
+          icon: Icons.logout_rounded,
+          kind: TashilButtonKind.text,
+          onPressed: widget.onLogout,
+        ),
+    ]);
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, TashilGap.lg, actions],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: title),
+                TashilGap.hLg,
+                Flexible(child: actions),
+              ],
+            ),
+    );
+  }
+
   Widget _buildStatsRow(
     ColorScheme cs,
     ThemeData theme,
@@ -296,42 +311,34 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         final isWide = constraints.maxWidth >= 900;
         final cards = [
           _buildMetricTile(
-            cs: cs,
-            theme: theme,
-            titleEn: 'REGISTERED COMPANIES',
-            titleAr: 'إجمالي الشركات المفعلة',
+            key: const ValueKey('super_admin_kpi_companies'),
+            title: 'الشركات المسجلة',
             value: '${_tenants.length}',
-            chipText: 'RLS Isolated Portals',
+            detail: 'كل شركة في بوابة معزولة',
             icon: Icons.domain_rounded,
             accentColor: cs.primary,
           ),
           _buildMetricTile(
-            cs: cs,
-            theme: theme,
-            titleEn: 'PER-COMPANY CHAINS',
-            titleAr: 'سلاسل خاصة بكل شركة (تُدار من صفحة الرفع)',
+            key: const ValueKey('super_admin_kpi_chains'),
+            title: 'سلاسل الشركات',
             value: '$totalCompanyChains',
-            chipText: 'Tenant Self-Managed',
+            detail: 'كل شركة بتدير سلاسلها من صفحة الرفع',
             icon: Icons.storefront_rounded,
             accentColor: cs.tertiary,
           ),
           _buildMetricTile(
-            cs: cs,
-            theme: theme,
-            titleEn: 'ZERO-TRUST SECURITY',
-            titleAr: 'تشفير الهوية وعزل البيانات',
+            key: const ValueKey('super_admin_kpi_security'),
+            title: 'أمان الهوية وعزل البيانات',
             value: 'SHA-256 + Bcrypt',
-            chipText: '100% Zero Plaintext',
+            detail: 'مفيش كلمات مرور محفوظة كنص',
             icon: Icons.verified_user_rounded,
-            accentColor: Colors.green.shade700,
+            accentColor: cs.primary,
           ),
           _buildMetricTile(
-            cs: cs,
-            theme: theme,
-            titleEn: 'SECURITY AUDIT LOGS',
-            titleAr: 'سجل التدقيق الأمني المقسم',
-            value: '25 / Page',
-            chipText: 'View Audit Table',
+            key: const ValueKey('super_admin_kpi_audit'),
+            title: 'سجل التدقيق الأمني',
+            value: '25 / صفحة',
+            detail: 'اضغط لعرض السجل',
             icon: Icons.policy_rounded,
             accentColor: cs.secondary,
             onTap: () => _scrollToKey(_auditSectionKey),
@@ -369,97 +376,27 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   Widget _buildMetricTile({
-    required ColorScheme cs,
-    required ThemeData theme,
-    required String titleEn,
-    required String titleAr,
+    required String title,
     required String value,
-    required String chipText,
+    required String detail,
     required IconData icon,
     required Color accentColor,
+    Key? key,
     VoidCallback? onTap,
   }) {
-    final tt = theme.textTheme;
-    final content = Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: M3Shape.radiusMd,
-                ),
-                child: Icon(icon, color: accentColor, size: 22),
-              ),
-              const SizedBox(width: TashilSpacing.sm),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHigh,
-                    borderRadius: M3Shape.radiusSm,
-                  ),
-                  child: Text(
-                    chipText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tt.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                      fontSize: M3FontSize.tiny,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(
-              titleEn,
-              style: tt.labelSmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: TashilSpacing.xs),
-          Text(
-            value,
-            style: tt.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
-          ),
-          const SizedBox(height: TashilSpacing.xs),
-          Text(
-            titleAr,
-            style: tt.bodySmall?.copyWith(
-              color: cs.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
+    final card = TashilKpiCard(
+      key: key,
+      title: title,
+      value: value,
+      detail: detail,
+      icon: icon,
+      iconColor: accentColor,
     );
-
-    if (onTap == null) return content;
+    if (onTap == null) return card;
     return InkWell(
-      borderRadius: M3Shape.radiusLg,
+      borderRadius: TashilRadius.mediumBorder,
       onTap: onTap,
-      child: content,
+      child: card,
     );
   }
 
@@ -509,7 +446,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          'Registered Companies & Portals',
+                          'الشركات المسجلة وبواباتها',
                           style: tt.titleLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: cs.onSurface,
@@ -520,7 +457,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'إدارة الشركات المسجلة — كل شركة تدير سلاسل التجزئة الخاصة بها بشكل مستقل من داخل صفحة الرفع (Upload)',
+                    'كل شركة بتدير سلاسل التجزئة الخاصة بيها من صفحة الرفع.',
                     style: tt.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -569,7 +506,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     compact: true,
                     actions: [
                       M3ActionItem(
-                        label: 'New Company',
+                        label: 'شركة جديدة',
                         icon: Icons.add_business_rounded,
                         isPrimary: true,
                         onPressed: _openProvisionWizard,
@@ -730,12 +667,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
               // Full CRUD Connected M3 Action Button Group (Edit, Reset Pass, Delete, Copy URL, Open Portal)
               Directionality(
-                textDirection: TextDirection.ltr,
+                textDirection: TextDirection.rtl,
                 child: M3ActionButtonGroup(
                   compact: true,
                   actions: [
                     M3ActionItem(
-                      label: 'Open Portal',
+                      label: 'فتح البوابة',
                       icon: Icons.open_in_new_rounded,
                       isPrimary: true,
                       onPressed: () {
@@ -747,7 +684,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       },
                     ),
                     M3ActionItem(
-                      label: 'Copy URL',
+                      label: 'نسخ الرابط',
                       icon: Icons.copy_rounded,
                       onPressed: () => _copyToClipboard(
                         effectiveUrl,
@@ -755,17 +692,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       ),
                     ),
                     M3ActionItem(
-                      label: 'Edit',
+                      label: 'تعديل',
                       icon: Icons.edit_rounded,
                       onPressed: () => _openEditTenantDialog(tenant),
                     ),
                     M3ActionItem(
-                      label: 'Reset Key',
+                      label: 'كلمة مرور جديدة',
                       icon: Icons.lock_reset_rounded,
                       onPressed: () => _openResetPasswordModal(tenant),
                     ),
                     M3ActionItem(
-                      label: 'Delete',
+                      label: 'حذف',
                       icon: Icons.delete_outline_rounded,
                       onPressed: () => _confirmDeleteTenant(tenant),
                     ),
@@ -793,7 +730,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   Icon(Icons.link_rounded, size: 16, color: cs.primary),
                   const SizedBox(width: TashilSpacing.sm),
                   Text(
-                    'Dedicated Portal URL:',
+                    'رابط البوابة',
                     style: tt.labelSmall?.copyWith(
                       color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -813,7 +750,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   IconButton(
                     icon: const Icon(Icons.open_in_new_rounded, size: 16),
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'Open in New Tab',
+                    tooltip: 'فتح في تبويب جديد',
                     onPressed: () => WebFileHelper.openUrlInNewTab(effectiveUrl),
                   ),
                 ],
@@ -832,7 +769,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       action: M3ActionButtonGroup(
         actions: [
           M3ActionItem(
-            label: 'New Company',
+            label: 'شركة جديدة',
             icon: Icons.add_business_rounded,
             isPrimary: true,
             onPressed: _openProvisionWizard,
@@ -945,7 +882,8 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        M3Feedback.showError(context, 'فشل تعديل بيانات الشركة: $e');
+        debugPrint('updateTenant failed: $e');
+        M3Feedback.showError(context, 'تعذر حفظ بيانات الشركة. جرّب تاني.');
       }
     }
   }
@@ -1047,7 +985,7 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                   ),
                   const SizedBox(height: TashilSpacing.lg),
                   Text(
-                    'لون الهوية البصرية (M3 Brand Seed):',
+                    'لون هوية الشركة',
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -1109,13 +1047,13 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
                       child: M3ActionButtonGroup(
                         actions: [
                           M3ActionItem(
-                            label: _isSubmitting ? 'Saving...' : 'Save Changes',
+                            label: _isSubmitting ? 'جارٍ الحفظ…' : 'حفظ التعديلات',
                             icon: Icons.check_rounded,
                             isPrimary: true,
                             onPressed: _isSubmitting ? null : _submit,
                           ),
                           M3ActionItem(
-                            label: 'Cancel',
+                            label: 'إلغاء',
                             icon: Icons.close_rounded,
                             onPressed: () => Navigator.of(context).pop(),
                           ),
@@ -1224,7 +1162,8 @@ class _TenantProvisionWizardDialogState
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        M3Feedback.showError(context, 'فشل إنشاء الشركة: $e');
+        debugPrint('provisionTenant failed: $e');
+        M3Feedback.showError(context, 'تعذر إنشاء الشركة. جرّب تاني.');
       }
     }
   }
@@ -1373,7 +1312,7 @@ class _TenantProvisionWizardDialogState
           ),
           TashilGap.lg,
           Text(
-            'لون الهوية والعلامة التجارية (M3 Brand Seed):',
+            'لون هوية الشركة',
             style: theme.textTheme.labelMedium,
           ),
           TashilGap.sm,
@@ -1464,13 +1403,13 @@ class _TenantProvisionWizardDialogState
               child: M3ActionButtonGroup(
                 actions: [
                   M3ActionItem(
-                    label: _isSubmitting ? 'Creating...' : 'Create Portal',
+                    label: _isSubmitting ? 'جارٍ الإنشاء…' : 'إنشاء البوابة',
                     icon: Icons.check_circle_rounded,
                     isPrimary: true,
                     onPressed: _isSubmitting ? null : _submit,
                   ),
                   M3ActionItem(
-                    label: 'Cancel',
+                    label: 'إلغاء',
                     icon: Icons.close_rounded,
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -1571,7 +1510,7 @@ class _TenantProvisionWizardDialogState
           child: M3ActionButtonGroup(
             actions: [
               M3ActionItem(
-                label: 'Done',
+                label: 'تم',
                 icon: Icons.done_all_rounded,
                 isPrimary: true,
                 onPressed: () => Navigator.pop(context),
@@ -1734,13 +1673,13 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
             actions: [
               if (_newPassword == null)
                 M3ActionItem(
-                  label: _isLoading ? 'Generating...' : 'Generate Key',
+                  label: _isLoading ? 'جارٍ التوليد…' : 'توليد كلمة مرور',
                   icon: Icons.key_rounded,
                   isPrimary: true,
                   onPressed: _isLoading ? null : _performReset,
                 ),
               M3ActionItem(
-                label: 'Close',
+                label: 'إغلاق',
                 icon: Icons.close_rounded,
                 onPressed: () => Navigator.pop(context),
               ),

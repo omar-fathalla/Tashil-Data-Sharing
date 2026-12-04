@@ -45,10 +45,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Redesigned M3 header: English title + Arabic subtitle + action group.
-      expect(find.text('Super Admin Executive Portal'), findsOneWidget);
-      expect(find.text('إجمالي الشركات المفعلة'), findsOneWidget);
-      expect(find.text('New Company'), findsWidgets);
+      // Playground header: Arabic title + subtitle + action group.
+      expect(find.text('بوابة مدير النظام'), findsOneWidget);
+      expect(find.text('Super Admin Executive Portal'), findsNothing);
+      expect(find.text('الشركات المسجلة'), findsOneWidget);
+      expect(find.text('شركة جديدة'), findsWidgets);
+      for (final english in ['New Company', 'AI Usage', 'Refresh', 'Open Portal', 'Copy URL', 'Edit', 'Delete']) {
+        expect(find.text(english), findsNothing, reason: english);
+      }
       expect(find.text('شركة ادكو للصناعات الغذائية (Adeco)'), findsOneWidget);
       expect(find.text('شركة يونيليفر مشرق (Unilever)'), findsOneWidget);
       expect(find.text('شركة بيبسي كولا مصر (PepsiCo)'), findsOneWidget);
@@ -66,7 +70,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Click the "New Company" header action
-      await tester.tap(find.text('New Company').first);
+      await tester.tap(find.byKey(const ValueKey('super_admin_new_company')));
       await tester.pumpAndSettle();
 
       expect(find.text('معالج إضافة شركة جديدة وتوليد الرابط'), findsOneWidget);
@@ -79,8 +83,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Submit wizard form
-      await tester.ensureVisible(find.text('Create Portal'));
-      await tester.tap(find.text('Create Portal'));
+      await tester.ensureVisible(find.text('إنشاء البوابة'));
+      await tester.tap(find.text('إنشاء البوابة'));
       await tester.pumpAndSettle();
 
       // Expect success credential card
@@ -89,8 +93,8 @@ void main() {
       expect(find.text('admin@juhayna.com'), findsWidgets);
 
       // Close wizard
-      await tester.ensureVisible(find.text('Done'));
-      await tester.tap(find.text('Done'));
+      await tester.ensureVisible(find.text('تم'));
+      await tester.tap(find.text('تم'));
       await tester.pumpAndSettle();
     });
 
@@ -106,7 +110,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Find first per-company "Reset Key" action
-      final resetButtons = find.text('Reset Key');
+      final resetButtons = find.text('كلمة مرور جديدة');
       expect(resetButtons, findsWidgets);
 
       await tester.ensureVisible(resetButtons.first);
@@ -115,9 +119,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('إعادة تعيين كلمة المرور:'), findsOneWidget);
-      expect(find.text('Generate Key'), findsOneWidget);
+      expect(find.text('توليد كلمة مرور'), findsOneWidget);
 
-      await tester.tap(find.text('Generate Key'));
+      await tester.tap(find.text('توليد كلمة مرور'));
       await tester.pumpAndSettle();
 
       expect(find.text('كلمة المرور الجديدة:'), findsOneWidget);

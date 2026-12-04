@@ -598,12 +598,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AuditLogsPanel), findsOneWidget);
-      expect(find.text('Enterprise Security Audit Logs'), findsOneWidget);
+      expect(find.text('سجل التدقيق الأمني'), findsWidgets);
       expect(find.text('batch3_upload_probe.xlsx'), findsWidgets);
       expect(find.text('batch3_login_probe'), findsWidgets);
 
       // Filter by the 'Uploads' segment
-      final uploadsSegment = find.text('Uploads');
+      final uploadsSegment = find.text('رفع الملفات');
       await tester.ensureVisible(uploadsSegment);
       await tester.pumpAndSettle();
       await tester.tap(uploadsSegment);
