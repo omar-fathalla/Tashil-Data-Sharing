@@ -135,6 +135,25 @@ func qaVisibleSQL(view string, cols ...string) string {
 	return "SELECT * FROM (" + view + ") WHERE (@tenant_id != 'tenant-adeco' OR " + bqsink.NotQATestSQL(cols...) + ")"
 }
 
+// costFromArg is set by the runner (never by the model): the tenant's price-list effective month.
+const costFromArg = "_cost_from"
+
+// costedRowSQL is TRUE for Sell-Out rows with a real cost: a stored cost > 0 in a month the price
+// list covers (@cost_from, YYYY-MM; '' = every month). Other rows are left out of cost and profit.
+const costedRowSQL = "(IFNULL(total_factory_cost, 0) > 0 AND (@cost_from = '' OR SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= @cost_from))"
+
+// costFromParam reads the runner-set price-list month; anything malformed means "no floor".
+func costFromParam(args map[string]interface{}) bigquery.QueryParameter {
+	v := argString(args, costFromArg)
+	if len(v) >= 7 {
+		v = v[:7]
+	}
+	if !monthParamRE.MatchString(v) {
+		v = ""
+	}
+	return bigquery.QueryParameter{Name: "cost_from", Value: v}
+}
+
 func sellOutServingView(ref string) string {
 	s := bqsink.SellOutReadSQL(ref)
 	if idx := strings.LastIndex(s, " ORDER BY "); idx > 0 {
@@ -148,7 +167,7 @@ func sellInServingView(ref string) string {
 	if idx := strings.LastIndex(s, " ORDER BY "); idx > 0 {
 		s = s[:idx]
 	}
-	return qaVisibleSQL(s, "retailer_chain", "item_name")
+	return qaVisibleSQL(s, "retailer_chain", "customer_name", "item_name")
 }
 
 func argString(args map[string]interface{}, key string) string {
@@ -626,6 +645,7 @@ func toolSellOutOverviewMonthlySpec() ToolSpec {
 				{Name: "start_date", Value: startDate},
 				{Name: "end_date", Value: endDate},
 				{Name: "limit", Value: limit},
+				costFromParam(args),
 			}
 
 			sql := "WITH m AS (" +
@@ -645,7 +665,8 @@ func toolSellOutOverviewMonthlySpec() ToolSpec {
 				" ROUND(IFNULL(SUM(cartons_sold), 0), 2) AS cartons_sold," +
 				" COUNT(DISTINCT " + bqsink.ActiveStoreKeySQL + ") AS active_stores," +
 				" COUNT(DISTINCT COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(sku_name, ''))) AS active_skus," +
-				" ROUND(IFNULL(SUM(IF(total_factory_cost > 0, retailer_gross_profit, 0)), 0), 2) AS retailer_gross_profit," +
+				// NULL (shown «—») for months without any costed row, e.g. before the price list.
+				" IF(COUNTIF(" + costedRowSQL + ") = 0, NULL, ROUND(SUM(IF(" + costedRowSQL + ", retailer_gross_profit, 0)), 2)) AS retailer_gross_profit," +
 				" MAX(ingested_at) AS ts," +
 				" MIN(transaction_date) AS min_d, MAX(transaction_date) AS max_d" +
 				" FROM m GROUP BY 1" +
@@ -1089,6 +1110,7 @@ func toolPricingMarginSpec() ToolSpec {
 				{Name: "start_date", Value: startDate},
 				{Name: "end_date", Value: endDate},
 				{Name: "limit", Value: limit},
+				costFromParam(args),
 			}
 
 			sql := "WITH m AS (" +
@@ -1107,7 +1129,7 @@ func toolPricingMarginSpec() ToolSpec {
 				" ROUND(IFNULL(SAFE_DIVIDE(SUM(net_revenue), NULLIF(SUM(quantity_sold), 0)), 0), 2) AS avg_selling_price," +
 				" ROUND(IFNULL(MAX(IF(recommended_price > 0, recommended_price, NULL)), 0), 2) AS recommended_price," +
 				" ROUND(IFNULL(SUM(net_revenue), 0), 2) AS net_revenue," +
-				" ROUND(IFNULL(SAFE_DIVIDE(SUM(IF(total_factory_cost > 0, retailer_gross_profit, 0)), NULLIF(SUM(IF(total_factory_cost > 0, net_revenue, 0)), 0)) * 100, 0), 1) AS retailer_margin_pct," +
+				" ROUND(SAFE_DIVIDE(SUM(IF(" + costedRowSQL + ", retailer_gross_profit, 0)), NULLIF(SUM(IF(" + costedRowSQL + ", net_revenue, 0)), 0)) * 100, 1) AS retailer_margin_pct," +
 				" MAX(ingested_at) AS ts, MIN(transaction_date) AS min_d, MAX(transaction_date) AS max_d" +
 				" FROM m WHERE COALESCE(NULLIF(item_code, ''), NULLIF(barcode, ''), NULLIF(sku_name, '')) IS NOT NULL GROUP BY 1, 2" +
 				")," +
@@ -1595,6 +1617,14 @@ type BigQueryToolRunner struct {
 	maxBytesPerQuery int64
 	queryTimeout     time.Duration
 	nowFn            func() time.Time
+	costFrom         func(tenantID string) string
+}
+
+// WithPriceListEffectiveFrom sets the tenant's price-list effective date (YYYY-MM-DD) lookup; profit
+// and margin tools leave out months before it.
+func (r *BigQueryToolRunner) WithPriceListEffectiveFrom(fn func(tenantID string) string) *BigQueryToolRunner {
+	r.costFrom = fn
+	return r
 }
 
 // NewBigQueryToolRunner constructs a guarded BigQueryToolRunner.
@@ -1632,7 +1662,15 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 		return nil, fmt.Errorf("disallowed tool %q", toolName)
 	}
 
-	built, err := spec.Build(r.projectID, r.dataset, tenantID, args)
+	scoped := make(map[string]interface{}, len(args)+1)
+	for k, v := range args {
+		scoped[k] = v
+	}
+	scoped[costFromArg] = ""
+	if r.costFrom != nil {
+		scoped[costFromArg] = r.costFrom(tenantID)
+	}
+	built, err := spec.Build(r.projectID, r.dataset, tenantID, scoped)
 	if err != nil {
 		return nil, err
 	}
@@ -1844,7 +1882,7 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 				"cartons_sold":          0.0,
 				"active_stores":         float64(pt.StoreCount),
 				"active_skus":           0.0,
-				"retailer_gross_profit": 0.0,
+				"retailer_gross_profit": nil,
 				"mom_revenue_pct":       mom,
 			})
 			if res.Freshness.MinPeriod == "" {

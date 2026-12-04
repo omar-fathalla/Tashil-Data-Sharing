@@ -145,6 +145,11 @@ class SellOutRecordsSummaryModel {
   /// months before it have no cost, so cost and margin show «—».
   final String costAvailableFrom;
 
+  /// First and last months (YYYY-MM) with a cost: cost, profit and margin
+  /// totals cover only these months.
+  final String costCoverageFrom;
+  final String costCoverageTo;
+
   const SellOutRecordsSummaryModel({
     this.totalCount = 0,
     this.totalNetRevenue = 0.0,
@@ -162,6 +167,8 @@ class SellOutRecordsSummaryModel {
     this.topBranchRevenue = 0.0,
     this.skuSummaries = const [],
     this.costAvailableFrom = '',
+    this.costCoverageFrom = '',
+    this.costCoverageTo = '',
   });
 
   bool get hasCost => totalFactoryCost > 0;
@@ -189,6 +196,8 @@ class SellOutRecordsSummaryModel {
           .map((e) => SellOutSkuSummaryModel.fromJson(e as Map<String, dynamic>))
           .toList(),
       costAvailableFrom: json['cost_available_from'] as String? ?? '',
+      costCoverageFrom: json['cost_coverage_from'] as String? ?? '',
+      costCoverageTo: json['cost_coverage_to'] as String? ?? '',
     );
   }
 }
@@ -3815,6 +3824,8 @@ class ApiClient {
           topBranchRevenue: (body['top_branch_revenue'] as num?)?.toDouble() ?? 0.0,
           skuSummaries: parsedSkuSummaries,
           costAvailableFrom: body['cost_available_from'] as String? ?? '',
+          costCoverageFrom: body['cost_coverage_from'] as String? ?? '',
+          costCoverageTo: body['cost_coverage_to'] as String? ?? '',
         );
         return list;
       } else {

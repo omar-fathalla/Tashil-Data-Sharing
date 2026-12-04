@@ -83,4 +83,11 @@ class AvailableYears {
     notifier.value = o;
     _loaded = true;
   }
+
+  @visibleForTesting
+  static void resetForTest() {
+    notifier.value = YearOptions.fallback();
+    _loaded = false;
+    _inFlight = null;
+  }
 }

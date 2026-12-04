@@ -47,6 +47,8 @@ type RecordsTotals struct {
 	MaxDate             string  `bigquery:"max_date"`
 	TopBranchName       string  `bigquery:"top_branch_name"`
 	TopBranchRevenue    float64 `bigquery:"top_branch_revenue"`
+	CostFrom            string  `bigquery:"cost_from"` // first YYYY-MM with a stored cost
+	CostTo              string  `bigquery:"cost_to"`
 }
 
 // RecordsSKU is one SKU bucket (grouped by item code, else barcode, else name) before Go post-processing.
@@ -184,6 +186,8 @@ func RecordsSQL(tableRef, where, costFrom string) (totals, skus, page string) {
 		" IFNULL(SUM(IF(total_factory_cost > 0, total_factory_cost, 0)), 0) factory_cost," +
 		" IFNULL(SUM(IF(total_factory_cost > 0, retailer_gross_profit, 0)), 0) gross_profit," +
 		" IFNULL(SUM(IF(total_factory_cost > 0, net_revenue, 0)), 0) matched_rev," +
+		" IFNULL(MIN(IF(total_factory_cost > 0, SUBSTR(transaction_date, 1, 7), NULL)), '') cost_from," +
+		" IFNULL(MAX(IF(total_factory_cost > 0, SUBSTR(transaction_date, 1, 7), NULL)), '') cost_to," +
 		" COUNT(DISTINCT " + ActiveStoreKeySQL + ") stores, COUNT(DISTINCT " + skuKeySQL + ") skus," +
 		" COUNT(DISTINCT IF(IFNULL(item_code, '') != '', " + skuKeySQL + ", NULL)) matched_skus," +
 		" IFNULL(MIN(NULLIF(transaction_date, '')), '') min_date, IFNULL(MAX(NULLIF(transaction_date, '')), '') max_date," +

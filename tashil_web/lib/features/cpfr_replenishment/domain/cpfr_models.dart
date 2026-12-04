@@ -65,6 +65,13 @@ class ReconciliationMonthModel {
   final double sellInGrossEgp;
   final double sellInReturnsEgp;
 
+  /// False when none of the month's Sell-Out has a factory cost (e.g. the
+  /// month predates the price list): cost and margin are «—», not 0.
+  final bool costAvailable;
+
+  /// Margin and factory cost are shown only for months with costed Sell-Out.
+  bool get marginKnown => hasActualSellOut && costAvailable;
+
   const ReconciliationMonthModel({
     required this.year,
     required this.monthNum,
@@ -110,6 +117,7 @@ class ReconciliationMonthModel {
     this.estimated = false,
     this.sellInGrossEgp = 0.0,
     this.sellInReturnsEgp = 0.0,
+    this.costAvailable = true,
   });
 
   factory ReconciliationMonthModel.fromJson(Map<String, dynamic> json) {
@@ -161,6 +169,7 @@ class ReconciliationMonthModel {
       estimated: _b(json['estimated']),
       sellInGrossEgp: _d(json['sell_in_gross_egp']),
       sellInReturnsEgp: _d(json['sell_in_returns_egp']),
+      costAvailable: json['cost_available'] as bool? ?? _d(json['sell_out_value_with_cost_egp']) > 0,
     );
   }
 }
@@ -680,6 +689,11 @@ class CPFRPeriodSummaryModel {
   final double? unmatchedSellOutEgp;
   final List<String> unmatchedSellOutChains;
 
+  /// First and last months (YYYY-MM) whose Sell-Out has a cost: the chain
+  /// margin covers only these months.
+  final String chainMarginFrom;
+  final String chainMarginTo;
+
   const CPFRPeriodSummaryModel({
     this.sellInNetEgp = 0,
     this.sellInGrossEgp = 0,
@@ -704,6 +718,8 @@ class CPFRPeriodSummaryModel {
     this.estimated = false,
     this.unmatchedSellOutEgp,
     this.unmatchedSellOutChains = const [],
+    this.chainMarginFrom = '',
+    this.chainMarginTo = '',
   });
 
   factory CPFRPeriodSummaryModel.fromJson(Map<String, dynamic> json) => CPFRPeriodSummaryModel(
@@ -731,6 +747,8 @@ class CPFRPeriodSummaryModel {
         unmatchedSellOutEgp: _dn(json['unmatched_sell_out_egp']),
         unmatchedSellOutChains:
             (json['unmatched_sell_out_chains'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+        chainMarginFrom: json['chain_margin_from'] as String? ?? '',
+        chainMarginTo: json['chain_margin_to'] as String? ?? '',
       );
 }
 

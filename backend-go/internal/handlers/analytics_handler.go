@@ -108,6 +108,10 @@ type PaginatedRecordsResponse struct {
 	SKUSummaries             []domain.SellOutSKUSummary `json:"sku_summaries"`
 	// CostAvailableFrom (YYYY-MM-DD) is the price list's effective date; earlier months have no cost.
 	CostAvailableFrom string `json:"cost_available_from,omitempty"`
+	// CostCoverageFrom/To (YYYY-MM) are the first and last months with a cost: the factory cost,
+	// gross profit and margin totals cover only those months.
+	CostCoverageFrom string `json:"cost_coverage_from,omitempty"`
+	CostCoverageTo   string `json:"cost_coverage_to,omitempty"`
 }
 
 // maxRecordsPageSize caps one explorer page; larger requests get this many rows, not the default.
@@ -208,12 +212,14 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	skuBuckets := make(map[string]*skuAggBucket)
 	minDate := ""
 	maxDate := ""
+	var coverage domain.CostCoverage
 
 	for _, rec := range allMatched {
 		totalRev += rec.NetRevenue
 		totalUnits += rec.QuantitySold
 		totalCartons += rec.CartonsSold
 		if rec.TotalFactoryCost > 0 {
+			coverage.Add(rec.TransactionDate)
 			totalFactoryCost += rec.TotalFactoryCost
 			totalGrossProfit += rec.RetailerGrossProfit
 			matchedRevForMargin += rec.NetRevenue
@@ -382,6 +388,8 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 		TopBranchName:            topBranchName,
 		TopBranchRevenue:         math.Round(topBranchRev*100) / 100,
 		SKUSummaries:             skuSummaries,
+		CostCoverageFrom:         coverage.From,
+		CostCoverageTo:           coverage.To,
 	}
 	if cs, ok := h.bqRepo.(sellOutCostSource); ok {
 		resp.CostAvailableFrom = cs.ProductMasterEffectiveFrom(tenantID)

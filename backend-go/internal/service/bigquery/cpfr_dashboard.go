@@ -388,6 +388,7 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 	derived := map[derivedKey]*derivedAcc{}
 	var derivedOrder []derivedKey
 
+	priceListFrom := c.productMasterEffectiveFromLocked(normTenant)
 	for _, r := range c.records {
 		if !matchTenant(r.TenantID, normTenant) || !isOwnRecord(r) {
 			continue
@@ -430,6 +431,9 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 			profs[ch] = pe
 		}
 		unitCostIncl, _, missingReason := resolveFactoryUnitCostForChain(r.FactoryUnitCost, pm, pmOk, pe.p, pe.ok)
+		if !domain.PriceListAppliesTo(priceListFrom, r.TransactionDate) {
+			unitCostIncl, missingReason = 0, missingCostReasonBeforePriceList
+		}
 		vat := chainVATRate(pe.p, pe.ok, pm, pmOk)
 		brand, sector := inferBrand(r.SKUName, r.Category)
 		fam := hit.fam
@@ -1002,6 +1006,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 			it.SellOutValueWithCostEGP = round2(so.revWithCost)
 			it.SellOutMissingCostValueEGP = round2(so.missingRev)
 			it.SellOutMissingCostUnits = int(math.Round(so.missingUnits))
+			it.CostAvailable = so.revWithCost > 0
 			if !hide {
 				it.SellOutFactoryCostExclVATEGP = round2(so.costExcl)
 				it.SellOutFactoryCostInclVATEGP = round2(so.costIncl)
@@ -1023,7 +1028,8 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 				it.SellThroughDefined = true
 			}
 			it.MonthlyNetCases = round2(siM.netCases - soM.cases)
-			if !hide {
+			// Sell-In minus the Sell-Out at cost is only known when that Sell-Out has a cost.
+			if !hide && (soM.revWithCost > 0 || soM.revenue == 0) {
 				it.MonthlyNetValueEGP = round2(siM.netEGP - soM.costExcl)
 				it.InventoryGapEGP = it.MonthlyNetValueEGP
 			}
@@ -1125,6 +1131,16 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		if mc.matched {
 			mergeSellInAcc(&matchedSI, mc.siM)
 			matchedSO.addScaled(mc.soM, 1)
+			if mc.soM.revWithCost > 0 {
+				k := fmt.Sprintf("%04d-%02d", ym.year, ym.month)
+				if sum.ChainMarginFrom == "" || k < sum.ChainMarginFrom {
+					sum.ChainMarginFrom = k
+				}
+				if k > sum.ChainMarginTo {
+					sum.ChainMarginTo = k
+				}
+				sum.ChainMarginMonths++
+			}
 			sum.MatchedMonths++
 			if matchedFirst == 0 {
 				matchedFirst = ym.month
@@ -1590,7 +1606,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		acc := map[string]*domain.MissingCostItem{}
 		for _, i := range soBase {
 			r := &snap.sellOut[i]
-			if r.hasCost || !inPeriod(r.ym) {
+			if r.hasCost || !inPeriod(r.ym) || r.missingReason == missingCostReasonBeforePriceList {
 				continue
 			}
 			accumulateMissingCostItem(acc, r.itemCode, r.barcode, r.sku, r.chain, r.missingReason, r.pm, r.pmOk, r.units, r.revenue)

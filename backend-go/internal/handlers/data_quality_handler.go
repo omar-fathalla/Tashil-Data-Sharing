@@ -20,6 +20,17 @@ type dataQualityService interface {
 	Summary(ctx context.Context, tenantID string) (*dataquality.Summary, error)
 }
 
+// dataQualityRefresher reconciles issues with current data (rate-limited) before the page reads them.
+type dataQualityRefresher interface {
+	EnsureFresh(ctx context.Context, tenantID string)
+}
+
+func (h *DataQualityHandler) ensureFresh(ctx context.Context, tenantID string) {
+	if rf, ok := h.svc.(dataQualityRefresher); ok {
+		rf.EnsureFresh(ctx, tenantID)
+	}
+}
+
 // DataQualityHandler serves the Errors ("الأخطاء") page.
 type DataQualityHandler struct {
 	svc   dataQualityService
@@ -58,6 +69,7 @@ func (h *DataQualityHandler) HandleListIssues(w http.ResponseWriter, r *http.Req
 	} else if f.Status == "all" {
 		f.Status = ""
 	}
+	h.ensureFresh(r.Context(), c.TenantID)
 	issues, err := h.svc.ListIssues(r.Context(), c.TenantID, f)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to load data-quality issues")
@@ -77,6 +89,7 @@ func (h *DataQualityHandler) HandleSummary(w http.ResponseWriter, r *http.Reques
 	if rejectScopedRoles(w, r) {
 		return
 	}
+	h.ensureFresh(r.Context(), c.TenantID)
 	sum, err := h.svc.Summary(r.Context(), c.TenantID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to load data-quality summary")

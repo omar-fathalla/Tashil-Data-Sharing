@@ -221,6 +221,13 @@ func main() {
 		// Fill kpiCache + sell-in-returns cache before serving so cold-start YTD
 		// and year-scoped المرتجعات do not rebuild on the request path.
 		bqRepo.WarmCommonTenantAnalytics(context.Background(), durableTenants)
+		// Reconcile data-quality issues with the data just loaded (they otherwise refresh only after
+		// an upload), so resolved unknown items close and row counts match current files.
+		for _, t := range durableTenants {
+			dqCtx, dqCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			dqService.Refresh(dqCtx, t)
+			dqCancel()
+		}
 		log.Printf("[Tashil Cloud Run] Startup data load finished in %s; /readyz now passes.", time.Since(bootStart).Round(time.Millisecond))
 		go ingestProcessor.RunDurableSync(context.Background(), durableTenants, ingestion.DefaultDurableSyncInterval)
 	}
@@ -345,7 +352,8 @@ func main() {
 			log.Printf("[oos-chat-bq] warning: could not initialize dedicated read-only BigQuery client (%v); falling back to in-memory DataReader", err)
 		} else {
 			defer chatBQClient.Close()
-			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg))
+			arabicQASvc.WithToolRunner(arabicqa.NewBigQueryToolRunner(chatBQClient, chatBQCfg).
+				WithPriceListEffectiveFrom(bqRepo.ProductMasterEffectiveFrom))
 		}
 	}
 	log.Printf("[oos-chat] provider=%s anthropic_model=%s anthropic_key_set=%v monthly_budget_usd=%.2f max_output_tokens=%d max_input_tokens_per_question=%d",

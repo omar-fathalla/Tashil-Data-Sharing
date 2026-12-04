@@ -26,6 +26,7 @@ import '../../domain/sell_out_upload_flow.dart';
 import '../../domain/archive_delete_copy.dart';
 import '../../../../core/network/backend_http.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/cost_coverage.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
 import '../../../../core/utils/excel_export_service.dart';
@@ -1406,7 +1407,9 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen> with Data
           : '';
       return '$cartons • تكلفة المصنع — • هامش السلسلة —$from';
     }
-    return '$cartons • تكلفة المصنع ${CurrencyFormatter.formatCompactEGP(s.totalFactoryCost)} • هامش السلسلة ${CurrencyFormatter.formatMarginSummary(s.totalRetailerGrossProfit, s.avgRetailerMarginPct)}';
+    final coverage = costCoverageLabel(s.costCoverageFrom, s.costCoverageTo);
+    final covers = coverage.isEmpty ? '' : ' ($coverage)';
+    return '$cartons • تكلفة المصنع ${CurrencyFormatter.formatCompactEGP(s.totalFactoryCost)} • هامش السلسلة ${CurrencyFormatter.formatMarginSummary(s.totalRetailerGrossProfit, s.avgRetailerMarginPct)}$covers';
   }
 
   Widget _buildAdecoPriceAndMarginMatrixSection(

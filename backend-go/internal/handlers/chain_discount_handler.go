@@ -142,6 +142,15 @@ func (h *ChainDiscountHandler) HandleListChains(w http.ResponseWriter, r *http.R
 		}
 		chains = kept
 	}
+	if domain.HidesQATestData(c.TenantID) {
+		visible := make([]domain.KnownChain, 0, len(chains))
+		for _, k := range chains {
+			if !domain.IsQATestChain(k.Key, k.Name, k.DisplayName) {
+				visible = append(visible, k)
+			}
+		}
+		chains = visible
+	}
 	if chains == nil {
 		chains = []domain.KnownChain{}
 	}

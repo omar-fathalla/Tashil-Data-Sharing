@@ -91,6 +91,9 @@ func formatThousandsDecimals(v float64, decimals int) string {
 	return intStr + fracPart
 }
 
+// unavailableDisplay is shown for NULL tool values (not available, never 0).
+const unavailableDisplay = "—"
+
 // FormatWesternValue formats a numeric value deterministically on the server using Western digits (0-9).
 func FormatWesternValue(v float64, kind ColumnKind) string {
 	switch kind {
@@ -257,8 +260,16 @@ func (s *FactStore) RegisterToolExecutionCapped(execPtr *ToolExecutionResult, ma
 				continue
 			}
 			var sum float64
+			known := false
 			for _, row := range exec.Rows {
+				if row[col.Key] == nil {
+					continue
+				}
+				known = true
 				sum += toFloat64(row[col.Key])
+			}
+			if !known {
+				continue
 			}
 			sum = math.Round(sum*100) / 100
 			sf := s.addFact(resID, "sum_"+col.Key, "إجمالي "+col.LabelAR, "الإجمالي", sum, col.Kind, exec.ToolName)
@@ -288,6 +299,12 @@ func (s *FactStore) RegisterToolExecutionCapped(execPtr *ToolExecutionResult, ma
 		for _, col := range exec.Columns {
 			if col.Kind == ColString {
 				valuesObj[col.Key] = SanitizeDataString(fmt.Sprint(row[col.Key]))
+				continue
+			}
+			// NULL means "not available" (e.g. profit before the price list): no fact, so it can't
+			// be cited as 0.
+			if row[col.Key] == nil {
+				valuesObj[col.Key] = nil
 				continue
 			}
 			val := toFloat64(row[col.Key])
@@ -882,6 +899,8 @@ func buildReportTableFromResult(id, titleAR string, reg *RegisteredResult, reque
 			if c.Kind == ColString {
 				s := NormalizeWesternDigits(SanitizeDataString(fmt.Sprint(row[c.Key])))
 				cells[ci] = ReportCell{Raw: s, Display: s}
+			} else if row[c.Key] == nil {
+				cells[ci] = ReportCell{Raw: nil, Display: unavailableDisplay}
 			} else {
 				v := toFloat64(row[c.Key])
 				cells[ci] = ReportCell{Raw: v, Display: FormatWesternValue(v, c.Kind)}
@@ -942,9 +961,13 @@ func buildReportChartFromResult(id, ctype, titleAR, subtitleAR, xLabelAR, yLabel
 		vals := make([]float64, maxPts)
 		fmts := make([]string, maxPts)
 		for ri := 0; ri < maxPts; ri++ {
-			v := toFloat64(reg.Exec.Rows[ri][yc.Key])
+			raw := reg.Exec.Rows[ri][yc.Key]
+			v := toFloat64(raw)
 			vals[ri] = v
 			fmts[ri] = FormatWesternValue(v, yc.Kind)
+			if raw == nil {
+				fmts[ri] = unavailableDisplay
+			}
 		}
 		series[si] = ReportChartSeries{
 			NameAR:          NormalizeWesternDigits(nameAR),

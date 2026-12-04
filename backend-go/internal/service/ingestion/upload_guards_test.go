@@ -130,7 +130,7 @@ func TestProcessSellInQuarantinesUnknownCustomer(t *testing.T) {
 	p.SetCustomerRegistry(reg)
 	x := sopWorkbook(t,
 		[]string{"Invoice", "1", "2026-03-02", "FG-1", "صنف", "CTN", "2", "L", "C1", "عائله فتح الله ماركت - طنطا", "KA", "100", "ALX"},
-		[]string{"Invoice", "2", "2026-03-03", "FG-1", "صنف", "CTN", "1", "L", "C2", "QA عميل تجريبي", "KA", "70", "ALX"},
+		[]string{"Invoice", "2", "2026-03-03", "FG-1", "صنف", "CTN", "1", "L", "C2", "عميل جديد للتجربة", "KA", "70", "ALX"},
 	)
 	res, err := p.ProcessSellInPlan(interactive(ctx, UploadGuards{}), "tenant-adeco", "in26.xlsx", x, false, "fathalla")
 	if err != nil {
@@ -142,7 +142,7 @@ func TestProcessSellInQuarantinesUnknownCustomer(t *testing.T) {
 	var total float64
 	for _, r := range bq.SellInRecordsSnapshot("tenant-adeco") {
 		total += r.NetValueEGP
-		if strings.Contains(r.CustomerName, "QA") {
+		if strings.Contains(r.CustomerName, "عميل جديد للتجربة") {
 			t.Fatal("quarantined rows must not be stored in totals")
 		}
 	}

@@ -51,6 +51,7 @@ type Service struct {
 	timer   *time.Timer
 
 	commitTimers map[string]*time.Timer // per-tenant debounce of RunAfterCommit
+	freshAt      map[string]time.Time   // last reconcile with current data, per tenant
 }
 
 // RerunDelay debounces bursts of source changes before checks re-run.
@@ -244,7 +245,11 @@ func (s *Service) ListIssues(ctx context.Context, tenantID string, f IssueFilter
 		return nil, err
 	}
 	out := []domain.DataQualityIssue{}
+	hideQA := domain.HidesQATestData(tenantID)
 	for _, iss := range st.Issues {
+		if hideQA && isQATestIssue(iss) {
+			continue
+		}
 		if (f.Source == "" || iss.Source == f.Source) && (f.Type == "" || iss.Type == f.Type) &&
 			(f.Severity == "" || iss.Severity == f.Severity) && (f.Status == "" || iss.Status == f.Status) {
 			out = append(out, iss)
@@ -260,6 +265,11 @@ func (s *Service) ListIssues(ctx context.Context, tenantID string, f IssueFilter
 		return out[i].Row < out[j].Row
 	})
 	return out, nil
+}
+
+// isQATestIssue: an issue about a QA test item (code or name), hidden like the QA rows themselves.
+func isQATestIssue(iss domain.DataQualityIssue) bool {
+	return domain.IsQATestName(iss.ItemCode) || domain.IsQATestName(iss.SKUName)
 }
 
 var ErrNotFound = fmt.Errorf("issue not found")
@@ -355,7 +365,11 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 	openRows := map[string]map[int]bool{}
 	openBySource := map[string]int{}
 	rowlessOpen := map[string]int{}
+	hideQA := domain.HidesQATestData(tenantID)
 	for _, iss := range st.Issues {
+		if hideQA && isQATestIssue(iss) {
+			continue
+		}
 		k := iss.Source + "|" + iss.Type
 		t := types[k]
 		if t == nil {

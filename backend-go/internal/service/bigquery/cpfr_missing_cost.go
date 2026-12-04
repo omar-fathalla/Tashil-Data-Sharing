@@ -11,6 +11,9 @@ import (
 const (
 	missingCostReasonNotInMaster     = "not_in_master"
 	missingCostReasonNoPriceInMaster = "no_price_in_master"
+	// missingCostReasonBeforePriceList: the sale month predates the price list's effective date, so
+	// no list price applies (not an item problem; kept out of the missing-cost item list).
+	missingCostReasonBeforePriceList = "before_price_list"
 )
 
 // Cost sources considered REAL.
@@ -26,6 +29,8 @@ func missingCostReasonAr(reason string) string {
 		return "غير موجود في كارتة الأصناف (لا كود ولا باركود ولا اسم مطابق)"
 	case missingCostReasonNoPriceInMaster:
 		return "موجود في كارتة الأصناف لكن بدون سعر"
+	case missingCostReasonBeforePriceList:
+		return "الشهر قبل تاريخ سريان قائمة الأسعار"
 	}
 	return "بدون تكلفة حقيقية"
 }
@@ -47,7 +52,8 @@ const defaultInvoiceDiscountPct = 0.10
 //  3. the cost written in the Sell-Out sheet, ONLY when the item is not matched in the master.
 //
 // There is NO guess from the selling price. When nothing real exists it returns 0 and a reason.
-// Accepted assumption: the Aug-2026 master price applies to Jan–Apr 2026 as well.
+// Callers must not apply it to months before the price list's effective date (see
+// domain.PriceListAppliesTo): those months have no cost.
 func resolveRealFactoryUnitCost(sheetCost float64, pm domain.ProductMasterItem, pmOk bool) (float64, string, string) {
 	if pmOk {
 		if pm.NetUnitInvoiceCost > 0 {

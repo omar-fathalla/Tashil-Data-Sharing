@@ -238,7 +238,7 @@ func TestFathallaConfirmationScopedToChain(t *testing.T) {
 	e.ten = "tenant-adeco" // the approved Fathalla customer seed applies to Adeco
 	fileA := sopWorkbook(t,
 		[]string{"Invoice", "1", "2026-03-02", "FG-1", "صنف", "CTN", "2", "L", "C1", "عائله فتح الله ماركت - طنطا", "KA", "100", "ALX"},
-		[]string{"Invoice", "2", "2026-03-03", "FG-1", "صنف", "CTN", "1", "L", "C2", "QA عميل فتح الله جديد", "KA", "70", "ALX"},
+		[]string{"Invoice", "2", "2026-03-03", "FG-1", "صنف", "CTN", "1", "L", "C2", "عميل فتح الله جديد للتجربة", "KA", "70", "ALX"},
 	)
 	fileB := sopWorkbook(t,
 		[]string{"Invoice", "3", "2026-03-04", "FG-1", "صنف", "CTN", "1", "L", "C3", "QA عميل سلسلة تانية", "KA", "50", "ALX"},
@@ -258,7 +258,7 @@ func TestFathallaConfirmationScopedToChain(t *testing.T) {
 	if v, _ := e.total("fathalla", ""); v != 100 {
 		t.Fatalf("fathalla before %v", v)
 	}
-	e.approve("QA عميل فتح الله جديد", "fathalla")
+	e.approve("عميل فتح الله جديد للتجربة", "fathalla")
 	applied, errs := e.p.ReapplySellInFiles(context.Background(), e.ten, []string{"fat_a.xlsx"}, []string{"fathalla"})
 	if len(errs) != 0 || len(applied) == 0 || applied[0].File != "fat_a.xlsx" || applied[0].Rows != 2 {
 		t.Fatalf("reapply: %+v %v", applied, errs)

@@ -156,6 +156,9 @@ fi
 cd "$ROOT/backend-go"
 
 run_one() {
+  # Runs under `bash -c` (xargs), which does not inherit pipefail: without it the
+  # pipeline below reports tee's status and a failing package passes CI.
+  set -o pipefail
   pkg="$1"
   echo "=== BEGIN $pkg ==="
   echo "BEGIN $pkg $(date +%s)" >>"${GO_TEST_CI_PROGRESS_FILE:-/dev/null}" 2>/dev/null || true
