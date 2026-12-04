@@ -303,7 +303,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('إضافة مستهدف'), findsWidgets);
-      expect(find.text('تصدير CSV'), findsOneWidget);
+      expect(find.text('تصدير'), findsOneWidget);
       expect(find.text('رفع ملف المستهدفات'), findsNothing);
       expect(find.text('تنزيل القالب'), findsNothing);
 

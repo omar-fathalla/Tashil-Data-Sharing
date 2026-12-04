@@ -362,7 +362,7 @@ void main() {
       expect(find.text('رفع ملف المستهدفات'), findsNothing);
       expect(find.text('تنزيل القالب'), findsNothing);
 
-      expect(find.text('تصدير CSV'), findsOneWidget);
+      expect(find.text('تصدير'), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_year_filter')), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_chain_filter')), findsOneWidget);
       expect(find.byKey(const ValueKey('sellin_brand_filter')), findsOneWidget);
@@ -730,7 +730,7 @@ void main() {
     });
 
     testWidgets(
-        'per-branch export holds only that branch; «تصدير CSV» for all branches holds all',
+        'per-branch export holds only that branch; «تصدير» for all branches holds all',
         (tester) async {
       ExcelExportService.resetDownloadHistory();
       addTearDown(ExcelExportService.resetDownloadHistory);

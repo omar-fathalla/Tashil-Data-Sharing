@@ -5,6 +5,7 @@ import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/navigation/presentation/app_shell.dart';
+import 'package:tashil_web/features/oos_chat/presentation/oos_chat_workspace.dart';
 import 'package:tashil_web/features/navigation/presentation/desktop_sidebar.dart';
 import 'package:tashil_web/features/navigation/presentation/narrow_sidebar.dart';
 
@@ -84,5 +85,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(DesktopSidebar), findsOneWidget);
     expect(find.byType(NarrowSidebar), findsNothing);
+  });
+
+  testWidgets('leaving Ask data removes its page at once, no lingering header',
+      (tester) async {
+    await _pumpShell(tester, 1280);
+    await tester.tap(find.byKey(const ValueKey('sidebar_nav_اسأل بياناتك')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(OosChatWorkspace), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('sidebar_nav_Sell-Out')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(OosChatWorkspace), findsNothing,
+        reason: 'the outgoing page must not cross-fade over the new one');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(OosChatWorkspace), findsNothing);
   });
 }

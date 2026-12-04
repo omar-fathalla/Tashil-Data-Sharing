@@ -883,7 +883,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Sell-In', style: theme.textTheme.headlineSmall),
+        Text('التوريد للسلاسل', style: theme.textTheme.headlineSmall),
         TashilGap.xs,
         Text(
           'التوريد للسلاسل والمخزون المتبقي والمستهدفات',
@@ -2013,7 +2013,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                       ),
                       TashilButtonItem(
                         key: const ValueKey('export_excel_button'),
-                        label: 'تصدير CSV',
+                        label: 'تصدير',
                         icon: AppIcons.fileDownload,
                         kind: TashilButtonKind.outlined,
                         tooltip: 'تصدير كل الصفوف المفلترة (CSV)',
@@ -2468,7 +2468,8 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   items: [
                     TashilButtonItem(
                       key: const ValueKey('sellin_stock_export_csv'),
-                      label: 'تصدير CSV',
+                      label: 'تصدير',
+                      tooltip: 'تصدير بصيغة CSV',
                       icon: Icons.download_rounded,
                       kind: TashilButtonKind.outlined,
                       onPressed: _handleExportStockBalanceExcel,
@@ -3882,7 +3883,8 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   items: [
                     TashilButtonItem(
                       key: const ValueKey('sellin_missing_cost_export'),
-                      label: 'تصدير CSV',
+                      label: 'تصدير',
+                      tooltip: 'تصدير بصيغة CSV',
                       icon: AppIcons.fileDownload,
                       kind: TashilButtonKind.tonal,
                       onPressed: () => _exportMissingCostItems(items),

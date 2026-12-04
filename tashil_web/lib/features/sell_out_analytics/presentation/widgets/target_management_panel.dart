@@ -855,7 +855,8 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
                 onPressed: _openAddTargetEntry,
               ),
               TashilButtonItem(
-                label: 'تصدير CSV',
+                label: 'تصدير',
+                tooltip: 'تصدير بصيغة CSV',
                 icon: Icons.download_rounded,
                 kind: TashilButtonKind.outlined,
                 semanticsIdentifier: TestIds.selloutTargetsExport,

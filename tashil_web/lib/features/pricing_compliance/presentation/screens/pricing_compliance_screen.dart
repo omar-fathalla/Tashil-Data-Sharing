@@ -286,7 +286,6 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               // Unified M3 Page Header (English Left, Arabic Right)
               M3PageHeader(
                 title: 'الأسعار والعروض',
-                subtitle: 'Pricing & Promos',
                 description:
                     'كشف الفروق السعرية عن السعر الاسترشادي (RRP) وكارتة أسعار المصنع وتتبع الأثر البيعي للعروض',
                 actions: M3ActionButtonGroup(

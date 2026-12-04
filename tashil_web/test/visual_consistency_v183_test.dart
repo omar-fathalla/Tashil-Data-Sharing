@@ -69,7 +69,7 @@ void main() {
     });
   });
 
-  testWidgets('Pricing page title is short one-line «Pricing & Promos»',
+  testWidgets('Pricing page title is Arabic only, no English subtitle',
       (tester) async {
     await pricing_support.pumpPricing(
       tester,
@@ -77,7 +77,7 @@ void main() {
       width: 1280,
     );
     expect(find.text('الأسعار والعروض'), findsOneWidget);
-    expect(find.textContaining('Pricing & Promo Compliance'), findsNothing);
+    expect(find.textContaining('Pricing & Promo'), findsNothing);
   });
 
   testWidgets('Product Master type chip and «مسحوب» caption stay one line (no مسحو/ب clip)',

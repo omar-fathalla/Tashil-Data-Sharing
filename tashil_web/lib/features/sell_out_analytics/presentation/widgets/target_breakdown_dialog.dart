@@ -166,7 +166,8 @@ class _TargetBreakdownViewState extends State<TargetBreakdownView> {
                   items: [
                     TashilButtonItem(
                       key: const ValueKey('target_breakdown_export'),
-                      label: 'تصدير CSV',
+                      label: 'تصدير',
+                      tooltip: 'تصدير بصيغة CSV',
                       icon: Icons.download_rounded,
                       kind: TashilButtonKind.tonal,
                       onPressed: _data == null ? null : _export,
