@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,7 +21,8 @@ func TestChainListsHideQATestChainsForAdeco(t *testing.T) {
 		{TenantID: "tenant-pepsi", Code: "qatest", DisplayName: "QA Test"},
 	} {
 		c := c
-		if err := fs.CreateRetailChain(ctx, &c); err != nil {
+		// The mock client persists chains under /tmp, so a previous run may have created them.
+		if err := fs.CreateRetailChain(ctx, &c); err != nil && !errors.Is(err, firestore.ErrRetailChainExists) {
 			t.Fatal(err)
 		}
 	}
