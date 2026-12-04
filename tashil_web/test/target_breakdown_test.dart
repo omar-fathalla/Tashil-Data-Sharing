@@ -471,7 +471,11 @@ void main() {
       )));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('target_breakdown_retry')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('target_breakdown_retry')));
+      expect(find.textContaining('SocketException'), findsNothing);
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('target_breakdown_retry')),
+        matching: find.text('إعادة المحاولة'),
+      ));
       await tester.pumpAndSettle();
       expect(repo.breakdownRequests, ['missing', 'missing']);
     });
@@ -545,11 +549,11 @@ void main() {
 
     testWidgets('only a future year selected: achieved / % / gap cards are «—»', (tester) async {
       await pumpPanel(tester);
-      await tester.tap(find.widgetWithText(TextField, 'كل السنوات'));
-      await tester.pumpAndSettle();
-      // The table period is also "2027". DropdownMenu mounts the entry
-      // twice; either copy selects the year.
-      await tester.tap(find.widgetWithText(MenuItemButton, '2027').last);
+      // The table period is also "2027": scope the tap to the year filter.
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('targets_year_filter')),
+        matching: find.text('2027'),
+      ));
       await tester.pumpAndSettle();
       expect(textIn(tester, 'targets_kpi_card_المحقق', index: 1), '—');
       expect(textIn(tester, 'targets_kpi_card_نسبة التحقيق', index: 1), '—');
@@ -580,9 +584,10 @@ void main() {
       // Sell-out add flow: choose value target before the form dialog.
       await tester.tap(find.byKey(const ValueKey('target_type_value')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('target_dialog_year_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('${_baseYear + 1}').last);
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('target_dialog_year_dropdown')),
+        matching: find.text('${_baseYear + 1}'),
+      ));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'المستهدف (ج.م) *'), '180000000');
       await tester.tap(find.text('حفظ'));

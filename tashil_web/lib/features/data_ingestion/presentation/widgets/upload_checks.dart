@@ -5,6 +5,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_icons.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// What the user answered to an upload question: the parameter to resend and its value.
 class UploadConfirmAnswer {
@@ -13,7 +14,20 @@ class UploadConfirmAnswer {
   const UploadConfirmAnswer({this.replaceConfirmed = false, this.periodChoice});
 }
 
-const _arMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const _arMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر'
+];
 
 /// "2026-03" -> "مارس 2026"; anything else is returned as is.
 String arabicMonthLabel(String period) {
@@ -30,43 +44,45 @@ Future<UploadConfirmAnswer?> askUploadConfirmation(
   BuildContext context,
   UploadConfirmationRequiredException q,
 ) {
-  return showDialog<UploadConfirmAnswer>(
+  return showTashilDialog<UploadConfirmAnswer>(
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final cs = theme.colorScheme;
       final isPartial = q.kind == 'partial_month';
-      return AlertDialog(
+      return TashilDialog(
         key: const Key('upload_confirm_dialog'),
-        icon: Icon(isPartial ? AppIcons.warning : AppIcons.calendar, color: cs.tertiary),
-        title: Text(isPartial ? 'الملف هيستبدل بيانات موجودة' : 'محتاجين تأكيدك قبل الحفظ'),
+        icon: isPartial ? AppIcons.warning : AppIcons.calendar,
+        iconColor: cs.tertiary,
+        title: isPartial
+            ? 'الملف هيستبدل بيانات موجودة'
+            : 'محتاجين تأكيدك قبل الحفظ',
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(q.messageAr, style: theme.textTheme.bodyMedium),
-                if (q.breakdown.isNotEmpty) ...[
-                  const SizedBox(height: TashilSpacing.lg),
-                  for (final b in q.breakdown)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(AppIcons.calendarToday),
-                      title: Text(arabicMonthLabel(b.period)),
-                      subtitle: Text(isPartial
-                          ? 'الملف: ${b.rows} صف • ${CurrencyFormatter.formatCompactEGP(b.value)} — الموجود حالياً: ${b.existingRows} صف • ${CurrencyFormatter.formatCompactEGP(b.existingValue)}'
-                          : '${b.rows} صف • ${CurrencyFormatter.formatCompactEGP(b.value)}'),
-                    ),
-                ],
-                if (q.kind == 'chain_required') ...[
-                  const SizedBox(height: TashilSpacing.lg),
-                  Text('اختار السلسلة من الفورم وارفع الملف تاني.', style: theme.textTheme.bodySmall),
-                ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(q.messageAr, style: theme.textTheme.bodyMedium),
+              if (q.breakdown.isNotEmpty) ...[
+                const SizedBox(height: TashilSpacing.lg),
+                for (final b in q.breakdown)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(AppIcons.calendarToday),
+                    title: Text(arabicMonthLabel(b.period)),
+                    subtitle: Text(isPartial
+                        ? 'الملف: ${b.rows} صف • ${CurrencyFormatter.formatCompactEGP(b.value)} — الموجود حالياً: ${b.existingRows} صف • ${CurrencyFormatter.formatCompactEGP(b.existingValue)}'
+                        : '${b.rows} صف • ${CurrencyFormatter.formatCompactEGP(b.value)}'),
+                  ),
               ],
-            ),
+              if (q.kind == 'chain_required') ...[
+                const SizedBox(height: TashilSpacing.lg),
+                Text('اختار السلسلة من الفورم وارفع الملف تاني.',
+                    style: theme.textTheme.bodySmall),
+              ],
+            ],
           ),
         ),
         actions: [
@@ -78,7 +94,8 @@ Future<UploadConfirmAnswer?> askUploadConfirmation(
           if (isPartial)
             FilledButton.icon(
               key: const Key('upload_confirm_replace'),
-              onPressed: () => Navigator.of(ctx).pop(const UploadConfirmAnswer(replaceConfirmed: true)),
+              onPressed: () => Navigator.of(ctx)
+                  .pop(const UploadConfirmAnswer(replaceConfirmed: true)),
               icon: const Icon(AppIcons.check),
               label: const Text('أيوه، استبدل الشهر ده'),
             ),
@@ -87,12 +104,14 @@ Future<UploadConfirmAnswer?> askUploadConfirmation(
               o.recommended
                   ? FilledButton(
                       key: Key('upload_confirm_option_${o.value}'),
-                      onPressed: () => Navigator.of(ctx).pop(UploadConfirmAnswer(periodChoice: o.value)),
+                      onPressed: () => Navigator.of(ctx)
+                          .pop(UploadConfirmAnswer(periodChoice: o.value)),
                       child: Text(o.labelAr),
                     )
                   : OutlinedButton(
                       key: Key('upload_confirm_option_${o.value}'),
-                      onPressed: () => Navigator.of(ctx).pop(UploadConfirmAnswer(periodChoice: o.value)),
+                      onPressed: () => Navigator.of(ctx)
+                          .pop(UploadConfirmAnswer(periodChoice: o.value)),
                       child: Text(o.labelAr),
                     ),
         ],
@@ -114,25 +133,32 @@ class UploadChecksPanel extends StatelessWidget {
     this.unknownBarcodes = const [],
   });
 
-  bool get isEmpty => warnings.isEmpty && quarantined.isEmpty && unknownBarcodes.isEmpty;
+  bool get isEmpty =>
+      warnings.isEmpty && quarantined.isEmpty && unknownBarcodes.isEmpty;
 
   @override
   Widget build(BuildContext context) {
     if (isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return TashilCard.outlined(key: const Key('upload_checks_panel'), padding: const EdgeInsets.all(TashilSpacing.lg), child: Column(
+    return TashilCard.outlined(
+        key: const Key('upload_checks_panel'),
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
               Icon(AppIcons.warning, color: cs.tertiary),
               const SizedBox(width: TashilSpacing.sm),
-              Expanded(child: Text('ملاحظات على الملف', style: theme.textTheme.titleMedium)),
+              Expanded(
+                  child: Text('ملاحظات على الملف',
+                      style: theme.textTheme.titleMedium)),
             ]),
             for (final w in warnings)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(w.severity == 'info' ? AppIcons.info : AppIcons.warning),
+                leading: Icon(
+                    w.severity == 'info' ? AppIcons.info : AppIcons.warning),
                 title: Text(w.messageAr),
                 subtitle: w.samples.isEmpty ? null : Text(w.samples.join('، ')),
               ),
@@ -149,7 +175,8 @@ class UploadChecksPanel extends StatelessWidget {
                   title: Text(q.name),
                   subtitle: Text([
                     '${q.rows} صف • ${CurrencyFormatter.formatCompactEGP(q.value)}',
-                    if (q.suggestedName.isNotEmpty) 'اسم قريب (مجرد اقتراح، مش هيتطبق لوحده): ${q.suggestedName}',
+                    if (q.suggestedName.isNotEmpty)
+                      'اسم قريب (مجرد اقتراح، مش هيتطبق لوحده): ${q.suggestedName}',
                   ].join('\n')),
                 ),
             ],
@@ -166,8 +193,10 @@ class UploadChecksPanel extends StatelessWidget {
                   leading: const Icon(AppIcons.barcode),
                   title: Text('${b['item_name'] ?? ''}'),
                   subtitle: Text([
-                    if ('${b['barcode'] ?? ''}'.isNotEmpty) 'باركود ${b['barcode']}',
-                    if ('${b['item_code'] ?? ''}'.isNotEmpty) 'كود ${b['item_code']}',
+                    if ('${b['barcode'] ?? ''}'.isNotEmpty)
+                      'باركود ${b['barcode']}',
+                    if ('${b['item_code'] ?? ''}'.isNotEmpty)
+                      'كود ${b['item_code']}',
                     '${b['rows'] ?? 0} صف',
                   ].join(' • ')),
                 ),
@@ -202,8 +231,10 @@ Future<T?> runUploadWithQuestions<T>(
 /// Short Arabic summary of upload warnings for a snackbar ('' when there are none).
 String uploadWarningsSummary(IngestionWarningsView r) {
   final parts = <String>[
-    if (r.quarantinedCount > 0) '${r.quarantinedCount} عميل جديد برّه الإجماليات لحد ما يتأكد',
-    if (r.unknownBarcodeCount > 0) '${r.unknownBarcodeCount} صنف مش في كارتة الأصناف',
+    if (r.quarantinedCount > 0)
+      '${r.quarantinedCount} عميل جديد برّه الإجماليات لحد ما يتأكد',
+    if (r.unknownBarcodeCount > 0)
+      '${r.unknownBarcodeCount} صنف مش في كارتة الأصناف',
   ];
   return parts.join(' • ');
 }

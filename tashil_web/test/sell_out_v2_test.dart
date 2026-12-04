@@ -8,8 +8,11 @@ import 'package:tashil_web/core/widgets/m3_toolbar_button.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/archive_actions_group.dart';
-import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
-import 'package:tashil_web/core/theme/m3_spacing.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/widgets/m3_table_text.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
@@ -116,21 +119,25 @@ void main() {
       (tester) async {
     await _pump(tester);
     await _openTab(tester, 1);
-    final cs = _cs(tester);
     final badges = _keyPrefix('insight_badge_');
     expect(badges, findsWidgets);
     for (final e in badges.evaluate()) {
-      final d = (e.widget as Container).decoration as BoxDecoration;
+      final card = find.descendant(
+          of: find.byWidget(e.widget), matching: find.byType(TashilCard));
+      expect(card, findsOneWidget);
+      final variant = tester.widget<TashilCard>(card).variant;
       expect(
-          [cs.surfaceContainerLow, cs.surfaceContainerHigh], contains(d.color));
+          [TashilCardVariant.outlined, TashilCardVariant.filled],
+          contains(variant));
     }
-    for (final c in tester.widgetList<M3ChipSurface>(
-        find.descendant(of: badges, matching: find.byType(M3ChipSurface)))) {
-      expect(c.color, cs.surfaceContainerHighest);
+    final newBranchTags = tester.widgetList<TashilStatusTag>(find.descendant(
+        of: find.byKey(const ValueKey('branch_growth_matrix_section')),
+        matching: find.byType(TashilStatusTag)));
+    for (final t in newBranchTags.where((t) => t.label == 'فرع جديد')) {
+      expect(t.tone, TashilStatusTone.neutral);
     }
     final src = File(_screenSrc).readAsStringSync();
-    expect(src.contains('tertiaryContainer.withOpacity(0.7)'), isFalse);
-    expect(src.contains('primaryContainer.withOpacity(0.42)'), isFalse);
+    expect(src.contains('withOpacity('), isFalse);
   });
 
   testWidgets('3/9. Targets tab: Arabic only, proper empty state',
@@ -184,37 +191,24 @@ void main() {
         .map((e) => tester.getSize(find.byWidget(e.widget)).height)
         .toSet();
     expect(hs.length, 1, reason: '$hs');
-    expect(find.text('تصدير'), findsOneWidget);
-    expect(find.text('تصدير CSV'), findsNothing);
-    final hint = tester.widget<TextField>(
-        find.byKey(const ValueKey('perf_search_field')));
-    final hintColor = hint.decoration?.hintStyle?.color;
-    final scheme = _cs(tester);
-    expect(hint.decoration?.hintText, 'ابحث بالفرع أو المنطقة أو الصنف');
-    expect(hintColor, isNotNull);
-    expect(hintColor, isNot(scheme.onSurface));
-    expect(hintColor!.a, lessThan(scheme.onSurfaceVariant.a));
+    expect(find.text('تصدير CSV'), findsOneWidget);
+    expect(find.text('تصدير'), findsNothing);
+    expect(find.byKey(const ValueKey('perf_search_field')), findsOneWidget);
+    expect(find.text('ابحث بالفرع أو المنطقة أو الصنف'), findsWidgets);
   });
 
-  testWidgets('5. Targets year = سنة البيانات, filter bars share one style',
+  testWidgets('5. Targets year = سنة البيانات, perf filter bar is a TashilCard',
       (tester) async {
     await _pump(tester);
     await _openTab(tester, 1);
-    final perf = _deco(tester, 'perf_filter_bar');
-    final perfPad = tester
-        .widget<Container>(find.byKey(const ValueKey('perf_filter_bar')))
-        .padding;
+    final perf = find.byKey(const ValueKey('perf_filter_bar'));
+    expect(tester.widget(perf), isA<TashilCard>());
+    expect(tester.widget<TashilCard>(perf).padding,
+        const EdgeInsets.all(TashilSpacing.lg));
     await _openTab(tester, 2);
     expect(find.text('سنة البيانات'), findsWidgets);
     expect(find.text('السنة'), findsNothing);
-    final tgt = _deco(tester, 'targets_filter_bar');
-    final tgtPad = tester
-        .widget<Container>(find.byKey(const ValueKey('targets_filter_bar')))
-        .padding;
-    expect(tgt.color, perf.color);
-    expect(tgt.borderRadius, perf.borderRadius);
-    expect(tgtPad, M3Spacing.pSm);
-    expect(perfPad, M3Spacing.pSm);
+    expect(find.byKey(const ValueKey('targets_filter_bar')), findsOneWidget);
   });
 
   for (final w in [1440.0, 900.0]) {
@@ -232,20 +226,32 @@ void main() {
     });
   }
 
-  testWidgets('7. one table surface role on every tab', (tester) async {
+  testWidgets('7. every table surface is a Tashil table or card',
+      (tester) async {
     await _pump(tester);
     final want = _cs(tester).surfaceContainerLow;
     await _openTab(tester, 1);
-    expect(_deco(tester, 'branch_velocity_section').color, want);
-    expect(_deco(tester, 'branch_growth_matrix_section').color, want);
+    expect(tester.widget(find.byKey(const ValueKey('branch_velocity_section'))),
+        isA<TashilDataTable>());
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('branch_growth_matrix_section')),
+            matching: find.byType(TashilDataTable)),
+        findsOneWidget);
     await _openTab(tester, 2);
     expect(_deco(tester, 'targets_chain_table_section').color, want);
     await _openTab(tester, 3);
-    expect(_deco(tester, 'uploaded_files_section').color, want);
+    expect(find.byKey(const ValueKey('uploaded_files_section')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('uploaded_files_section')),
+            matching: find.byKey(const ValueKey('uploaded_files_table'))),
+        findsOneWidget);
     final src = File(_screenSrc).readAsStringSync();
     expect(
         src.contains(
-            "key: const ValueKey('price_matrix_section'),\n      elevation: 0,\n      color: M3TableSurface.color(colorScheme),"),
+            "TashilCard(\n      key: const ValueKey('price_matrix_section'),"),
         isTrue);
     final tgt = File(
             'lib/features/sell_out_analytics/presentation/widgets/target_management_panel.dart')
@@ -253,7 +259,7 @@ void main() {
     expect(tgt.contains('surfaceContainerLowest'), isFalse);
   });
 
-  testWidgets('8. rank badges are 8dp chips, not circles', (tester) async {
+  testWidgets('8. rank badges are 8dp tags, not circles', (tester) async {
     await _pump(tester);
     await _openTab(tester, 1);
     final badges = find.byKey(const ValueKey('branch_rank_badge'));
@@ -263,9 +269,8 @@ void main() {
             of: find.byKey(const ValueKey('branch_velocity_section')),
             matching: find.byType(CircleAvatar)),
         findsNothing);
-    for (final c in tester.widgetList<M3ChipSurface>(
-        find.descendant(of: badges, matching: find.byType(M3ChipSurface)))) {
-      expect(c.borderWidth, greaterThanOrEqualTo(0.0));
+    for (final e in badges.evaluate()) {
+      expect(e.widget, isA<TashilStatusTag>());
     }
   });
 
@@ -283,6 +288,7 @@ void main() {
       Widget w = c.label;
       while (true) {
         if (w is Text) return w.data;
+        if (w is M3TableText) return w.text;
         if (w is ConstrainedBox && w.child != null) {
           w = w.child!;
           continue;

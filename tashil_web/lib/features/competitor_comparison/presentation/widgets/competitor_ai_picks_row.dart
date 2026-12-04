@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/m3_palette.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// Compact AI top-3 competitor cards shown under spotlight KPI metrics.
@@ -48,7 +48,7 @@ class CompetitorAiPicksRow extends StatelessWidget {
         ),
         TashilGap.sm,
         Text(
-          'اضغط على بطاقة لفتح المقارنة وجهاً لوجه. التعيينات المعتمدة من المالك لها الأولوية.',
+          'اضغط على أي بطاقة عشان تفتح المقارنة وجهاً لوجه. اللي المالك اعتمده له الأولوية.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
           ),
@@ -62,7 +62,7 @@ class CompetitorAiPicksRow extends StatelessWidget {
             child: Text(
               emptyHintAr?.isNotEmpty == true
                   ? emptyHintAr!
-                  : 'لا توجد اقتراحات متاحة لهذا الصنف',
+                  : 'مفيش اقتراحات متاحة للصنف ده',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.onSurfaceVariant,
               ),
@@ -152,16 +152,9 @@ class _AiPickCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  M3ChipSurface(
-                    color: accent.withValues(alpha: 0.12),
-                    child: Text(
-                      'اختيار AI',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: M3FontSize.labelSmallPlus,
-                      ),
-                    ),
+                  const TashilStatusTag(
+                    label: 'ترشيح ذكي',
+                    tone: TashilStatusTone.info,
                   ),
                   const Spacer(),
                   Text(
@@ -210,14 +203,7 @@ class _AiPicksSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    Widget box() => Container(
-          height: 96,
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: M3Shape.radiusLg,
-          ),
-        );
+    Widget box() => const TashilSkeleton(height: 96);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 720) {

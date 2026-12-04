@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
@@ -79,7 +78,7 @@ void _assertSellOutCard(
 }) {
   expect(card, findsOneWidget, reason: name);
   expect(tester.getSize(card).height, closeTo(138.0, 1.0), reason: name);
-  final title = find.descendant(of: card, matching: find.byType(M3SectionTitle));
+  final title = find.descendant(of: card, matching: find.byType(Text)).first;
   expect(title, findsOneWidget, reason: '$name missing title');
   expect(
     find.descendant(of: card, matching: find.byType(FittedBox)),
@@ -90,7 +89,19 @@ void _assertSellOutCard(
   expect(style.fontSize, sellOutTitle.fontSize, reason: '$name fontSize');
   expect(style.fontWeight, sellOutTitle.fontWeight, reason: '$name fontWeight');
   expect(_ellipsized(tester, title), isFalse,
-      reason: '$name title ellipsized: ${tester.widget<M3SectionTitle>(title).text}');
+      reason: '$name title ellipsized: ${tester.widget<Text>(title).data}');
+}
+
+/// Sell-In KPI cards are Tashil cards: same height across the row and a
+/// one-line title that is never ellipsized.
+void _assertSellInCard(
+  WidgetTester tester, {
+  required Finder card,
+  required String name,
+}) {
+  expect(card, findsOneWidget, reason: name);
+  final title = find.descendant(of: card, matching: find.byType(Text)).first;
+  expect(_ellipsized(tester, title), isFalse, reason: '$name title ellipsized');
 }
 
 bool _paragraphClipped(RenderParagraph p) {
@@ -123,10 +134,11 @@ void main() {
     final soCard = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
     expect(soCard, findsOneWidget);
     expect(tester.getSize(soCard).height, closeTo(138.0, 1.0));
-    final soTitle = find.descendant(
-        of: soCard, matching: find.byType(M3SectionTitle));
+    final soTitle =
+        find.descendant(of: soCard, matching: find.byType(Text)).first;
     final sellOutStyle = _titleStyle(tester, soTitle);
-    expect(sellOutStyle.fontSize, 16.0);
+    expect(sellOutStyle.fontSize,
+        Theme.of(tester.element(soCard)).textTheme.titleSmall!.fontSize);
 
     // --- Sell-Out Targets tab ---
     final targetsTab = find.text('المستهدفات');
@@ -167,13 +179,17 @@ void main() {
       'kpi_card_Gross Sell-In (incl. VAT)',
     ];
     for (final k in sellInKeys) {
-      _assertSellOutCard(
+      _assertSellInCard(
         tester,
         card: find.byKey(ValueKey(k)),
-        sellOutTitle: sellOutStyle,
         name: 'Sell-In $k',
       );
     }
+    final sellInHeights = [
+      for (final k in sellInKeys) tester.getSize(find.byKey(ValueKey(k))).height,
+    ];
+    expect(sellInHeights.toSet().length, 1,
+        reason: 'Sell-In KPI cards share one height: $sellInHeights');
     expect(find.text('صافي التوريد'), findsWidgets);
     expect(find.text('قيمة الفواتير'), findsWidgets);
     expect(find.text('صافي التوريد بعد المرتجعات'), findsNothing);

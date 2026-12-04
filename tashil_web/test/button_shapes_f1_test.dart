@@ -185,8 +185,8 @@ void main() {
         SellOutExplorerScreen(apiClient: ApiClient(tenantId: 'tenant-adeco')));
     final chip = find.byKey(const ValueKey('sellout_date_range_chip'));
     expect(chip, findsWidgets);
-    final ink = tester.widget<InkWell>(chip.first);
-    expect((ink.borderRadius!).topLeft.x,
-        greaterThanOrEqualTo(M3ToolbarButton.height / 2));
+    final mat = find.descendant(of: chip.first, matching: find.byType(Material));
+    expect(tester.widget<Material>(mat.first).shape, isA<StadiumBorder>());
+    expect(tester.getSize(mat.first).height, M3ToolbarButton.height);
   });
 }

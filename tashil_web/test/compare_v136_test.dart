@@ -17,7 +17,7 @@ import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/utils/chart_callout_layout.dart';
-import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 import 'support/compare_fixture.dart';
 import 'support/real_fonts.dart';
@@ -56,17 +56,14 @@ void main() {
   setUp(AppCache.clear);
 
   for (final width in const [1280.0, 1024.0]) {
-    testWidgets('live-scale KPI values stay one line; cards = Sell-Out @$width',
+    testWidgets('live-scale KPI values stay one line; cards share one height @$width',
         (tester) async {
-      await _pump(tester, width, SellOutExplorerScreen(apiClient: ApiClient()));
-      await tester.pumpAndSettle();
-      final ref =
-          tester.getSize(find.byKey(const ValueKey('kpi_card_Net Sales (EGP)')));
       await _pump(tester, width, _compare(compareLiveScaleGroups()));
       final cards = find.byWidgetPredicate((w) =>
           w.key is ValueKey<String> &&
           (w.key as ValueKey<String>).value.startsWith('compare_kpi_card_'));
       expect(cards, findsNWidgets(4));
+      final ref = tester.getSize(cards.first);
       expect(find.text('▲243 ▼46'), findsOneWidget);
       expect(find.text('302 صنف'), findsWidgets);
       for (final e in cards.evaluate()) {
@@ -218,9 +215,9 @@ void main() {
       await tester.pumpAndSettle();
       final cs = Theme.of(tester.element(find.byType(CompetitorSuggestionsReview)))
           .colorScheme;
-      final card =
-          tester.widget<Card>(find.byKey(const ValueKey('suggestion-group-OWN1')));
-      expect(card.color, cs.surfaceContainerLow);
+      expect(
+          tester.widget(find.byKey(const ValueKey('suggestion-group-OWN1'))),
+          isA<TashilCard>());
       // Nested suggestion rows: surface (not white surfaceContainerLowest).
       final lowest = find.byWidgetPredicate((w) =>
           w is Container &&

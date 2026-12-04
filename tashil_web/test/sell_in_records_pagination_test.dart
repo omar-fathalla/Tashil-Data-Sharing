@@ -266,6 +266,7 @@ void main() {
       final search =
           find.byKey(const ValueKey('sellin_records_search_field'));
       await tester.enterText(search, 'صنف توريد رقم 3');
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
 
       // Narrow filter → back to page 1 (matches 3, 30–39 → 11 rows → 1 page).

@@ -4,7 +4,9 @@ import 'package:tashil_web/core/theme/m3_palette.dart';
 import 'package:tashil_web/core/theme/m3_shape.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
 import 'package:tashil_web/core/widgets/app_icons.dart';
-import 'package:tashil_web/core/widgets/m3_dropdown.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/widgets/m3_feedback.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
@@ -133,14 +135,24 @@ class CompetitorSuggestionsReviewState
   List<PendingSuggestionGroup> get _groups =>
       groupPendingSuggestionsByOwnSku(_items);
 
+  static final RegExp _arabicLetter = RegExp(r'[\u0600-\u06FF]');
+
+  /// The server writes Arabic sentences for users; anything else (stack text,
+  /// HTTP codes, English) is replaced by a friendly fallback.
+  static String _userFacingDetail(Object e,
+      {String fallback = 'جرّب تاني بعد شوية.'}) {
+    final text =
+        e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+    return _arabicLetter.hasMatch(text) ? text : fallback;
+  }
+
   void _surfaceError(Object e) {
-    final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    debugPrint('competitor suggestions failed: $e');
+    final msg = _userFacingDetail(e,
+        fallback: 'حصلت مشكلة في اقتراحات المنافسين. جرّب تاني بعد شوية.');
     setState(() => _error = msg);
     if (!mounted) return;
-    M3Feedback.showError(
-      context,
-      msg.isEmpty ? 'حدث خطأ أثناء اقتراحات المنافسين' : msg,
-    );
+    M3Feedback.showError(context, msg);
   }
 
   Future<void> _reload() async {
@@ -189,14 +201,14 @@ class CompetitorSuggestionsReviewState
       if (!mounted) return;
       if (created == 0 && (summary.isNotEmpty || rankFailures > 0)) {
         _showRunFailure(
-          summary.isNotEmpty ? summary : 'لم يتم إنشاء اقتراحات',
+          summary.isNotEmpty ? summary : 'مفيش اقتراحات اتعملت',
         );
       }
       await _reload();
     } catch (e) {
       if (!mounted) return;
-      final detail = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-      _showRunFailure(detail);
+      debugPrint('run suggestions failed: $e');
+      _showRunFailure(_userFacingDetail(e));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -237,8 +249,9 @@ class CompetitorSuggestionsReviewState
           if (!mounted || _stopGenerateAll) break;
           rateLimitRetries++;
           if (rateLimitRetries > _maxRateLimitRetries) {
+            debugPrint('rate limit: ${e.message}');
             _showRunFailure(
-              'تم إيقاف التوليد بعد عدة تجاوزات لحد الطلبات (${e.message})',
+              'اتوقف التوليد بعد ما عدّينا حد الطلبات كذا مرة. استنى شوية وجرّب تاني.',
             );
             break;
           }
@@ -265,7 +278,7 @@ class CompetitorSuggestionsReviewState
 
         if (created == 0 && (summary.isNotEmpty || rankFailures > 0)) {
           _showRunFailure(
-            summary.isNotEmpty ? summary : 'لم يتم إنشاء اقتراحات',
+            summary.isNotEmpty ? summary : 'مفيش اقتراحات اتعملت',
           );
           break;
         }
@@ -280,7 +293,7 @@ class CompetitorSuggestionsReviewState
                 previousRemaining >= 0 &&
                 remaining >= previousRemaining)) {
           _showInfoMessage(
-            'توقف التوليد: لا تقدّم إضافي (المتبقي ${countSku(remaining)})',
+            'اتوقف التوليد: مفيش تقدّم زيادة (المتبقي ${countSku(remaining)})',
           );
           break;
         }
@@ -305,8 +318,8 @@ class CompetitorSuggestionsReviewState
       }
     } catch (e) {
       if (!mounted) return;
-      final detail = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-      _showRunFailure(detail);
+      debugPrint('run suggestions failed: $e');
+      _showRunFailure(_userFacingDetail(e));
     } finally {
       if (mounted) {
         setState(() {
@@ -326,9 +339,9 @@ class CompetitorSuggestionsReviewState
 
   /// Surfaces empty/failed batch runs with an Arabic snackbar (not silent empty).
   void _showRunFailure(String detail) {
-    final message = detail.startsWith('تعذر تشغيل الاقتراحات')
+    final message = detail.startsWith('مقدرناش نشغّل الاقتراحات')
         ? detail
-        : 'تعذر تشغيل الاقتراحات: $detail';
+        : 'مقدرناش نشغّل الاقتراحات: $detail';
     setState(() => _error = message);
     if (!mounted) return;
     M3Feedback.showError(context, message);
@@ -408,50 +421,55 @@ class CompetitorSuggestionsReviewState
                 ),
               ),
               if (widget.isOwner) ...[
-                M3Dropdown<int>(
-                  width: 96,
-                  fitOptions: true,
-                  value: _batchSize,
-                  label: 'دفعة',
-                  options: const [
-                    M3DropdownOption(5, '5'),
-                    M3DropdownOption(10, '10'),
-                  ],
-                  onChanged:
-                      _busyBatch ? null : (v) => setState(() => _batchSize = v),
-                ),
-                TashilGap.lg,
-                FilledButton.tonalIcon(
-                  key: const ValueKey('run-suggestions-batch'),
-                  onPressed: _busyBatch ? null : _runBatch,
-                  icon: _running && !_generatingAll
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: Text(_running && !_generatingAll
-                      ? 'جاري التشغيل…'
-                      : 'تشغيل دفعة'),
-                ),
-                TashilGap.lg,
-                if (_generatingAll)
-                  OutlinedButton.icon(
-                    key: const ValueKey('stop-generate-all-suggestions'),
-                    onPressed:
-                        _stopGenerateAll ? null : _requestStopGenerateAll,
-                    icon: const Icon(Icons.stop_circle_rounded, size: 18),
-                    label: Text(_stopGenerateAll ? 'جارٍ الإيقاف…' : 'إيقاف'),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('generate-all-suggestions'),
-                    onPressed: _busyBatch ? null : _generateAll,
-                    icon:
-                        const Icon(Icons.playlist_add_check_rounded, size: 18),
-                    label: const Text('توليد للكل'),
+                Text('الدفعة', style: theme.textTheme.labelLarge),
+                TashilGap.sm,
+                KeyedSubtree(
+                  key: const ValueKey('suggestions_batch_size'),
+                  child: IgnorePointer(
+                    ignoring: _busyBatch,
+                    child: TashilConnectedButtonGroup<int>(
+                      selected: _batchSize,
+                      minSegmentWidth: 48.0,
+                      segments: const [
+                        TashilSegment<int>(value: 5, label: '5'),
+                        TashilSegment<int>(value: 10, label: '10'),
+                      ],
+                      onChanged: (v) => setState(() => _batchSize = v),
+                    ),
                   ),
+                ),
+                TashilGap.lg,
+                Flexible(
+                  child: TashilButtonGroup(
+                    items: [
+                      TashilButtonItem(
+                        key: const ValueKey('run-suggestions-batch'),
+                        label: _running && !_generatingAll
+                            ? 'جاري التشغيل…'
+                            : 'تشغيل دفعة',
+                        icon: Icons.auto_awesome_rounded,
+                        isLoading: _running && !_generatingAll,
+                        onPressed: _busyBatch ? null : _runBatch,
+                      ),
+                      if (_generatingAll)
+                        TashilButtonItem(
+                          key: const ValueKey('stop-generate-all-suggestions'),
+                          label: _stopGenerateAll ? 'جارٍ الإيقاف…' : 'إيقاف',
+                          icon: Icons.stop_circle_rounded,
+                          kind: TashilButtonKind.outlined,
+                          onPressed:
+                              _stopGenerateAll ? null : _requestStopGenerateAll,
+                        )
+                      else
+                        TashilButtonItem(
+                          key: const ValueKey('generate-all-suggestions'),
+                          label: 'توليد للكل',
+                          icon: Icons.playlist_add_check_rounded,
+                          onPressed: _busyBatch ? null : _generateAll,
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ],
           ),
@@ -485,11 +503,11 @@ class CompetitorSuggestionsReviewState
           ],
           TashilGap.lg,
           Text(
-            'هذه القائمة تعرض الاقتراحات المخزّنة بانتظار الموافقة فقط '
-            '(لا تُنشأ تلقائياً لكل أصناف الشركة). '
-            'تشغيل دفعة (حتى 10 أصناف) أو «توليد للكل» أو اختيار صنف في تبويب الأسعار يولّد اقتراحات جديدة (تبقى معلّقة). '
-            'حجم الدفعة يخص التشغيل اليدوي فقط ولا يقيّد قائمة الانتظار. '
-            'الاقتراحات المعلّقة لا تظهر في المقارنة أو مؤشرات الأداء حتى الموافقة.',
+            'القايمة دي فيها الاقتراحات المحفوظة اللي مستنية موافقتك بس '
+            '(مش بتتعمل تلقائي لكل أصناف الشركة). '
+            '«تشغيل دفعة» (لحد 10 أصناف) أو «توليد للكل» أو اختيار صنف في تبويب الأسعار بيطلّع اقتراحات جديدة وتفضل معلّقة. '
+            'حجم الدفعة بيخص التشغيل اليدوي بس ومبيقيّدش قايمة الانتظار. '
+            'الاقتراحات المعلّقة مبتظهرش في المقارنة ولا في المؤشرات غير بعد الموافقة.',
             style:
                 theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
@@ -515,20 +533,11 @@ class CompetitorSuggestionsReviewState
           ],
           TashilGap.xl,
           if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(TashilSpacing.xl),
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const TashilLoadingState()
           else if (groups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Text(
-                'لا توجد اقتراحات بانتظار الموافقة',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+            const TashilEmptyState(
+              icon: Icons.rate_review_rounded,
+              title: 'مفيش اقتراحات بانتظار الموافقة',
             )
           else ...[
             for (final g in pageGroups) _buildGroupCard(g),
@@ -587,81 +596,72 @@ class CompetitorSuggestionsReviewState
     final ownName =
         group.ownSkuName.isEmpty ? group.ownBarcode : group.ownSkuName;
 
-    return Card(
-      key: ValueKey('suggestion-group-${group.ownBarcode}'),
-      margin: const EdgeInsets.only(bottom: TashilSpacing.md),
-      elevation: 0,
-      // Same outlined surface as the Compare / Sell-Out cards.
-      color: cs.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: M3Shape.radiusLg,
-        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(TashilSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'صنف الشركة',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: M3Palette.success,
-                          fontWeight: FontWeight.w700,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TashilSpacing.md),
+      child: TashilCard.outlined(
+        key: ValueKey('suggestion-group-${group.ownBarcode}'),
+        child: Padding(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'صنف الشركة',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: M3Palette.success,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      TashilGap.xs,
-                      Text(
-                        ownName,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        TashilGap.xs,
+                        Text(
+                          ownName,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      Text(
-                        group.ownBarcode,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: cs.onSurfaceVariant,
+                        Text(
+                          group.ownBarcode,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'سعر ${group.ownUnitPrice.toStringAsFixed(2)} · مبيعات ${group.ownUnits}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
+                        Text(
+                          'سعر ${group.ownUnitPrice.toStringAsFixed(2)} · مبيعات ${group.ownUnits}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (widget.isOwner)
-                  FilledButton.tonalIcon(
-                    onPressed: groupBusy ? null : () => _approveAll(group),
-                    style: FilledButton.styleFrom(
-                      foregroundColor: M3Palette.success,
-                      backgroundColor: M3Palette.successSurface,
+                      ],
                     ),
-                    icon: groupBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.done_all_rounded, size: 18),
-                    label: const Text('موافقة على الكل'),
                   ),
+                  if (widget.isOwner)
+                    TashilButtonGroup(
+                      items: [
+                        TashilButtonItem(
+                          label: 'موافقة على الكل',
+                          icon: Icons.done_all_rounded,
+                          isLoading: groupBusy,
+                          onPressed:
+                              groupBusy ? null : () => _approveAll(group),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: TashilSpacing.md),
+              for (var i = 0; i < group.suggestions.length; i++) ...[
+                _buildCompetitorRow(group.suggestions[i], groupBusy: groupBusy),
+                if (i < group.suggestions.length - 1) TashilGap.sm,
               ],
-            ),
-            const SizedBox(height: TashilSpacing.md),
-            for (var i = 0; i < group.suggestions.length; i++) ...[
-              _buildCompetitorRow(group.suggestions[i], groupBusy: groupBusy),
-              if (i < group.suggestions.length - 1) TashilGap.sm,
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -757,25 +757,16 @@ class CompetitorSuggestionsReviewState
               alignment: AlignmentDirectional.centerStart,
               child: Padding(
                 padding: EdgeInsets.zero,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    FilledButton.tonal(
+                child: TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      label: 'موافقة',
                       onPressed: busy ? null : () => _approve(s),
-                      style: FilledButton.styleFrom(
-                        foregroundColor: M3Palette.success,
-                        backgroundColor: M3Palette.successSurface,
-                      ),
-                      child: const Text('موافقة'),
                     ),
-                    TashilGap.sm,
-                    OutlinedButton(
+                    TashilButtonItem(
+                      label: 'رفض',
+                      kind: TashilButtonKind.outlined,
                       onPressed: busy ? null : () => _reject(s),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.onSurfaceVariant,
-                        side: BorderSide(color: cs.outlineVariant),
-                      ),
-                      child: const Text('رفض'),
                     ),
                   ],
                 ),

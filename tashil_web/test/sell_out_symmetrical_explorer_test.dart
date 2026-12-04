@@ -5,6 +5,8 @@ import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
+import 'helpers/tashil_chip_tester.dart';
+
 void main() {
   group('SellOutExplorerScreen Symmetrical Redesign Tests', () {
     late ApiClient apiClient;
@@ -96,10 +98,11 @@ void main() {
       expect(find.byIcon(AppIcons.expandMore), findsOneWidget);
       final yearBtn = find.byKey(const ValueKey('branch_chart_year_dropdown'));
       expect(yearBtn, findsOneWidget);
-      expect(find.text('سنة البيانات: 2026'), findsOneWidget);
-      // One line, 40dp (was a 3-segment control that wrapped and clipped).
+      expect(find.text('سنة البيانات'), findsOneWidget);
+      expect(
+          find.descendant(of: yearBtn, matching: find.text('2026')), findsOneWidget);
+      // One row of connected segments, at least 40dp tall.
       expect(tester.getSize(yearBtn).height, greaterThanOrEqualTo(40.0));
-      expect(tester.getSize(find.text('سنة البيانات: 2026')).height, lessThanOrEqualTo(20.5));
       expect(tester.getSize(find.byKey(const ValueKey('branch_chart_sort_toggle'))).height,
           greaterThanOrEqualTo(40.0));
 
@@ -142,16 +145,14 @@ void main() {
       expect(find.textContaining('34 فرع'), findsWidgets);
 
       // Switch to Year 2025 via the year menu filter
-      final yearBtn = find.byKey(const ValueKey('branch_chart_year_dropdown'));
-      await tester.ensureVisible(yearBtn);
-      await tester.tap(yearBtn);
-      await tester.pumpAndSettle();
-      // Other menus on the page also list years: scope to this filter's anchor.
-      final yearMenu = find.ancestor(of: yearBtn, matching: find.byType(MenuAnchor)).first;
-      await tester.tap(find.descendant(of: yearMenu, matching: find.text('2025')));
-      await tester.pumpAndSettle();
+      await selectTashilChip(
+          tester, const ValueKey('branch_chart_year_dropdown'), '2025');
 
-      expect(find.text('سنة البيانات: 2025'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('branch_chart_year_dropdown')),
+              matching: find.text('2025')),
+          findsOneWidget);
       expect(find.textContaining('سنة 2025'), findsWidgets);
     });
 
@@ -178,13 +179,8 @@ void main() {
       expect(subtitle2026, findsOneWidget);
       expect(tester.widget<Text>(subtitle2026).data, 'سنة 2026');
 
-      final yearBtn = find.byKey(const ValueKey('branch_chart_year_dropdown'));
-      await tester.ensureVisible(yearBtn);
-      await tester.tap(yearBtn);
-      await tester.pumpAndSettle();
-      final yearMenu = find.ancestor(of: yearBtn, matching: find.byType(MenuAnchor)).first;
-      await tester.tap(find.descendant(of: yearMenu, matching: find.text('2025')));
-      await tester.pumpAndSettle();
+      await selectTashilChip(
+          tester, const ValueKey('branch_chart_year_dropdown'), '2025');
 
       final subtitle2025 = find.byKey(const ValueKey('kpi_subtitle_Active Stores'));
       expect(tester.widget<Text>(subtitle2025).data, 'سنة 2025');

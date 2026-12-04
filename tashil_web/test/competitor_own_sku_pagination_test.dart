@@ -8,7 +8,7 @@ import 'package:tashil_web/core/widgets/app_icons.dart';
 import 'package:tashil_web/features/competitor_comparison/data/competitor_comparison_repository.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
+import 'helpers/tashil_chip_tester.dart';
 
 class _FakeRepo implements CompetitorComparisonSource {
   _FakeRepo(this.groups);
@@ -232,10 +232,10 @@ void main() {
     );
     expect(find.text('صفحة 2 من 2'), findsOneWidget);
 
-    // Category filter (M3Dropdown) → page 1 of the filtered subset (3 floor cleaners).
-    await selectM3Option(
+    // Category chip → page 1 of the filtered subset (3 floor cleaners).
+    await selectTashilChip(
       tester,
-      find.byKey(const ValueKey('compare_category_dropdown')),
+      const ValueKey('compare_category_dropdown'),
       'منظف ارضيات',
     );
 

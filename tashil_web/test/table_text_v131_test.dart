@@ -357,7 +357,7 @@ void main() {
   // 1000 ≈ the content width at a 1280 window beside the navigation rail.
   for (final width in [1280.0, 1000.0]) {
     testWidgets(
-        'F4 Sell-In stock: brand dropdown shows its whole value at '
+        'F4 Sell-In stock: brand filter chips are present at '
         '${width.toInt()}', (tester) async {
       // Real CPFR rows from the mocked API (the client has no offline fallback).
       await http.runWithClient(
@@ -372,7 +372,7 @@ void main() {
         await tester.pumpAndSettle();
       }, _dashClient);
       expect(_clippedDropdowns(tester), isEmpty);
-      expect(find.byKey(const ValueKey('sellin_stock_brand_dropdown')),
+      expect(find.byKey(const ValueKey('sell_in_brand_chips')),
           findsOneWidget);
     });
   }

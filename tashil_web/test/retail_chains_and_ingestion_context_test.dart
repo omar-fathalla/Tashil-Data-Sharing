@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
+import 'helpers/tashil_chip_tester.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/screens/upload_portal_screen.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/chain_share_pie.dart';
@@ -128,7 +128,7 @@ void main() {
 
       // Verify per-company chain management box is visible in UploadPortalScreen
       expect(find.byKey(const ValueKey('company_chains_management_box')), findsOneWidget);
-      expect(find.textContaining('نظام إدخال سلاسل التجزئة بالشركة'), findsOneWidget);
+      expect(find.textContaining('سلاسل التجزئة بتاعة الشركة'), findsOneWidget);
       expect(find.byKey(const ValueKey('company_new_chain_input')), findsOneWidget);
       expect(find.byKey(const ValueKey('company_add_chain_button')), findsOneWidget);
 
@@ -179,12 +179,8 @@ void main() {
       expect(find.byKey(const ValueKey('missing_chain_error_banner')), findsOneWidget);
 
       // Select "جملة ماركت" from chain dropdown -> red error banner disappears automatically
-      final dropdown = find.byKey(const ValueKey('ingestion_retail_chain_dropdown'));
-      await tester.ensureVisible(dropdown);
-      await tester.tap(dropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(m3MenuEntry('جملة ماركت').last);
-      await tester.pumpAndSettle();
+      await selectTashilChip(
+          tester, const ValueKey('ingestion_retail_chain_dropdown'), 'جملة ماركت');
 
       expect(find.byKey(const ValueKey('missing_chain_error_banner')), findsNothing);
     });
@@ -206,7 +202,7 @@ void main() {
 
       // Verify Excel Archive section is rendered with Fathalla, Gomla, and Beet El-Gomla workbooks
       expect(find.byKey(const ValueKey('excel_upload_archive_section')), findsOneWidget);
-      expect(find.text('أرشيف شيتات الإكسيل المرفوعة حسب السلاسل'), findsOneWidget);
+      expect(find.text('أرشيف الملفات المرفوعة'), findsOneWidget);
       expect(find.text('40-Adco -2026.xlsx'), findsOneWidget);
       expect(find.text('Book1 (2).xlsx'), findsOneWidget);
       expect(find.text('Book6.xlsx'), findsOneWidget);

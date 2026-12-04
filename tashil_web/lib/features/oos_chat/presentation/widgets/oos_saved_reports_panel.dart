@@ -223,127 +223,129 @@ class _SavedTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: InkWell(
-                  key: ValueKey('oos_saved_open_${item.id}'),
-                  onTap: busy ? null : onOpen,
-                  child: Semantics(
-                    button: true,
-                    label: '${t.open}: ${item.title}',
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        TashilSpacing.lg,
-                        TashilSpacing.md,
-                        TashilSpacing.sm,
-                        TashilSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: ValueKey('oos_saved_open_${item.id}'),
+                      onTap: busy ? null : onOpen,
+                      child: Semantics(
+                        button: true,
+                        label: '${t.open}: ${item.title}',
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            TashilSpacing.lg,
+                            TashilSpacing.md,
+                            TashilSpacing.sm,
+                            TashilSpacing.md,
                           ),
-                          if (item.question.isNotEmpty) ...[
-                            const SizedBox(height: TashilSpacing.xs),
-                            Text(
-                              item.question,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: cs.onSurfaceVariant),
-                            ),
-                          ],
-                          const SizedBox(height: TashilSpacing.sm),
-                          Wrap(
-                            spacing: TashilSpacing.sm,
-                            runSpacing: TashilSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              OosTag(
-                                label: isRerun ? t.modeRerun : t.modeSnapshot,
-                                icon: isRerun
-                                    ? Icons.sync_rounded
-                                    : Icons.photo_camera_rounded,
+                              Text(
+                                item.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall,
                               ),
-                              if (when != null)
+                              if (item.question.isNotEmpty) ...[
+                                const SizedBox(height: TashilSpacing.xs),
                                 Text(
-                                  '${t.lastRun}: ${oosFormatStamp(when)}',
-                                  style: theme.textTheme.labelSmall
+                                  item.question,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall
                                       ?.copyWith(color: cs.onSurfaceVariant),
                                 ),
+                              ],
+                              const SizedBox(height: TashilSpacing.sm),
+                              Wrap(
+                                spacing: TashilSpacing.sm,
+                                runSpacing: TashilSpacing.xs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  OosTag(
+                                    label:
+                                        isRerun ? t.modeRerun : t.modeSnapshot,
+                                    icon: isRerun
+                                        ? Icons.sync_rounded
+                                        : Icons.photo_camera_rounded,
+                                  ),
+                                  if (when != null)
+                                    Text(
+                                      '${t.lastRun}: ${oosFormatStamp(when)}',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                              color: cs.onSurfaceVariant),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Column(
-                children: [
-                  IconButton(
-                    key: ValueKey('oos_saved_pin_${item.id}'),
-                    tooltip: item.pinned ? t.unpin : t.pin,
-                    color: item.pinned ? cs.primary : cs.outline,
-                    constraints: const BoxConstraints(
-                      minWidth: TashilSizes.minTouch,
-                      minHeight: TashilSizes.minTouch,
-                    ),
-                    onPressed: busy ? null : onTogglePin,
-                    icon: const Icon(Icons.push_pin_rounded),
-                  ),
-                  MenuAnchor(
-                    builder: (context, menu, _) => IconButton(
-                      key: ValueKey('oos_saved_menu_${item.id}'),
-                      tooltip: t.moreActions,
-                      constraints: const BoxConstraints(
-                        minWidth: TashilSizes.minTouch,
-                        minHeight: TashilSizes.minTouch,
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () => menu.isOpen ? menu.close() : menu.open(),
-                      icon: const Icon(Icons.more_vert_rounded),
-                    ),
-                    menuChildren: [
-                      MenuItemButton(
-                        key: ValueKey('oos_saved_rerun_${item.id}'),
-                        leadingIcon: const Icon(Icons.refresh_rounded),
-                        onPressed: rerunBlocked ? null : onRerun,
-                        child: Text(t.rerun),
-                      ),
-                      MenuItemButton(
-                        key: ValueKey('oos_saved_rename_${item.id}'),
-                        leadingIcon: const Icon(Icons.edit_rounded),
-                        onPressed: onRename,
-                        child: Text(t.rename),
-                      ),
-                      MenuItemButton(
-                        key: ValueKey('oos_saved_mode_${item.id}'),
-                        leadingIcon: Icon(isRerun
-                            ? Icons.photo_camera_rounded
-                            : Icons.sync_rounded),
-                        onPressed: onToggleMode,
-                        child: Text(
-                            isRerun ? t.switchToSnapshot : t.switchToRerun),
-                      ),
-                      MenuItemButton(
-                        key: ValueKey('oos_saved_delete_${item.id}'),
-                        leadingIcon:
-                            Icon(Icons.delete_rounded, color: cs.error),
-                        onPressed: onDelete,
-                        child:
-                            Text(t.delete, style: TextStyle(color: cs.error)),
+                  Column(
+                    children: [
+                      IconButton(
+                        key: ValueKey('oos_saved_pin_${item.id}'),
+                        tooltip: item.pinned ? t.unpin : t.pin,
+                        color: item.pinned ? cs.primary : cs.outline,
+                        constraints: const BoxConstraints(
+                          minWidth: TashilSizes.minTouch,
+                          minHeight: TashilSizes.minTouch,
+                        ),
+                        onPressed: busy ? null : onTogglePin,
+                        icon: const Icon(Icons.push_pin_rounded),
                       ),
                     ],
                   ),
                 ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  TashilSpacing.sm,
+                  0,
+                  TashilSpacing.sm,
+                  TashilSpacing.xs,
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    _ActionButton(
+                      key: ValueKey('oos_saved_rerun_${item.id}'),
+                      tooltip: t.rerun,
+                      icon: Icons.refresh_rounded,
+                      onPressed: busy || rerunBlocked ? null : onRerun,
+                    ),
+                    _ActionButton(
+                      key: ValueKey('oos_saved_rename_${item.id}'),
+                      tooltip: t.rename,
+                      icon: Icons.edit_rounded,
+                      onPressed: busy ? null : onRename,
+                    ),
+                    _ActionButton(
+                      key: ValueKey('oos_saved_mode_${item.id}'),
+                      tooltip: isRerun ? t.switchToSnapshot : t.switchToRerun,
+                      icon: isRerun
+                          ? Icons.photo_camera_rounded
+                          : Icons.sync_rounded,
+                      onPressed: busy ? null : onToggleMode,
+                    ),
+                    _ActionButton(
+                      key: ValueKey('oos_saved_delete_${item.id}'),
+                      tooltip: t.delete,
+                      icon: Icons.delete_rounded,
+                      color: cs.error,
+                      onPressed: busy ? null : onDelete,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -356,6 +358,35 @@ class _SavedTile extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.color,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      color: color,
+      constraints: const BoxConstraints(
+        minWidth: TashilSizes.minTouch,
+        minHeight: TashilSizes.minTouch,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
     );
   }
 }

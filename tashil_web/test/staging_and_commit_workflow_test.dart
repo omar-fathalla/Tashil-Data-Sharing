@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
+import 'helpers/tashil_chip_tester.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/web_file_helper.dart';
@@ -42,16 +42,16 @@ void main() {
       expect(find.byKey(const ValueKey('missing_chain_error_banner')), findsOneWidget);
 
       // Attempting to pick file before selecting chain also shows red warning banner and does NOT consume file
+      await tester.ensureVisible(find.text('اختيار ملف'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('اختيار ملف'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('missing_chain_error_banner')), findsOneWidget);
       expect(WebFileHelper.nextMockPickedFile, isNotNull);
 
       // Select 'أسواق فتح الله' from chain dropdown -> clears red error banner
-      await tester.tap(find.byKey(const ValueKey('ingestion_retail_chain_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(m3MenuEntry('أسواق فتح الله').last);
-      await tester.pumpAndSettle();
+      await selectTashilChip(
+        tester, const ValueKey('ingestion_retail_chain_dropdown'), 'أسواق فتح الله');
       expect(find.byKey(const ValueKey('missing_chain_error_banner')), findsNothing);
 
       await tester.tap(find.text('اختيار ملف'));
@@ -60,9 +60,9 @@ void main() {
 
       // 1. Verify staging banner & status (NOT auto-committed)
       expect(find.byKey(const ValueKey('staging_review_banner')), findsOneWidget);
-      expect(find.text('وضع المعاينة والتدقيق الأمني (Staging & Review)'), findsOneWidget);
-      expect(find.text('لم يتم الحفظ في BigQuery بعد'), findsOneWidget);
-      expect(find.text('جاهز للاعتماد والحفظ النهائي'), findsOneWidget);
+      expect(find.text('مرحلة المراجعة قبل الحفظ'), findsOneWidget);
+      expect(find.text('لسه ما اتحفظش'), findsOneWidget);
+      expect(find.text('جاهز للاعتماد والحفظ'), findsOneWidget);
 
       // 2. Verify Commit & Discard action buttons are present
       expect(find.byKey(const ValueKey('commit_action_toolbar')), findsOneWidget);
@@ -99,10 +99,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Select 'fathalla' first, then upload a file whose name/content is 'gomla' (Gomla Market)
-      await tester.tap(find.byKey(const ValueKey('ingestion_retail_chain_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(m3MenuEntry('أسواق فتح الله').last);
-      await tester.pumpAndSettle();
+      await selectTashilChip(
+        tester, const ValueKey('ingestion_retail_chain_dropdown'), 'أسواق فتح الله');
 
       WebFileHelper.nextMockPickedFile = PickedFileData(
         name: 'Gomla_Market_October_Sales.csv',
@@ -115,7 +113,7 @@ void main() {
 
       // Verify Chain Mismatch Warning Card is rendered
       expect(find.byKey(const ValueKey('chain_mismatch_alert_card')), findsOneWidget);
-      expect(find.text('تنبيه تعارض سلسلة التجزئة (Chain Mismatch Detected)'), findsOneWidget);
+      expect(find.text('السلسلة مش مطابقة للملف'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('chain_mismatch_alert_card')), matching: find.text('تصحيح السلسلة')), findsOneWidget);
 
       // Click 1-click chain fixer button
@@ -135,14 +133,14 @@ void main() {
       await tester.tap(commitBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('تأكيد اعتماد وحفظ البيانات'), findsOneWidget);
-      await tester.tap(find.text('تأكيد الحفظ والاعتماد'));
+      expect(find.text('تأكيد حفظ واعتماد البيانات'), findsOneWidget);
+      await tester.tap(find.text('تأكيد الحفظ'));
       await tester.pump();
       await tester.pumpAndSettle();
 
       // Verify committed success banner and archive counts still reflect Gomla (2) and Fathalla (1)
       expect(find.byKey(const ValueKey('committed_success_banner')), findsOneWidget);
-      expect(find.text('تم حفظ واعتماد البيانات نهائياً في النظام (Committed to BigQuery)'), findsOneWidget);
+      expect(find.text('اتحفظت البيانات واتعتمدت'), findsOneWidget);
       expect(find.text('جملة ماركت (2)'), findsWidgets);
       expect(find.text('أسواق فتح الله (1)'), findsWidgets);
     });

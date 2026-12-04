@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -274,8 +275,8 @@ void main() {
     final cs = _cs(tester);
     final chips = find.byKey(const ValueKey('sellin_file_chain_chip'));
     expect(chips, findsNWidgets(2));
-    for (final c in tester.widgetList<M3ChipSurface>(chips)) {
-      expect(c.color, cs.surfaceContainerHigh);
+    for (final c in tester.widgetList<TashilStatusTag>(chips)) {
+      expect(c.tone, TashilStatusTone.neutral);
     }
     final sec = tester.widget<Container>(
         find.byKey(const ValueKey('sellin_uploaded_files_section')));

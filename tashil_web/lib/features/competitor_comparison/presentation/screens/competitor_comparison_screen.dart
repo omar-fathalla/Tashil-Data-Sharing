@@ -18,19 +18,21 @@ import '../utils/chart_callout_layout.dart';
 import '../../../../core/theme/m3_motion.dart';
 import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
-import '../../../../core/widgets/m3_responsive_tab_bar.dart';
-import '../../../../core/widgets/m3_search_field.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/layout.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 
 /// CompetitorComparisonScreen (Compare)
 /// Material Design 3 1-vs-1 Focused Competitive Intelligence Experience:
@@ -56,7 +58,8 @@ class CompetitorComparisonScreen extends StatefulWidget {
       _CompetitorComparisonScreenState();
 }
 
-class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen> with DataRefreshMixin<CompetitorComparisonScreen> {
+class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
+    with DataRefreshMixin<CompetitorComparisonScreen> {
   @override
   void onBackendDataChanged() {
     // Silent refresh: never flash KPI skeletons / center spinner on SWR bumps.
@@ -87,6 +90,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   String _searchQuery = '';
   bool _showWhatIfSimulator = false;
   double? _simulatedOwnPrice;
+
   /// 0 = مقارنة الأسعار, 1 = اقتراحات المنافسين (بانتظار الموافقة) — optional batch tab
   int _mainTab = 0;
 
@@ -107,13 +111,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   /// Pair with [M3Palette.successSurface] / [M3Palette.onSuccessSurface] for fills.
   static const Color _ownBrandGreen = M3Palette.success;
 
-
   static const List<({String code, String labelAr})> _chainOptions = [
     (code: 'fathalla', labelAr: 'أسواق فتح الله (بيانات فعلية مرفوعة)'),
   ];
 
   List<({int year, String labelAr})> get _yearOptions => [
-        for (final y in AvailableYears.current.including(_selectedYear)) (year: y, labelAr: 'سنة $y'),
+        for (final y in AvailableYears.current.including(_selectedYear))
+          (year: y, labelAr: 'سنة $y'),
       ];
 
   /// Months that have data for the selected year — `/sell-out/months` ∪ competitive-monthly
@@ -134,12 +138,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
   String get _monthRangeLabel => CompetitorMonthOptions.rangeLabel(_dataMonths);
 
-  String get _monthEnumeratedLabel => CompetitorMonthOptions.enumeratedLabel(_dataMonths);
+  String get _monthEnumeratedLabel =>
+      CompetitorMonthOptions.enumeratedLabel(_dataMonths);
 
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? CompetitorComparisonRepository(widget.apiClient);
+    _repo =
+        widget.repository ?? CompetitorComparisonRepository(widget.apiClient);
     _lastTenantId = widget.apiClient.tenantId;
     _loadCompetitiveData();
     _loadAvailableMonths();
@@ -170,7 +176,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     if (oldWidget.apiClient != widget.apiClient ||
         _lastTenantId != widget.apiClient.tenantId) {
       _lastTenantId = widget.apiClient.tenantId;
-      _repo = widget.repository ?? CompetitorComparisonRepository(widget.apiClient);
+      _repo =
+          widget.repository ?? CompetitorComparisonRepository(widget.apiClient);
       _selectedYear = AvailableYears.current.defaultYear;
       _yearTouched = false;
       _selectedMonth = 0;
@@ -189,7 +196,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   }
 
   Future<void> _loadAvailableMonths({bool force = false}) async {
-    final opts = await AvailableMonths.load(widget.apiClient, _selectedYear, force: force);
+    final opts = await AvailableMonths.load(widget.apiClient, _selectedYear,
+        force: force);
     if (!mounted) return;
     setState(() {
       _apiMonths = opts.months;
@@ -251,9 +259,10 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
       failure: (error) {
         setState(() => _isLoading = false);
         final raw = error.message;
+        debugPrint('competitive data load failed: $raw');
         final msg = raw.contains('انتهت مهلة')
             ? raw.replaceFirst(RegExp(r'^Exception:\s*'), '')
-            : 'تعذر تحميل بيانات المقارنة: $raw';
+            : 'مقدرناش نحمّل بيانات المقارنة. جرّب تاني بعد شوية.';
         M3Feedback.showError(
           context,
           msg.isEmpty
@@ -298,7 +307,9 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final res = await deleting;
     if (res case Failure(:final error)) {
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('تعذر حذف منتج المنافس: $error')));
+      debugPrint('deleteCustomSku failed: $error');
+      messenger.showSnackBar(const SnackBar(
+          content: Text('مقدرناش نحذف منتج المنافس. جرّب تاني بعد شوية.')));
       await _rebuildFromLocalCache();
     }
   }
@@ -338,8 +349,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
       if (_ownSkuPageIndex > last) _ownSkuPageIndex = last < 0 ? 0 : last;
     }
     if (_filteredGroups.isNotEmpty) {
-      final stillExists = _filteredGroups
-          .any((g) => g.ownBarcode == _selectedOwnBarcode);
+      final stillExists =
+          _filteredGroups.any((g) => g.ownBarcode == _selectedOwnBarcode);
       if (!stillExists) {
         _selectedOwnBarcode = _filteredGroups.first.ownBarcode;
         _simulatedOwnPrice = null;
@@ -391,7 +402,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     if (total == 0) return const [];
     final page = _ownSkuSafePageIndex;
     final start = page * _ownSkuPageSize;
-    final end = (start + _ownSkuPageSize > total) ? total : start + _ownSkuPageSize;
+    final end =
+        (start + _ownSkuPageSize > total) ? total : start + _ownSkuPageSize;
     return _filteredGroups.sublist(start, end);
   }
 
@@ -408,7 +420,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
   String get _activePeriodLabelAr {
     if (_selectedMonth == 0) {
-      return CompetitorMonthOptions.allMonthsLabel(_dataMonths, year: _selectedYear);
+      return CompetitorMonthOptions.allMonthsLabel(_dataMonths,
+          year: _selectedYear);
     }
     final monthName = _monthOptions
         .firstWhere(
@@ -428,197 +441,140 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final priceCtrl = TextEditingController();
     bool isPromo = false;
 
-    showDialog<void>(
+    showTashilDialog<void>(
       context: context,
       builder: (ctx) {
         final theme = Theme.of(ctx);
-        final colorScheme = theme.colorScheme;
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
-            return Directionality(
-              textDirection: TextDirection.rtl,
-              child: AlertDialog(
-                shape: const RoundedRectangleBorder(
-                  borderRadius: M3Shape.radiusXl,
-                ),
-                title: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10.0),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: M3Shape.radiusMd,
+            return TashilDialog(
+              key: const ValueKey('compare_add_competitor_dialog'),
+              icon: Icons.add_chart_rounded,
+              title: 'إضافة صنف منافس ($_selectedYear)',
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480.0),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'هيتربط بصنفك: ${currentGroup.ownSkuName}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      child: Icon(
-                        Icons.add_chart_rounded,
-                        color: colorScheme.onPrimaryContainer,
+                      TashilGap.lg,
+                      TashilTextField(
+                        key: const ValueKey('compare_add_competitor_name'),
+                        controller: nameCtrl,
+                        label: 'اسم الصنف المنافس',
+                        hint: 'مثال: بريل ليمون 2.5 لتر',
+                        leadingIcon: Icons.inventory_2_rounded,
                       ),
-                    ),
-                    const SizedBox(width: TashilSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'إضافة صنف منافس مرصود بالسوق ($_selectedYear)',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            'ربط مباشر مع: ${currentGroup.ownSkuName}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                      TashilGap.md,
+                      TashilTextField(
+                        controller: brandCtrl,
+                        label: 'العلامة التجارية',
+                        leadingIcon: Icons.sell_rounded,
                       ),
-                    ),
-                  ],
-                ),
-                content: SizedBox(
-                  width: 480.0,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(
-                          controller: nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'اسم الصنف المنافس',
-                            hintText: 'مثال: بريل ليمون 2.5 لتر',
-                            prefixIcon: Icon(Icons.inventory_2_rounded),
-                          ),
+                      TashilGap.md,
+                      TashilTextField(
+                        controller: supplierCtrl,
+                        label: 'الشركة المنافسة',
+                        leadingIcon: Icons.business_rounded,
+                      ),
+                      TashilGap.md,
+                      TashilTextField(
+                        key: const ValueKey('compare_add_competitor_price'),
+                        controller: priceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        label: 'سعر بيع المنافس (ج.م)',
+                        hint:
+                            'سعرنا: ${currentGroup.ownUnitPrice.toStringAsFixed(1)} ج.م',
+                        leadingIcon: Icons.payments_rounded,
+                      ),
+                      TashilGap.md,
+                      TashilTextField(
+                        controller: volumeCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        label:
+                            'الوزن / الحجم (${currentGroup.volumeUnitLabel})',
+                        leadingIcon: Icons.scale_rounded,
+                      ),
+                      TashilGap.md,
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'السعر ده عليه عرض ترويجي حالياً عند المنافس',
+                          style: theme.textTheme.bodyMedium,
                         ),
-                        const SizedBox(height: TashilSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: brandCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'العلامة التجارية',
-                                  prefixIcon: Icon(Icons.sell_rounded),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: TashilSpacing.md),
-                            Expanded(
-                              child: TextField(
-                                controller: supplierCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'الشركة المنافسة',
-                                  prefixIcon: Icon(Icons.business_rounded),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: priceCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration: InputDecoration(
-                                  labelText: 'سعر بيع المنافس (ج.م)',
-                                  hintText:
-                                      'سعرنا: ${currentGroup.ownUnitPrice.toStringAsFixed(1)} ج.م',
-                                  prefixIcon:
-                                      const Icon(Icons.payments_rounded),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: TashilSpacing.md),
-                            Expanded(
-                              child: TextField(
-                                controller: volumeCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration: InputDecoration(
-                                  labelText:
-                                      'الوزن / الحجم (${currentGroup.volumeUnitLabel})',
-                                  prefixIcon: const Icon(Icons.scale_rounded),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: TashilSpacing.md),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'هذا السعر خاضع لعرض ترويجي حالياً لدى المنافس (Promo Price)',
-                            style: TextStyle(
-                                fontSize: M3FontSize.labelMediumPlus, fontWeight: FontWeight.w500),
-                          ),
-                          value: isPromo,
-                          onChanged: (v) => setDialogState(() => isPromo = v),
-                        ),
-                      ],
-                    ),
+                        value: isPromo,
+                        onChanged: (v) => setDialogState(() => isPromo = v),
+                      ),
+                    ],
                   ),
                 ),
-                actions: [
-                  M3Button.text(
-                    label: 'إلغاء',
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                  M3Button.primary(
-                    label: 'إضافة للمقارنة',
-                    icon: Icons.check_rounded,
-                    onPressed: () async {
-                      final compName = nameCtrl.text.trim();
-                      final compPrice =
-                          double.tryParse(priceCtrl.text.trim()) ?? 0.0;
-                      final compVol =
-                          double.tryParse(volumeCtrl.text.trim()) ??
-                              currentGroup.packVolumeUnits;
-                      if (compName.isEmpty || compPrice <= 0) return;
-
-                      final messenger = ScaffoldMessenger.of(context);
-                      Navigator.pop(ctx);
-                      final saving = _repo.addCustomSku(
-                        ownBarcode: currentGroup.ownBarcode,
-                        ownSkuName: currentGroup.ownSkuName,
-                        ownUnitPrice: currentGroup.ownUnitPrice,
-                        ownVolumeUnits: currentGroup.packVolumeUnits,
-                        ownVolumeUnitLabel: currentGroup.volumeUnitLabel,
-                        competitorSkuName: compName,
-                        competitorBrand: brandCtrl.text.trim().isNotEmpty
-                            ? brandCtrl.text.trim()
-                            : 'براند منافس',
-                        competitorSupplier: supplierCtrl.text.trim().isNotEmpty
-                            ? supplierCtrl.text.trim()
-                            : 'شركة منافسة',
-                        category: currentGroup.category,
-                        packSizeLabel:
-                            '${compVol.toStringAsFixed(compVol == compVol.roundToDouble() ? 0 : 1)} ${currentGroup.volumeUnitLabel}',
-                        packVolumeUnits: compVol,
-                        competitorPrice: compPrice,
-                        retailerChain: 'fathalla',
-                        isPromoActive: isPromo,
-                      );
-                      // Local list already updated: refresh instantly, then confirm with the server.
-                      _rebuildFromLocalCache();
-                      final res = await saving;
-                      if (res case Failure(:final error)) {
-                        if (!mounted) return;
-                        messenger.showSnackBar(SnackBar(
-                          content: Text('تعذر حفظ منتج المنافس على الخادم: $error'),
-                        ));
-                        _rebuildFromLocalCache();
-                      }
-                    },
-                  ),
-                ],
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('compare_add_competitor_confirm'),
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('إضافة للمقارنة'),
+                  onPressed: () async {
+                    final compName = nameCtrl.text.trim();
+                    final compPrice =
+                        double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+                    final compVol = double.tryParse(volumeCtrl.text.trim()) ??
+                        currentGroup.packVolumeUnits;
+                    if (compName.isEmpty || compPrice <= 0) return;
+
+                    final messenger = ScaffoldMessenger.of(context);
+                    Navigator.pop(ctx);
+                    final saving = _repo.addCustomSku(
+                      ownBarcode: currentGroup.ownBarcode,
+                      ownSkuName: currentGroup.ownSkuName,
+                      ownUnitPrice: currentGroup.ownUnitPrice,
+                      ownVolumeUnits: currentGroup.packVolumeUnits,
+                      ownVolumeUnitLabel: currentGroup.volumeUnitLabel,
+                      competitorSkuName: compName,
+                      competitorBrand: brandCtrl.text.trim().isNotEmpty
+                          ? brandCtrl.text.trim()
+                          : 'براند منافس',
+                      competitorSupplier: supplierCtrl.text.trim().isNotEmpty
+                          ? supplierCtrl.text.trim()
+                          : 'شركة منافسة',
+                      category: currentGroup.category,
+                      packSizeLabel:
+                          '${compVol.toStringAsFixed(compVol == compVol.roundToDouble() ? 0 : 1)} ${currentGroup.volumeUnitLabel}',
+                      packVolumeUnits: compVol,
+                      competitorPrice: compPrice,
+                      retailerChain: 'fathalla',
+                      isPromoActive: isPromo,
+                    );
+                    // Local list already updated: refresh instantly, then confirm with the server.
+                    _rebuildFromLocalCache();
+                    final res = await saving;
+                    if (res case Failure(:final error)) {
+                      if (!mounted) return;
+                      debugPrint('addCustomSku failed: $error');
+                      messenger.showSnackBar(const SnackBar(
+                        content: Text(
+                            'مقدرناش نحفظ منتج المنافس على السيرفر. جرّب تاني بعد شوية.'),
+                      ));
+                      _rebuildFromLocalCache();
+                    }
+                  },
+                ),
+              ],
             );
           },
         );
@@ -676,67 +632,32 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Unified Page Header
-            M3PageHeader(
-              title: 'مقارنة المنافسين',
-              subtitle: 'Compare',
-              description: 'مقارنة أسعار أصناف شركة ادكو بالمنافسين',
-              actions: M3ActionButtonGroup(
-                actions: [
-                  if (selectedGroup != null)
-                    M3ActionItem(
-                      label: _showWhatIfSimulator
-                          ? 'إخفاء المحاكي'
-                          : 'محاكي السعر',
-                      icon: Icons.tune_rounded,
-                      isPrimary: _showWhatIfSimulator,
-                      onPressed: () {
-                        setState(() {
-                          _showWhatIfSimulator = !_showWhatIfSimulator;
-                          if (_showWhatIfSimulator &&
-                              _simulatedOwnPrice == null) {
-                            _simulatedOwnPrice = selectedGroup.ownUnitPrice;
-                          }
-                        });
-                      },
-                    ),
-                  if (selectedGroup != null)
-                    M3ActionItem(
-                      label: 'إضافة منافس',
-                      icon: Icons.add_rounded,
-                      onPressed: () => _openAddCompetitorDialog(selectedGroup),
-                    ),
-                  M3ActionItem(
-                    label: 'تحديث',
-                    icon: Icons.refresh_rounded,
-                    onPressed: _isLoading ? null : () => _loadCompetitiveData(forceRefresh: true),
-                  ),
-                ],
-              ),
-            ),
+            _header(theme, selectedGroup),
 
             TashilGap.xl,
 
-            M3ResponsiveTabBar<int>(
-              key: const ValueKey('compare_main_tabs'),
-              textDirection: TextDirection.rtl,
-              selectedValue: _mainTab,
-              items: const [
-                M3ResponsiveTabItem<int>(
-                  value: 0,
-                  icon: Icons.compare_arrows_rounded,
-                  selectedIcon: Icons.compare_arrows_rounded,
-                  label: 'مقارنة الأسعار',
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KeyedSubtree(
+                key: const ValueKey('compare_main_tabs'),
+                child: TashilConnectedButtonGroup<int>(
+                  selected: _mainTab,
+                  segments: const [
+                    TashilSegment<int>(
+                      value: 0,
+                      icon: Icons.compare_arrows_rounded,
+                      label: 'مقارنة الأسعار',
+                    ),
+                    TashilSegment<int>(
+                      value: 1,
+                      icon: Icons.rate_review_rounded,
+                      label: 'اقتراحات المنافسين',
+                      tooltip: 'اقتراحات بانتظار الموافقة',
+                    ),
+                  ],
+                  onChanged: (next) => setState(() => _mainTab = next),
                 ),
-                M3ResponsiveTabItem<int>(
-                  value: 1,
-                  icon: Icons.rate_review_rounded,
-                  selectedIcon: Icons.rate_review_rounded,
-                  label: 'اقتراحات المنافسين',
-                  subtitle: 'بانتظار الموافقة',
-                ),
-              ],
-              onChanged: (next) => setState(() => _mainTab = next),
+              ),
             ),
 
             TashilGap.xl,
@@ -753,134 +674,196 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 },
               ),
             ] else ...[
-
-            // 2. Top 4 Competitive & Temporal Summary KPI Cards
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cards = [
-                  _buildKpiCard(
-                    context: context,
-                    title: 'الأصناف النشطة $_selectedYear',
-                    value: countSku(totalOwnSkus),
-                    subtitle:
-                        '$mappedOwnSkus بمنافسين محددين · ${countCompetitors(totalCompetitorSkus)}',
-                    icon: Icons.calendar_month_rounded,
-                    color: colorScheme.primary,
-                    isLoading: _isLoading,
-                  ),
-                  _buildKpiCard(
-                    context: context,
-                    title: 'الميزة السعرية',
-                    value: '$advantageSkusCount من ${countSku(totalOwnSkus)}',
-                    subtitle: 'سعرنا أقل من متوسط المنافسين',
-                    icon: Icons.trending_down_rounded,
-                    color: M3Palette.success,
-                    isLoading: _isLoading,
-                  ),
-                  _buildKpiCard(
-                    context: context,
-                    title: 'حركة الأسعار $_selectedYear',
-                    value:
-                        '▲$priceIncreasedSkusCount ▼$priceDecreasedSkusCount',
-                    subtitle: '▲ زاد · ▼ نزل · $_monthRangeLabel',
-                    icon: Icons.show_chart_rounded,
-                    color: M3Palette.warning,
-                    isLoading: _isLoading,
-                  ),
-                  _buildKpiCard(
-                    context: context,
-                    title: 'مؤشر السعر التنافسي',
-                    value: avgPriceIndex == null
-                        ? '—'
-                        : '${avgPriceIndex.toStringAsFixed(1)}%',
-                    subtitle: avgPriceIndex == null
-                        ? (totalOwnSkus == 0
-                            ? 'لا توجد أصناف'
-                            : 'لا توجد أسعار منافسين للمقارنة')
-                        : 'تهديد سعري مباشر في ${countSku(undercutRiskSkusCount)}',
-                    icon: Icons.speed_rounded,
-                    color: colorScheme.secondary,
-                    isLoading: _isLoading,
-                  ),
-                ];
-
-                // Same equal-height grid, breakpoints and 16dp gutters as the
-                // Sell-Out KPI row.
-                final maxWidth = constraints.maxWidth;
-                return M3EqualHeightGrid(
-                  key: const ValueKey('compare_kpi_cards_row'),
-                  columns: maxWidth >= 960 ? 4 : (maxWidth >= 580 ? 2 : 1),
-                  spacing: TashilSpacing.lg,
-                  runSpacing: TashilSpacing.lg,
-                  children: cards,
-                );
-              },
-            ),
-
-            TashilGap.xl,
-
-            // 3. Temporal & Chain Filter Toolbar
-            _buildFilterToolbar(context),
-
-            TashilGap.xl,
-
-            // 4. Master-Detail Split Layout
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 64.0),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_filteredGroups.isEmpty || selectedGroup == null)
-              _buildEmptyState(context)
-            else
+              // 2. Top 4 Competitive & Temporal Summary KPI Cards
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final isWide = constraints.maxWidth >= 960.0;
-                  if (isWide) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Right side in RTL: Master list of Own SKUs (360dp)
-                        SizedBox(
-                          width: 360.0,
-                          child: _buildOwnSkusMasterPanel(
-                            context,
-                            selectedGroup,
-                          ),
-                        ),
-                        TashilGap.xl,
-                        // Left side in RTL: Focused 1-vs-1 Competitor Comparison & Monthly Trajectory
-                        Expanded(
-                          child: _buildCompetitorDetailPanel(
-                            context,
-                            selectedGroup,
-                          ),
-                        ),
-                      ],
-                    );
-                  } else {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildOwnSkusMasterPanel(
-                          context,
-                          selectedGroup,
-                          isCompactList: true,
-                        ),
-                        TashilGap.xl,
-                        _buildCompetitorDetailPanel(
-                          context,
-                          selectedGroup,
-                        ),
-                      ],
-                    );
-                  }
+                  final cards = [
+                    _buildKpiCard(
+                      context: context,
+                      title: 'الأصناف النشطة $_selectedYear',
+                      value: countSku(totalOwnSkus),
+                      subtitle:
+                          '$mappedOwnSkus بمنافسين محددين · ${countCompetitors(totalCompetitorSkus)}',
+                      icon: Icons.calendar_month_rounded,
+                      color: colorScheme.primary,
+                      isLoading: _isLoading,
+                    ),
+                    _buildKpiCard(
+                      context: context,
+                      title: 'الميزة السعرية',
+                      value: '$advantageSkusCount من ${countSku(totalOwnSkus)}',
+                      subtitle: 'سعرنا أقل من متوسط المنافسين',
+                      icon: Icons.trending_down_rounded,
+                      color: M3Palette.success,
+                      isLoading: _isLoading,
+                    ),
+                    _buildKpiCard(
+                      context: context,
+                      title: 'حركة الأسعار $_selectedYear',
+                      value:
+                          '▲$priceIncreasedSkusCount ▼$priceDecreasedSkusCount',
+                      subtitle: '▲ زاد · ▼ نزل · $_monthRangeLabel',
+                      icon: Icons.show_chart_rounded,
+                      color: M3Palette.warning,
+                      isLoading: _isLoading,
+                    ),
+                    _buildKpiCard(
+                      context: context,
+                      title: 'مؤشر السعر التنافسي',
+                      value: avgPriceIndex == null
+                          ? '—'
+                          : '${avgPriceIndex.toStringAsFixed(1)}%',
+                      subtitle: avgPriceIndex == null
+                          ? (totalOwnSkus == 0
+                              ? 'لا توجد أصناف'
+                              : 'لا توجد أسعار منافسين للمقارنة')
+                          : 'تهديد سعري مباشر في ${countSku(undercutRiskSkusCount)}',
+                      icon: Icons.speed_rounded,
+                      color: colorScheme.secondary,
+                      isLoading: _isLoading,
+                    ),
+                  ];
+
+                  // Same equal-height grid, breakpoints and 16dp gutters as the
+                  // Sell-Out KPI row.
+                  final maxWidth = constraints.maxWidth;
+                  return M3EqualHeightGrid(
+                    key: const ValueKey('compare_kpi_cards_row'),
+                    columns: maxWidth >= 960 ? 4 : (maxWidth >= 580 ? 2 : 1),
+                    spacing: TashilSpacing.lg,
+                    runSpacing: TashilSpacing.lg,
+                    children: cards,
+                  );
                 },
               ),
+
+              TashilGap.xl,
+
+              // 3. Temporal & Chain Filter Toolbar
+              _buildFilterToolbar(context),
+
+              TashilGap.xl,
+
+              // 4. Master-Detail Split Layout
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 64.0),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_filteredGroups.isEmpty || selectedGroup == null)
+                _buildEmptyState(context)
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 960.0;
+                    if (isWide) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Right side in RTL: Master list of Own SKUs (360dp)
+                          SizedBox(
+                            width: 360.0,
+                            child: _buildOwnSkusMasterPanel(
+                              context,
+                              selectedGroup,
+                            ),
+                          ),
+                          TashilGap.xl,
+                          // Left side in RTL: Focused 1-vs-1 Competitor Comparison & Monthly Trajectory
+                          Expanded(
+                            child: _buildCompetitorDetailPanel(
+                              context,
+                              selectedGroup,
+                            ),
+                          ),
+                        ],
+                      );
+                    } else {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildOwnSkusMasterPanel(
+                            context,
+                            selectedGroup,
+                            isCompactList: true,
+                          ),
+                          TashilGap.xl,
+                          _buildCompetitorDetailPanel(
+                            context,
+                            selectedGroup,
+                          ),
+                        ],
+                      );
+                    }
+                  },
+                ),
             ], // end compare tab
           ],
         ),
       ),
+    );
+  }
+
+  Widget _header(ThemeData theme, OwnSkuCompetitiveGroupModel? selectedGroup) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('مقارنة المنافسين', style: theme.textTheme.headlineSmall),
+        TashilGap.xs,
+        Text(
+          'مقارنة أسعار أصناف شركة ادكو بأسعار المنافسين',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final actions = TashilButtonGroup(
+      items: [
+        if (selectedGroup != null)
+          TashilButtonItem(
+            key: const ValueKey('compare_simulator_toggle'),
+            label: _showWhatIfSimulator ? 'إخفاء المحاكي' : 'محاكي السعر',
+            icon: Icons.tune_rounded,
+            kind: TashilButtonKind.tonal,
+            selected: _showWhatIfSimulator,
+            onPressed: () {
+              setState(() {
+                _showWhatIfSimulator = !_showWhatIfSimulator;
+                if (_showWhatIfSimulator && _simulatedOwnPrice == null) {
+                  _simulatedOwnPrice = selectedGroup.ownUnitPrice;
+                }
+              });
+            },
+          ),
+        if (selectedGroup != null)
+          TashilButtonItem(
+            key: const ValueKey('compare_add_competitor_button'),
+            label: 'إضافة منافس',
+            icon: Icons.add_rounded,
+            kind: TashilButtonKind.tonal,
+            onPressed: () => _openAddCompetitorDialog(selectedGroup),
+          ),
+        TashilButtonItem(
+          key: const ValueKey('compare_refresh_button'),
+          label: 'تحديث',
+          icon: Icons.refresh_rounded,
+          kind: TashilButtonKind.tonal,
+          onPressed: _isLoading
+              ? null
+              : () => _loadCompetitiveData(forceRefresh: true),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, TashilGap.lg, actions],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Expanded(child: title), TashilGap.hLg, actions],
+            ),
     );
   }
 
@@ -915,8 +898,9 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         year: _selectedYear,
       );
       if (!mounted || seq != _aiPicksRequestSeq) return;
-      final pinned = _selectedGroup?.competitors.map((c) => c.barcode).toSet() ??
-          const <String>{};
+      final pinned =
+          _selectedGroup?.competitors.map((c) => c.barcode).toSet() ??
+              const <String>{};
       // Owner-pinned mappings take priority — drop duplicates from AI row.
       final models = <CompetitorSkuComparisonModel>[];
       for (final s in result.suggestions) {
@@ -939,18 +923,31 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
       if (!mounted || seq != _aiPicksRequestSeq) return;
       final msg = e is TimeoutException
           ? 'انتهت مهلة جلب اقتراحات المنافسين — حاول مرة أخرى'
-          : e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+          : 'مقدرناش نجيب اقتراحات المنافسين. جرّب تاني بعد شوية.';
+      debugPrint('ai picks failed: $e');
       setState(() {
         _aiPicks = const [];
         _aiPicksLoading = false;
         // Surface a stable Arabic empty hint so the row never looks "stuck loading".
-        _aiPicksEmptyHint = msg.isEmpty ? 'فشل جلب اقتراحات المنافسين' : msg;
+        _aiPicksEmptyHint =
+            msg.isEmpty ? 'مقدرناش نجيب اقتراحات المنافسين' : msg;
       });
       M3Feedback.showError(
         context,
-        msg.isEmpty ? 'فشل جلب اقتراحات المنافسين' : msg,
+        msg.isEmpty ? 'مقدرناش نجيب اقتراحات المنافسين' : msg,
       );
     }
+  }
+
+  Widget _filterRow(ThemeData theme, String label, Widget control) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.labelLarge),
+        TashilGap.sm,
+        control,
+      ],
+    );
   }
 
   Widget _buildFilterToolbar(BuildContext context) {
@@ -966,91 +963,37 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         ? _selectedMonth
         : (monthOptions.isNotEmpty ? monthOptions.first.month : 0);
 
-    return Container(
+    return TashilCard(
       key: const ValueKey('compare_filter_toolbar'),
-      padding: const EdgeInsets.all(TashilSpacing.lg),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Search first in the tree so find.byType(TextField).first hits it
-          // (M3Dropdown/DropdownMenu also mounts TextFields).
-          M3SearchFieldWidth(
-            hintText: 'ابحث باسم الصنف، الباركود، أو المنافس...',
-            hintStyle: theme.textTheme.bodyMedium,
-            width: 340.0,
-            child: TextField(
-              key: const ValueKey('compare_search_field'),
-              controller: _searchController,
-              onChanged: (val) {
-                setState(() {
-                  _searchQuery = val;
-                  _applyLocalFilters(resetPage: true);
-                });
-              },
-              style: theme.textTheme.bodyMedium,
-              decoration: InputDecoration(
-                hintText: 'ابحث باسم الصنف، الباركود، أو المنافس...',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20.0),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18.0),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _applyLocalFilters(resetPage: true);
-                          });
-                        },
-                      )
-                    : null,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: TashilSpacing.md,
-                  vertical: TashilSpacing.sm,
-                ),
-                constraints: const BoxConstraints(
-                  maxHeight: M3ToolbarButton.height,
-                ),
-                filled: true,
-                fillColor: colorScheme.surface,
-                border: OutlineInputBorder(
-                  borderRadius: M3Shape.radiusMd,
-                  borderSide: BorderSide(color: colorScheme.outlineVariant),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: M3Shape.radiusMd,
-                  borderSide: BorderSide(color: colorScheme.outlineVariant),
-                ),
-              ),
-            ),
+          TashilSearchField(
+            key: const ValueKey('compare_search_field'),
+            controller: _searchController,
+            hintText: 'ابحث باسم الصنف أو الباركود أو المنافس',
+            onChanged: (val) {
+              setState(() {
+                _searchQuery = val;
+                _applyLocalFilters(resetPage: true);
+              });
+            },
           ),
-
-          const SizedBox(height: TashilSpacing.md),
-
-          // Same 40dp M3Dropdown filters as Sell-Out / Trade Marketing.
-          Wrap(
-            spacing: TashilSpacing.md,
-            runSpacing: TashilSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              M3Dropdown<int>(
-                key: const ValueKey('compare_year_dropdown'),
-                leadingIcon: Icons.event_note_rounded,
-                width: kYearDropdownWidth,
-                fitOptions: true,
-                value: selectedYear,
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'السنة',
+            KeyedSubtree(
+              key: const ValueKey('compare_year_dropdown'),
+              child: TashilFilterChipGroup<int>(
+                singleSelect: true,
+                selected: {selectedYear},
                 options: [
                   for (final yr in yearOptions)
-                    M3DropdownOption(yr.year, yr.labelAr),
+                    TashilChipOption<int>(yr.year, yr.labelAr),
                 ],
-                onChanged: (yr) {
+                onChanged: (sel) {
+                  final yr = sel.first;
                   if (yr == _selectedYear) return;
                   setState(() {
                     _selectedYear = yr;
@@ -1063,28 +1006,34 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   _loadCompetitiveData();
                 },
               ),
-              if (monthOptions.isEmpty)
-                if (_monthsLoadFinished && !_isLoading)
-                  Text(
-                    'لا توجد شهور بيانات لهذه السنة',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  )
-                else
-                  const SizedBox.shrink()
-              else
-                M3Dropdown<int>(
-                  key: const ValueKey('compare_month_dropdown'),
-                  leadingIcon: Icons.timeline_rounded,
-                  fitOptions: true,
-                  value: selectedMonth,
+            ),
+          ),
+          TashilGap.lg,
+          if (monthOptions.isEmpty)
+            if (_monthsLoadFinished && !_isLoading)
+              Text(
+                'مفيش شهور بيانات للسنة دي',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              const SizedBox.shrink()
+          else
+            _filterRow(
+              theme,
+              'الشهر',
+              KeyedSubtree(
+                key: const ValueKey('compare_month_dropdown'),
+                child: TashilFilterChipGroup<int>(
+                  singleSelect: true,
+                  selected: {selectedMonth},
                   options: [
                     for (final m in monthOptions)
-                      M3DropdownOption(m.month, m.labelAr),
+                      TashilChipOption<int>(m.month, m.labelAr),
                   ],
-                  onChanged: (month) {
+                  onChanged: (sel) {
+                    final month = sel.first;
                     if (month == _selectedMonth) return;
                     setState(() {
                       _selectedMonth = month;
@@ -1093,35 +1042,50 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     _loadCompetitiveData();
                   },
                 ),
-              M3Dropdown<String>(
-                key: const ValueKey('compare_chain_dropdown'),
-                leadingIcon: Icons.storefront_rounded,
-                fitOptions: true,
-                value: _selectedChain,
+              ),
+            ),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'السلسلة',
+            KeyedSubtree(
+              key: const ValueKey('compare_chain_dropdown'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                selected: {_selectedChain},
                 options: [
                   for (final ch in _chainOptions)
-                    M3DropdownOption(ch.code, ch.labelAr),
+                    TashilChipOption<String>(ch.code, ch.labelAr),
                 ],
-                onChanged: (code) {
+                onChanged: (sel) {
+                  final code = sel.first;
                   if (code == _selectedChain) return;
                   setState(() => _selectedChain = code);
                   _loadCompetitiveData();
                 },
               ),
-              if (categories.length > 1)
-                M3Dropdown<String>(
-                  key: const ValueKey('compare_category_dropdown'),
-                  leadingIcon: Icons.category_rounded,
-                  fitOptions: true,
-                  value: categories.contains(_selectedCategory)
-                      ? _selectedCategory
-                      : categories.first,
+            ),
+          ),
+          if (categories.length > 1) ...[
+            TashilGap.lg,
+            _filterRow(
+              theme,
+              'التصنيف',
+              KeyedSubtree(
+                key: const ValueKey('compare_category_dropdown'),
+                child: TashilFilterChipGroup<String>(
+                  singleSelect: true,
+                  selected: {
+                    categories.contains(_selectedCategory)
+                        ? _selectedCategory
+                        : categories.first
+                  },
                   options: [
-                    for (final cat in categories) M3DropdownOption(cat, cat),
+                    for (final cat in categories)
+                      TashilChipOption<String>(cat, cat),
                   ],
-                  onChanged: (cat) {
-                    // DropdownMenu may re-emit the same value on rebuild; ignore
-                    // so own-SKU pagination is not reset to page 1.
+                  onChanged: (sel) {
+                    final cat = sel.first;
                     if (cat == _selectedCategory) return;
                     setState(() {
                       _selectedCategory = cat;
@@ -1129,8 +1093,9 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     });
                   },
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1149,9 +1114,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final totalPages = _ownSkuTotalPages;
     final safePage = _ownSkuSafePageIndex;
     final startIndex = totalCount == 0 ? 0 : safePage * _ownSkuPageSize + 1;
-    final endIndex = totalCount == 0
-        ? 0
-        : (safePage * _ownSkuPageSize + pageGroups.length);
+    final endIndex =
+        totalCount == 0 ? 0 : (safePage * _ownSkuPageSize + pageGroups.length);
 
     return Container(
       decoration: BoxDecoration(
@@ -1165,7 +1129,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsetsDirectional.fromSTEB(18.0, 16.0, 18.0, 14.0),
+            padding:
+                const EdgeInsetsDirectional.fromSTEB(18.0, 16.0, 18.0, 14.0),
             decoration: BoxDecoration(
               color: colorScheme.primaryContainer.withValues(alpha: 0.45),
               borderRadius:
@@ -1285,7 +1250,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
     return Container(
       key: const ValueKey('own_sku_pagination_bar'),
-      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: 6.0),
+      padding: const EdgeInsets.symmetric(
+          horizontal: TashilSpacing.xs, vertical: 6.0),
       decoration: BoxDecoration(
         color: colorScheme.surface.withValues(alpha: 0.85),
         borderRadius: M3Shape.radiusMd,
@@ -1355,9 +1321,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final hasCompAvg =
         group.competitors.isNotEmpty && group.avgCompetitorPrice > 0;
     final vsAvgDiffEgp = group.ownUnitPrice - group.avgCompetitorPrice;
-    final vsAvgDiffPct = hasCompAvg
-        ? (vsAvgDiffEgp / group.avgCompetitorPrice) * 100.0
-        : 0.0;
+    final vsAvgDiffPct =
+        hasCompAvg ? (vsAvgDiffEgp / group.avgCompetitorPrice) * 100.0 : 0.0;
 
     final bool weAreCheaper = hasCompAvg && vsAvgDiffPct < -1.5;
     final bool weAreMoreExpensive = hasCompAvg && vsAvgDiffPct > 1.5;
@@ -1472,13 +1437,15 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                   priceRose
                                       ? '▲ ${CurrencyFormatter.formatSignedPct(momPct)} في $_selectedYear'
                                       : '▼ ${CurrencyFormatter.formatSignedPct(momPct)} في $_selectedYear',
-                                  style: TextStyle(
-                                    fontSize: M3FontSize.labelSmallPlus,
-                                    fontWeight: FontWeight.w700,
-                                    color: priceRose
-                                        ? M3Palette.onWarningSurface
-                                        : M3Palette.onInfoSurface,
-                                  ),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: priceRose
+                                            ? M3Palette.onWarningSurface
+                                            : M3Palette.onInfoSurface,
+                                      ),
                                 ),
                               ),
                           ],
@@ -1511,7 +1478,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         '${group.ownPricePerUnitVolume.toStringAsFixed(1)} ج/${group.volumeUnitLabel}',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
-                          fontSize: M3FontSize.tinyPlus,
                         ),
                       ),
                     ],
@@ -1527,15 +1493,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         M3ChipSurface(
-                          key: ValueKey(
-                              'compare_own_badge_${group.ownBarcode}'),
+                          key:
+                              ValueKey('compare_own_badge_${group.ownBarcode}'),
                           color: badgeBg,
                           child: Text(
                             badgeShort,
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: badgeFg,
-                              fontSize: M3FontSize.labelSmallPlus,
                             ),
                           ),
                         ),
@@ -1646,7 +1611,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 (c.unitPrice - effectiveOwnPrice).toStringAsFixed(2)),
             priceDiffPct: double.parse(
               (effectiveOwnPrice > 0
-                      ? ((c.unitPrice - effectiveOwnPrice) / effectiveOwnPrice) *
+                      ? ((c.unitPrice - effectiveOwnPrice) /
+                              effectiveOwnPrice) *
                           100.0
                       : 0.0)
                   .toStringAsFixed(1),
@@ -1736,7 +1702,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             TashilGap.xl,
             Container(
               height: 240.0,
-              padding: const EdgeInsetsDirectional.fromSTEB(18.0, 24.0, 22.0, 14.0),
+              padding:
+                  const EdgeInsetsDirectional.fromSTEB(18.0, 24.0, 22.0, 14.0),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: M3Shape.radiusLg,
@@ -2009,8 +1976,10 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         IconButton(
                           tooltip: 'حذف منتج المنافس',
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.delete_outline_rounded, size: 20.0),
-                          onPressed: () => _confirmDeleteCustomCompetitor(competitor),
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              size: 20.0),
+                          onPressed: () =>
+                              _confirmDeleteCustomCompetitor(competitor),
                         ),
                     ],
                   ),
@@ -2099,11 +2068,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                               TashilGap.hSm,
                               Text(
                                 statusShort,
-                                style: TextStyle(
-                                  fontSize: M3FontSize.labelSmallPlus,
-                                  fontWeight: FontWeight.w700,
-                                  color: statusFg,
-                                ),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: statusFg,
+                                    ),
                               ),
                             ],
                           ),
@@ -2146,16 +2117,15 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final List<SkuMonthlyPricePointModel> ownSeries = _showFullTwoYearTimeline
-        ? group.allMonthlyPrices
-        : group.monthlyPrices;
+    final List<SkuMonthlyPricePointModel> ownSeries =
+        _showFullTwoYearTimeline ? group.allMonthlyPrices : group.monthlyPrices;
     final List<SkuMonthlyPricePointModel> compSeries = _showFullTwoYearTimeline
         ? selectedCompetitor.allMonthlyPrices
         : selectedCompetitor.monthlyPrices;
 
     const Color compColor = M3Palette.dangerAccent;
 
-    // Check Shrinkflation between our SKU and the selected competitor
+    // Check smaller-pack (shrinkflation) between our SKU and the selected competitor
     final bool isCompLower = selectedCompetitor.pricePosition == 'lower';
     final bool shrinkflationDetected = isCompLower &&
         selectedCompetitor.pricePerUnitVolume > effectiveOwnPricePerVol;
@@ -2194,8 +2164,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                     decoration: const BoxDecoration(
                       color: M3Palette.successSurface,
                       borderRadius: M3ChipStyle.radius,
-                      border:
-                          Border.fromBorderSide(BorderSide(color: _ownBrandGreen, width: 1.5)),
+                      border: Border.fromBorderSide(
+                          BorderSide(color: _ownBrandGreen, width: 1.5)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -2302,7 +2272,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           // Focused 2-Line Price Trajectory Canvas Chart (Own SKU vs Selected Competitor ONLY)
           Container(
             height: 280.0,
-            padding: const EdgeInsetsDirectional.fromSTEB(18.0, 24.0, 22.0, 14.0),
+            padding:
+                const EdgeInsetsDirectional.fromSTEB(18.0, 24.0, 22.0, 14.0),
             decoration: BoxDecoration(
               color: colorScheme.surface,
               borderRadius: M3Shape.radiusLg,
@@ -2348,7 +2319,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   const SizedBox(width: 10.0),
                   Expanded(
                     child: Text(
-                      'تنبيه الحجم الصافي (Shrinkflation): رغم أن سعر عبوة ${selectedCompetitor.brand} (${selectedCompetitor.unitPrice.toStringAsFixed(1)} ج.م) أقل من عبوتك (${effectiveOwnPrice.toStringAsFixed(1)} ج.م)، إلا أن عبوة المنافس (${selectedCompetitor.packSizeLabel}) أصغر حجماً، وبالتالي سعر الـ ${selectedCompetitor.volumeUnitLabel} عندك أرخص فعلياً (${effectiveOwnPricePerVol.toStringAsFixed(1)} مقابل ${selectedCompetitor.pricePerUnitVolume.toStringAsFixed(1)} ج.م)!',
+                      'تنبيه الحجم: سعر عبوة ${selectedCompetitor.brand} (${selectedCompetitor.unitPrice.toStringAsFixed(1)} ج.م) أقل من عبوتك (${effectiveOwnPrice.toStringAsFixed(1)} ج.م)، بس عبوة المنافس (${selectedCompetitor.packSizeLabel}) أصغر، فسعر الـ ${selectedCompetitor.volumeUnitLabel} عندك أرخص فعلاً (${effectiveOwnPricePerVol.toStringAsFixed(1)} مقابل ${selectedCompetitor.pricePerUnitVolume.toStringAsFixed(1)} ج.م)!',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: M3Palette.onWarningSurfaceDeep,
                         fontWeight: FontWeight.w700,
@@ -2590,15 +2561,17 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                                       : compLower
                                           ? 'أرخص'
                                           : 'متقارب',
-                              style: TextStyle(
-                                fontSize: M3FontSize.labelSmallPlus,
-                                fontWeight: FontWeight.w700,
-                                color: compHigher
-                                    ? M3Palette.onSuccessSurface
-                                    : compLower
-                                        ? M3Palette.onDangerSurface
-                                        : colorScheme.onSurfaceVariant,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: compHigher
+                                        ? M3Palette.onSuccessSurface
+                                        : compLower
+                                            ? M3Palette.onDangerSurface
+                                            : colorScheme.onSurfaceVariant,
+                                  ),
                             ),
                           ),
                           if (compPoint == null) ...[
@@ -2661,11 +2634,11 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                         ),
                         Text(
                           formatDelta(ownPoint),
-                          style: TextStyle(
-                            fontSize: M3FontSize.tinyPlus,
-                            fontWeight: FontWeight.w700,
-                            color: deltaColor(ownPoint),
-                          ),
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: deltaColor(ownPoint),
+                                  ),
                         ),
                       ],
                     ),
@@ -2727,11 +2700,13 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                           ),
                           Text(
                             formatDelta(compPoint),
-                            style: TextStyle(
-                              fontSize: M3FontSize.tinyPlus,
-                              fontWeight: FontWeight.w700,
-                              color: deltaColor(compPoint),
-                            ),
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: deltaColor(compPoint),
+                                ),
                           ),
                         ],
                       ),
@@ -3058,7 +3033,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
 
     return Container(
       key: key,
-      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 10.0),
+      padding: const EdgeInsets.symmetric(
+          horizontal: TashilSpacing.lg, vertical: 10.0),
       decoration: BoxDecoration(
         color: isHighlighted ? _ownBrandGreen : colorScheme.surface,
         borderRadius: M3Shape.radiusLg,
@@ -3085,9 +3061,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             value,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              color: isHighlighted
-                  ? Colors.white
-                  : colorScheme.onSurface,
+              color: isHighlighted ? Colors.white : colorScheme.onSurface,
             ),
           ),
           Text(
@@ -3099,7 +3073,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                       ? colorScheme.onSurfaceVariant
                       : _ownBrandGreen),
               fontWeight: FontWeight.w700,
-              fontSize: M3FontSize.labelSmallPlus,
             ),
           ),
         ],
@@ -3135,7 +3108,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 style: TextStyle(
                   color: fgColor,
                   fontWeight: FontWeight.w700,
-                  fontSize: M3FontSize.labelSmallPlus,
                 ),
               ),
             ],
@@ -3151,7 +3123,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,
-              fontSize: M3FontSize.bodySmall,
             ),
           ),
         ],
@@ -3174,18 +3145,14 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final pctChange = group.ownUnitPrice > 0
         ? (currentVal - group.ownUnitPrice) / group.ownUnitPrice
         : 0.0;
-    final projectedUnits =
-        (group.ownUnitsSold * (1.0 - (pctChange * 1.35))).round().clamp(10, 999999);
+    final projectedUnits = (group.ownUnitsSold * (1.0 - (pctChange * 1.35)))
+        .round()
+        .clamp(10, 999999);
     final projectedRev = projectedUnits * currentVal;
     final revDiff = projectedRev - group.ownNetRevenue;
 
-    return Container(
-      padding: const EdgeInsets.all(18.0),
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.4)),
-      ),
+    return TashilCard.outlined(
+      key: const ValueKey('compare_what_if_card'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3197,20 +3164,25 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   Icon(Icons.tune_rounded, color: colorScheme.primary),
                   const SizedBox(width: TashilSpacing.sm),
                   Text(
-                    'محاكي تعديل السعر التفاعلي (What-If Price Simulator)',
+                    'محاكي تعديل السعر',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
-              M3Button.text(
-                label:
-                    'إعادة للسعر الأصلي (${group.ownUnitPrice.toStringAsFixed(1)} ج.م)',
-                icon: Icons.restart_alt_rounded,
-                onPressed: () {
-                  setState(() => _simulatedOwnPrice = group.ownUnitPrice);
-                },
+              TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    label:
+                        'رجّع للسعر الأصلي (${group.ownUnitPrice.toStringAsFixed(1)} ج.م)',
+                    icon: Icons.restart_alt_rounded,
+                    kind: TashilButtonKind.text,
+                    onPressed: () {
+                      setState(() => _simulatedOwnPrice = group.ownUnitPrice);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -3245,7 +3217,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             alignment: WrapAlignment.spaceBetween,
             children: [
               Text(
-                'السعر التجريبي: ${currentVal.toStringAsFixed(1)} ج.م (${CurrencyFormatter.formatSignedPct(pctChange * 100)})',
+                'سعر المحاكاة: ${currentVal.toStringAsFixed(1)} ج.م (${CurrencyFormatter.formatSignedPct(pctChange * 100)})',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: colorScheme.primary,
@@ -3274,42 +3246,27 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(48.0),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusXl,
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.compare_arrows_rounded,
-            size: 48.0,
-            color: colorScheme.primary,
-          ),
-          const SizedBox(height: TashilSpacing.md),
-          Text(
-            'لا توجد أصناف مطابقة لبحثك حالياً',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+    return TashilCard(
+      child: TashilEmptyState(
+        icon: Icons.compare_arrows_rounded,
+        title: 'مفيش أصناف مطابقة للبحث',
+        action: TashilButtonGroup(
+          items: [
+            TashilButtonItem(
+              label: 'إعادة ضبط الفلاتر',
+              icon: Icons.restart_alt_rounded,
+              kind: TashilButtonKind.tonal,
+              onPressed: () {
+                _searchController.clear();
+                setState(() {
+                  _selectedCategory = 'الكل';
+                  _searchQuery = '';
+                  _applyLocalFilters();
+                });
+              },
             ),
-          ),
-          const SizedBox(height: TashilSpacing.sm),
-          M3Button.tonal(
-            label: 'إعادة ضبط الفلاتر',
-            icon: Icons.restart_alt_rounded,
-            onPressed: () {
-              _searchController.clear();
-              setState(() {
-                _selectedCategory = 'الكل';
-                _searchQuery = '';
-                _applyLocalFilters();
-              });
-            },
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -3325,19 +3282,22 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   }) {
     // Same shared card as the Sell-Out KPIs (geometry, fonts, icon).
     // Never flash computed zeros (or stale KPIs) while competitive-monthly loads.
-    return M3SummaryKpiCard(
+    final card = TashilKpiCard(
       key: ValueKey('compare_kpi_card_$title'),
       titleKey: ValueKey('compare_kpi_title_$title'),
-      subtitleKey: ValueKey('compare_kpi_subtitle_$title'),
-      loadingKey: const ValueKey('compare_kpi_skeleton'),
+      detailKey: ValueKey('compare_kpi_subtitle_$title'),
       title: title,
       value: value,
-      subtitle: subtitle,
+      detail: subtitle,
       icon: icon,
-      color: color,
-      titleMaxLines: null,
-      subtitleMaxLines: 3,
+      iconColor: color,
+      detailMaxLines: 3,
       isLoading: isLoading,
+    );
+    if (!isLoading) return card;
+    return Builder(
+      builder: (_) => KeyedSubtree(
+          key: const ValueKey('compare_kpi_skeleton'), child: card),
     );
   }
 }

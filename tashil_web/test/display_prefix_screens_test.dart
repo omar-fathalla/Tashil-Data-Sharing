@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/shared_display_prefix.dart';
-import 'package:tashil_web/core/widgets/m3_dropdown.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/cascading_filter_toolbar.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart';
 
@@ -77,26 +76,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final dropdown = tester.widget<M3Dropdown<String?>>(
-      find.byKey(const ValueKey('sellout_store_dropdown')),
-    );
-    expect(
-      dropdown.options.map((o) => o.label).toList(),
-      containsAll(['مخزن ألفا', 'فرع بيتا']),
-    );
-    expect(
-      dropdown.options.map((o) => o.value).toList(),
-      containsAll(['store_alpha', 'store_beta']),
-    );
-    expect(
-      dropdown.options.any((o) => o.label.contains(kFixturePrefix)),
-      isFalse,
-    );
+    // Branch picker is a choice dialog (long list), opened from a button.
+    await tester.tap(find.byKey(const ValueKey('sellout_store_dropdown')));
+    await tester.pumpAndSettle();
+    expect(find.text('مخزن ألفا'), findsOneWidget);
+    expect(find.text('فرع بيتا'), findsOneWidget);
+    expect(find.textContaining(kFixturePrefix), findsNothing);
     expect(find.text(kStoreAlpha), findsNothing);
     expect(find.text(kStoreBeta), findsNothing);
 
     // Selecting the stripped label still reports the original store id.
-    dropdown.onChanged?.call('store_alpha');
+    await tester.tap(find.text('مخزن ألفا'));
+    await tester.pumpAndSettle();
     expect(selectedId, 'store_alpha');
   });
 

@@ -1,28 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
-import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_motion.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/arabic_plural.dart';
-import '../../../../core/widgets/archive_actions_group.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_button_group.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_feedback.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
-import '../../../../core/widgets/m3_search_field.dart';
-import '../../../../core/widgets/m3_section_title.dart';
-import '../../../../core/widgets/m3_states.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../widgets/ai_analysis_progress_card.dart';
 import '../widgets/anomaly_resolution_table.dart';
 import '../widgets/dropzone_file_picker.dart';
@@ -34,6 +20,18 @@ import '../../../../core/data/available_years.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/testing/test_semantics.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
+import 'package:tashil_web/core/design/layout.dart';
 
 /// UploadPortalScreen serves as the entry point for uploading retail files
 /// and managing the retail-chain-organized Excel/CSV archive.
@@ -71,6 +69,18 @@ class UploadPortalScreen extends StatefulWidget {
       return null;
     }
     return CurrencyFormatter.formatCompactEGP(file.totalRevenue);
+  }
+
+  /// Arabic kind of an archived file (the server mixes all kinds in one list).
+  static String archiveKindLabel(ArchivedExcelFileModel file) {
+    switch (file.fileType.toLowerCase()) {
+      case 'sell_in':
+        return 'توريد (Sell-In)';
+      case 'product_master':
+        return 'ماستر المنتجات';
+      default:
+        return 'مبيعات (Sell-Out)';
+    }
   }
 
   static const String archiveMissingMetricNote = 'لا تتوفر مؤشرات لهذا الملف';
@@ -126,36 +136,20 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   String? _deletingArchiveId;
   final TextEditingController _archiveSearchController =
       TextEditingController();
-  final ScrollController _archiveSheetsScrollController = ScrollController();
-
-  static const double _archiveHeadingHeight = 48.0;
-  // 3 filename lines + the size line under the name, kept aligned
-  // with the pinned actions column.
-  static const double _archiveRowHeight = 104.0;
-  static const List<double> _archiveColumnFlex = [
-    1.9, // الملف (flexes and wraps)
-    0.95, // السلسلة
-    0.7, // الفترة
-    0.5, // الفروع
-    0.65, // السجلات
-    0.75, // المبيعات
-    1.35, // تاريخ الرفع (full uploaded + last-import date)
-  ];
-  static const double _archiveActionsWidthEstimate = 168.0;
 
   static const Map<String, String> _monthNamesAr = {
-    '1': '1 - يناير (Jan)',
-    '2': '2 - فبراير (Feb)',
-    '3': '3 - مارس (Mar)',
-    '4': '4 - أبريل (Apr)',
-    '5': '5 - مايو (May)',
-    '6': '6 - يونيو (Jun)',
-    '7': '7 - يوليو (Jul)',
-    '8': '8 - أغسطس (Aug)',
-    '9': '9 - سبتمبر (Sep)',
-    '10': '10 - أكتوبر (Oct)',
-    '11': '11 - نوفمبر (Nov)',
-    '12': '12 - ديسمبر (Dec)',
+    '1': 'يناير',
+    '2': 'فبراير',
+    '3': 'مارس',
+    '4': 'أبريل',
+    '5': 'مايو',
+    '6': 'يونيو',
+    '7': 'يوليو',
+    '8': 'أغسطس',
+    '9': 'سبتمبر',
+    '10': 'أكتوبر',
+    '11': 'نوفمبر',
+    '12': 'ديسمبر',
   };
 
   String? _buildEffectivePeriodDate() {
@@ -181,7 +175,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   String _describeTargetPeriod() {
     if (_periodChoice == 'sheet') return describeSheetPeriod(_sheetMonths);
     if (_selectedYear == 'auto' && _selectedMonth == 'auto') {
-      return 'اكتشاف تلقائي من الشيت (Auto)';
+      return 'تلقائي من الملف';
     }
     if (_selectedYear == 'auto' || _selectedMonth == 'auto') {
       return 'الفترة ناقصة: ${_periodSelectionError() ?? ''}';
@@ -239,7 +233,6 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   void dispose() {
     _newChainNameController.dispose();
     _archiveSearchController.dispose();
-    _archiveSheetsScrollController.dispose();
     super.dispose();
   }
 
@@ -316,9 +309,11 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         );
       }
     } catch (e) {
+      debugPrint('[UploadPortal] add chain failed: $e');
       if (mounted) {
         setState(() => _isAddingChain = false);
-        M3Feedback.showError(context, 'تعذر إضافة السلسلة: $e');
+        M3Feedback.showError(
+            context, 'تعذر إضافة السلسلة. جرّب تاني بعد شوية.');
       }
     }
   }
@@ -328,78 +323,35 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final arCtrl = TextEditingController(text: decomposed.nameAr);
     final enCtrl = TextEditingController(text: decomposed.nameEn);
 
-    final saved = await showDialog<bool>(
+    final saved = await showTashilDialog<bool>(
       context: context,
       builder: (ctx) {
-        final colorScheme = Theme.of(ctx).colorScheme;
-        final theme = Theme.of(ctx);
-        return AlertDialog(
-          shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusLg),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(TashilSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Icon(Icons.edit_note_rounded,
-                    color: colorScheme.onPrimaryContainer, size: 22.0),
-              ),
-              const SizedBox(width: 10.0),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('تعديل سلسلة التجزئة',
-                        style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold)),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        return TashilDialog(
+          title: 'تعديل سلسلة التجزئة',
+          icon: Icons.edit_note_rounded,
+          iconColor: Theme.of(ctx).colorScheme.primary,
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440.0),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    key: const ValueKey('edit_chain_arabic_input'),
-                    controller: arCtrl,
-                    textDirection: TextDirection.rtl,
-                    decoration: InputDecoration(
-                      labelText: 'اسم السلسلة بالعربية',
-                      hintText: 'مثال: الوكالة، أسواق فتح الله...',
-                      prefixIcon:
-                          const Icon(Icons.language_rounded, size: 18.0),
-                      border: const OutlineInputBorder(
-                          borderRadius: M3Shape.radiusMd),
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHigh,
-                    ),
-                  ),
-                  const SizedBox(height: 14.0),
-                  TextField(
-                    key: const ValueKey('edit_chain_english_input'),
-                    controller: enCtrl,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: 'اسم السلسلة بالإنجليزية',
-                      hintText: 'e.g. El Wakala, Fathalla Market...',
-                      prefixIcon:
-                          const Icon(Icons.translate_rounded, size: 18.0),
-                      border: const OutlineInputBorder(
-                          borderRadius: M3Shape.radiusMd),
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHigh,
-                    ),
-                  ),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TashilTextField(
+                  key: const ValueKey('edit_chain_arabic_input'),
+                  controller: arCtrl,
+                  label: 'اسم السلسلة بالعربي',
+                  hint: 'مثال: الوكالة، أسواق فتح الله...',
+                  leadingIcon: Icons.language_rounded,
+                ),
+                const SizedBox(height: TashilSpacing.lg),
+                TashilTextField(
+                  key: const ValueKey('edit_chain_english_input'),
+                  controller: enCtrl,
+                  label: 'اسم السلسلة بالإنجليزي',
+                  hint: 'e.g. El Wakala, Fathalla Market...',
+                  leadingIcon: Icons.translate_rounded,
+                ),
+              ],
             ),
           ),
           actions: [
@@ -409,7 +361,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ),
             FilledButton.icon(
               onPressed: () => Navigator.of(ctx).pop(true),
-              icon: const Icon(Icons.check_rounded, size: 18.0),
+              icon: const Icon(Icons.check_rounded),
               label: const Text('حفظ التعديل'),
             ),
           ],
@@ -442,8 +394,10 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             M3Feedback.showSuccess(context, 'تم تحديث اسم السلسلة بنجاح');
           }
         } catch (e) {
+          debugPrint('[UploadPortal] edit chain failed: $e');
           if (mounted) {
-            M3Feedback.showError(context, 'فشل تعديل السلسلة: $e');
+            M3Feedback.showError(
+                context, 'تعذر تعديل السلسلة. جرّب تاني بعد شوية.');
           }
         }
       }
@@ -454,7 +408,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final confirmed = await showTashilConfirmDialog(
       context,
       title: 'حذف السلسلة من قائمة الشركة',
-      message: 'هل تريد حذف سلسلة "${chain.displayName}" من قائمة سلاسل الشركة؟',
+      message:
+          'هل تريد حذف سلسلة "${chain.displayName}" من قائمة سلاسل الشركة؟',
       confirmLabel: 'حذف السلسلة',
       danger: true,
     );
@@ -480,8 +435,9 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         );
       }
     } catch (e) {
+      debugPrint('[UploadPortal] delete chain failed: $e');
       if (mounted) {
-        M3Feedback.showError(context, 'تعذر حذف السلسلة: $e');
+        M3Feedback.showError(context, 'تعذر حذف السلسلة. جرّب تاني بعد شوية.');
       }
     }
   }
@@ -514,6 +470,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ? null
             : _archiveSearchQuery.trim(),
         targetTenant: _selectedTenant,
+        // Without a type the server returns Sell-Out only.
+        fileType: 'all',
       );
       if (mounted) {
         setState(() {
@@ -582,7 +540,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     if (widget.apiClient.currentUser?.canUploadFiles == false) {
       M3Feedback.showError(
         context,
-        'غير مصرح: دورك الحالي لا يملك صلاحية رفع ملفات البيانات (RBAC)',
+        'مش مسموحلك ترفع ملفات. صلاحيتك الحالية مبتسمحش بكده.',
       );
       return;
     }
@@ -604,10 +562,10 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     if (_processedFiles.contains(fileKey)) {
       await M3Feedback.showDuplicateWarning(
         context,
-        title: 'تم رفض المعالجة: ملف مكرر',
+        title: 'الملف ده اتعالج قبل كده',
         message:
-            'تم استيعاب هذا الملف ومطابقة معاملاته في قاعدة بيانات BigQuery مسبقاً. تم رفض إعادة المعالجة لمنع تكرار البيانات المالية.',
-        duplicateIdentifier: 'اسم الملف: $filename (سلسلة: $activeChain)',
+            'الملف ده اتحفظ قبل كده، فمش هنعالجه تاني عشان الأرقام متتكررش.',
+        duplicateIdentifier: 'اسم الملف: $filename (السلسلة: $activeChain)',
       );
       return;
     }
@@ -661,12 +619,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               res.suggestedChainName ?? res.discoveredRetailer;
           M3Feedback.showWarning(
             context,
-            'تنبيه تعارض السلسلة: محتوى الملف يشير إلى "$discoveredName" بينما السلسلة المحددة هي "${_getChainDisplayName(activeChain)}". راجع البيانات أدناه.',
+            'محتوى الملف شكله لسلسلة "$discoveredName" لكن انت مختار "${_getChainDisplayName(activeChain)}". راجع البيانات تحت.',
           );
         } else {
           M3Feedback.showInfo(
             context,
-            'تم فحص وتحليل ملف $filename بالذكاء الاصطناعي • يرجى مراجعة البيانات والضغط على زر "حفظ واعتماد البيانات"',
+            'اتفحص ملف $filename. راجع البيانات واضغط "حفظ واعتماد البيانات".',
           );
         }
       }
@@ -682,11 +640,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         );
       }
     } catch (e) {
+      debugPrint('[UploadPortal] file processing failed: $e');
       if (mounted) {
         setState(() => isProcessing = false);
         M3Feedback.showError(
           context,
-          'فشلت معالجة الملف: $e',
+          'معرفناش نعالج الملف. اتأكد إنه ملف Excel أو CSV سليم وجرّب تاني.',
         );
       }
     }
@@ -723,7 +682,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     _loadArchive();
     M3Feedback.showSuccess(
       context,
-      'تم تصحيح سلسلة التجزئة المستهدفة تلقائياً إلى "$newName"',
+      'اتصحّحت السلسلة المستهدفة لـ "$newName"',
     );
   }
 
@@ -732,26 +691,19 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
 
     final activeChain = _selectedChain ?? result!.targetRetailer;
     final chainDisplayName = _getChainDisplayName(activeChain);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showTashilDialog<bool>(
       context: context,
       builder: (ctx) {
         final theme = Theme.of(ctx);
         final colorScheme = theme.colorScheme;
         final hasMismatch = result!.chainMismatchDetected;
 
-        return AlertDialog(
-          icon: Icon(
-            hasMismatch
-                ? Icons.warning_amber_rounded
-                : Icons.check_circle_rounded,
-            color: hasMismatch ? Colors.amber.shade800 : colorScheme.primary,
-            size: 32.0,
-          ),
-          title: Text(
-            'تأكيد اعتماد وحفظ البيانات',
-            style: theme.textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
+        return TashilDialog(
+          icon: hasMismatch
+              ? Icons.warning_amber_rounded
+              : Icons.check_circle_rounded,
+          iconColor: hasMismatch ? colorScheme.tertiary : colorScheme.primary,
+          title: 'تأكيد حفظ واعتماد البيانات',
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480.0),
             child: Column(
@@ -761,25 +713,22 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 if (hasMismatch) ...[
                   Container(
                     padding: const EdgeInsets.all(TashilSpacing.md),
-                    margin: const EdgeInsets.only(bottom: 16.0),
+                    margin: const EdgeInsets.only(bottom: TashilSpacing.lg),
                     decoration: BoxDecoration(
-                      color: Colors.amber.withOpacity(0.15),
-                      borderRadius: M3Shape.radiusSm,
-                      border: Border.all(
-                          color: Colors.amber.shade700.withOpacity(0.4)),
+                      color: colorScheme.tertiaryContainer,
+                      borderRadius: TashilRadius.smallBorder,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(Icons.warning_amber_rounded,
-                            color: Colors.amber.shade900, size: 22.0),
+                            color: colorScheme.onTertiaryContainer),
                         const SizedBox(width: TashilSpacing.sm),
                         Expanded(
                           child: Text(
-                            'تنبيه تعارض: محتوى الملف يتبع لسلسلة "${result!.suggestedChainName ?? result!.discoveredRetailer}" بينما السلسلة المحددة هي "$chainDisplayName". هل تود تأكيد الحفظ تحت "$chainDisplayName"؟',
+                            'محتوى الملف لسلسلة "${result!.suggestedChainName ?? result!.discoveredRetailer}" لكن السلسلة المختارة "$chainDisplayName". تحفظ تحت "$chainDisplayName"؟',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.amber.shade900,
-                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onTertiaryContainer,
                             ),
                           ),
                         ),
@@ -788,15 +737,15 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                   ),
                 ],
                 Text(
-                  'سيتم إدراج معاملات المبيعات نهائياً في Google BigQuery ومزامنة الفروع المكتشفة في Firestore.',
+                  'هتتحفظ معاملات المبيعات بشكل نهائي وهتتزامن الفروع اللي اتلقت.',
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: TashilSpacing.lg),
                 Container(
                   padding: const EdgeInsets.all(TashilSpacing.md),
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest.withOpacity(0.4),
-                    borderRadius: M3Shape.radiusSm,
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: TashilRadius.smallBorder,
                   ),
                   child: Column(
                     children: [
@@ -806,7 +755,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           'سلسلة التجزئة:', chainDisplayName, theme),
                       const Divider(height: 12.0),
                       _buildDialogRow(
-                          'الفترة الزمنية:', _describeTargetPeriod(), theme),
+                          'الفترة:', _describeTargetPeriod(), theme),
                       const Divider(height: 12.0),
                       _buildDialogRow(
                           'السجلات الصالحة:', '${result!.validRows} صف', theme),
@@ -828,12 +777,12 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           actions: [
             OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('تراجع'),
+              child: const Text('رجوع'),
             ),
             FilledButton.icon(
               onPressed: () => Navigator.of(ctx).pop(true),
               icon: const Icon(Icons.check_circle_rounded),
-              label: const Text('تأكيد الحفظ والاعتماد'),
+              label: const Text('تأكيد الحفظ'),
             ),
           ],
         );
@@ -885,7 +834,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
 
         M3Feedback.showSuccess(
           context,
-          'تم حفظ واعتماد ${committedResult.validRows} صفاً لسلسلة $chainDisplayName بنجاح وتدفق البيانات إلى BigQuery',
+          'اتحفظ واعتمد ${committedResult.validRows} صف لسلسلة $chainDisplayName',
         );
         unawaited(AvailableYears.load(widget.apiClient, force: true));
       }
@@ -918,7 +867,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     if (mounted) {
       M3Feedback.showInfo(
         context,
-        'تم إلغاء وتفريغ المعاينة دون المساس بقاعدة البيانات',
+        'اتلغت المعاينة ومفيش حاجة اتحفظت',
       );
     }
   }
@@ -940,12 +889,14 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
       if (mounted) {
         M3Feedback.showSuccess(
           context,
-          'تم بدء تحميل شيت الإكسيل الأصلي: ${file.fileName} (${file.chainNameAr})',
+          'بدأ تحميل الملف الأصلي: ${file.fileName} (${file.chainNameAr})',
         );
       }
     } catch (e) {
+      debugPrint('[UploadPortal] archive download failed: $e');
       if (mounted) {
-        M3Feedback.showError(context, 'تعذر تحميل الملف المؤرشف: $e');
+        M3Feedback.showError(
+            context, 'تعذر تحميل الملف المؤرشف. جرّب تاني بعد شوية.');
       }
     } finally {
       if (mounted) {
@@ -957,71 +908,71 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   Future<void> _handleDeleteArchivedFile(ArchivedExcelFileModel file) async {
     if (_deletingArchiveId != null) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showTashilDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        icon: const Icon(Icons.delete_forever_rounded,
-            color: Colors.redAccent, size: 32.0),
-        title: const Text('حذف شيت الإكسيل والبيانات المستوردة'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'هل أنت متأكد من رغبتك في حذف ملف ${quotedLtr(file.fileName)}؟',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10.0),
-            Text(
-              rtlEnd('سيتم حذف هذا الشيت من التخزين (${ltrIsolate('Storage')}) ومسح كافة البيانات والسجلات التحليلية المستوردة منه من قاعدة البيانات نهائياً.'),
-              style: TextStyle(
-                color: Theme.of(dialogCtx).colorScheme.onSurfaceVariant,
-                fontSize: M3FontSize.labelMediumPlus,
+      builder: (dialogCtx) {
+        final dialogTheme = Theme.of(dialogCtx);
+        final dialogScheme = dialogTheme.colorScheme;
+        return TashilDialog(
+          icon: Icons.delete_forever_rounded,
+          iconColor: dialogScheme.error,
+          title: 'حذف الملف والبيانات المستوردة منه',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'متأكد إنك عايز تحذف ملف ${quotedLtr(file.fileName)}؟',
+                style: dialogTheme.textTheme.titleSmall,
               ),
-            ),
-            const SizedBox(height: TashilSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(10.0),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: M3Shape.radiusSm,
-                border: Border.all(color: Colors.red.shade200),
+              const SizedBox(height: TashilSpacing.sm),
+              Text(
+                rtlEnd(
+                    'الملف هيتحذف من التخزين وكل السجلات اللي اتستوردت منه هتتمسح نهائياً.'),
+                style: dialogTheme.textTheme.bodySmall
+                    ?.copyWith(color: dialogScheme.onSurfaceVariant),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded,
-                      size: 20.0, color: Colors.red.shade800),
-                  const SizedBox(width: TashilSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'عند حذف جميع الشيتات المرفوعة، سيتم تصفير كافة أرقام المبيعات والتحليلات بالكامل.',
-                      style: TextStyle(
-                        fontSize: M3FontSize.bodySmall,
-                        color: Colors.red.shade900,
-                        fontWeight: FontWeight.w500,
+              const SizedBox(height: TashilSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(TashilSpacing.md),
+                decoration: BoxDecoration(
+                  color: dialogScheme.errorContainer,
+                  borderRadius: TashilRadius.smallBorder,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        color: dialogScheme.onErrorContainer),
+                    const SizedBox(width: TashilSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'لو حذفت كل الملفات المرفوعة، كل أرقام المبيعات والتحليلات هتتصفّر.',
+                        style: dialogTheme.textTheme.bodySmall?.copyWith(
+                          color: dialogScheme.onErrorContainer,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogScheme.error,
+                foregroundColor: dialogScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: const Text('حذف'),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogCtx).colorScheme.error,
-              foregroundColor: Theme.of(dialogCtx).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('حذف'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed != true || !mounted) return;
@@ -1048,19 +999,21 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           });
           M3Feedback.showSuccess(
             context,
-            'تم حذف شيت "${file.fileName}" ومسح سجلاته التحليلية بنجاح.',
+            'اتحذف الملف "${file.fileName}" واتمسحت سجلاته.',
           );
           await _loadArchive();
         } else {
           M3Feedback.showError(
             context,
-            'تعذر حذف الشيت "${file.fileName}". حاول مرة أخرى.',
+            'تعذر حذف الملف "${file.fileName}". جرّب تاني.',
           );
         }
       }
     } catch (e) {
+      debugPrint('[UploadPortal] archive delete failed: $e');
       if (mounted) {
-        M3Feedback.showError(context, 'خطأ أثناء حذف الملف المؤرشف: $e');
+        M3Feedback.showError(
+            context, 'تعذر حذف الملف المؤرشف. جرّب تاني بعد شوية.');
       }
     } finally {
       if (mounted) {
@@ -1102,65 +1055,17 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header (Unified M3 Left English Title + Right Arabic Subtitle)
-            M3PageHeader(
-              title: 'رفع البيانات الذكي',
-              subtitle: 'Smart Data Ingestion Portal',
-              description: 'مبيعات الفروع وأرشفة شيتات الإكسيل حسب السلاسل',
-              actions: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withOpacity(0.5),
-                  borderRadius: M3Shape.radiusLg,
-                  border:
-                      Border.all(color: colorScheme.primary.withOpacity(0.35)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.layers_rounded,
-                        size: 16.0, color: colorScheme.primary),
-                    const SizedBox(width: 6.0),
-                    Text(
-                      'Multi-Tab Ingestion',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _header(theme),
 
             TashilGap.xl,
 
             if (!canUpload) ...[
-              Container(
-                key: const ValueKey('rbac_upload_restricted_banner'),
-                padding: TashilInsets.allLg,
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer.withOpacity(0.55),
-                  borderRadius: M3Shape.radiusMd,
-                  border: Border.all(color: colorScheme.error.withOpacity(0.4)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.lock_person_rounded,
-                        color: colorScheme.error, size: 20.0),
-                    TashilGap.hSm,
-                    Expanded(
-                      child: Text(
-                        'تنبيه الصلاحيات (RBAC): رفع ملفات المبيعات متاح فقط لمدير الشركة أو مسؤول حساب السلسلة',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onErrorContainer,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              const TashilBanner(
+                key: ValueKey('rbac_upload_restricted_banner'),
+                tone: TashilStatusTone.error,
+                icon: Icons.lock_person_rounded,
+                message:
+                    'رفع ملفات المبيعات متاح بس لمدير الشركة أو مسؤول حساب السلسلة.',
               ),
               TashilGap.lg,
             ],
@@ -1248,56 +1153,80 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     );
   }
 
-  Widget _buildMissingChainRedAlertBanner(ThemeData theme) {
-    final colorScheme = theme.colorScheme;
-    return Container(
-      key: const ValueKey('missing_chain_error_banner'),
-      padding: TashilInsets.allXl,
-      decoration: BoxDecoration(
-        color: colorScheme.errorContainer.withOpacity(0.45),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.error, width: 1.5),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10.0),
-            decoration: BoxDecoration(
-              color: colorScheme.error,
-              borderRadius: M3Shape.radiusSm,
-            ),
-            child: Icon(
-              Icons.error_outline_rounded,
-              color: colorScheme.onError,
-              size: 24.0,
-            ),
-          ),
-          TashilGap.hXl,
-          Expanded(
-            child: Column(
+  Widget _header(ThemeData theme) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('رفع البيانات الذكي', style: theme.textTheme.headlineSmall),
+        TashilGap.xs,
+        Text(
+          'مبيعات الفروع وأرشفة شيتات الإكسيل حسب السلاسل',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final actions = TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('upload_refresh_archive'),
+          label: 'تحديث الأرشيف',
+          icon: Icons.refresh_rounded,
+          kind: TashilButtonKind.tonal,
+          isLoading: _isLoadingArchive,
+          onPressed: _loadArchive,
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'تنبيه هام: يجب اختيار سلسلة التجزئة المستهدفة أولاً قبل رفع ملف الإكسيل حتى لا يتم إدراج البيانات في سلسلة خاطئة!',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: TashilSpacing.xs),
-                Text(
-                  'يرجى تحديد السلسلة (مثل: أسواق فتح الله، جملة ماركت، كارفور مصر...) من قائمة "سلسلة التجزئة المستهدفة" أعلاه ثم إعادة المحاولة.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+              children: [title, TashilGap.lg, actions],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Expanded(child: title), TashilGap.hLg, actions],
             ),
-          ),
-        ],
-      ),
+    );
+  }
+
+  Widget _buildMissingChainRedAlertBanner(ThemeData theme) {
+    return const TashilBanner(
+      key: ValueKey('missing_chain_error_banner'),
+      tone: TashilStatusTone.error,
+      title: 'اختار سلسلة التجزئة الأول قبل ما ترفع الملف',
+      message:
+          'اختار السلسلة (زي فتح الله، جملة ماركت، كارفور...) من "سلسلة التجزئة المستهدفة" فوق وبعدين جرّب تاني، عشان البيانات متتسجلش في سلسلة غلط.',
+    );
+  }
+
+  Widget _contextFilterRow(
+    ThemeData theme, {
+    required String label,
+    required Widget control,
+    String? errorText,
+  }) {
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: theme.textTheme.labelLarge),
+            if (errorText != null) ...[
+              TashilGap.hSm,
+              Text(
+                errorText,
+                style:
+                    theme.textTheme.labelMedium?.copyWith(color: scheme.error),
+              ),
+            ],
+          ],
+        ),
+        TashilGap.sm,
+        control,
+      ],
     );
   }
 
@@ -1308,296 +1237,173 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         hasSelectedChain ? _getChainDisplayName(_selectedChain) : null;
     final periodLabel = _describeTargetPeriod();
 
-    return Container(
-      padding: TashilInsets.allXl,
-      margin: const EdgeInsets.only(bottom: 16.0),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(
-          color: _showChainRequiredError
-              ? colorScheme.error
-              : colorScheme.outlineVariant.withOpacity(0.5),
-          width: _showChainRequiredError ? 1.5 : 1.0,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(TashilSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Icon(
-                  Icons.tune_rounded,
-                  color: colorScheme.onPrimaryContainer,
-                  size: 20.0,
-                ),
-              ),
-              TashilGap.lg,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const M3SectionTitle(
-                      'سياق استيعاب البيانات وتوجيه الذكاء الاصطناعي (Ingestion Context)',
-                      maxLines: 3,
-                    ),
-                    Text(
-                      'حدد سلسلة التجزئة والسنة/الشهر المستهدف لضمان مطابقة الفروع وتوجيه البيانات في التاريخ الصحيح',
-                      maxLines: 3,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (_isLoadingContext) ...[
-            TashilGap.lg,
-            const LinearProgressIndicator(minHeight: 2.0),
-          ],
-          TashilGap.xl,
-          _buildCompanyChainsEntryBox(colorScheme, theme),
-          if (widget.apiClient.currentUser?.canManageChains == true) ...[
-            TashilGap.lg,
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: RegisterChainButton(
-                apiClient: widget.apiClient,
-                targetTenant: _selectedTenant,
-                onRegistered: (_) => _loadContext(),
-              ),
-            ),
-          ],
-          TashilGap.xl,
-          LayoutBuilder(
-            builder: (context, constraints) {
-              // Under 600px the fields stack and the labels are short Arabic (no clipped English).
-              final compact = constraints.maxWidth < 600;
-              final chainDropdown = M3Dropdown<String?>(
-                key: const ValueKey('ingestion_retail_chain_dropdown'),
-                value: hasSelectedChain ? _selectedChain : null,
-                label: 'السلسلة *',
-                leadingIcon: Icons.store_mall_directory_rounded,
-                fitOptions: true,
-                expand: compact || constraints.maxWidth >= 1000,
-                errorText: _showChainRequiredError ? 'مطلوب' : null,
-                options: [
-                  for (final c in _availableChains)
-                    M3DropdownOption<String?>(
-                      c.code,
-                      c.storeCount > 0
-                          ? '${c.displayName} (${countBranches(c.storeCount)})'
-                          : c.displayName,
-                    ),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedChain = val;
-                      _showChainRequiredError = false;
-                    });
-                  }
-                },
-              );
-
-              final yearDropdown = M3Dropdown<String>(
-                key: const ValueKey('ingestion_year_dropdown'),
-                value: _selectedYear,
-                label: 'السنة',
-                leadingIcon: Icons.calendar_today_rounded,
-                fitOptions: true,
-                expand: compact || constraints.maxWidth >= 1000,
-                options: [
-                  const M3DropdownOption('auto', 'تلقائي من الشيت (Auto)'),
-                  for (final y in AvailableYears.current
-                      .including(int.tryParse(_selectedYear) ?? 0))
-                    M3DropdownOption('$y', 'سنة $y'),
-                ],
-                onChanged: (val) => setState(() => _selectedYear = val),
-              );
-
-              final monthDropdown = M3Dropdown<String>(
-                key: const ValueKey('ingestion_month_dropdown'),
-                value: _selectedMonth,
-                label: 'الشهر',
-                leadingIcon: Icons.date_range_rounded,
-                fitOptions: true,
-                expand: compact || constraints.maxWidth >= 1000,
-                options: [
-                  const M3DropdownOption('auto', 'تلقائي (Auto)'),
-                  for (final e in _monthNamesAr.entries)
-                    M3DropdownOption(e.key, e.value),
-                ],
-                onChanged: (val) => setState(() => _selectedMonth = val),
-              );
-
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    chainDropdown,
-                    TashilGap.sm,
-                    yearDropdown,
-                    TashilGap.sm,
-                    monthDropdown,
-                  ],
-                );
-              }
-              if (constraints.maxWidth >= 1000) {
-                return Row(
-                  children: [
-                    Expanded(flex: 4, child: chainDropdown),
-                    const SizedBox(width: TashilSpacing.sm),
-                    Expanded(flex: 3, child: yearDropdown),
-                    const SizedBox(width: TashilSpacing.sm),
-                    Expanded(flex: 3, child: monthDropdown),
-                  ],
-                );
-              }
-              return Wrap(
-                spacing: TashilSpacing.sm,
-                runSpacing: TashilSpacing.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  chainDropdown,
-                  yearDropdown,
-                  monthDropdown,
-                ],
-              );
-            },
-          ),
-          TashilGap.lg,
-          // AI Context Badge
-          Container(
-            key: const ValueKey('ai_ingestion_context_status_bar'),
-            padding:
-                const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
-            decoration: BoxDecoration(
-              color: hasSelectedChain
-                  ? colorScheme.secondaryContainer.withOpacity(0.4)
-                  : (_showChainRequiredError
-                      ? colorScheme.errorContainer.withOpacity(0.45)
-                      : colorScheme.tertiaryContainer.withOpacity(0.35)),
-              borderRadius: M3Shape.radiusSm,
-              border: Border.all(
-                color: hasSelectedChain
-                    ? colorScheme.secondary.withOpacity(0.25)
-                    : (_showChainRequiredError
-                        ? colorScheme.error
-                        : colorScheme.tertiary.withOpacity(0.4)),
-              ),
-            ),
-            child: Row(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
+      child: TashilCard(
+        padding: TashilInsets.allXl,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Icon(
-                  hasSelectedChain
-                      ? Icons.auto_awesome_rounded
-                      : Icons.info_outline_rounded,
-                  size: 16.0,
-                  color: hasSelectedChain
-                      ? colorScheme.secondary
-                      : (_showChainRequiredError
-                          ? colorScheme.error
-                          : colorScheme.tertiary),
-                ),
-                TashilGap.hSm,
+                Icon(Icons.tune_rounded, color: colorScheme.onSurfaceVariant),
+                TashilGap.hLg,
                 Expanded(
-                  child: Text(
-                    hasSelectedChain
-                        ? 'سياق الذكاء الاصطناعي النشط: سيتم استيعاب ملف الإكسيل ومطابقة الفروع والأسعار تحت مظلة سلسلة "$chainName" • الفترة الزمنية: $periodLabel'
-                        : 'سياق الذكاء الاصطناعي النشط: لم يتم اختيار سلسلة التجزئة بعد — يجب اختيار سلسلة التجزئة المستهدفة أعلاه قبل رفع ملف الإكسيل • الفترة الزمنية: $periodLabel',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: hasSelectedChain
-                          ? colorScheme.onSecondaryContainer
-                          : (_showChainRequiredError
-                              ? colorScheme.onErrorContainer
-                              : colorScheme.onTertiaryContainer),
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('إعدادات رفع الملف',
+                          style: theme.textTheme.titleMedium),
+                      Text(
+                        'اختار السلسلة والسنة والشهر عشان الفروع والبيانات تتسجل في مكانها الصح',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            if (_isLoadingContext) ...[
+              TashilGap.lg,
+              const LinearProgressIndicator(minHeight: 2.0),
+            ],
+            TashilGap.xl,
+            _buildCompanyChainsEntryBox(colorScheme, theme),
+            if (widget.apiClient.currentUser?.canManageChains == true) ...[
+              TashilGap.lg,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: RegisterChainButton(
+                  apiClient: widget.apiClient,
+                  targetTenant: _selectedTenant,
+                  onRegistered: (_) => _loadContext(),
+                ),
+              ),
+            ],
+            TashilGap.xl,
+            _contextFilterRow(
+              theme,
+              label: 'السلسلة *',
+              errorText: _showChainRequiredError ? 'مطلوب' : null,
+              control: _availableChains.isEmpty
+                  ? Text(
+                      'مفيش سلاسل متسجلة لسه. ضيف سلسلة من فوق.',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('ingestion_retail_chain_dropdown'),
+                      child: TashilFilterChipGroup<String>(
+                        singleSelect: true,
+                        selected: hasSelectedChain ? {_selectedChain!} : {},
+                        options: [
+                          for (final c in _availableChains)
+                            TashilChipOption<String>(
+                              c.code,
+                              _getShortChainTabLabel(c.code),
+                            ),
+                        ],
+                        onChanged: (val) {
+                          if (val.isEmpty) return;
+                          setState(() {
+                            _selectedChain = val.first;
+                            _showChainRequiredError = false;
+                          });
+                        },
+                      ),
+                    ),
+            ),
+            TashilGap.lg,
+            _contextFilterRow(
+              theme,
+              label: 'السنة',
+              control: KeyedSubtree(
+                key: const ValueKey('ingestion_year_dropdown'),
+                child: TashilFilterChipGroup<String>(
+                  singleSelect: true,
+                  selected: {_selectedYear},
+                  options: [
+                    const TashilChipOption<String>('auto', 'تلقائي من الملف'),
+                    for (final y in AvailableYears.current
+                        .including(int.tryParse(_selectedYear) ?? 0))
+                      TashilChipOption<String>('$y', '$y'),
+                  ],
+                  onChanged: (val) => setState(() => _selectedYear = val.first),
+                ),
+              ),
+            ),
+            TashilGap.lg,
+            _contextFilterRow(
+              theme,
+              label: 'الشهر',
+              control: KeyedSubtree(
+                key: const ValueKey('ingestion_month_dropdown'),
+                child: TashilFilterChipGroup<String>(
+                  singleSelect: true,
+                  selected: {_selectedMonth},
+                  options: [
+                    const TashilChipOption<String>('auto', 'تلقائي من الملف'),
+                    for (final e in _monthNamesAr.entries)
+                      TashilChipOption<String>(e.key, e.value),
+                  ],
+                  onChanged: (val) =>
+                      setState(() => _selectedMonth = val.first),
+                ),
+              ),
+            ),
+            TashilGap.lg,
+            TashilBanner(
+              key: const ValueKey('ai_ingestion_context_status_bar'),
+              tone: hasSelectedChain
+                  ? TashilStatusTone.info
+                  : (_showChainRequiredError
+                      ? TashilStatusTone.error
+                      : TashilStatusTone.warning),
+              icon: hasSelectedChain
+                  ? Icons.auto_awesome_rounded
+                  : Icons.info_outline_rounded,
+              message: hasSelectedChain
+                  ? 'هنقرا الملف ونطابق الفروع والأسعار تحت سلسلة "$chainName" • الفترة: $periodLabel'
+                  : 'لسه ما اخترتش سلسلة. اختار السلسلة المستهدفة فوق قبل ما ترفع الملف • الفترة: $periodLabel',
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildStagingReviewBanner(ColorScheme colorScheme, ThemeData theme) {
-    return Container(
+    return TashilCard(
       key: const ValueKey('staging_review_banner'),
-      padding: TashilInsets.allXl,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.primary.withOpacity(0.35)),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10.0),
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
-              borderRadius: M3Shape.radiusMd,
-            ),
-            child: Icon(
-              Icons.rule_folder_rounded,
-              color: colorScheme.onPrimaryContainer,
-              size: 26.0,
-            ),
-          ),
-          TashilGap.hXl,
+          Icon(Icons.rule_folder_rounded, color: colorScheme.primary),
+          TashilGap.hLg,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
                   spacing: TashilSpacing.sm,
-                  runSpacing: 6.0,
+                  runSpacing: TashilSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      'وضع المعاينة والتدقيق الأمني (Staging & Review)',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: TashilSpacing.sm, vertical: 2.0),
-                      decoration: BoxDecoration(
-                        color: colorScheme.tertiaryContainer.withOpacity(0.55),
-                        borderRadius: M3Shape.radiusSm,
-                        border: Border.all(
-                            color: colorScheme.tertiary.withOpacity(0.45)),
-                      ),
-                      child: Text(
-                        'لم يتم الحفظ في BigQuery بعد',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onTertiaryContainer,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                    Text('مرحلة المراجعة قبل الحفظ',
+                        style: theme.textTheme.titleMedium),
+                    const TashilStatusTag(
+                      label: 'لسه ما اتحفظش',
+                      tone: TashilStatusTone.warning,
                     ),
                   ],
                 ),
                 const SizedBox(height: TashilSpacing.xs),
                 Text(
-                  'قام الذكاء الاصطناعي باستخراج وتحليل كافة تابات الإكسيل والفروع والأصناف. البيانات معروضة أدناه للمراجعة فقط، ولن يتم اعتمادها أو التأثير على أي تقارير حتى تضغط زر "اعتماد البيانات".',
+                  'الذكاء الاصطناعي قرا كل الشيتات والفروع والأصناف. البيانات تحت للمراجعة بس، ومش هتأثر على أي تقرير غير لما تضغط "اعتماد البيانات".',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
-                    height: 1.4,
                   ),
                 ),
               ],
@@ -1614,56 +1420,30 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
         result!.discoveredRetailer;
     final currentChainName = _getChainDisplayName(_selectedChain);
 
-    return Container(
+    return TashilCard(
       key: const ValueKey('chain_mismatch_alert_card'),
-      padding: TashilInsets.allXl,
-      decoration: BoxDecoration(
-        color: colorScheme.tertiaryContainer.withOpacity(0.35),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.tertiary, width: 1.5),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(TashilSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colorScheme.tertiary,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Icon(
-                  Icons.warning_amber_rounded,
-                  color: colorScheme.onTertiary,
-                  size: 24.0,
-                ),
-              ),
-              TashilGap.hXl,
+              Icon(Icons.warning_amber_rounded, color: colorScheme.tertiary),
+              TashilGap.hLg,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('السلسلة مش مطابقة للملف',
+                        style: theme.textTheme.titleMedium),
+                    const SizedBox(height: TashilSpacing.xs),
                     Text(
-                      'تنبيه تعارض سلسلة التجزئة (Chain Mismatch Detected)',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onTertiaryContainer,
-                      ),
+                      'محتوى الملف وأسماء الفروع بيدلّوا على سلسلة "$suggestedName"، لكن السلسلة المختارة دلوقتي هي "$currentChainName".',
+                      style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: TashilSpacing.xs),
                     Text(
-                      'محتوى الملف وأسماء الفروع والتابات تشير إلى سلسلة "$suggestedName"، بينما السلسلة المحددة حالياً للاستيعاب هي "$currentChainName".',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onTertiaryContainer,
-                        fontWeight: FontWeight.w500,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: TashilSpacing.xs),
-                    Text(
-                      'لتفادي خلط البيانات بين السلاسل، يمكنك تصحيح السلسلة تلقائياً بضغطة واحدة:',
+                      'عشان البيانات متتلخبطش بين السلاسل، صحّح السلسلة بضغطة واحدة:',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -1673,13 +1453,18 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ),
             ],
           ),
-          TashilGap.xl,
+          TashilGap.lg,
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: M3Button.primary(
-              label: 'تصحيح السلسلة',
-              icon: Icons.auto_fix_high_rounded,
-              onPressed: _handleFixChainMismatch,
+            child: TashilButtonGroup(
+              items: [
+                TashilButtonItem(
+                  label: 'تصحيح السلسلة',
+                  icon: Icons.auto_fix_high_rounded,
+                  kind: TashilButtonKind.filled,
+                  onPressed: _handleFixChainMismatch,
+                ),
+              ],
             ),
           ),
         ],
@@ -1688,15 +1473,8 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   }
 
   Widget _buildCommitActionBar(ColorScheme colorScheme, ThemeData theme) {
-    return Container(
+    return TashilCard(
       key: const ValueKey('commit_action_toolbar'),
-      padding: TashilInsets.allXl,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border:
-            Border.all(color: colorScheme.primary.withOpacity(0.4), width: 1.5),
-      ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -1706,24 +1484,18 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.verified_rounded,
-                  color: colorScheme.primary, size: 24.0),
+              Icon(Icons.verified_rounded, color: colorScheme.primary),
               const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'جاهز للاعتماد والحفظ النهائي',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
+                    Text('جاهز للاعتماد والحفظ',
+                        style: theme.textTheme.titleSmall),
                     const SizedBox(height: 2.0),
                     Text(
-                      'اضغط على زر الاعتماد لإدراج ${result!.validRows} صف صالح في BigQuery.',
+                      'اضغط "اعتماد البيانات" عشان تتحفظ ${result!.validRows} صف صالح.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -1734,18 +1506,18 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ],
           ),
           // Cancel = text (not destructive); only final commit stays filled.
-          M3ButtonGroup(
+          TashilButtonGroup(
             items: [
-              M3GroupItem(
+              TashilButtonItem(
                 label: 'إلغاء',
                 icon: Icons.close_rounded,
-                kind: M3GroupItemKind.text,
+                kind: TashilButtonKind.text,
                 onPressed: isCommitting ? null : _handleDiscardData,
               ),
-              M3GroupItem(
+              TashilButtonItem(
                 label: 'اعتماد البيانات',
                 icon: Icons.check_circle_rounded,
-                kind: M3GroupItemKind.filled,
+                kind: TashilButtonKind.filled,
                 isLoading: isCommitting,
                 onPressed: isCommitting ? null : _handleCommitData,
               ),
@@ -1760,164 +1532,83 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
       ColorScheme colorScheme, ThemeData theme) {
     final chainDisplayName =
         _getChainDisplayName(_selectedChain ?? result!.retailerDetected);
-    return Container(
+    return TashilBanner(
       key: const ValueKey('committed_success_banner'),
-      padding: TashilInsets.allXl,
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer.withOpacity(0.45),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.secondary, width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10.0),
-            decoration: BoxDecoration(
-              color: colorScheme.secondary,
-              borderRadius: M3Shape.radiusMd,
-            ),
-            child: Icon(
-              Icons.check_circle_rounded,
-              color: colorScheme.onSecondary,
-              size: 24.0,
-            ),
-          ),
-          TashilGap.hXl,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'تم حفظ واعتماد البيانات نهائياً في النظام (Committed to BigQuery)',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(height: 2.0),
-                Text(
-                  'تم إدراج ${result!.validRows} صف صالح ومزامنة ${result!.autoCreatedStoresCount} فرع لسلسلة "$chainDisplayName" في قاعدة بيانات BigQuery وFirestore بنجاح. أصبحت التحليلات والتقارير التنفيذية ومصفوفة الفروع محدثة الآن.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSecondaryContainer,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      tone: TashilStatusTone.success,
+      title: 'اتحفظت البيانات واتعتمدت',
+      message:
+          'اتحفظ ${result!.validRows} صف صالح واتزامن ${result!.autoCreatedStoresCount} فرع لسلسلة "$chainDisplayName". التحليلات والتقارير ومصفوفة الفروع اتحدّثت.',
     );
   }
 
   Widget _buildCompanyChainsEntryBox(ColorScheme colorScheme, ThemeData theme) {
     final isCompact = MediaQuery.sizeOf(context).width < 600.0;
-    final inputField = TextField(
+    final inputField = TashilTextField(
       key: const ValueKey('company_new_chain_input'),
       controller: _newChainNameController,
+      label: 'اسم السلسلة',
+      leadingIcon: Icons.add_business_rounded,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _handleAddCompanyChain(),
-      decoration: InputDecoration(
-        hintText: 'اسم السلسلة',
-        prefixIcon: Icon(
-          Icons.add_business_rounded,
-          color: colorScheme.primary,
-          size: 20.0,
-        ),
-        isDense: true,
-        filled: true,
-        fillColor: colorScheme.surface,
-        border: OutlineInputBorder(
-          borderRadius: M3Shape.radiusMd,
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: M3Shape.radiusMd,
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: M3Shape.radiusMd,
-          borderSide: BorderSide(color: colorScheme.primary, width: 2.0),
-        ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
-      ),
     );
 
-    final addBtn = FilledButton.icon(
-      key: const ValueKey('company_add_chain_button'),
-      onPressed: _isAddingChain ? null : _handleAddCompanyChain,
-      icon: _isAddingChain
-          ? const SizedBox(
-              width: 16.0,
-              height: 16.0,
-              child: CircularProgressIndicator(strokeWidth: 2.0),
-            )
-          : const Icon(Icons.add_rounded, size: 18.0),
-      label: const Text(
-        'أضف سلسلة التجزئة',
-        style: TextStyle(fontWeight: FontWeight.bold),
-      ),
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
-      ),
+    final addBtn = TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('company_add_chain_button'),
+          label: 'أضف سلسلة تجزئة',
+          icon: Icons.add_rounded,
+          kind: TashilButtonKind.filled,
+          isLoading: _isAddingChain,
+          onPressed: _isAddingChain ? null : _handleAddCompanyChain,
+        ),
+      ],
     );
 
-    return Container(
+    return TashilCard.outlined(
       key: const ValueKey('company_chains_management_box'),
-      padding: const EdgeInsets.all(TashilSpacing.lg),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(
-            color: colorScheme.outlineVariant.withOpacity(0.7), width: 1.0),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(TashilSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Icon(Icons.storefront_rounded,
-                    size: 20.0, color: colorScheme.onPrimaryContainer),
-              ),
-              const SizedBox(width: 10.0),
+              Icon(Icons.storefront_rounded,
+                  color: colorScheme.onSurfaceVariant),
+              const SizedBox(width: TashilSpacing.sm),
               Expanded(
-                child: M3SectionTitle(
-                  'نظام إدخال سلاسل التجزئة بالشركة (${countRegisteredChains(_availableChains.length)})',
-                  maxLines: 3,
+                child: Text(
+                  'سلاسل التجزئة بتاعة الشركة (${countRegisteredChains(_availableChains.length)})',
+                  style: theme.textTheme.titleSmall,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6.0),
+          const SizedBox(height: TashilSpacing.xs),
           Text(
-            'أضف سلاسل التجزئة التي تتعامل معها شركتك هنا؛ كل سلسلة تضيفها تظهر فوراً في القائمة وفي شريط الأرشيف بالأسفل (الكل / السلاسل)',
-            maxLines: 3,
+            'ضيف سلاسل التجزئة اللي بتتعامل معاها شركتك هنا. أي سلسلة بتضيفها بتظهر فورًا في القايمة وفي الأرشيف تحت.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: TashilSpacing.sm),
+          const SizedBox(height: TashilSpacing.md),
           if (isCompact) ...[
             inputField,
             const SizedBox(height: TashilSpacing.sm),
-            SizedBox(width: double.infinity, child: addBtn),
+            addBtn,
           ] else
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: inputField),
-                const SizedBox(width: 10.0),
-                addBtn,
+                const SizedBox(width: TashilSpacing.md),
+                Padding(
+                  padding: const EdgeInsets.only(top: TashilSpacing.xs),
+                  child: addBtn,
+                ),
               ],
             ),
           if (_availableChains.isNotEmpty) ...[
-            const SizedBox(height: 14.0),
+            const SizedBox(height: TashilSpacing.lg),
             _buildChainsButtonGroup(colorScheme, theme),
           ],
         ],
@@ -1926,34 +1617,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   }
 
   Widget _buildChainsButtonGroup(ColorScheme colorScheme, ThemeData theme) {
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: M3Shape.radiusXl,
-        border: Border.all(
-          color: colorScheme.outlineVariant.withOpacity(0.7),
-          width: 1.0,
-        ),
-      ),
-      padding: const EdgeInsets.all(TashilSpacing.xs),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = 0; i < _availableChains.length; i++) ...[
-              if (i > 0)
-                Container(
-                  width: 1.0,
-                  height: 28.0,
-                  margin: const EdgeInsets.symmetric(horizontal: 2.0),
-                  color: colorScheme.outlineVariant.withOpacity(0.6),
-                ),
-              _buildChainButtonSegment(_availableChains[i], colorScheme, theme),
-            ],
-          ],
-        ),
-      ),
+    return Wrap(
+      spacing: TashilSpacing.md,
+      runSpacing: TashilSpacing.sm,
+      children: [
+        for (final c in _availableChains)
+          _buildChainButtonSegment(c, colorScheme, theme),
+      ],
     );
   }
 
@@ -1965,87 +1635,45 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     final labelWithCount =
         sheetCount > 0 ? '$shortLabel ($sheetCount)' : shortLabel;
 
-    return Material(
-      color: isSelected ? colorScheme.primary : Colors.transparent,
-      borderRadius: M3Shape.radiusLg,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('company_chain_btn_${c.code}'),
-        onTap: () {
-          setState(() {
-            _selectedChain = c.code;
-            _showChainRequiredError = false;
-          });
-        },
-        hoverColor: isSelected
-            ? colorScheme.onPrimary.withOpacity(0.1)
-            : colorScheme.surfaceContainerHigh,
-        borderRadius: M3Shape.radiusLg,
-        child: Tooltip(
-          message: c.displayName,
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.store_mall_directory_rounded,
-                  size: 16.0,
-                  color:
-                      isSelected ? colorScheme.onPrimary : colorScheme.primary,
-                ),
-                const SizedBox(width: TashilSpacing.sm),
-                Text(
-                  labelWithCount,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: isSelected
-                        ? colorScheme.onPrimary
-                        : colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(width: TashilSpacing.sm),
-                // Edit bilingual name action
-                InkWell(
-                  key: ValueKey('edit_company_chain_${c.code}'),
-                  onTap: () => _showEditCompanyChainDialog(c),
-                  borderRadius: M3Shape.radiusMd,
-                  child: Padding(
-                    padding: const EdgeInsets.all(TashilSpacing.xs),
-                    child: Icon(
-                      Icons.edit_rounded,
-                      size: 14.0,
-                      color: isSelected
-                          ? colorScheme.onPrimary.withOpacity(0.9)
-                          : colorScheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: TashilSpacing.xs),
-                // Delete chain action
-                InkWell(
-                  key: ValueKey('delete_company_chain_${c.code}'),
-                  onTap: () => _handleDeleteCompanyChain(c),
-                  borderRadius: M3Shape.radiusMd,
-                  child: Padding(
-                    padding: const EdgeInsets.all(TashilSpacing.xs),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 15.0,
-                      color: isSelected
-                          ? colorScheme.onPrimary.withOpacity(0.9)
-                          : colorScheme.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: TashilButtonGroup(
+            items: [
+              TashilButtonItem(
+                key: ValueKey('company_chain_btn_${c.code}'),
+                label: labelWithCount,
+                icon: isSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.store_mall_directory_rounded,
+                kind: TashilButtonKind.tonal,
+                selected: isSelected,
+                tooltip: c.displayName,
+                onPressed: () {
+                  setState(() {
+                    _selectedChain = c.code;
+                    _showChainRequiredError = false;
+                  });
+                },
+              ),
+            ],
           ),
         ),
-      ),
+        IconButton(
+          key: ValueKey('edit_company_chain_${c.code}'),
+          tooltip: 'تعديل اسم السلسلة',
+          onPressed: () => _showEditCompanyChainDialog(c),
+          icon: const Icon(Icons.edit_rounded),
+        ),
+        IconButton(
+          key: ValueKey('delete_company_chain_${c.code}'),
+          tooltip: 'حذف السلسلة',
+          color: colorScheme.error,
+          onPressed: () => _handleDeleteCompanyChain(c),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ],
     );
   }
 
@@ -2061,86 +1689,29 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     }.toList();
     final isCompact = MediaQuery.sizeOf(context).width < 600.0;
 
-    const searchHint =
-        'ابحث باسم ملف الإكسيل أو السلسلة (مثال: 40-Adco أو Book1)...';
-    final searchBox = M3SearchFieldWidth(
-      hintText: searchHint,
-      child: TextField(
-        key: const ValueKey('archive_search_field'),
-        controller: _archiveSearchController,
-        decoration: InputDecoration(
-          hintText: searchHint,
-          prefixIcon: const Icon(Icons.search_rounded, size: 18.0),
-          suffixIcon: _archiveSearchQuery.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.clear_rounded, size: 18.0),
-                  onPressed: () {
-                    _archiveSearchController.clear();
-                    setState(() => _archiveSearchQuery = '');
-                    _loadArchive();
-                  },
-                )
-              : null,
-          isDense: true,
-          filled: true,
-          fillColor: colorScheme.surface,
-          border: const OutlineInputBorder(
-            borderRadius: M3Shape.radiusMd,
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
-          constraints: const BoxConstraints(maxHeight: M3ToolbarButton.height),
-        ),
-        onChanged: (v) {
-          setState(() => _archiveSearchQuery = v);
-          _loadArchive();
-        },
-      ),
-    );
-
-    final yearDropdown = M3Dropdown<String>(
-      key: const ValueKey('archive_year_filter_dropdown'),
-      value: _archiveYearFilter,
-      label: 'تصفية بالسنة',
-      fitOptions: true,
-      options: [
-        const M3DropdownOption('all', 'كل السنوات'),
-        for (final y in AvailableYears.current
-            .including(int.tryParse(_archiveYearFilter) ?? 0))
-          M3DropdownOption('$y', 'سنة $y'),
-      ],
-      onChanged: (val) {
-        setState(() => _archiveYearFilter = val);
-        _loadArchive();
-      },
-    );
-
     final totalRows = _archivedFiles.fold<int>(0, (s, f) => s + f.rowsIngested);
     final totalRevenue =
         _archivedFiles.fold<double>(0, (s, f) => s + f.totalRevenue);
     final chainCount = chainKeys.length;
     // Empty filter → missing aggregates (not a measured 0). Mirror TM/Compare.
     final hasArchiveRows = _archivedFiles.isNotEmpty;
-    final recordsValue = hasArchiveRows
-        ? CurrencyFormatter.formatNumber(totalRows)
-        : '—';
-    final recordsSubtitle = hasArchiveRows
-        ? countRecords(totalRows)
-        : 'لا توجد ملفات مطابقة للفلتر';
-    final revenueValue = hasArchiveRows
-        ? CurrencyFormatter.formatCompactEGP(totalRevenue)
-        : '—';
+    final recordsValue =
+        hasArchiveRows ? CurrencyFormatter.formatNumber(totalRows) : '—';
+    final recordsSubtitle =
+        hasArchiveRows ? countRecords(totalRows) : 'مفيش ملفات مطابقة للفلتر';
+    final revenueValue =
+        hasArchiveRows ? CurrencyFormatter.formatCompactEGP(totalRevenue) : '—';
     final revenueSubtitle =
-        hasArchiveRows ? 'مجموع الملفات الظاهرة' : 'لا توجد مبيعات للعرض';
+        hasArchiveRows ? 'مجموع الملفات الظاهرة' : 'مفيش مبيعات للعرض';
 
-    return Container(
+    final selectedChain =
+        chainKeys.contains(_archiveChainFilter) ? _archiveChainFilter : 'all';
+    final years =
+        AvailableYears.current.including(int.tryParse(_archiveYearFilter) ?? 0);
+
+    return TashilCard(
       key: const ValueKey('excel_upload_archive_section'),
-      padding: isCompact ? TashilInsets.allXl : TashilInsets.allXxl,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.55)),
-      ),
+      padding: isCompact ? TashilInsets.allLg : TashilInsets.allXl,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2153,31 +1724,18 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(TashilSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: M3Shape.radiusMd,
-                    ),
-                    child: Icon(
-                      Icons.inventory_2_rounded,
-                      color: colorScheme.onPrimaryContainer,
-                      size: 20.0,
-                    ),
-                  ),
+                  Icon(Icons.inventory_2_rounded,
+                      color: colorScheme.onSurfaceVariant),
                   const SizedBox(width: TashilSpacing.sm),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const M3SectionTitle(
-                          'أرشيف شيتات الإكسيل المرفوعة حسب السلاسل',
-                          maxLines: 3,
-                        ),
+                        Text('أرشيف الملفات المرفوعة',
+                            style: theme.textTheme.titleMedium),
                         const SizedBox(height: TashilSpacing.xs),
                         Text(
-                          'يتم حفظ وأرشفة كافة شيتات الإكسيل وملفات CSV المرفوعة بنظام السلاسل لتتمكن من استرجاعها وتحميلها في أي وقت',
-                          maxLines: 3,
+                          'كل ملفات الإكسيل وCSV اللي اترفعت متأرشفة هنا (مبيعات، توريد، وماستر المنتجات) وتقدر تحمّلها في أي وقت',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -2192,20 +1750,19 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 runSpacing: TashilSpacing.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  M3ChipSurface(
-                    color: colorScheme.secondaryContainer.withOpacity(0.6),
-                    child: Text(
-                      countSheets(totalAllChains),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                  TashilStatusTag(
+                    label: countSheets(totalAllChains),
+                    dense: false,
                   ),
-                  M3Button.tonal(
-                    label: 'تحديث',
-                    icon: Icons.refresh_rounded,
-                    onPressed: _isLoadingArchive ? null : _loadArchive,
+                  TashilButtonGroup(
+                    items: [
+                      TashilButtonItem(
+                        label: 'تحديث',
+                        icon: Icons.refresh_rounded,
+                        kind: TashilButtonKind.tonal,
+                        onPressed: _isLoadingArchive ? null : _loadArchive,
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2223,144 +1780,109 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 spacing: TashilSpacing.lg,
                 runSpacing: TashilSpacing.lg,
                 children: [
-                  M3SummaryKpiCard(
+                  TashilKpiCard(
                     key: const ValueKey('kpi_card_Files'),
                     valueKey: const ValueKey('kpi_value_Files'),
                     title: 'إجمالي الملفات',
-                    titleMaxLines: 3,
-                    subtitleMaxLines: 3,
                     value: CurrencyFormatter.formatNumber(totalAllChains),
-                    subtitle: countFiles(totalAllChains),
+                    detail: countFiles(totalAllChains),
                     icon: Icons.inventory_2_rounded,
-                    color: colorScheme.primary,
                   ),
-                  M3SummaryKpiCard(
+                  TashilKpiCard(
                     key: const ValueKey('kpi_card_Chains'),
                     valueKey: const ValueKey('kpi_value_Chains'),
                     title: 'السلاسل',
-                    titleMaxLines: 3,
-                    subtitleMaxLines: 3,
                     value: CurrencyFormatter.formatNumber(chainCount),
-                    subtitle: countRegisteredChains(chainCount),
+                    detail: countRegisteredChains(chainCount),
                     icon: Icons.storefront_rounded,
-                    color: colorScheme.secondary,
                   ),
-                  M3SummaryKpiCard(
+                  TashilKpiCard(
                     key: const ValueKey('kpi_card_Records'),
                     valueKey: const ValueKey('kpi_value_Records'),
                     title: 'إجمالي السجلات',
-                    titleMaxLines: 3,
-                    subtitleMaxLines: 3,
                     value: recordsValue,
-                    subtitle: recordsSubtitle,
-                    textValue: !hasArchiveRows,
+                    detail: recordsSubtitle,
                     icon: Icons.fact_check_rounded,
-                    color: colorScheme.tertiary,
                   ),
-                  M3SummaryKpiCard(
+                  TashilKpiCard(
                     key: const ValueKey('kpi_card_Revenue'),
                     valueKey: const ValueKey('kpi_value_Revenue'),
                     title: 'إجمالي المبيعات',
-                    titleMaxLines: 3,
-                    subtitleMaxLines: 3,
                     value: revenueValue,
-                    subtitle: revenueSubtitle,
-                    textValue: !hasArchiveRows,
+                    detail: revenueSubtitle,
                     icon: Icons.payments_rounded,
-                    color: colorScheme.primary,
                   ),
                 ],
               );
             },
           ),
           TashilGap.lg,
-          LayoutBuilder(
-            builder: (context, tabConstraints) {
-              final tabMax = tabConstraints.maxWidth.isFinite
-                  ? tabConstraints.maxWidth
-                  : MediaQuery.sizeOf(context).width;
-              return Wrap(
-                key: const ValueKey('archive_chain_tabs'),
-                spacing: TashilSpacing.sm,
-                runSpacing: TashilSpacing.sm,
-                children: [
-                  _archiveChainTab(
-                    value: 'all',
-                    label: 'الكل ($totalAllChains)',
-                    icon: Icons.apps_rounded,
-                    selected: _archiveChainFilter == 'all' ||
-                        !chainKeys.contains(_archiveChainFilter),
-                    maxWidth: tabMax,
-                  ),
+          _contextFilterRow(
+            theme,
+            label: 'السلسلة',
+            control: KeyedSubtree(
+              key: const ValueKey('archive_chain_tabs'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                selected: {selectedChain},
+                options: [
+                  TashilChipOption<String>('all', 'الكل ($totalAllChains)'),
                   for (final code in chainKeys)
-                    _archiveChainTab(
-                      value: code,
-                      label:
-                          '${_getShortChainTabLabel(code)} (${_archiveChainCounts[code.toLowerCase()] ?? 0})',
-                      icon: Icons.storefront_rounded,
-                      selected: _archiveChainFilter == code,
-                      maxWidth: tabMax,
+                    TashilChipOption<String>(
+                      code,
+                      '${_getShortChainTabLabel(code)} (${_archiveChainCounts[code.toLowerCase()] ?? 0})',
                     ),
                 ],
-              );
+                onChanged: (val) {
+                  setState(() => _archiveChainFilter = val.first);
+                  _loadArchive();
+                },
+              ),
+            ),
+          ),
+          TashilGap.md,
+          _contextFilterRow(
+            theme,
+            label: 'السنة',
+            control: KeyedSubtree(
+              key: const ValueKey('archive_year_filter_dropdown'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                selected: {_archiveYearFilter},
+                options: [
+                  const TashilChipOption<String>('all', 'كل السنوات'),
+                  for (final y in years) TashilChipOption<String>('$y', '$y'),
+                ],
+                onChanged: (val) {
+                  setState(() => _archiveYearFilter = val.first);
+                  _loadArchive();
+                },
+              ),
+            ),
+          ),
+          TashilGap.md,
+          TashilSearchField(
+            key: const ValueKey('archive_search_field'),
+            controller: _archiveSearchController,
+            hintText: 'ابحث باسم الملف أو السلسلة (مثال: 40-Adco أو Book1)',
+            onDebouncedChanged: (v) {
+              if (v == _archiveSearchQuery) return;
+              setState(() => _archiveSearchQuery = v);
+              _loadArchive();
             },
           ),
-          TashilGap.sm,
-          M3FlexWrap(
-            spacing: TashilSpacing.sm,
-            runSpacing: TashilSpacing.sm,
-            children: [
-              M3FlexWrapFill(child: searchBox),
-              yearDropdown,
-            ],
-          ),
           TashilGap.lg,
-          if (_isLoadingArchive)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24.0),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_archiveLoadFailed)
+          if (_archiveLoadFailed)
             Padding(
               key: const Key('archive_load_failed'),
               padding: const EdgeInsets.all(TashilSpacing.xl),
-              child: M3ErrorState(
-                title: 'مقدرناش نحمّل الأرشيف',
-                message:
-                    'الخادم مشغول أو الاتصال انقطع. حاول مرة أخرى بعد لحظات.',
+              child: TashilErrorState(
+                title: 'تعذر تحميل الأرشيف',
+                message: 'الاتصال ضعيف أو السيرفر مشغول. جرّب تاني بعد شوية.',
                 onRetry: _loadArchive,
               ),
             )
-          else if (_archivedFiles.isEmpty)
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(vertical: TashilSpacing.xxl, horizontal: 16.0),
-              decoration: BoxDecoration(
-                color: M3TableSurface.color(colorScheme),
-                borderRadius: M3Shape.radiusLg,
-                border: Border.all(
-                    color: colorScheme.outlineVariant.withOpacity(0.4)),
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.folder_off_rounded,
-                    size: 48.0,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: TashilSpacing.md),
-                  Text(
-                    'لا توجد ملفات إكسيل مؤرشفة مطابقة للفلتر المحدد حالياً',
-                    maxLines: 3,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (isCompact)
+          else if (isCompact && !_isLoadingArchive && hasArchiveRows)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -2369,75 +1891,66 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
               ],
             )
           else
-            Container(
-              decoration: BoxDecoration(
-                color: M3TableSurface.color(colorScheme),
-                borderRadius: M3Shape.radiusLg,
-                border: Border.all(
-                  color: colorScheme.outlineVariant.withOpacity(0.5),
-                ),
+            TashilDataTable(
+              key: const ValueKey('upload_archive_files_table'),
+              isLoading: _isLoadingArchive,
+              emptyState: const TashilEmptyState(
+                icon: Icons.folder_off_rounded,
+                title: 'مفيش ملفات مؤرشفة مطابقة للفلتر',
               ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final nameMaxWidth = _archiveFileNameMaxWidth(
-                    constraints.maxWidth,
-                  );
-                  return TableScrollContainer(
-                    controller: _archiveSheetsScrollController,
-                    showSwipeHint: true,
-                    columnFlex: _archiveColumnFlex,
-                    pinnedEnd: _buildArchiveActionsColumn(context),
-                    child: DataTable(
-                      key: const ValueKey('upload_archive_files_table'),
-                      columnSpacing: TashilSpacing.sm,
-                      horizontalMargin: TashilSpacing.sm,
-                      headingRowHeight: _archiveHeadingHeight,
-                      dataRowMinHeight: _archiveRowHeight,
-                      dataRowMaxHeight: _archiveRowHeight,
-                      headingRowColor: WidgetStatePropertyAll(
-                        colorScheme.surfaceContainerHigh.withOpacity(0.5),
-                      ),
-                      columns: const [
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('الملف')),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('السلسلة')),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('الفترة')),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('الفروع'),
-                            numeric: true),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('السجلات'),
-                            numeric: true),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('المبيعات')),
-                        DataColumn(
-                            headingRowAlignment: MainAxisAlignment.center,
-                            label: Text('تاريخ الرفع')),
-                      ],
-                      rows: [
-                        for (final file in _archivedFiles)
-                          _buildArchiveDataRow(
-                            file,
-                            colorScheme,
-                            theme,
-                            nameMaxWidth: nameMaxWidth,
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+              columns: [
+                TashilTableCells.column('الملف'),
+                TashilTableCells.column('النوع'),
+                TashilTableCells.column('السلسلة'),
+                TashilTableCells.column('الفترة'),
+                TashilTableCells.column('الفروع', numeric: true),
+                TashilTableCells.column('السجلات', numeric: true),
+                TashilTableCells.column('المبيعات'),
+                TashilTableCells.column('تاريخ الرفع'),
+                TashilTableCells.column('الإجراءات'),
+              ],
+              rows: [
+                for (final file in _archivedFiles)
+                  _buildArchiveDataRow(file, colorScheme, theme),
+              ],
             ),
         ],
       ),
+    );
+  }
+
+  static String _periodText(ArchivedExcelFileModel file) =>
+      file.targetMonth.isNotEmpty && file.targetMonth != 'auto'
+          ? '${file.targetMonth} / ${file.targetYear}'
+          : 'سنة ${file.targetYear}';
+
+  static TashilStatusTone _archiveKindTone(ArchivedExcelFileModel file) {
+    switch (file.fileType.toLowerCase()) {
+      case 'sell_in':
+        return TashilStatusTone.success;
+      case 'product_master':
+        return TashilStatusTone.neutral;
+      default:
+        return TashilStatusTone.info;
+    }
+  }
+
+  Widget _archiveKindTag(ArchivedExcelFileModel file) => TashilStatusTag(
+        key: ValueKey('archive_kind_${file.id}'),
+        label: UploadPortalScreen.archiveKindLabel(file),
+        tone: _archiveKindTone(file),
+      );
+
+  Widget _archiveChainLabel(
+      ArchivedExcelFileModel file, ThemeData theme, TextAlign align) {
+    return Text(
+      file.chainNameAr.isNotEmpty
+          ? file.chainNameAr
+          : file.retailChain.toUpperCase(),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: theme.textTheme.bodyMedium,
     );
   }
 
@@ -2446,85 +1959,62 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     ColorScheme colorScheme,
     ThemeData theme,
   ) {
-    final periodText = file.targetMonth.isNotEmpty && file.targetMonth != 'auto'
-        ? '${file.targetMonth} / ${file.targetYear}'
-        : 'سنة ${file.targetYear}';
-    return Container(
-      key: ValueKey('archive_file_card_${file.id}'),
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
-      padding: TashilInsets.allLg,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: colorScheme.outlineVariant.withOpacity(0.55)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.description_rounded,
-                  color: colorScheme.primary, size: 20.0),
-              const SizedBox(width: TashilSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Tooltip(
-                      message: file.fileName,
-                      child: Text(
-                        file.fileName,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.start,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      child: TashilCard.outlined(
+        key: ValueKey('archive_file_card_${file.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.description_rounded,
+                    color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Tooltip(
+                        message: file.fileName,
+                        child: Text(
+                          file.fileName,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.start,
+                          style: theme.textTheme.titleSmall,
+                        ),
                       ),
-                    ),
-                    Text(
-                      _formatFileSize(file.fileSizeBytes),
-                      maxLines: 3,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                      Text(
+                        _formatFileSize(file.fileSizeBytes),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: TashilSpacing.sm),
-          Wrap(
-            spacing: TashilSpacing.sm,
-            runSpacing: TashilSpacing.xs,
-            children: [
-              M3ChipSurface(
-                color: colorScheme.surfaceContainerHigh,
-                child: Text(
-                  file.chainNameAr.isNotEmpty
-                      ? file.chainNameAr
-                      : file.retailChain.toUpperCase(),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: colorScheme.onSurfaceVariant,
+                    ],
                   ),
                 ),
-              ),
-              Text(periodText,
-                  maxLines: 3,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall),
-            ],
-          ),
-          const SizedBox(height: TashilSpacing.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _archiveActions(file),
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Wrap(
+              spacing: TashilSpacing.sm,
+              runSpacing: TashilSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _archiveKindTag(file),
+                _archiveChainLabel(file, theme, TextAlign.start),
+                Text(_periodText(file), style: theme.textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _archiveActions(file),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2532,30 +2022,23 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
   DataRow _buildArchiveDataRow(
     ArchivedExcelFileModel file,
     ColorScheme colorScheme,
-    ThemeData theme, {
-    required double nameMaxWidth,
-  }) {
-    final periodText = file.targetMonth.isNotEmpty && file.targetMonth != 'auto'
-        ? '${file.targetMonth} / ${file.targetYear}'
-        : 'سنة ${file.targetYear}';
+    ThemeData theme,
+  ) {
     final dateLines = _archiveDateLines(file);
-
     return DataRow(
       cells: [
         DataCell(
           KeyedSubtree(
             key: ValueKey('archive_file_card_${file.id}'),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: nameMaxWidth),
+              constraints: const BoxConstraints(maxWidth: 240.0),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.description_rounded,
-                    color: colorScheme.primary,
-                    size: 20.0,
-                  ),
+                  Icon(Icons.description_rounded,
+                      color: colorScheme.onSurfaceVariant),
                   const SizedBox(width: TashilSpacing.sm),
-                  Expanded(
+                  Flexible(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2564,10 +2047,11 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           message: file.fileName,
                           child: Text(
                             file.fileName,
-                            maxLines: 3,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.start,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
                         Text(
@@ -2575,7 +2059,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.start,
-                          style: theme.textTheme.bodySmall?.copyWith(
+                          style: theme.textTheme.labelSmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),
@@ -2587,44 +2071,23 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
             ),
           ),
         ),
-        DataCell(
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120.0),
-            child: M3ChipSurface(
-              color: colorScheme.surfaceContainerHigh,
-              child: Text(
-                file.chainNameAr.isNotEmpty
-                    ? file.chainNameAr
-                    : file.retailChain.toUpperCase(),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-        DataCell(_archiveCenteredText(periodText, theme)),
+        DataCell(_archiveKindTag(file)),
+        DataCell(_archiveChainLabel(file, theme, TextAlign.center)),
+        DataCell(_archiveCenteredText(_periodText(file), theme)),
         DataCell(_archiveMetricCell(
           theme,
           key: ValueKey('file_branches_${file.id}'),
           value: UploadPortalScreen.archiveBranchesLabel(file),
-          weight: FontWeight.w700,
         )),
         DataCell(_archiveMetricCell(
           theme,
           key: ValueKey('file_rows_${file.id}'),
           value: UploadPortalScreen.archiveRowsLabel(file),
-          weight: FontWeight.w700,
         )),
         DataCell(_archiveMetricCell(
           theme,
           key: ValueKey('file_revenue_${file.id}'),
           value: UploadPortalScreen.archiveRevenueLabel(file),
-          weight: FontWeight.w700,
           color: colorScheme.primary,
         )),
         DataCell(
@@ -2642,15 +2105,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
-                      fontWeight: line == 'آخر استيراد'
-                          ? FontWeight.w500
-                          : FontWeight.w500,
                     ),
                   ),
               ],
             ),
           ),
         ),
+        DataCell(_archiveActions(file)),
       ],
     );
   }
@@ -2659,158 +2120,66 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     ThemeData theme, {
     Key? key,
     required String? value,
-    FontWeight weight = FontWeight.w500,
     Color? color,
   }) {
     if (value == null) {
-      return KeyedSubtree(
-        key: key,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '—',
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              UploadPortalScreen.archiveMissingMetricNote,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+      return Tooltip(
+        message: UploadPortalScreen.archiveMissingMetricNote,
+        child: Text(
+          '—',
+          key: key,
+          maxLines: 1,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
         ),
       );
     }
-    return _archiveCenteredText(
-      value,
-      theme,
-      key: key,
-      weight: weight,
-      color: color,
-    );
+    return _archiveCenteredText(value, theme, key: key, color: color);
   }
 
   static Widget _archiveCenteredText(
     String text,
     ThemeData theme, {
     Key? key,
-    FontWeight weight = FontWeight.w500,
     Color? color,
   }) {
     return Text(
       text,
       key: key,
-      maxLines: 3,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: weight,
-        color: color,
-      ),
-    );
-  }
-
-  Widget _buildArchiveActionsColumn(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final divider = Divider.createBorderSide(context, width: 1.0);
-    return IntrinsicWidth(
-      key: const ValueKey('upload_archive_actions_column'),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: BorderDirectional(
-              start: BorderSide(color: colorScheme.outlineVariant)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: _archiveHeadingHeight,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
-              color: colorScheme.surfaceContainerHigh.withOpacity(0.5),
-              child: Text(
-                'الإجراءات',
-                style: theme.dataTableTheme.headingTextStyle ??
-                    theme.textTheme.titleSmall,
-              ),
-            ),
-            for (final file in _archivedFiles)
-              Container(
-                height: _archiveRowHeight,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
-                decoration: BoxDecoration(border: Border(top: divider)),
-                child: _archiveActions(file),
-              ),
-          ],
-        ),
-      ),
+      style: theme.textTheme.bodyMedium?.copyWith(color: color),
     );
   }
 
   Widget _archiveActions(ArchivedExcelFileModel file) {
-    return ArchiveActionsGroup(
-      key: ValueKey('archive_action_group_${file.id}'),
-      archiveId: file.id,
-      fileName: file.fileName,
-      showEdit: false,
-      isDeleting: _deletingArchiveId == file.id,
-      onEdit: null,
-      onDownload:
-          (_downloadingArchiveId == file.id || _deletingArchiveId == file.id)
-              ? null
-              : () => _handleDownloadArchivedFile(file),
-      onDelete:
-          (_downloadingArchiveId == file.id || _deletingArchiveId == file.id)
-              ? null
-              : () => _handleDeleteArchivedFile(file),
-    );
-  }
-
-  Widget _archiveChainTab({
-    required String value,
-    required String label,
-    required IconData icon,
-    required bool selected,
-    required double maxWidth,
-  }) {
-    void onPressed() {
-      setState(() => _archiveChainFilter = value);
-      _loadArchive();
-    }
-
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: M3ToolbarButton.iconSize),
-        const SizedBox(width: TashilSpacing.sm),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-    final button = selected
-        ? FilledButton.tonal(onPressed: onPressed, child: child)
-        : OutlinedButton(onPressed: onPressed, child: child);
+    final busy =
+        _downloadingArchiveId == file.id || _deletingArchiveId == file.id;
     return KeyedSubtree(
-      key: ValueKey('archive_chain_tab_$value'),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: button,
+      key: ValueKey('archive_action_group_${file.id}'),
+      child: TashilButtonGroup(
+        size: TashilButtonSize.xs,
+        items: [
+          TashilButtonItem(
+            label: 'تحميل',
+            icon: Icons.download_rounded,
+            kind: TashilButtonKind.outlined,
+            isLoading: _downloadingArchiveId == file.id,
+            onPressed: busy ? null : () => _handleDownloadArchivedFile(file),
+          ),
+          TashilButtonItem(
+            label: 'حذف',
+            icon: Icons.delete_rounded,
+            kind: TashilButtonKind.danger,
+            isLoading: _deletingArchiveId == file.id,
+            semanticsIdentifier: file.id.isNotEmpty && file.fileName.isNotEmpty
+                ? TestIds.fileDelete(
+                    archiveId: file.id, fileName: file.fileName)
+                : null,
+            onPressed: busy ? null : () => _handleDeleteArchivedFile(file),
+          ),
+        ],
       ),
     );
   }
@@ -2828,21 +2197,6 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
       ];
     }
     return [uploaded];
-  }
-
-  /// Width reserved for the file-name cell so a long name wraps (up to 3
-  /// lines) instead of pushing the table into a horizontal scroll.
-  static double _archiveFileNameMaxWidth(double tableAreaWidth) {
-    const otherFlexSum = 0.95 + 0.7 + 0.5 + 0.65 + 0.75 + 1.35;
-    const nameFlex = 1.9;
-    const spacing = TashilSpacing.sm;
-    const columns = 7;
-    final tableWidth = (tableAreaWidth - _archiveActionsWidthEstimate)
-        .clamp(0.0, double.infinity);
-    final inner = tableWidth - (2 * spacing) - ((columns - 1) * spacing);
-    final share = inner * nameFlex / (nameFlex + otherFlexSum);
-    // Keep enough room for the 20dp icon + 8dp gap + a few glyphs.
-    return share.clamp(120.0, 480.0);
   }
 
   static String _formatFileSize(int bytes) {

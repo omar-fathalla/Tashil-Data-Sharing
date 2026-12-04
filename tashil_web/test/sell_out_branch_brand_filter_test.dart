@@ -195,14 +195,10 @@ void main() {
     // firstWhere used to paint ديفا in the field while KPIs stayed all-brands.
     final dropdown = find.byKey(const ValueKey('perf_brand_dropdown'));
     expect(dropdown, findsOneWidget);
-    // Assert the field value (EditableText), not menu entry labels which stay
-    // in the tree even when the menu is closed.
-    final field = tester.widget<EditableText>(
-      find.descendant(of: dropdown, matching: find.byType(EditableText)),
-    );
     expect(
-      field.controller.text,
-      'كل العلامات التجارية',
+      find.descendant(
+          of: dropdown, matching: find.text('العلامة التجارية: الكل')),
+      findsOneWidget,
       reason: 'all filter must not restore ديفا (first sorted brand) after load',
     );
     // All-brand top store remains فرع ب — filter was not silently applied as Diva.

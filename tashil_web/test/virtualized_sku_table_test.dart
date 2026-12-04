@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/widgets/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart';
@@ -90,7 +90,8 @@ void main() {
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(TashilLoadingState), findsOneWidget);
+      expect(find.byKey(const ValueKey('sku_table_loading')), findsOneWidget);
     });
 
     testWidgets('renders empty state message when records list is empty', (WidgetTester tester) async {
@@ -103,8 +104,9 @@ void main() {
         ),
       );
 
-      expect(find.text('لا توجد نتائج. جرّب تغيير الفلاتر.'), findsOneWidget);
-      expect(find.byIcon(AppIcons.empty), findsOneWidget);
+      expect(find.text('مفيش نتائج'), findsOneWidget);
+      expect(find.text('جرّب تغيّر الفلاتر.'), findsOneWidget);
+      expect(find.byType(TashilEmptyState), findsOneWidget);
     });
 
     testWidgets('supports interactive column sorting ascending and descending', (WidgetTester tester) async {

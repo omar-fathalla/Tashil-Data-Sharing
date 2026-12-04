@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/widgets/m3_dialogs.dart';
+import '../../../core/design/components/tashil_button_group.dart';
+import '../../../core/design/components/tashil_dialogs.dart';
+import '../../../core/design/components/tashil_text_field.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/widgets/m3_feedback.dart';
 import '../data/oos_chat_models.dart';
 import '../data/oos_chat_repository.dart';
@@ -61,7 +64,7 @@ class OosSavedActions {
   Future<void> save(OosChatTurn turn) async {
     final report = turn.report;
     if (report == null || turn.savedId != null || turn.saving) return;
-    final result = await showDialog<OosSaveRequest>(
+    final result = await showTashilDialog<OosSaveRequest>(
       context: context,
       builder: (_) => oosChatScope(
         english: _english,
@@ -84,7 +87,7 @@ class OosSavedActions {
   }
 
   Future<void> rename(OosSavedReport item) async {
-    final title = await showDialog<String>(
+    final title = await showTashilDialog<String>(
       context: context,
       builder: (_) => oosChatScope(
         english: _english,
@@ -133,11 +136,11 @@ class OosSavedActions {
 
   Future<void> delete(OosSavedReport item) async {
     final t = _t;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showTashilDialog<bool>(
       context: context,
       builder: (ctx) => oosChatScope(
         english: _english,
-        child: M3ConfirmDialog(
+        child: TashilConfirmDialog(
           title: t.deleteTitle,
           message: t.deleteBody(item.title),
           confirmLabel: t.delete,
@@ -200,57 +203,56 @@ class _OosSaveDialogState extends State<OosSaveDialog> {
   Widget build(BuildContext context) {
     final t = OosChatStrings.of(context);
     final theme = Theme.of(context);
-    return AlertDialog(
+    return TashilDialog(
       key: const ValueKey('oos_save_dialog'),
-      title: Text(t.saveDialogTitle),
+      title: t.saveDialogTitle,
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                key: const ValueKey('oos_save_name'),
-                controller: _title,
-                autofocus: true,
-                maxLength: _kMaxTitle,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                onChanged: (_) {
-                  if (_showError) setState(() => _showError = false);
-                },
-                decoration: InputDecoration(
-                  labelText: t.saveNameLabel,
-                  errorText: _showError ? t.nameRequired : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TashilTextField(
+              key: const ValueKey('oos_save_name'),
+              controller: _title,
+              label: t.saveNameLabel,
+              autofocus: true,
+              maxLength: _kMaxTitle,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              onChanged: (_) {
+                if (_showError) setState(() => _showError = false);
+              },
+              errorText: _showError ? t.nameRequired : null,
+            ),
+            const SizedBox(height: TashilSpacing.md),
+            Text(t.saveModeLabel, style: theme.textTheme.labelLarge),
+            const SizedBox(height: TashilSpacing.sm),
+            TashilConnectedButtonGroup<OosSaveMode>(
+              segments: [
+                TashilSegment(
+                  value: OosSaveMode.snapshot,
+                  label: t.modeSnapshot,
+                  icon: Icons.photo_camera_rounded,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(t.saveModeLabel, style: theme.textTheme.labelLarge),
-              RadioGroup<OosSaveMode>(
-                groupValue: _mode,
-                onChanged: (v) => setState(() => _mode = v ?? _mode),
-                child: Column(
-                  children: [
-                    RadioListTile<OosSaveMode>(
-                      key: const ValueKey('oos_save_mode_snapshot'),
-                      value: OosSaveMode.snapshot,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(t.modeSnapshot),
-                      subtitle: Text(t.modeSnapshotHint),
-                    ),
-                    RadioListTile<OosSaveMode>(
-                      key: const ValueKey('oos_save_mode_rerun'),
-                      value: OosSaveMode.rerun,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(t.modeRerun),
-                      subtitle: Text(t.modeRerunHint),
-                    ),
-                  ],
+                TashilSegment(
+                  value: OosSaveMode.rerun,
+                  label: t.modeRerun,
+                  icon: Icons.sync_rounded,
                 ),
-              ),
-            ],
-          ),
+              ],
+              selected: _mode,
+              onChanged: (v) => setState(() => _mode = v),
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Text(
+              _mode == OosSaveMode.snapshot
+                  ? t.modeSnapshotHint
+                  : t.modeRerunHint,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -300,14 +302,15 @@ class _OosRenameDialogState extends State<OosRenameDialog> {
   @override
   Widget build(BuildContext context) {
     final t = OosChatStrings.of(context);
-    return AlertDialog(
+    return TashilDialog(
       key: const ValueKey('oos_rename_dialog'),
-      title: Text(t.renameDialogTitle),
+      title: t.renameDialogTitle,
       content: SizedBox(
         width: 420,
-        child: TextField(
+        child: TashilTextField(
           key: const ValueKey('oos_rename_name'),
           controller: _title,
+          label: t.saveNameLabel,
           autofocus: true,
           maxLength: _kMaxTitle,
           textInputAction: TextInputAction.done,
@@ -315,10 +318,7 @@ class _OosRenameDialogState extends State<OosRenameDialog> {
           onChanged: (_) {
             if (_showError) setState(() => _showError = false);
           },
-          decoration: InputDecoration(
-            labelText: t.saveNameLabel,
-            errorText: _showError ? t.nameRequired : null,
-          ),
+          errorText: _showError ? t.nameRequired : null,
         ),
       ),
       actions: [

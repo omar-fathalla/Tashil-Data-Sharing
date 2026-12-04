@@ -35,7 +35,6 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
   final Map<int, GlobalKey> _turnKeys = {};
   int _seenTurns = 0;
   int _seenLastTurnId = 0;
-  bool _english = false;
 
   @override
   void initState() {
@@ -90,13 +89,13 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final t = _english ? OosChatStrings.en : OosChatStrings.ar;
+    const t = OosChatStrings.ar;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final textDirection = t.isEnglish ? TextDirection.ltr : TextDirection.rtl;
 
     return OosChatLanguage(
-        english: _english,
+        english: false,
         child: Directionality(
           textDirection: textDirection,
           child: LayoutBuilder(builder: (context, c) {
@@ -122,8 +121,6 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
                   _Header(
                     controller: _controller,
                     t: t,
-                    onToggleLanguage: () =>
-                        setState(() => _english = !_english),
                     onShowSaved:
                         wide ? null : () => _showSavedSheet(context, actions),
                   ),
@@ -140,14 +137,13 @@ class _OosChatWorkspaceState extends State<OosChatWorkspace> {
     BuildContext context,
     OosSavedActions actions,
   ) {
-    final english = _english;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
       builder: (sheetContext) => oosChatScope(
-        english: english,
+        english: false,
         child: FractionallySizedBox(
           heightFactor: 0.8,
           child: OosSavedReportsPanel(
@@ -329,13 +325,11 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.controller,
     required this.t,
-    required this.onToggleLanguage,
     this.onShowSaved,
   });
 
   final OosChatController controller;
   final OosChatStrings t;
-  final VoidCallback onToggleLanguage;
   final VoidCallback? onShowSaved;
 
   @override
@@ -352,19 +346,6 @@ class _Header extends StatelessWidget {
             : (q.limit > 0 && q.remaining <= 5)
                 ? OosToneColors.forTone(context, TashilTone.warning)
                 : null;
-    final stackToggle = MediaQuery.textScalerOf(context).scale(14) / 14 > 1.3;
-    final toggle = Tooltip(
-      message: t.languageToggleTooltip,
-      child: TextButton.icon(
-        key: const ValueKey('oos_language_toggle'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, TashilSizes.minPointer),
-        ),
-        onPressed: onToggleLanguage,
-        icon: const Icon(Icons.translate_rounded, size: TashilSizes.iconDense),
-        label: Text(t.languageToggle),
-      ),
-    );
     final quotaChip = !showQuota
         ? null
         : Semantics(
@@ -378,9 +359,8 @@ class _Header extends StatelessWidget {
           );
     // Wide pages keep the quota in the title row; narrow pages and large
     // text move it, with the saved-reports button, to a second row.
-    final inlineExtras = !stackToggle && onShowSaved == null;
-    final secondRow =
-        !inlineExtras && (showQuota || stackToggle || onShowSaved != null);
+    final inlineExtras = onShowSaved == null;
+    final secondRow = !inlineExtras && (showQuota || onShowSaved != null);
     return Padding(
       padding: TashilSpacing.allLg,
       child: Column(
@@ -411,10 +391,6 @@ class _Header extends StatelessWidget {
                 const SizedBox(width: TashilSpacing.sm),
                 quotaChip,
               ],
-              if (!stackToggle) ...[
-                const SizedBox(width: TashilSpacing.sm),
-                toggle,
-              ],
             ],
           ),
           if (secondRow) ...[
@@ -424,7 +400,6 @@ class _Header extends StatelessWidget {
               runSpacing: TashilSpacing.sm,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (stackToggle) toggle,
                 if (quotaChip != null) quotaChip,
                 if (onShowSaved != null)
                   TestSemantics.button(

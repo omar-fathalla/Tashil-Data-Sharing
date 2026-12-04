@@ -7,7 +7,8 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/backend_http.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// Where a Sell-In file goes. TOP RULE: the chain is always chosen by the user (no default chain,
@@ -26,10 +27,10 @@ bool isExplicitChain(String? chain) {
 }
 
 /// Chain options from the tenant chains API (the same source as the upload portal).
-List<M3DropdownOption<String>> chainOptions(List<RetailChainModel> chains) => [
+List<TashilChipOption<String>> chainOptions(List<RetailChainModel> chains) => [
       for (final c in chains)
         if (isExplicitChain(c.code) && c.registered)
-          M3DropdownOption<String>(
+          TashilChipOption<String>(
               c.code, c.displayName.isNotEmpty ? c.displayName : c.code),
     ];
 
@@ -55,7 +56,7 @@ Future<SellInUploadTarget?> askSellInUploadTarget(
   required List<RetailChainModel> chains,
   String? initialChain,
 }) {
-  return showDialog<SellInUploadTarget>(
+  return showTashilDialog<SellInUploadTarget>(
     context: context,
     builder: (ctx) => _SellInUploadTargetDialog(
       chains: chains,
@@ -91,9 +92,10 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final options = chainOptions(widget.chains);
-    return AlertDialog(
-      icon: const Icon(AppIcons.uploadFile),
-      title: const Text('رفع ملف Sell-In'),
+    return TashilDialog(
+      icon: AppIcons.uploadFile,
+      iconColor: theme.colorScheme.primary,
+      title: 'رفع ملف Sell-In',
       content: SizedBox(
         width: 360.0,
         child: Column(
@@ -104,46 +106,47 @@ class _SellInUploadTargetDialogState extends State<_SellInUploadTargetDialog> {
                 'اختار السلسلة اللي الملف ده تبعها. مفيش سلسلة بتتختار لوحدها.',
                 style: theme.textTheme.bodyMedium),
             const SizedBox(height: TashilSpacing.lg),
+            Text('السلسلة', style: theme.textTheme.labelLarge),
+            const SizedBox(height: TashilSpacing.sm),
             if (options.isEmpty)
               Text('مفيش سلاسل متسجلة. ضيف السلسلة من صفحة الأدمن الأول.',
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.error))
             else
-              M3Dropdown<String>(
+              KeyedSubtree(
                 key: const ValueKey('sellInUploadChain'),
-                value: _chain,
-                label: 'السلسلة',
-                hint: 'اختار السلسلة',
-                fitOptions: true,
-                expand: true,
-                options: options,
-                onChanged: (v) => setState(() => _chain = v),
+                child: TashilFilterChipGroup<String>(
+                  singleSelect: true,
+                  selected: _chain.isEmpty ? <String>{} : {_chain},
+                  options: options,
+                  onChanged: (v) => setState(() => _chain = v.first),
+                ),
               ),
             const SizedBox(height: TashilSpacing.lg),
-            M3Dropdown<int>(
-              value: _year,
-              label: 'السنة',
-              fitOptions: true,
-              expand: true,
+            Text('السنة', style: theme.textTheme.labelLarge),
+            const SizedBox(height: TashilSpacing.sm),
+            TashilFilterChipGroup<int>(
+              singleSelect: true,
+              selected: {_year},
               options: [
-                const M3DropdownOption<int>(0, 'من الملف'),
+                const TashilChipOption<int>(0, 'من الملف'),
                 for (final y in AvailableYears.current.including(_year))
-                  M3DropdownOption<int>(y, '$y'),
+                  TashilChipOption<int>(y, '$y'),
               ],
-              onChanged: (v) => setState(() => _year = v),
+              onChanged: (v) => setState(() => _year = v.first),
             ),
             const SizedBox(height: TashilSpacing.lg),
-            M3Dropdown<int>(
-              value: _month,
-              label: 'الشهر',
-              fitOptions: true,
-              expand: true,
+            Text('الشهر', style: theme.textTheme.labelLarge),
+            const SizedBox(height: TashilSpacing.sm),
+            TashilFilterChipGroup<int>(
+              singleSelect: true,
+              selected: {_month},
               options: [
-                const M3DropdownOption<int>(0, 'من الملف'),
+                const TashilChipOption<int>(0, 'من الملف'),
                 for (var m = 1; m <= 12; m++)
-                  M3DropdownOption<int>(m, _monthsAr[m - 1]),
+                  TashilChipOption<int>(m, _monthsAr[m - 1]),
               ],
-              onChanged: (v) => setState(() => _month = v),
+              onChanged: (v) => setState(() => _month = v.first),
             ),
             const SizedBox(height: TashilSpacing.sm),
             Text(
@@ -240,33 +243,29 @@ Future<void> showUploadFailureDialog(
   final waitTimeout = isUploadWaitTimeout(error);
   final rateLimited = isUploadRateLimited(error);
   final softFailure = waitTimeout || rateLimited;
-  return showDialog<void>(
+  return showTashilDialog<void>(
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final scheme = theme.colorScheme;
-      return AlertDialog(
-        icon: Icon(
-          softFailure ? AppIcons.info : AppIcons.error,
-          color: softFailure ? scheme.tertiary : scheme.error,
-        ),
-        title: Text(title ??
+      return TashilDialog(
+        icon: softFailure ? AppIcons.info : AppIcons.error,
+        iconColor: softFailure ? scheme.tertiary : scheme.error,
+        title: title ??
             (rateLimited
                 ? sellInUploadRateLimitTitle
                 : waitTimeout
                     ? sellInUploadStillProcessingTitle
-                    : 'الملف اترفض ومفيش حاجة اتحفظت')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(fileName, style: theme.textTheme.titleSmall),
-              const SizedBox(height: TashilSpacing.sm),
-              SelectableText(uploadFailureMessage(error),
-                  style: theme.textTheme.bodyMedium),
-            ],
-          ),
+                    : 'الملف اترفض ومفيش حاجة اتحفظت'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(fileName, style: theme.textTheme.titleSmall),
+            const SizedBox(height: TashilSpacing.sm),
+            SelectableText(uploadFailureMessage(error),
+                style: theme.textTheme.bodyMedium),
+          ],
         ),
         actions: [
           FilledButton(
@@ -289,80 +288,75 @@ Future<void> showQuarantineSavedDialog(
   required List<QuarantinedCustomerInfo> customers,
   VoidCallback? onOpenPending,
 }) {
-  return showDialog<void>(
+  return showTashilDialog<void>(
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
-      return AlertDialog(
+      return TashilDialog(
         key: const ValueKey('quarantineSavedDialog'),
-        icon: Icon(AppIcons.warning, color: theme.colorScheme.tertiary),
-        title: const Text('الملف اتحفظ، وفيه صفوف محجوزة'),
+        icon: AppIcons.warning,
+        iconColor: theme.colorScheme.tertiary,
+        title: 'الملف اتحفظ، وفيه صفوف محجوزة',
         content: SizedBox(
           width: 420.0,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(fileName, style: theme.textTheme.titleSmall),
-                const SizedBox(height: TashilSpacing.sm),
-                Text(
-                    'اتحسب: $validRows صف • ${CurrencyFormatter.formatCompactEGP(validValue)}',
-                    style: theme.textTheme.bodyMedium),
-                const SizedBox(height: TashilSpacing.sm),
-                Text(
-                    'الصفوف دي برّه كل الإجماليات لحد ما الأدمن يأكد اسم العميل:',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                const SizedBox(height: TashilSpacing.lg),
-                Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(3),
-                    1: IntrinsicColumnWidth(),
-                    2: IntrinsicColumnWidth()
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(fileName, style: theme.textTheme.titleSmall),
+              const SizedBox(height: TashilSpacing.sm),
+              Text(
+                  'اتحسب: $validRows صف • ${CurrencyFormatter.formatCompactEGP(validValue)}',
+                  style: theme.textTheme.bodyMedium),
+              const SizedBox(height: TashilSpacing.sm),
+              Text(
+                  'الصفوف دي برّه كل الإجماليات لحد ما الأدمن يأكد اسم العميل:',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              const SizedBox(height: TashilSpacing.lg),
+              Table(
+                columnWidths: const {
+                  0: FlexColumnWidth(3),
+                  1: IntrinsicColumnWidth(),
+                  2: IntrinsicColumnWidth()
+                },
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  TableRow(children: [
+                    Text('العميل', style: theme.textTheme.labelMedium),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                          start: TashilSpacing.lg),
+                      child: Text('الصفوف', style: theme.textTheme.labelMedium),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                          start: TashilSpacing.lg),
+                      child: Text('القيمة', style: theme.textTheme.labelMedium),
+                    ),
+                  ]),
+                  for (final c in customers)
                     TableRow(children: [
-                      Text('العميل', style: theme.textTheme.labelMedium),
                       Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                            start: TashilSpacing.lg),
-                        child:
-                            Text('الصفوف', style: theme.textTheme.labelMedium),
+                        padding: const EdgeInsets.symmetric(vertical: 4.0),
+                        child: Text(c.name, style: theme.textTheme.bodyMedium),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
                             start: TashilSpacing.lg),
-                        child:
-                            Text('القيمة', style: theme.textTheme.labelMedium),
+                        child: Text('${c.rows}',
+                            style: theme.textTheme.bodyMedium),
+                      ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                            start: TashilSpacing.lg),
+                        child: Text(CurrencyFormatter.formatCompactEGP(c.value),
+                            style: theme.textTheme.bodyMedium),
                       ),
                     ]),
-                    for (final c in customers)
-                      TableRow(children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4.0),
-                          child:
-                              Text(c.name, style: theme.textTheme.bodyMedium),
-                        ),
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                              start: TashilSpacing.lg),
-                          child: Text('${c.rows}',
-                              style: theme.textTheme.bodyMedium),
-                        ),
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                              start: TashilSpacing.lg),
-                          child: Text(
-                              CurrencyFormatter.formatCompactEGP(c.value),
-                              style: theme.textTheme.bodyMedium),
-                        ),
-                      ]),
-                  ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
         actions: [

@@ -4,7 +4,7 @@ import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
+import 'helpers/tashil_chip_tester.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
@@ -276,11 +276,8 @@ void main() {
 
     // Select target retail chain first (chains are now per-company; Adeco's list
     // no longer includes Carrefour, so target Fathalla).
-    await tester
-        .tap(find.byKey(const ValueKey('ingestion_retail_chain_dropdown')));
-    await tester.pumpAndSettle();
-    await tester.tap(m3MenuEntry('فتح الله').last);
-    await tester.pumpAndSettle();
+    await selectTashilChip(
+        tester, const ValueKey('ingestion_retail_chain_dropdown'), 'فتح الله');
 
     // Tap device file picker button (has 3 valid rows + 1 short barcode = 4 total)
     await tester.ensureVisible(find.text('اختيار ملف'));
@@ -327,9 +324,9 @@ void main() {
     expect(find.text('الفترة'), findsOneWidget);
 
     // Trigger Excel export (the toolbar sits below the fold after the redesign).
-    await tester.ensureVisible(find.text('تصدير').first);
+    await tester.ensureVisible(find.text('تصدير CSV').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تصدير').first);
+    await tester.tap(find.text('تصدير CSV').first);
     await tester.pumpAndSettle();
 
     expect(ExcelExportService.lastDownloadedFilename, endsWith('.csv'));
@@ -385,11 +382,8 @@ void main() {
 
     // Select target retail chain first (chains are now per-company; Adeco's list
     // no longer includes Carrefour, so target Fathalla).
-    await tester
-        .tap(find.byKey(const ValueKey('ingestion_retail_chain_dropdown')));
-    await tester.pumpAndSettle();
-    await tester.tap(m3MenuEntry('فتح الله').last);
-    await tester.pumpAndSettle();
+    await selectTashilChip(
+        tester, const ValueKey('ingestion_retail_chain_dropdown'), 'فتح الله');
 
     // The VM stub picker no longer fabricates a sample file, so provide the
     // sample CSV explicitly (3 valid rows + 1 short-barcode anomaly).
@@ -422,14 +416,13 @@ void main() {
     await tester.ensureVisible(commitBtn);
     await tester.tap(commitBtn);
     await tester.pumpAndSettle();
-    expect(find.text('تأكيد الحفظ والاعتماد'), findsOneWidget);
-    await tester.tap(find.text('تأكيد الحفظ والاعتماد'));
+    expect(find.text('تأكيد الحفظ'), findsOneWidget);
+    await tester.tap(find.text('تأكيد الحفظ'));
     await tester.pump();
     await tester.pumpAndSettle();
 
     expect(
-        find.text(
-            'تم حفظ واعتماد البيانات نهائياً في النظام (Committed to BigQuery)'),
+        find.text('اتحفظت البيانات واتعتمدت'),
         findsOneWidget);
 
     // Verify custom date range KPI calculation on ApiClient

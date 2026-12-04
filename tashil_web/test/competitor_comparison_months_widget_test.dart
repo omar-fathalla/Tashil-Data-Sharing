@@ -222,7 +222,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('لا توجد شهور بيانات لهذه السنة'), findsOneWidget);
+    expect(find.text('مفيش شهور بيانات للسنة دي'), findsOneWidget);
     expect(find.textContaining('يناير'), findsNothing);
     expect(find.textContaining('أبريل'), findsNothing);
     expect(find.text('كل الشهور (يناير - أبريل)'), findsNothing);

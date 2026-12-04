@@ -11,8 +11,6 @@ import 'package:tashil_web/features/sell_out_analytics/domain/target_monthly_ser
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/target_detail_page.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/target_management_panel.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
-
 SemanticsNode? _findNodeById(WidgetTester tester, String id) {
   final root = tester.binding.pipelineOwner.semanticsOwner?.rootSemanticsNode;
   if (root == null) return null;
@@ -47,6 +45,16 @@ int _countSemanticsId(WidgetTester tester, String id) {
 
   walk(root);
   return count;
+}
+
+Future<void> _tapChip(WidgetTester tester, String groupKey, String label) async {
+  final chip = find.descendant(
+    of: find.byKey(ValueKey(groupKey)),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(chip);
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
 }
 
 Map<String, dynamic> _item(
@@ -295,7 +303,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('إضافة مستهدف'), findsWidgets);
-      expect(find.text('تصدير'), findsOneWidget);
+      expect(find.text('تصدير CSV'), findsOneWidget);
       expect(find.text('رفع ملف المستهدفات'), findsNothing);
       expect(find.text('تنزيل القالب'), findsNothing);
 
@@ -490,12 +498,7 @@ void main() {
     expect(repo.breakdownFilterRequests, isNotEmpty);
     expect(repo.breakdownFilterRequests.first['branch'], isNull);
 
-    // Shared prefix «فرع » is stripped in the menu → «الزمالك» (key B).
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('target_detail_branch_filter')),
-      'الزمالك',
-    );
+    await _tapChip(tester, 'target_detail_branch_filter', 'فرع الزمالك');
 
     expect(
       repo.breakdownFilterRequests.any((r) => r['branch'] == 'B'),
@@ -527,11 +530,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('target_detail_month_filter')),
-      'مارس',
-    );
+    await _tapChip(tester, 'target_detail_month_filter', 'مارس');
 
     expect(
       repo.breakdownFilterRequests.any((r) => r['month'] == 3),

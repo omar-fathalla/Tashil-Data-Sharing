@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -269,7 +270,10 @@ void main() {
         _WaterfallApi(demoWaterfallResponse(demoFathalla, records: demoRecords, cases: 6, units: 60)));
     expect(find.byKey(const ValueKey('sellin_expected_carton_header')), findsOneWidget);
     final expected = tester.widgetList<Text>(find.byKey(const ValueKey('sellin_record_expected_carton'))).map((t) => t.data).toList();
-    final diffs = tester.widgetList<Text>(find.byKey(const ValueKey('sellin_record_expected_carton_diff'))).map((t) => t.data!).toList();
+    final diffs = tester
+        .widgetList(find.byKey(const ValueKey('sellin_record_expected_carton_diff')))
+        .map((w) => w is Text ? w.data! : (w as TashilStatusTag).label)
+        .toList();
     expect(expected.first, contains('85.50'));
     expect(expected.contains('—'), isTrue); // unpriced row
     expect(diffs.first, 'مطابق');

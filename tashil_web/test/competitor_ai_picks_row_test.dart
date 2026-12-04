@@ -79,7 +79,7 @@ void main() {
     );
 
     expect(find.text('اقتراحات الذكاء الاصطناعي (أعلى 3)'), findsOneWidget);
-    expect(find.text('اختيار AI'), findsNWidgets(3));
+    expect(find.text('ترشيح ذكي'), findsNWidgets(3));
     expect(find.text('بريل 4 كجم'), findsOneWidget);
     expect(find.text('Pril'), findsOneWidget);
     expect(find.textContaining('150.0'), findsOneWidget);
@@ -101,7 +101,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('اختيار AI'), findsNothing);
+    expect(find.text('ترشيح ذكي'), findsNothing);
     expect(find.byType(CompetitorAiPicksRow), findsOneWidget);
   });
 
@@ -211,7 +211,7 @@ void main() {
       find.text('انتهت مهلة جلب اقتراحات المنافسين — حاول مرة أخرى'),
       findsOneWidget,
     );
-    expect(find.text('لا توجد اقتراحات متاحة لهذا الصنف'), findsNothing);
+    expect(find.text('مفيش اقتراحات متاحة للصنف ده'), findsNothing);
   });
 }
 

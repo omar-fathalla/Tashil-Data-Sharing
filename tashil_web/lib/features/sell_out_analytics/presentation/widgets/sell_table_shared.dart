@@ -1,12 +1,36 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/widgets/m3_button_group.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
-/// Shared Sell-Out / Sell-In toolbar actions as real M3 buttons (tonal group).
-/// Replaces the old InkWell+Container fakes (G21). Prefer [M3ButtonGroup] directly
-/// for new call sites; these helpers keep ValueKeys for existing tests.
+/// Label of the Sell-Out / Sell-In export button. The button downloads a CSV
+/// file, so the label says CSV.
+const String kSellExportLabel = 'تصدير CSV';
+
+/// Arabic display name of a retailer chain code or raw name coming from the
+/// API (`fathalla`, `Fathalla`, `chain-1080314`...). A value that is already
+/// Arabic, or a chain that is not known, is returned unchanged.
+String sellChainLabelAr(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return value;
+  final c = value.toLowerCase();
+  if (c == 'all') return 'كل السلاسل';
+  if (c.contains('beet') || c.contains('بيت الجملة')) return 'بيت الجملة';
+  if (c.contains('fathalla') || c.contains('فتح الله')) return 'فتح الله';
+  if (c.contains('gomla') || c.contains('جملة ماركت')) return 'جملة ماركت';
+  if (c.contains('carrefour') || c.contains('كارفور')) return 'كارفور';
+  if (c.contains('spinneys') || c.contains('سبينيس')) return 'سبينيس';
+  if (c.contains('seoudi') || c.contains('سعودي')) return 'سعودي';
+  if (c.contains('kazyon') || c.contains('كازيون')) return 'كازيون';
+  if (c.contains('metro') || c.contains('مترو')) return 'مترو';
+  if (c.contains('zahran') || c.contains('زهران')) return 'زهران';
+  if (c.contains('wakala') || c == 'chain-1080314') return 'الوكالة';
+  if (c.contains('institution') || c.contains('مؤسسات')) return 'المؤسسات';
+  return value;
+}
+
+/// Shared Sell-Out / Sell-In toolbar actions as Tashil buttons. Prefer
+/// [SellActionButtons.row] for new call sites; the single-button helpers keep
+/// the ValueKeys the tests use.
 class SellActionButtons {
   SellActionButtons._();
 
@@ -18,18 +42,17 @@ class SellActionButtons {
     Key key = const ValueKey('upload_sellout_button'),
     bool expand = false,
   }) {
-    return FilledButton.tonalIcon(
-      key: key,
-      style: M3ToolbarButton.style,
-      onPressed: isUploading ? null : onTap,
-      icon: isUploading
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(AppIcons.uploadFile),
-      label: Text(label),
+    return TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: key,
+          label: label,
+          icon: AppIcons.uploadFile,
+          kind: TashilButtonKind.tonal,
+          isLoading: isUploading,
+          onPressed: onTap,
+        ),
+      ],
     );
   }
 
@@ -38,12 +61,16 @@ class SellActionButtons {
     required VoidCallback? onTap,
     bool expand = false,
   }) {
-    return FilledButton.tonalIcon(
-      key: const ValueKey('export_pdf_button'),
-      style: M3ToolbarButton.style,
-      onPressed: onTap,
-      icon: const Icon(AppIcons.print),
-      label: const Text('طباعة'),
+    return TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('export_pdf_button'),
+          label: 'طباعة',
+          icon: AppIcons.print,
+          kind: TashilButtonKind.tonal,
+          onPressed: onTap,
+        ),
+      ],
     );
   }
 
@@ -52,19 +79,21 @@ class SellActionButtons {
     required VoidCallback? onTap,
     bool expand = false,
   }) {
-    return Tooltip(
-      message: 'تصدير كل الصفوف المفلترة (CSV)',
-      child: OutlinedButton.icon(
-        key: const ValueKey('export_excel_button'),
-        style: M3ToolbarButton.style,
-        onPressed: onTap,
-        icon: const Icon(AppIcons.fileDownload),
-        label: const Text('تصدير'),
-      ),
+    return TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('export_excel_button'),
+          label: kSellExportLabel,
+          icon: AppIcons.fileDownload,
+          kind: TashilButtonKind.outlined,
+          tooltip: 'تصدير كل الصفوف المفلترة (CSV)',
+          onPressed: onTap,
+        ),
+      ],
     );
   }
 
-  /// Upload (filled) + Print/Export (outlined) as [M3ButtonGroup].
+  /// Upload (filled) + Print/Export (outlined) as one [TashilButtonGroup].
   static Widget row(
     BuildContext context, {
     required String uploadLabel,
@@ -73,32 +102,32 @@ class SellActionButtons {
     VoidCallback? onExportPdf,
     required VoidCallback onExportExcel,
   }) {
-    return M3ButtonGroup(
+    return TashilButtonGroup(
       key: const ValueKey('sell_action_buttons_row'),
       items: [
         if (onUpload != null)
-          M3GroupItem(
+          TashilButtonItem(
             key: const ValueKey('upload_sellout_button'),
             label: uploadLabel,
             icon: AppIcons.uploadFile,
             onPressed: onUpload,
             isLoading: isUploading,
-            kind: M3GroupItemKind.filled,
+            kind: TashilButtonKind.filled,
           ),
         if (onExportPdf != null)
-          M3GroupItem(
+          TashilButtonItem(
             key: const ValueKey('export_pdf_button'),
             label: 'طباعة',
             icon: AppIcons.print,
             onPressed: onExportPdf,
-            kind: M3GroupItemKind.outlined,
+            kind: TashilButtonKind.outlined,
           ),
-        M3GroupItem(
+        TashilButtonItem(
           key: const ValueKey('export_excel_button'),
-          label: 'تصدير',
+          label: kSellExportLabel,
           icon: AppIcons.fileDownload,
           onPressed: onExportExcel,
-          kind: M3GroupItemKind.outlined,
+          kind: TashilButtonKind.outlined,
         ),
       ],
     );

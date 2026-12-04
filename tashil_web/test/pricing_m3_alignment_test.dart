@@ -2,16 +2,13 @@
 // Real Cairo font, 1280 and 1024 content widths. Made-up fixture names.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
-import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
 import 'package:tashil_web/features/pricing_compliance/presentation/screens/pricing_compliance_screen.dart';
-import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
 import 'pricing_m3_support.dart';
 
@@ -240,9 +237,10 @@ void main() {
   }
 
   testWidgets(
-      'Pricing KPI card padding, fonts and icon size match the Sell-Out reference',
+      'Pricing KPI card padding, fonts and icon size match the shared M3 KPI card',
       (tester) async {
-    // 1. Sell-Out reference card at 1280 (4-up row).
+    // Pricing is not on TashilKpiCard yet, so its reference is a plain
+    // M3SummaryKpiCard rather than the Sell-Out row.
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -250,26 +248,31 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light(),
       locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: Directionality(
+      home: const Directionality(
         textDirection: TextDirection.rtl,
-        child: Scaffold(body: SellOutExplorerScreen(apiClient: ApiClient())),
+        child: Scaffold(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: 280,
+              child: M3SummaryKpiCard(
+                key: ValueKey('reference_kpi_card'),
+                title: 'نسبة الالتزام',
+                value: '92.4%',
+                subtitle: 'من 120 صنف',
+                icon: Icons.verified_rounded,
+                color: Colors.teal,
+              ),
+            ),
+          ),
+        ),
       ),
     ));
     await tester.pumpAndSettle();
+    final ref = _metrics(tester, find.byKey(const ValueKey('reference_kpi_card')));
+    expect(ref.padding, M3SummaryKpiStyle.padding);
+    expect(ref.iconSize, M3SummaryKpiStyle.iconSize);
 
-    final soCard = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
-    expect(soCard, findsOneWidget);
-    final so = _metrics(tester, soCard);
-    expect(so.padding, M3SummaryKpiStyle.padding);
-    expect(so.iconSize, M3SummaryKpiStyle.iconSize);
-
-    // 2. Pricing card — same padding, icon size, title/value typography.
     await pumpPricing(
       tester,
       PricingComplianceScreen(apiClient: PricingShotApiClient()),
@@ -278,87 +281,13 @@ void main() {
     final prCard = find.byKey(const ValueKey('kpi_card_Compliance Rate'));
     expect(prCard, findsOneWidget);
     final pr = _metrics(tester, prCard);
-    expect(pr.padding, so.padding);
-    expect(pr.iconSize, so.iconSize);
-    expect(pr.titleStyle?.fontSize, so.titleStyle?.fontSize);
-    expect(pr.titleStyle?.fontWeight, so.titleStyle?.fontWeight);
-    expect(pr.titleStyle?.fontFamily, so.titleStyle?.fontFamily);
-    expect(pr.valueStyle?.fontSize, so.valueStyle?.fontSize);
-    expect(pr.valueStyle?.fontWeight, so.valueStyle?.fontWeight);
-    expect(pr.valueStyle?.fontFamily, so.valueStyle?.fontFamily);
-
-    // 3. Same text + same width → same height as the Sell-Out card.
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light(),
-      locale: const Locale('ar'),
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      home: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          body: SellOutExplorerScreen(apiClient: ApiClient()),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    final soAgain = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
-    final soH = tester.getSize(soAgain).height;
-    final soW = tester.getSize(soAgain).width;
-    final soTitleText = tester
-        .widget<M3SectionTitle>(
-            find.descendant(of: soAgain, matching: find.byType(M3SectionTitle)))
-        .text;
-    final soValue = tester
-        .widget<Text>(find.byKey(const ValueKey('kpi_value_Net Sales (EGP)')))
-        .data!;
-    // Subtitle is the last Text in the card.
-    final soTexts = tester
-        .widgetList<Text>(
-            find.descendant(of: soAgain, matching: find.byType(Text)))
-        .toList();
-    final soSub = soTexts.last.data ?? '';
-    final soIcon = tester
-        .widget<Icon>(
-            find.descendant(of: soAgain, matching: find.byType(Icon)).first)
-        .icon!;
-    final soColor = tester
-        .widget<Icon>(
-            find.descendant(of: soAgain, matching: find.byType(Icon)).first)
-        .color!;
-
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light(),
-      locale: const Locale('ar'),
-      home: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              width: soW,
-              child: IntrinsicHeight(
-                child: M3SummaryKpiCard(
-                  key: const ValueKey('kpi_card_Net Sales (EGP)'),
-                  title: soTitleText,
-                  titleMaxLines: 1,
-                  subtitleMaxLines: 1,
-                  value: soValue,
-                  subtitle: soSub,
-                  icon: soIcon,
-                  color: soColor,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    final clone = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
-    expect(tester.getSize(clone).height, closeTo(soH, 1.0));
+    expect(pr.padding, ref.padding);
+    expect(pr.iconSize, ref.iconSize);
+    expect(pr.titleStyle?.fontSize, ref.titleStyle?.fontSize);
+    expect(pr.titleStyle?.fontWeight, ref.titleStyle?.fontWeight);
+    expect(pr.titleStyle?.fontFamily, ref.titleStyle?.fontFamily);
+    expect(pr.valueStyle?.fontSize, ref.valueStyle?.fontSize);
+    expect(pr.valueStyle?.fontWeight, ref.valueStyle?.fontWeight);
+    expect(pr.valueStyle?.fontFamily, ref.valueStyle?.fontFamily);
   });
 }

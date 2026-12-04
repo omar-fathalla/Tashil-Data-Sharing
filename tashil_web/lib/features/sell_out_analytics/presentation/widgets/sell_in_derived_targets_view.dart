@@ -7,25 +7,28 @@ import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/excel_export_service.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_feedback.dart';
-import '../../../../core/widgets/m3_section_title.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
 import '../../../../core/widgets/m3_table_text.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
 import '../../data/target_repository.dart';
+import '../utils/sell_in_chain_label.dart';
 import '../../domain/sell_in_targets_export.dart';
 import '../../domain/target_table_format.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/typography.dart';
 
 /// Sell-In targets tab: read-only, derived on the server from the Sell-Out
 /// targets (same product, branch, chain and period, 1:1 in pieces).
 ///
 /// Quantity is the primary metric (pieces, then cases from the Product Master
-/// pack size); value (quantity × Product Master cost) is secondary. There is
+/// pack size); value (quantity × قائمة الأصناف cost) is secondary. There is
 /// nothing to add, upload, edit or delete here: the targets are changed on the
 /// Sell-Out targets tab ([onOpenSellOutTargets]).
 class SellInDerivedTargetsView extends StatefulWidget {
@@ -145,7 +148,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
   List<({String code, String label})> get _chainOptions {
     final opts = <({String code, String label})>[
       (code: 'all', label: 'كل السلاسل'),
-      (code: 'fathalla', label: 'أسواق فتح الله'),
+      (code: 'fathalla', label: 'فتح الله'),
       (code: 'gomla', label: 'جملة ماركت'),
       (code: 'beet-elgomla', label: 'بيت الجملة'),
       (code: 'chain-1080314', label: 'الوكالة'),
@@ -157,7 +160,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       final code = c.code.trim().toLowerCase();
       if (code.isNotEmpty && !seen.contains(code)) {
         seen.add(code);
-        opts.add((code: code, label: c.displayName));
+        opts.add((code: code, label: sellInChainLabelAr(c.displayName)));
       }
     }
     return opts;
@@ -191,7 +194,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         ? null
         : SellInTargetsExport.from(summary, brands: _brands);
     if (export == null || export.rows.isEmpty) {
-      M3Feedback.showError(context, 'لا توجد مستهدفات للتصدير.');
+      M3Feedback.showError(context, 'مفيش مستهدفات للتصدير.');
       return;
     }
     final csv = ExcelExportService.generateCsv(
@@ -212,8 +215,6 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final summary = _summary ?? TargetsSummaryModel.empty('sell_in');
 
     return Column(
@@ -229,15 +230,16 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         Container(
           key: const ValueKey('sellin_targets_table_section'),
           decoration: BoxDecoration(
-            color: M3TableSurface.color(cs),
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
             borderRadius: M3Shape.radiusLg,
-            border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
+            border: Border.all(
+                color: Theme.of(context)
+                    .colorScheme
+                    .outlineVariant
+                    .withValues(alpha: 0.5)),
           ),
           child: _loading
-              ? const Padding(
-                  padding: EdgeInsets.all(48.0),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+              ? const TashilLoadingState()
               : _failed
                   ? _buildErrorState(context)
                   : summary.items.isEmpty
@@ -259,9 +261,9 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       key: const ValueKey('sellin_derived_banner'),
       padding: TashilInsets.allLg,
       decoration: BoxDecoration(
-        color: cs.primaryContainer.withOpacity(0.35),
+        color: cs.primaryContainer.withValues(alpha: 0.35),
         borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.primary.withOpacity(0.25)),
+        border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
       ),
       child: Wrap(
         spacing: TashilSpacing.lg,
@@ -274,11 +276,11 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
             runSpacing: TashilSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Chip(
-                key: const ValueKey('sellin_derived_badge'),
-                avatar: Icon(Icons.auto_awesome_rounded,
-                    size: 18.0, color: cs.primary),
-                label: const Text('محسوب تلقائياً من مستهدف Sell-Out'),
+              const TashilStatusTag(
+                key: ValueKey('sellin_derived_badge'),
+                label: 'محسوب تلقائياً من مستهدف Sell-Out',
+                tone: TashilStatusTone.info,
+                dense: false,
               ),
               Text(
                 'الكمية بالقطعة = مستهدف Sell-Out لنفس الصنف والفرع والسلسلة والفترة. '
@@ -288,13 +290,16 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               ),
             ],
           ),
-          FilledButton.tonalIcon(
-            key: const ValueKey('sellin_edit_sellout_targets'),
-            onPressed: widget.onOpenSellOutTargets,
-            icon: const Icon(Icons.edit_note_rounded,
-                size: M3ToolbarButton.iconSize),
-            label: const Text('تعديل مستهدف Sell-Out'),
-            style: M3ToolbarButton.style,
+          TashilButtonGroup(
+            items: [
+              TashilButtonItem(
+                key: const ValueKey('sellin_edit_sellout_targets'),
+                label: 'تعديل مستهدف Sell-Out',
+                icon: Icons.edit_note_rounded,
+                kind: TashilButtonKind.tonal,
+                onPressed: widget.onOpenSellOutTargets,
+              ),
+            ],
           ),
         ],
       ),
@@ -323,41 +328,35 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         ach == null ? cs.onSurfaceVariant : _pctColor(context, ach);
 
     final cards = <Widget>[
-      M3SummaryKpiCard(
+      _TargetKpiCard(
         key: const ValueKey('sellin_kpi_target_qty'),
         title: 'مستهدف التوريد (كمية)',
         value: hasTargets ? pieces(s.totalTargetUnits) : '—',
         subtitle:
-            hasTargets ? cases(s.totalTargetCases) : 'لا توجد مستهدفات بعد',
+            hasTargets ? cases(s.totalTargetCases) : 'مفيش مستهدفات لسه',
         icon: Icons.flag_circle_rounded,
         color: cs.primary,
-        shrinkOverflowingValue: true,
-        titleMaxLines: 1,
-        subtitleMaxLines: 1,
       ),
-      M3SummaryKpiCard(
+      _TargetKpiCard(
         key: const ValueKey('sellin_kpi_actual_qty'),
         title: 'المحقق (كمية)',
         value: comparable ? pieces(s.totalActualUnits) : '—',
         subtitle: !hasTargets
-            ? 'لا توجد مستهدفات بعد'
+            ? 'مفيش مستهدفات لسه'
             : comparable
                 ? cases(s.totalActualCases)
-                : 'لا توجد مبيعات بعد',
+                : 'مفيش مبيعات لسه',
         icon: Icons.inventory_2_rounded,
         color: accents.teal,
-        shrinkOverflowingValue: true,
-        titleMaxLines: 1,
-        subtitleMaxLines: 1,
       ),
-      M3SummaryKpiCard(
+      _TargetKpiCard(
         key: const ValueKey('sellin_kpi_achievement_qty'),
         title: 'نسبة تحقيق الكمية',
         value: ach == null ? '—' : '${ach.toStringAsFixed(1)}%',
         subtitle: !hasTargets
-            ? 'لا توجد مستهدفات بعد'
+            ? 'مفيش مستهدفات لسه'
             : ach == null
-                ? 'لا توجد مبيعات بعد'
+                ? 'مفيش مبيعات لسه'
                 : ach >= 100
                     ? 'فوق المستهدف'
                     : ach >= 85
@@ -365,27 +364,23 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                         : 'أقل من المستهدف',
         icon: Icons.pie_chart_rounded,
         color: achColor,
-        titleMaxLines: 1,
-        subtitleMaxLines: 1,
       ),
-      M3SummaryKpiCard(
+      _TargetKpiCard(
         key: const ValueKey('sellin_kpi_value'),
         title: 'القيمة (سعر التكلفة)',
         value: hasTargets
             ? CurrencyFormatter.formatCompactEGP(s.totalTargetRevenueEgp)
             : '—',
         subtitle: !hasTargets
-            ? 'لا توجد مستهدفات بعد'
+            ? 'مفيش مستهدفات لسه'
             : comparable
                 ? 'محقق ${CurrencyFormatter.formatCompactEGP(s.totalActualRevenueEgp)} • تحقيق ${achRev!.toStringAsFixed(1)}%'
-                : 'لا توجد مبيعات بعد',
+                : 'مفيش مبيعات لسه',
         subtitleTooltip: s.costMissingSkusCount > 0
-            ? 'قيمة جزئية: ${s.costMissingSkusCount} صنف بدون سعر تكلفة'
+            ? 'قيمة جزئية: ${s.costMissingSkusCount} صنف من غير سعر تكلفة'
             : null,
         icon: Icons.payments_rounded,
         color: accents.indigo,
-        titleMaxLines: 1,
-        subtitleMaxLines: 1,
       ),
     ];
 
@@ -400,8 +395,18 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     );
   }
 
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
   Widget _buildFilterBar(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final brandOptions = _brandOptions;
     return Container(
       key: const ValueKey('sellin_filter_bar'),
@@ -409,137 +414,111 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
         borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withOpacity(0.5)),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
-      child: Wrap(
-        spacing: TashilSpacing.lg,
-        runSpacing: TashilSpacing.sm,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: TashilSpacing.lg,
-            runSpacing: TashilSpacing.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              M3Dropdown<int>(
-                key: const ValueKey('sellin_year_filter'),
-                width: 190.0,
-                fitOptions: true,
-                value: [0, ..._years].contains(_year) ? _year : 0,
-                label: 'سنة البيانات',
-                options: m3OptionsFromMenuItems<int>([
-                  const DropdownMenuItem(value: 0, child: Text('كل السنوات')),
-                  ..._years.map(
-                    (yr) =>
-                        DropdownMenuItem<int>(value: yr, child: Text('$yr')),
-                  ),
-                ]),
-                onChanged: m3Legacy<int>((v) {
-                  if (v != null && v != _year) {
-                    setState(() => _year = v);
-                    _load();
-                  }
-                }),
-              ),
-              M3Dropdown<String>(
-                key: const ValueKey('sellin_chain_filter'),
-                width: 240.0,
-                fitOptions: true,
-                value:
-                    _chainOptions.any((c) => c.code == _chain) ? _chain : 'all',
-                label: 'السلسلة',
-                options: m3OptionsFromMenuItems<String>(_chainOptions
-                    .map((c) => DropdownMenuItem<String>(
-                          value: c.code,
-                          child: Text(c.label, overflow: TextOverflow.ellipsis),
-                        ))
-                    .toList()),
-                onChanged: m3Legacy<String>((v) {
-                  if (v != null && v != _chain) {
-                    setState(() => _chain = v);
-                    _load();
-                  }
-                }),
-              ),
-              _buildBrandFilter(context, brandOptions),
-            ],
+          _filterRow(
+            theme,
+            'سنة البيانات',
+            TashilConnectedButtonGroup<int>(
+              key: const ValueKey('sellin_year_filter'),
+              shape: TashilConnectedShape.pill,
+              segments: [
+                const TashilSegment(value: 0, label: 'كل السنوات'),
+                for (final yr in _years) TashilSegment(value: yr, label: '$yr'),
+              ],
+              selected: [0, ..._years].contains(_year) ? _year : 0,
+              onChanged: (v) {
+                if (v != _year) {
+                  setState(() => _year = v);
+                  _load();
+                }
+              },
+            ),
           ),
-          OutlinedButton.icon(
-            key: const ValueKey('sellin_export_button'),
-            onPressed: _loading || _failed ? null : _export,
-            icon: const Icon(Icons.table_view_rounded,
-                size: M3ToolbarButton.iconSize),
-            label: const Text('تصدير'),
-            style: M3ToolbarButton.style,
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'السلسلة',
+            TashilFilterChipGroup<String>(
+              key: const ValueKey('sellin_chain_filter'),
+              singleSelect: true,
+              options: [
+                for (final c in _chainOptions) TashilChipOption(c.code, c.label),
+              ],
+              selected: {
+                _chainOptions.any((c) => c.code == _chain) ? _chain : 'all',
+              },
+              onChanged: (s) {
+                final v = s.first;
+                if (v != _chain) {
+                  setState(() => _chain = v);
+                  _load();
+                }
+              },
+            ),
+          ),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'العلامة التجارية',
+            _buildBrandFilter(context, brandOptions),
+          ),
+          TashilGap.lg,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TashilButtonGroup(
+              items: [
+                TashilButtonItem(
+                  key: const ValueKey('sellin_export_button'),
+                  label: 'تصدير CSV',
+                  icon: Icons.download_rounded,
+                  kind: TashilButtonKind.outlined,
+                  onPressed: _loading || _failed ? null : _export,
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
+  static const _allBrands = '\u0000all';
+
   Widget _buildBrandFilter(BuildContext context, List<String> options) {
-    final active = _brands.isNotEmpty;
-    final label = active
-        ? 'العلامة التجارية (${_brands.length})'
-        : 'كل العلامات التجارية';
-    return MenuAnchor(
+    if (options.isEmpty) {
+      return Text(
+        'مفيش علامات تجارية',
+        key: const ValueKey('sellin_brand_filter'),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant),
+      );
+    }
+    return TashilFilterChipGroup<String>(
       key: const ValueKey('sellin_brand_filter'),
-      menuChildren: [
-        MenuItemButton(
-          key: const ValueKey('sellin_brand_clear'),
-          closeOnActivate: false,
-          onPressed: active
-              ? () {
-                  setState(_brands.clear);
-                  _load();
-                }
-              : null,
-          child: const Text('مسح الاختيار (كل العلامات)'),
-        ),
-        for (final b in options)
-          CheckboxMenuButton(
-            key: ValueKey('sellin_brand_option_$b'),
-            closeOnActivate: false,
-            value: _brands.contains(b),
-            onChanged: (on) {
-              setState(() {
-                if (on ?? false) {
-                  _brands.add(b);
-                } else {
-                  _brands.remove(b);
-                }
-              });
-              _load();
-            },
-            child: Text(b),
-          ),
-        if (options.isEmpty)
-          const MenuItemButton(
-            closeOnActivate: false,
-            child: Text('لا توجد علامات تجارية'),
-          ),
+      options: [
+        const TashilChipOption(_allBrands, 'كل العلامات التجارية'),
+        for (final b in options) TashilChipOption(b, b),
       ],
-      builder: (context, controller, _) {
-        void toggle() =>
-            controller.isOpen ? controller.close() : controller.open();
-        const icon =
-            Icon(Icons.sell_rounded, size: M3ToolbarButton.iconSize);
-        return active
-            ? FilledButton.tonalIcon(
-                key: const ValueKey('sellin_brand_filter_button'),
-                onPressed: toggle,
-                icon: icon,
-                label: Text(label),
-                style: M3ToolbarButton.style,
-              )
-            : OutlinedButton.icon(
-                key: const ValueKey('sellin_brand_filter_button'),
-                onPressed: toggle,
-                icon: icon,
-                label: Text(label),
-                style: M3ToolbarButton.style,
-              );
+      selected: _brands.isEmpty ? {_allBrands} : _brands,
+      onChanged: (next) {
+        final hadBrands = _brands.isNotEmpty;
+        final pickedAll = next.contains(_allBrands) && hadBrands;
+        final updated = pickedAll
+            ? <String>{}
+            : (Set<String>.of(next)..remove(_allBrands));
+        if (updated.length == _brands.length && updated.containsAll(_brands)) {
+          return;
+        }
+        setState(() {
+          _brands
+            ..clear()
+            ..addAll(updated);
+        });
+        _load();
       },
     );
   }
@@ -549,129 +528,77 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       if (s.packSizeMissingSkusCount > 0)
         (
           'sellin_notice_pack_size',
-          '${s.packSizeMissingSkusCount} صنف بدون حجم عبوة في Product Master: '
-              'الكراتين تظهر «—» أو جزئية، والكمية بالقطعة كاملة.'
+          '${s.packSizeMissingSkusCount} صنف من غير حجم عبوة في قائمة الأصناف: '
+              'الكراتين بتظهر «—» أو جزئية، والكمية بالقطعة كاملة.'
         ),
       if (s.costMissingSkusCount > 0)
         (
           'sellin_notice_cost',
-          '${s.costMissingSkusCount} صنف بدون سعر تكلفة في Product Master: '
-              'القيمة جزئية ولم يتم تقديرها.'
+          '${s.costMissingSkusCount} صنف من غير سعر تكلفة في قائمة الأصناف: '
+              'القيمة جزئية وماتقدّرتش.'
         ),
       if (s.excludedFromTotalsCount > 0)
         (
           'sellin_notice_excluded',
           '${s.excludedFromTotalsCount} مستهدف سنوي مستبعد من الإجماليات '
-              'لوجود مستهدفات شهرية لنفس الفترة (لتفادي العدّ المزدوج).'
+              'عشان فيه مستهدفات شهرية لنفس الفترة (لتفادي العدّ المرتين).'
         ),
       for (final (i, w) in s.overlapWarnings.indexed)
         ('sellin_notice_overlap_$i', w),
     ];
     if (notes.isEmpty) return const [];
-    final theme = Theme.of(context);
     return [
       TashilGap.lg,
       for (final (key, text) in notes)
         Padding(
+          key: ValueKey(key),
           padding: const EdgeInsets.only(bottom: TashilSpacing.xs),
-          child: Row(
-            key: ValueKey(key),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline_rounded,
-                  size: 16.0, color: theme.colorScheme.onSurfaceVariant),
-              const SizedBox(width: TashilSpacing.sm),
-              Expanded(
-                child: Text(
-                  text,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            ],
-          ),
+          child: TashilBanner(message: text),
         ),
     ];
   }
 
   Widget _buildErrorState(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
+    return TashilErrorState(
       key: const ValueKey('sellin_targets_error'),
-      padding: const EdgeInsets.symmetric(vertical: 42.0, horizontal: 24.0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_off_rounded,
-              size: 48.0, color: theme.colorScheme.error),
-          const SizedBox(height: 14.0),
-          Text('تعذّر تحميل مستهدفات Sell-In.',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14.0),
-          FilledButton.icon(
-            onPressed: () => _load(forceRefresh: true),
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('إعادة المحاولة'),
-          ),
-        ],
-      ),
+      title: 'تعذر تحميل مستهدفات Sell-In',
+      message: 'اتأكد من الاتصال وجرّب تاني.',
+      onRetry: () => _load(forceRefresh: true),
     );
   }
 
   Widget _buildEmptyState(BuildContext context, TargetsSummaryModel s) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final brandFiltered = _brands.isNotEmpty && s.sellOutTargetsCount > 0;
-    return Padding(
+    return TashilEmptyState(
       key: ValueKey(brandFiltered
           ? 'sellin_targets_empty_brand'
           : 'sellin_targets_empty'),
-      padding: const EdgeInsets.symmetric(vertical: 42.0, horizontal: 24.0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.account_tree_rounded,
-              size: 48.0, color: cs.primary.withOpacity(0.75)),
-          const SizedBox(height: 14.0),
-          Text(
-            brandFiltered
-                ? 'لا توجد مستهدفات للعلامات التجارية المختارة.'
-                : 'لا يوجد مستهدف Sell-Out لهذه الفترة بعد.',
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: TashilSpacing.sm),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680.0),
-            child: Text(
-              brandFiltered
-                  ? 'غيّر اختيار العلامات التجارية أو امسح الفلتر لعرض كل المستهدفات.'
-                  : 'مستهدفات Sell-In تُحسب تلقائياً من مستهدفات Sell-Out. '
-                      'أنشئ مستهدف Sell-Out وستظهر هنا فوراً بالقطعة والكرتونة والقيمة.',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: cs.onSurfaceVariant, height: 1.5),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 18.0),
+      icon: Icons.account_tree_rounded,
+      title: brandFiltered
+          ? 'مفيش مستهدفات للعلامات التجارية المختارة'
+          : 'مفيش مستهدف Sell-Out للفترة دي لسه',
+      message: brandFiltered
+          ? 'غيّر العلامات التجارية أو امسح الفلتر عشان تشوف كل المستهدفات.'
+          : 'مستهدفات Sell-In بتتحسب تلقائيًا من مستهدفات Sell-Out. '
+              'اعمل مستهدف Sell-Out وهيظهر هنا على طول بالقطعة والكرتونة والقيمة.',
+      action: TashilButtonGroup(
+        items: [
           if (brandFiltered)
-            FilledButton.icon(
+            TashilButtonItem(
               key: const ValueKey('sellin_clear_brand_filter'),
+              label: 'مسح فلتر العلامة التجارية',
+              icon: Icons.filter_alt_off_rounded,
               onPressed: () {
                 setState(_brands.clear);
                 _load();
               },
-              icon: const Icon(Icons.filter_alt_off_rounded),
-              label: const Text('مسح فلتر العلامة التجارية'),
             )
           else
-            FilledButton.icon(
+            TashilButtonItem(
               key: const ValueKey('sellin_create_sellout_target'),
+              label: 'إنشاء مستهدف Sell-Out',
+              icon: Icons.add_task_rounded,
               onPressed: widget.onOpenSellOutTargets,
-              icon: const Icon(Icons.add_task_rounded),
-              label: const Text('إنشاء مستهدف Sell-Out'),
             ),
         ],
       ),
@@ -732,8 +659,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       columnFlex: caps,
       child: DataTable(
         showCheckboxColumn: false,
-        headingRowColor:
-            WidgetStatePropertyAll(cs.surfaceContainerHigh.withOpacity(0.5)),
+        headingRowColor: WidgetStatePropertyAll(
+            cs.surfaceContainerHigh.withValues(alpha: 0.5)),
         columnSpacing: TashilSpacing.xs,
         horizontalMargin: TashilSpacing.xs,
         headingRowHeight: 48,
@@ -758,7 +685,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
   }
 
   String _casesExact(double? v, {bool partial = false}) {
-    if (v == null) return 'لا يوجد حجم عبوة في Product Master';
+    if (v == null) return 'مفيش حجم عبوة في قائمة الأصناف';
     final t = '${CurrencyFormatter.formatNumber(v.round())} كرتونة';
     return partial ? '$t (جزئي: أصناف بدون حجم عبوة غير محسوبة)' : t;
   }
@@ -916,16 +843,19 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                   children: [
                     Icon(Icons.layers_rounded, color: cs.primary, size: 24.0),
                     const SizedBox(width: TashilSpacing.sm),
-                    const Flexible(
-                        child: M3SectionTitle(
-                            'مستهدف Sell-In (محسوب من Sell-Out)')),
+                    Flexible(
+                      child: Text(
+                        'مستهدف Sell-In (محسوب من Sell-Out)',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: TashilSpacing.sm),
               Flexible(
                 child: Text(
-                  'اضغط على صف لعرض الفروع والأصناف. الجدول للقراءة فقط.',
+                  'دوس على صف تشوف الفروع والأصناف. الجدول للقراءة بس.',
                   textAlign: TextAlign.end,
                   style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.primary, fontWeight: FontWeight.w700),
@@ -961,14 +891,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     final branchCount = t.branches.where((b) => !b.unassigned).length;
     final hasUnassigned = t.branches.any((b) => b.unassigned);
 
-    return Container(
+    return TashilCard(
       key: const ValueKey('sellin_targets_detail'),
-      padding: TashilInsets.allLg,
-      decoration: BoxDecoration(
-        color: M3TableSurface.color(cs),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.primary.withOpacity(0.35), width: 1.4),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1004,13 +928,17 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                   style: theme.textTheme.labelLarge
                       ?.copyWith(fontWeight: FontWeight.w700)),
               if (t.branches.isNotEmpty)
-                OutlinedButton.icon(
-                  key: const ValueKey('sellin_branches_export_all'),
-                  onPressed: () => _exportBranches(t),
-                  icon: const Icon(Icons.table_view_rounded,
-                      size: M3ToolbarButton.iconSize),
-                  label: const Text('تصدير كل الفروع'),
-                  style: M3ToolbarButton.style,
+                TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      key: const ValueKey('sellin_branches_export_all'),
+                      label: 'تصدير CSV',
+                      tooltip: 'تصدير أصناف كل الفروع',
+                      icon: Icons.download_rounded,
+                      kind: TashilButtonKind.outlined,
+                      onPressed: () => _exportBranches(t),
+                    ),
+                  ],
                 ),
             ],
           ),
@@ -1029,7 +957,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
             ),
           const SizedBox(height: TashilSpacing.sm),
           if (t.branches.isEmpty)
-            Text('لا توجد فروع.',
+            Text('مفيش فروع.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant))
           else
@@ -1040,7 +968,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: TashilSpacing.sm),
           if (skuRows.isEmpty)
-            Text('لا توجد أصناف.',
+            Text('مفيش أصناف.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant))
           else
@@ -1053,12 +981,18 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           if (skus.length > _skuPreview)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: const ValueKey('sellin_skus_toggle'),
-                onPressed: () => setState(() => _showAllSkus = !_showAllSkus),
-                child: Text(_showAllSkus
-                    ? 'عرض أول $_skuPreview صنف فقط'
-                    : 'عرض كل الأصناف (${skus.length})'),
+              child: TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    key: const ValueKey('sellin_skus_toggle'),
+                    label: _showAllSkus
+                        ? 'عرض أول $_skuPreview صنف بس'
+                        : 'عرض كل الأصناف (${skus.length})',
+                    kind: TashilButtonKind.text,
+                    onPressed: () =>
+                        setState(() => _showAllSkus = !_showAllSkus),
+                  ),
+                ],
               ),
             ),
         ],
@@ -1104,7 +1038,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         t, branch == null ? t.branches : [branch],
         brands: _brands);
     if (export.rows.isEmpty) {
-      M3Feedback.showError(context, 'لا توجد أصناف للتصدير.');
+      M3Feedback.showError(context, 'مفيش أصناف للتصدير.');
       return;
     }
     final csv = ExcelExportService.generateCsv(
@@ -1149,7 +1083,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
-            color: cs.surfaceContainerHigh.withOpacity(0.5),
+            color: cs.surfaceContainerHigh.withValues(alpha: 0.5),
             child: _branchCells([
               for (final h in _branchHeaders)
                 M3TableText(h, maxLines: 2, style: headingStyle),
@@ -1173,7 +1107,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
 
     final hasTarget = b.targetUnits > 0;
     final actualTip = !has
-        ? 'لا توجد مسحوبات Sell-In لهذا الفرع'
+        ? 'مفيش مسحوبات Sell-In للفرع ده'
         : b.unassigned
             ? '${CurrencyFormatter.formatNumber(b.actualUnits.round())} قطعة\n'
                 'مسحوبات Sell-In بدون فرع محدد في الملف — لا توزَّع على الفروع'
@@ -1225,7 +1159,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       ),
       c(1, b.unassigned ? '—' : TargetTableFormat.count(b.targetUnits),
           tip: b.unassigned
-              ? 'لا يوجد مستهدف لمسحوبات بدون فرع'
+              ? 'مفيش مستهدف لمسحوبات من غير فرع'
               : '${CurrencyFormatter.formatNumber(b.targetUnits.round())} قطعة',
           style: b.unassigned ? muted : null),
       c(2, _casesText(b.targetCases), tip: _casesExact(b.targetCases)),
@@ -1272,12 +1206,12 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: 1.0, color: cs.outlineVariant.withOpacity(0.4)),
+        Divider(height: 1.0, color: cs.outlineVariant.withValues(alpha: 0.4)),
         Material(
           color: open
-              ? cs.primaryContainer.withOpacity(0.28)
+              ? cs.primaryContainer.withValues(alpha: 0.28)
               : b.unassigned
-                  ? cs.surfaceContainerHigh.withOpacity(0.35)
+                  ? cs.surfaceContainerHigh.withValues(alpha: 0.35)
                   : Colors.transparent,
           child: Semantics(
             button: true,
@@ -1313,7 +1247,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
       key: ValueKey('sellin_branch_skus_${b.branchCode}'),
       padding: const EdgeInsetsDirectional.fromSTEB(
           TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, TashilSpacing.lg),
-      color: cs.primaryContainer.withOpacity(0.12),
+      color: cs.primaryContainer.withValues(alpha: 0.12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1326,20 +1260,25 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               Text('أصناف ${b.branchName} (${skus.length})',
                   style: theme.textTheme.labelLarge
                       ?.copyWith(fontWeight: FontWeight.w700)),
-              OutlinedButton.icon(
-                key: ValueKey('sellin_branch_export_${b.branchCode}'),
-                onPressed:
-                    skus.isEmpty ? null : () => _exportBranches(t, branch: b),
-                icon: const Icon(Icons.table_view_rounded,
-                    size: M3ToolbarButton.iconSize),
-                label: const Text('تصدير الفرع'),
-                style: M3ToolbarButton.style,
+              TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    key: ValueKey('sellin_branch_export_${b.branchCode}'),
+                    label: 'تصدير CSV',
+                    tooltip: 'تصدير أصناف ${b.branchName}',
+                    icon: Icons.download_rounded,
+                    kind: TashilButtonKind.outlined,
+                    onPressed: skus.isEmpty
+                        ? null
+                        : () => _exportBranches(t, branch: b),
+                  ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: TashilSpacing.sm),
           if (skus.isEmpty)
-            Text('لا توجد أصناف لهذا الفرع.',
+            Text('مفيش أصناف للفرع ده.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant))
           else
@@ -1354,14 +1293,19 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           if (skus.length > _skuPreview)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: ValueKey('sellin_branch_skus_toggle_${b.branchCode}'),
-                onPressed: () => setState(() {
-                  if (!_branchShowAll.remove(id)) _branchShowAll.add(id);
-                }),
-                child: Text(showAll
-                    ? 'عرض أول $_skuPreview صنف فقط'
-                    : 'عرض كل الأصناف (${skus.length})'),
+              child: TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    key: ValueKey('sellin_branch_skus_toggle_${b.branchCode}'),
+                    label: showAll
+                        ? 'عرض أول $_skuPreview صنف بس'
+                        : 'عرض كل الأصناف (${skus.length})',
+                    kind: TashilButtonKind.text,
+                    onPressed: () => setState(() {
+                      if (!_branchShowAll.remove(id)) _branchShowAll.add(id);
+                    }),
+                  ),
+                ],
               ),
             ),
         ],
@@ -1434,7 +1378,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
           DataCell(Center(
               child: c(3, s.packSizeMissing ? '—' : _casesText(s.targetCases),
                   tip: s.packSizeMissing
-                      ? 'لا يوجد حجم عبوة في Product Master'
+                      ? 'مفيش حجم عبوة في قائمة الأصناف'
                       : _casesExact(s.targetCases)))),
           DataCell(Center(
               child: c(4, has ? TargetTableFormat.count(s.actualUnits) : '—',
@@ -1453,7 +1397,7 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                 ? Tooltip(
                     key: ValueKey('${keyPrefix}_cost_missing_${s.itemCode}'),
                     message:
-                        'لا يوجد سعر تكلفة في Product Master — القيمة غير مقدّرة',
+                        'مفيش سعر تكلفة في قائمة الأصناف — القيمة مش مقدّرة',
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1487,5 +1431,85 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
         ],
       );
     }).toList();
+  }
+}
+
+class _TargetKpiCard extends StatelessWidget {
+  const _TargetKpiCard({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    this.subtitleTooltip,
+  });
+
+  final String title;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final String? subtitleTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final subtitleText = Text(
+      subtitle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+    );
+    return TashilCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: TashilRadius.mediumBorder,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(TashilSpacing.sm),
+                  child: Icon(icon, color: color, size: 20.0),
+                ),
+              ),
+              TashilGap.hSm,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(color: scheme.onSurface),
+                ),
+              ),
+            ],
+          ),
+          TashilGap.md,
+          Tooltip(
+            message: value,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TashilType.emphasized(
+                    theme.textTheme, TashilTextRole.headlineSmall),
+              ),
+            ),
+          ),
+          TashilGap.xs,
+          subtitleTooltip == null
+              ? subtitleText
+              : Tooltip(message: subtitleTooltip!, child: subtitleText),
+        ],
+      ),
+    );
   }
 }

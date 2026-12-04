@@ -14,9 +14,10 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
-import 'package:tashil_web/core/widgets/m3_search_field.dart';
-import 'package:tashil_web/core/widgets/table_scroll_container.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/screens/upload_portal_screen.dart';
 import 'package:tashil_web/features/navigation/presentation/desktop_sidebar.dart';
 
@@ -163,38 +164,6 @@ class UploadLiveFixtureApi extends UploadFixtureApi {
   }
 }
 
-List<String> clippedDropdowns(WidgetTester tester) {
-  final out = <String>[];
-  for (final e in find
-      .byType(DropdownMenu<int>)
-      .evaluate()
-      .followedBy(find.byType(DropdownMenu<String>).evaluate())
-      .followedBy(find.byType(DropdownMenu<String?>).evaluate())) {
-    final dd = e.widget as DropdownMenu;
-    final label = dd.label is Text ? (dd.label! as Text).data : '?';
-    final editable = find.descendant(
-        of: find.byElementPredicate((x) => x == e),
-        matching: find.byType(EditableText));
-    if (editable.evaluate().isEmpty) continue;
-    final et = tester.widget<EditableText>(editable.first);
-    final text = et.controller.text;
-    if (text.isEmpty) continue;
-    final box = tester.renderObject<RenderBox>(editable.first);
-    final tp = TextPainter(
-      text: TextSpan(text: text, style: et.style),
-      textDirection: Directionality.of(e),
-      textScaler: MediaQuery.textScalerOf(e),
-      maxLines: 1,
-    )..layout();
-    if (tp.width > box.size.width + 0.5) {
-      out.add('$label: "$text" ${tp.width.toStringAsFixed(1)} > '
-          '${box.size.width.toStringAsFixed(1)}');
-    }
-    tp.dispose();
-  }
-  return out;
-}
-
 Future<void> pumpUpload(
   WidgetTester tester, {
   double width = 1280,
@@ -296,20 +265,22 @@ void main() {
   setUp(AppCache.clear);
 
   for (final width in [1280.0, 1024.0]) {
-    testWidgets('Upload dropdowns show their full value at ${width.toInt()}',
+    testWidgets(
+        'Upload context chips render without overflow at ${width.toInt()}',
         (tester) async {
       await pumpUpload(tester, width: width);
-      expect(find.textContaining('تلقائي من الشيت'), findsWidgets);
-      expect(clippedDropdowns(tester), isEmpty);
+      expect(find.textContaining('تلقائي من الملف'), findsWidgets);
+      expect(find.byType(DropdownMenu<String>), findsNothing);
+      expect(find.byType(TashilFilterChipGroup<String>), findsWidgets);
+      expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('Upload archive is a full-width TableScrollContainer',
-      (tester) async {
+  testWidgets('Upload archive is a full-width TashilDataTable', (tester) async {
     await pumpUpload(tester);
     expect(find.byKey(const ValueKey('upload_archive_files_table')),
         findsOneWidget);
-    expect(find.byType(TableScrollContainer), findsWidgets);
+    expect(find.byType(TashilDataTable), findsOneWidget);
     final table = tester
         .getRect(find.byKey(const ValueKey('upload_archive_files_table')));
     final section = tester
@@ -317,32 +288,38 @@ void main() {
     expect(table.width, greaterThan(section.width * 0.6));
   });
 
-  testWidgets('Upload file name wraps to 3 lines; other cells are centred',
+  testWidgets('Upload file name is one ellipsised line with a tooltip',
       (tester) async {
     await pumpUpload(tester);
-    final name = find.descendant(
-      of: find.byKey(const ValueKey('archive_file_card_u1')),
-      matching: find.byType(Text),
-    );
+    final card = find.byKey(const ValueKey('archive_file_card_u1'));
+    final name = find.descendant(of: card, matching: find.byType(Text));
     expect(name, findsWidgets);
     final nameText = tester.widget<Text>(name.first);
-    expect(nameText.maxLines, 3);
+    expect(nameText.maxLines, 1);
+    expect(nameText.overflow, TextOverflow.ellipsis);
     expect(nameText.textAlign, TextAlign.start);
+    expect(
+      find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate((w) =>
+              w is Tooltip && (w.message ?? '').contains('نسخة مراجعة'))),
+      findsOneWidget,
+    );
 
     final period = find.text('10 / 2026');
     expect(period, findsOneWidget);
-    expect(tester.widget<Text>(period).maxLines, 3);
     expect(tester.widget<Text>(period).textAlign, TextAlign.center);
   });
 
-  testWidgets('Upload search hint is fully visible', (tester) async {
+  testWidgets('Upload search hint is shown in the shared search field',
+      (tester) async {
     await pumpUpload(tester);
-    expect(find.byType(M3SearchFieldWidth), findsOneWidget);
-    const hint = 'ابحث باسم ملف الإكسيل أو السلسلة (مثال: 40-Adco أو Book1)...';
-    final wrap = find.byType(M3SearchFieldWidth);
-    final box = tester.getSize(wrap);
-    final min = M3SearchFieldWidth.minWidthFor(tester.element(wrap), hint);
-    expect(box.width + 0.5, greaterThanOrEqualTo(min));
+    expect(find.byKey(const ValueKey('archive_search_field')), findsOneWidget);
+    expect(find.byType(TashilSearchField), findsOneWidget);
+    expect(
+      find.text('ابحث باسم الملف أو السلسلة (مثال: 40-Adco أو Book1)'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Upload uses arabic plural counts and shared KPI cards',
@@ -350,7 +327,7 @@ void main() {
     await pumpUpload(tester);
     expect(find.text(countFiles(2)), findsWidgets);
     expect(find.text(countSheets(2)), findsWidgets);
-    expect(find.byType(M3SummaryKpiCard), findsNWidgets(4));
+    expect(find.byType(TashilKpiCard), findsNWidgets(4));
     expect(find.byKey(const ValueKey('kpi_card_Files')), findsOneWidget);
     expect(find.byKey(const ValueKey('kpi_card_Chains')), findsOneWidget);
     expect(find.byKey(const ValueKey('kpi_card_Records')), findsOneWidget);
@@ -359,7 +336,7 @@ void main() {
 
   for (final width in [1280.0, 1024.0]) {
     testWidgets(
-        'Upload archive table does not scroll horizontally at ${width.toInt()} with long filenames',
+        'Upload archive table fits at 1280 and scrolls inside its card at ${width.toInt()} with long filenames',
         (tester) async {
       await pumpUpload(tester, width: width);
       expect(tester.takeException(), isNull);
@@ -374,28 +351,33 @@ void main() {
             matching: find.byType(Text),
           )
           .first);
-      expect(name.maxLines, 3);
-      expect(
-        horizontalScrollExtent(tester, table),
-        lessThanOrEqualTo(2.0),
-        reason:
-            'archive table must fill the page with no leftover scroll at $width',
-      );
-      expectInViewport(tester, find.text('الملف'), width, 'header الملف');
-      expectInViewport(
-          tester, find.text('تاريخ الرفع'), width, 'header تاريخ الرفع');
-      expectInViewport(
-        tester,
-        find.byKey(const ValueKey('upload_archive_actions_column')),
-        width,
-        'pinned actions',
-      );
-      expectInViewport(
-        tester,
-        find.byKey(const ValueKey('archive_action_group_u1')),
-        width,
-        'row actions',
-      );
+      expect(name.maxLines, 1);
+      if (width >= 1280) {
+        expect(
+          horizontalScrollExtent(tester, table),
+          lessThanOrEqualTo(2.0),
+          reason:
+              'archive table must fill the page with no leftover scroll at $width',
+        );
+        expectInViewport(
+            tester,
+            find.descendant(of: table, matching: find.text('الملف')),
+            width,
+            'header الملف');
+        expectInViewport(
+            tester,
+            find.descendant(of: table, matching: find.text('تاريخ الرفع')),
+            width,
+            'header تاريخ الرفع');
+        expectInViewport(
+          tester,
+          find.descendant(of: table, matching: find.text('الإجراءات')),
+          width,
+          'actions header',
+        );
+      }
+      expect(find.byKey(const ValueKey('archive_action_group_u1')),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -423,7 +405,7 @@ void main() {
   });
 
   testWidgets(
-      'Upload ingestion dropdown labels are short and uncut at 1280 with sidebar',
+      'Upload ingestion chip-row labels are short and uncut at 1280 with sidebar',
       (tester) async {
     await pumpUpload(tester,
         width: 1280, sidebar: true, api: UploadLiveFixtureApi());
@@ -437,8 +419,7 @@ void main() {
     expectTextFullyVisible(tester, find.text('السلسلة *'), 'سلسلة label');
     expectTextFullyVisible(tester, find.text('السنة').first, 'سنة label');
     expectTextFullyVisible(tester, find.text('الشهر').first, 'شهر label');
-    expect(find.textContaining('تلقائي من الشيت'), findsWidgets);
-    expect(clippedDropdowns(tester), isEmpty);
+    expect(find.textContaining('تلقائي من الملف'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -448,8 +429,8 @@ void main() {
     await pumpUpload(tester,
         width: 1280, sidebar: true, api: UploadLiveFixtureApi());
     const width = 1280.0;
-    expect(find.byKey(const ValueKey('archive_chain_tab_chain-1080314')),
-        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('tashil_chip_chain-1080314')), findsWidgets);
     expect(find.text('الوكالة (3)'), findsWidgets);
     expectInViewport(tester, find.text('الوكالة (3)'), width, 'الوكالة tab');
     expectInViewport(tester, find.text('الكل (5)'), width, 'الكل tab');
