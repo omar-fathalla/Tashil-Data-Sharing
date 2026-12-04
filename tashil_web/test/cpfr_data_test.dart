@@ -250,4 +250,41 @@ void main() {
       );
     });
   });
+
+  group('return rate display', () {
+    test('normal, capped, tiny supply and no supply', () {
+      expect(cpfrReturnRate(9.09, grossEgp: 100000, returnsEgp: 9090).text, '9.1%');
+      expect(cpfrReturnRate(9.09, grossEgp: 100000, returnsEgp: 9090).tooltip, isNull);
+      final capped = cpfrReturnRate(633, grossEgp: 5000, returnsEgp: 31650);
+      expect(capped.text, 'أكتر من 100%');
+      expect(capped.value, 633, reason: 'sorts by the true rate');
+      expect(capped.tooltip, contains('31,650'));
+      expect(cpfrReturnRate(100, grossEgp: 5000, returnsEgp: 5000).text, '100.0%', reason: 'exactly 100% is not capped');
+      expect(cpfrReturnRate(50, grossEgp: 999, returnsEgp: 500).text, '—', reason: 'under 1,000 EGP of supply');
+      expect(cpfrReturnRate(50, grossEgp: 1000, returnsEgp: 500).text, '50.0%');
+      expect(cpfrReturnRate(null, grossEgp: 0, returnsEgp: 10).withheld, isTrue);
+      expect(cpfrReturnRate(12, grossEgp: 0, returnsEgp: 10).withheld, isTrue, reason: 'zero supply never has a rate');
+    });
+  });
+
+  group('rep data', () {
+    test('the chain-files team label and «غير محدد» are not reps', () {
+      for (final n in ['', '  ', 'فريق مبيعات السلاسل', ' فريق مبيعات السلاسل ', 'غير محدد']) {
+        expect(cpfrIsRealRep(n), isFalse, reason: n);
+      }
+      expect(cpfrIsRealRep('أحمد سمير'), isTrue);
+    });
+
+    test('an old payload without the flag derives it from the real reps', () {
+      final json = cpfrPayloadJson();
+      json.remove('rep_data_available');
+      expect(CPFRDashboardModel.fromJson(json).repDataAvailable, isTrue);
+      json['sales_rep_scorecards'] = [
+        {'sales_rep': 'فريق مبيعات السلاسل', 'region_code': 'ALX'},
+      ];
+      final m = CPFRDashboardModel.fromJson(json);
+      expect(m.salesRepScorecards, isEmpty);
+      expect(m.repDataAvailable, isFalse);
+    });
+  });
 }

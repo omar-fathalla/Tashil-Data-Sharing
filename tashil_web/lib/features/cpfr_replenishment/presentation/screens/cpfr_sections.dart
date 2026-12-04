@@ -36,6 +36,12 @@ extension _CpfrSections on _CPFRDashboardScreenState {
   Widget _textValue(ThemeData theme, String v, String key) =>
       Text(_data == null ? cpfrNoValue : v, key: ValueKey(key), style: TashilType.tabular(_big(theme)));
 
+  Widget _rateValue(ThemeData theme, CpfrReturnRate r, String key) {
+    final text = _textValue(theme, r.text, key);
+    final tip = r.tooltip;
+    return tip == null || _data == null ? text : Tooltip(message: tip, child: text);
+  }
+
   Widget _note(ThemeData theme, String text, [String? key]) =>
       Text(text, key: key == null ? null : ValueKey(key), style: _muted(theme));
 
@@ -56,6 +62,26 @@ extension _CpfrSections on _CPFRDashboardScreenState {
       return TashilTableCells.status(cpfrPctText(pct), tone: TashilStatusTone.warning);
     }
     return TashilTableCells.number(cpfrPctText(pct));
+  }
+
+  CpfrReturnRate _repRate(SalesRepScorecardModel r) =>
+      cpfrReturnRate(r.returnRatePct, grossEgp: r.grossValueEgp, returnsEgp: r.returnValueEgp);
+
+  CpfrReturnRate _itemRate(ReturnItemSummaryModel r) =>
+      cpfrReturnRate(r.returnRatePct, grossEgp: r.grossValueEgp, returnsEgp: r.returnValueEgp);
+
+  /// A return rate in a table cell: capped or withheld values carry a tooltip saying why.
+  DataCell _rateCell(CpfrReturnRate r) {
+    final cell = TashilTableCells.number(r.text);
+    final tip = r.tooltip;
+    if (tip == null) return cell;
+    return DataCell(Tooltip(message: tip, child: cell.child));
+  }
+
+  Widget _rateText(CpfrReturnRate r, ThemeData theme) {
+    final text = Text(r.text, style: _sheetValue(theme));
+    final tip = r.tooltip;
+    return tip == null ? text : Tooltip(message: tip, child: text);
   }
 
   String _sectorLabel(String code) {
@@ -765,7 +791,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         (r) => r.expectedValueEgp,
         (r) => r.achievementPct,
         (r) => r.returnValueEgp,
-        (r) => r.returnRatePct,
+        (r) => _repRate(r).value,
       ];
 
   List<SalesRepScorecardModel> get _repRows => _sorted('reps', _d.salesRepScorecards, _repKeys);
@@ -777,12 +803,13 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         (r) => r.returnValueEgp,
         (r) => r.returnCases,
         (r) => r.grossValueEgp,
-        (r) => r.returnRatePct,
+        (r) => _itemRate(r).value,
       ];
 
   Widget _breakdownSection(ThemeData theme) {
     final p = _d.promoAndReturns;
     const money = TashilMoneyText.format;
+    final overall = cpfrReturnRate(p.overallReturnPct, grossEgp: p.grossSalesValueEgp, returnsEgp: p.totalReturnValueEgp);
     final cards = <Widget>[
       CpfrKpiCard(
         key: const ValueKey('cpfr_kpi_promo'),
@@ -802,7 +829,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
         key: const ValueKey('cpfr_kpi_overall_return'),
         label: 'نسبة المرتجع',
         isLoading: _showSkeleton,
-        value: _textValue(theme, cpfrPctText(p.overallReturnPct), 'cpfr_kpi_overall_return_value'),
+        value: _rateValue(theme, overall, 'cpfr_kpi_overall_return_value'),
         note: _note(theme, 'من إجمالي توريد ${money(p.grossSalesValueEgp)}'),
       ),
     ];
@@ -916,7 +943,32 @@ extension _CpfrSections on _CPFRDashboardScreenState {
     });
   }
 
-  Widget _repsTable() => _table<SalesRepScorecardModel>(
+  Widget _repsTable() => !_d.repDataAvailable && _data != null && !_isLoading
+      ? TashilCard(
+          key: const ValueKey('cpfr_reps_no_data'),
+          child: TashilEmptyState(
+            icon: Icons.groups_rounded,
+            title: 'مفيش بيانات مندوبين',
+            message: 'ملفات التوريد المرفوعة مفيهاش اسم مندوب لكل صف، فمفيش مندوبين نعرضهم. '
+                'ارفع شيت توريد فيه عمود المندوب عشان الجدول ده يظهر.',
+            action: widget.onOpenUpload == null
+                ? null
+                : TashilButtonGroup(
+                    items: [
+                      TashilButtonItem(
+                        key: const ValueKey('cpfr_reps_no_data_upload'),
+                        label: 'رفع البيانات',
+                        icon: Icons.upload_rounded,
+                        kind: TashilButtonKind.tonal,
+                        onPressed: widget.onOpenUpload,
+                      ),
+                    ],
+                  ),
+          ),
+        )
+      : _repsTableData();
+
+  Widget _repsTableData() => _table<SalesRepScorecardModel>(
         id: 'reps',
         title: 'المندوبين',
         semantics: 'جدول أداء المندوبين',
@@ -944,7 +996,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
             r.expectedValueEgp > 0 ? TashilTableCells.money(r.expectedValueEgp) : _dash(),
             _pctCell(r.achievementPct),
             TashilTableCells.money(r.returnValueEgp),
-            _pctCell(r.returnRatePct),
+            _rateCell(_repRate(r)),
           ],
         ),
       );
@@ -968,7 +1020,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           ('توريد العروض', money(r.promoValueEgp)),
           ('إجمالي التوريد', money(r.grossValueEgp)),
           ('قيمة المرتجعات', money(r.returnValueEgp)),
-          ('نسبة المرتجع', t(cpfrPctText(r.returnRatePct))),
+          ('نسبة المرتجع', _rateText(_repRate(r), theme)),
         ],
       );
     });
@@ -1000,7 +1052,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
             TashilTableCells.money(r.returnValueEgp),
             TashilTableCells.number(cpfrQtyText(r.returnCases)),
             TashilTableCells.money(r.grossValueEgp),
-            _pctCell(r.returnRatePct),
+            _rateCell(_itemRate(r)),
           ],
         ),
       );
@@ -1018,7 +1070,7 @@ extension _CpfrSections on _CPFRDashboardScreenState {
           ('قيمة المرتجعات', TashilMoneyText(r.returnValueEgp, style: value)),
           ('المرتجعات (كرتونة)', t(cpfrQtyText(r.returnCases))),
           ('إجمالي التوريد', TashilMoneyText(r.grossValueEgp, style: value)),
-          ('نسبة المرتجع', t(cpfrPctText(r.returnRatePct))),
+          ('نسبة المرتجع', _rateText(_itemRate(r), theme)),
         ],
       );
     });

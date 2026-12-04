@@ -507,7 +507,7 @@ func parseGPSOPExport(tenantID, filename string, rows [][]string, hdr int, chain
 			ItemGroup:            strings.TrimSpace(getCol(r, cols["item_code"])),
 			ItemName:             strings.TrimSpace(getCol(r, cols["item_name"])),
 			PromotionType:        "عادي",
-			SalesRep:             "فريق مبيعات السلاسل",
+			SalesRep:             domain.ChainSalesTeamPlaceholder,
 			UnitsPerCarton:       upcFromFile,
 			NetQtyCases:          qty,
 			NetValueEGP:          val,

@@ -18,6 +18,47 @@ String cpfrIntText(int v) => _intDisplay.format(v);
 /// «12.5%», or «—» when undefined.
 String cpfrPctText(double? pct) => pct == null ? cpfrNoValue : '${pct.toStringAsFixed(1)}%';
 
+/// A return rate above this is shown as «أكتر من 100%»: returns booked in the period exceed its supply
+/// (they belong to earlier supply), so the exact figure (e.g. 633%) says nothing about the item.
+const cpfrReturnRateCapPct = 100.0;
+
+/// Supply below this (EGP, in the period) makes a return rate meaningless, so it shows «—».
+const cpfrMinSupplyForReturnRateEgp = 1000.0;
+
+/// How a return rate is shown: [text], an explanation [tooltip] when it is capped or withheld, and
+/// the [value] to sort by (null when withheld).
+class CpfrReturnRate {
+  const CpfrReturnRate(this.text, {this.tooltip, this.value});
+
+  final String text;
+  final String? tooltip;
+  final double? value;
+
+  bool get withheld => value == null;
+}
+
+CpfrReturnRate cpfrReturnRate(double? pct, {required double grossEgp, required double returnsEgp}) {
+  String egp(double v) => '${_intDisplay.format(v.round())} ج.م';
+  if (pct == null || grossEgp <= 0) {
+    return const CpfrReturnRate(cpfrNoValue, tooltip: 'مفيش توريد في الفترة دي، فنسبة المرتجع مش معرّفة');
+  }
+  if (grossEgp < cpfrMinSupplyForReturnRateEgp) {
+    return CpfrReturnRate(
+      cpfrNoValue,
+      tooltip: 'التوريد في الفترة (${egp(grossEgp)}) أقل من ${egp(cpfrMinSupplyForReturnRateEgp)}، فنسبة المرتجع مش معبّرة',
+    );
+  }
+  if (pct > cpfrReturnRateCapPct) {
+    return CpfrReturnRate(
+      'أكتر من ${cpfrReturnRateCapPct.toStringAsFixed(0)}%',
+      tooltip: 'المرتجعات (${egp(returnsEgp)}) أكبر من التوريد (${egp(grossEgp)}) في الفترة دي، '
+          'غالبًا مرتجعات من توريد فترة سابقة',
+      value: pct,
+    );
+  }
+  return CpfrReturnRate(cpfrPctText(pct), value: pct);
+}
+
 /// Folds Arabic spelling variants (hamza forms, taa marbuta, alef maqsura, tatweel, harakat),
 /// Arabic-Indic digits and case.
 String cpfrFold(String q) => q
@@ -54,6 +95,13 @@ Object cpfrCsvCell(Object? v) {
 num _money(double v) => double.parse(v.toStringAsFixed(2));
 num _qty(double v) => double.parse(v.toStringAsFixed(2));
 Object _pct(double? v) => v == null ? '' : double.parse(v.toStringAsFixed(2));
+/// A return rate as on screen: empty when withheld, text when capped, a number otherwise.
+Object _rate(double? pct, double gross, double returns) {
+  final r = cpfrReturnRate(pct, grossEgp: gross, returnsEgp: returns);
+  if (r.withheld) return '';
+  return r.value! > cpfrReturnRateCapPct ? r.text : _pct(pct);
+}
+
 List<Object> _guard(List<Object?> row) => row.map(cpfrCsvCell).toList();
 
 /// «cpfr_المخزون_2026_05_2026-12-03.csv»: section, period and export date.
@@ -148,7 +196,7 @@ List<List<Object>> cpfrRepCsvRows(List<SalesRepScorecardModel> reps) => [
           _money(r.expectedValueEgp),
           _pct(r.achievementPct),
           _money(r.returnValueEgp),
-          _pct(r.returnRatePct),
+          _rate(r.returnRatePct, r.grossValueEgp, r.returnValueEgp),
         ]),
     ];
 
@@ -162,6 +210,6 @@ List<List<Object>> cpfrReturnCsvRows(List<ReturnItemSummaryModel> items) => [
           _money(r.returnValueEgp),
           _qty(r.returnCases),
           _money(r.grossValueEgp),
-          _pct(r.returnRatePct),
+          _rate(r.returnRatePct, r.grossValueEgp, r.returnValueEgp),
         ]),
     ];

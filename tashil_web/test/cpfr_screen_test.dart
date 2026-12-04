@@ -451,12 +451,14 @@ void main() {
     final q = repo.queries.last;
     expect([q.year, q.month, q.chain, q.sector, q.region, q.stockStatus, q.leadTimeDays, q.safetyStockDays],
         [null, null, null, null, null, null, 4, 7]);
+    expect(find.byKey(const ValueKey('cpfr_section_reconciliation')), findsOneWidget, reason: 'section is reset too');
+    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNull);
+    await _section(tester, CpfrSection.stock);
     expect(tester.widget<TextField>(_searchBox()).controller!.text, isEmpty);
     expect(_table(tester, 'cpfr_po_table').sortColumnIndex, isNull);
     expect(_rowKeys(tester, 'cpfr_po_table'), hasLength(3));
     expect(tester.widget<FilterChip>(_chip('cpfr_filter_chain', '')).selected, isTrue);
     expect(tester.widget<FilterChip>(_chip('cpfr_filter_status', '')).selected, isTrue);
-    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNull);
   });
 
   testWidgets('search: Latin and Arabic-Indic input, the clear button, and export follows the visible rows',
@@ -591,5 +593,182 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$s at ${size.width}');
       }
     }
+  });
+
+  Map<String, dynamic> repJson(String name, {required double gross, required double returns, required double? rate}) => {
+        'sales_rep': name,
+        'region_code': 'ALX',
+        'region_label': 'الإسكندرية',
+        'served_branches_count': 2,
+        'actual_value_egp': gross - returns,
+        'gross_value_egp': gross,
+        'return_value_egp': returns,
+        'return_rate_pct': rate,
+      };
+
+  Map<String, dynamic> returnItemJson(String name, String key, {required double gross, required double returns, required double? rate}) => {
+        'item_name': name,
+        'brand': 'فيبا (Feba)',
+        'region_code': 'ALX',
+        'region_label': 'الإسكندرية',
+        'product_key': key,
+        'return_value_egp': returns,
+        'return_cases': 10.0,
+        'gross_value_egp': gross,
+        'return_rate_pct': rate,
+      };
+
+  testWidgets('a return rate above 100% is capped and one on tiny supply is «—», both with a tooltip', (tester) async {
+    Map<String, dynamic> respond(CpfrQuery q) => cpfrPayloadJson(
+          section: q.section,
+          overallReturnPct: 633.0,
+          grossSales: 5000,
+          reps: [
+            repJson('أحمد سمير', gross: 5000, returns: 31650, rate: 633.0),
+            repJson('منى علي', gross: 400, returns: 200, rate: 50.0),
+            repJson('كريم حسن', gross: 100000, returns: 9000, rate: 9.0),
+            repJson('سلمى أيمن', gross: 0, returns: 500, rate: null),
+          ],
+          returnItems: [
+            returnItemJson('صنف مرتجعه كبير', 'R1', gross: 5000, returns: 31650, rate: 633.0),
+            returnItemJson('صنف توريده بسيط', 'R2', gross: 400, returns: 200, rate: 50.0),
+            returnItemJson('صنف عادي', 'R3', gross: 100000, returns: 9000, rate: 9.0),
+          ],
+        );
+    await _pump(tester, repo: FakeCpfrRepository(respond: respond), api: _as('admin'));
+    await _section(tester, CpfrSection.breakdown);
+
+    expect(_kpiText(tester, 'cpfr_kpi_overall_return_value'), 'أكتر من 100%');
+    expect(find.byTooltip(RegExp('المرتجعات \\(31,650 ج.م\\) أكبر من التوريد')), findsNothing,
+        reason: 'the KPI tooltip uses the period totals (returns 50,000 / supply 5,000)');
+    expect(find.byTooltip(RegExp('أكبر من التوريد \\(5,000 ج.م\\)')), findsOneWidget);
+    expect(find.text('633.0%'), findsNothing, reason: 'the raw figure must not be shown');
+
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.reps));
+    List<String> texts(String row) {
+      final table = row.startsWith('cpfr_rep_') ? 'cpfr_reps_table' : 'cpfr_returns_table';
+      final r = _table(tester, table).rows.firstWhere((r) => (r.key! as ValueKey<String>).value == row);
+      return [
+        for (final c in r.cells)
+          tester
+              .widgetList<Text>(find.descendant(of: find.byWidget(c.child), matching: find.byType(Text)))
+              .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+              .join(),
+      ];
+    }
+    expect(texts('cpfr_rep_أحمد سمير').last, 'أكتر من 100%');
+    expect(texts('cpfr_rep_منى علي').last, '—', reason: 'supply of 400 EGP is too small for a rate');
+    expect(texts('cpfr_rep_كريم حسن').last, '9.0%');
+    expect(texts('cpfr_rep_سلمى أيمن').last, '—', reason: 'no supply at all');
+    expect(find.byTooltip(RegExp('أقل من 1,000 ج.م')), findsOneWidget);
+    expect(find.byTooltip('مفيش توريد في الفترة دي، فنسبة المرتجع مش معرّفة'), findsOneWidget);
+
+    await _tap(tester, find.byKey(const ValueKey('cpfr_export')));
+    final repsCsv = _csv();
+    expect(repsCsv.first, ExportColumns.cpfrReps);
+    final rate = {for (final r in repsCsv.skip(1)) r.first: r.last};
+    expect(rate['أحمد سمير'], 'أكتر من 100%');
+    expect(rate['منى علي'], isEmpty);
+    expect(rate['كريم حسن'], '9.0');
+    expect(rate['سلمى أيمن'], isEmpty);
+
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.returns));
+    expect(texts('cpfr_return_R1_ALX').last, 'أكتر من 100%');
+    expect(texts('cpfr_return_R2_ALX').last, '—');
+    expect(texts('cpfr_return_R3_ALX').last, '9.0%');
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_returns_table')), matching: find.text('صنف مرتجعه كبير')));
+    expect(find.byKey(const ValueKey('cpfr_return_details_R1_ALX')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('cpfr_return_details_R1_ALX')), matching: find.text('أكتر من 100%')),
+        findsOneWidget);
+  });
+
+  testWidgets('picking a chain with data in another year only explains the jump with a banner', (tester) async {
+    Map<String, dynamic> respond(CpfrQuery q) {
+      if (q.chain == 'beet-elgomla') {
+        final requested = q.year;
+        return cpfrPayloadJson(
+          chain: 'beet-elgomla',
+          year: requested == 2026 ? 2026 : 2025,
+          month: requested == 2026 ? 0 : 12,
+          availableYears: const [2025],
+          section: q.section,
+        );
+      }
+      return cpfrPayloadJson(year: q.year ?? 2026, month: q.month ?? 5, section: q.section);
+    }
+
+    final repo = await _pump(tester, repo: FakeCpfrRepository(respond: respond));
+    expect(find.byKey(const ValueKey('cpfr_chain_year_banner')), findsNothing);
+    await _tap(tester, _chip('cpfr_filter_chain', 'beet-elgomla'));
+    expect(repo.queries.last.year, isNull, reason: 'fell back to the latest year that has data');
+    final banner = find.byKey(const ValueKey('cpfr_chain_year_banner'));
+    expect(banner, findsOneWidget);
+    expect(find.descendant(of: banner, matching: find.textContaining('بيت الجملة ليها بيانات 2025 بس')), findsOneWidget);
+    expect(find.descendant(of: banner, matching: find.textContaining('في 2026')), findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('cpfr_clear_filters'))).onPressed, isNotNull);
+
+    await _tap(tester, _chip('cpfr_filter_chain', ''));
+    expect(find.byKey(const ValueKey('cpfr_chain_year_banner')), findsNothing, reason: 'back on all chains');
+    await _tap(tester, _segment('cpfr_filter_year', 2026));
+    await _tap(tester, _chip('cpfr_filter_chain', 'beet-elgomla'));
+    expect(find.byKey(const ValueKey('cpfr_chain_year_banner')), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('cpfr_clear_filters')));
+    expect(find.byKey(const ValueKey('cpfr_chain_year_banner')), findsNothing);
+  });
+
+  testWidgets('«مسح الفلاتر» also resets the section, the breakdown view and the sort', (tester) async {
+    await _pump(tester, api: _as('admin'));
+    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNull);
+    await _section(tester, CpfrSection.breakdown);
+    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNotNull, reason: 'a changed section is a changed view');
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.returns));
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_returns_table')), matching: find.text('نسبة المرتجع')));
+    expect(_table(tester, 'cpfr_returns_table').sortColumnIndex, isNotNull);
+
+    await _tap(tester, find.byKey(const ValueKey('cpfr_clear_filters')));
+    expect(find.byKey(const ValueKey('cpfr_section_reconciliation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cpfr_section_breakdown')), findsNothing);
+    expect(_button(tester, 'cpfr_clear_filters').onPressed, isNull);
+    await _section(tester, CpfrSection.breakdown);
+    expect(find.byKey(const ValueKey('cpfr_regions_table')), findsOneWidget, reason: 'breakdown is back on regions');
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.returns));
+    expect(_table(tester, 'cpfr_returns_table').sortColumnIndex, isNull);
+  });
+
+  testWidgets('without rep data the reps view explains it instead of listing a fake rep', (tester) async {
+    int uploads = 0;
+    await _pump(
+      tester,
+      repo: FakeCpfrRepository(respond: (q) => cpfrPayloadJson(section: q.section, repDataAvailable: false)),
+      api: _as('admin'),
+      onOpenUpload: () => uploads++,
+    );
+    await _section(tester, CpfrSection.breakdown);
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.reps));
+    expect(find.byKey(const ValueKey('cpfr_reps_table')), findsNothing);
+    final empty = find.byKey(const ValueKey('cpfr_reps_no_data'));
+    expect(empty, findsOneWidget);
+    expect(find.descendant(of: empty, matching: find.text('مفيش بيانات مندوبين')), findsOneWidget);
+    expect(find.textContaining('مفيهاش اسم مندوب'), findsOneWidget);
+    expect(_button(tester, 'cpfr_export').onPressed, isNull, reason: 'nothing to export');
+    await _tap(tester, find.byKey(const ValueKey('cpfr_reps_no_data_upload')));
+    expect(uploads, 1);
+  });
+
+  testWidgets('the chain-files team label is never shown as a rep', (tester) async {
+    Map<String, dynamic> respond(CpfrQuery q) => cpfrPayloadJson(
+          section: q.section,
+          items: [cpfrItemJson(code: 'FG001', name: 'صنف', rep: 'فريق مبيعات السلاسل')],
+          reps: [repJson('فريق مبيعات السلاسل', gross: 1000000, returns: 0, rate: 0)],
+        )..remove('rep_data_available');
+    await _pump(tester, repo: FakeCpfrRepository(respond: respond), api: _as('admin'));
+    await _section(tester, CpfrSection.breakdown);
+    await _tap(tester, _segment('cpfr_breakdown_switch', CpfrBreakdown.reps));
+    expect(find.byKey(const ValueKey('cpfr_reps_table')), findsNothing, reason: 'an old payload still lists the team label');
+    expect(find.byKey(const ValueKey('cpfr_reps_no_data')), findsOneWidget);
+    expect(find.text('فريق مبيعات السلاسل'), findsNothing);
+    await _section(tester, CpfrSection.stock);
+    await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_po_table')), matching: find.text('صنف')));
+    expect(find.text('المندوب'), findsNothing);
   });
 }
