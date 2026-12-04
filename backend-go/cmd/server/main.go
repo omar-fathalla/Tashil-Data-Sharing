@@ -27,6 +27,7 @@ import (
 	"github.com/tashil/data-sharing/backend/internal/service/firestore"
 	"github.com/tashil/data-sharing/backend/internal/service/gemini"
 	"github.com/tashil/data-sharing/backend/internal/service/ingestion"
+	"github.com/tashil/data-sharing/backend/internal/service/mailer"
 	"github.com/tashil/data-sharing/backend/internal/service/matcher"
 	"github.com/tashil/data-sharing/backend/internal/service/monthlysummary"
 	"github.com/tashil/data-sharing/backend/internal/service/sellinassist"
@@ -270,7 +271,13 @@ func main() {
 	}
 	oosHandler := handlers.NewOOSHandler(fsRepo).WithBigQueryRepo(bqRepo)
 	storeHandler := handlers.NewStoreHandler(fsRepo)
-	authHandler := handlers.NewAuthHandler(fsRepo, authMiddleware).WithPublicBaseURL(cfg.PublicBaseURL)
+	passwordResetMailer := mailer.New(mailer.Config{
+		Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Pass: cfg.SMTPPass, From: cfg.MailFrom,
+	})
+	log.Printf("[Tashil Cloud Run] Password-reset email delivery configured: %v", passwordResetMailer.Configured())
+	authHandler := handlers.NewAuthHandler(fsRepo, authMiddleware).
+		WithPublicBaseURL(cfg.PublicBaseURL).
+		WithMailer(passwordResetMailer)
 	portalHandler := handlers.NewPortalHandler(fsRepo)
 	adminHandler := handlers.NewAdminHandler(fsRepo).WithPublicBaseURL(cfg.PublicBaseURL).WithReferencedChains(func(tenantID string) []string {
 		// Read-only: chains named by SELLIN_CUSTOMER_CHAIN_MAP rules and chains present in Sell-In memory.

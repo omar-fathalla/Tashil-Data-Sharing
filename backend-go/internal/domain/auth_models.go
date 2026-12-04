@@ -14,13 +14,24 @@ type TenantUser struct {
 	AssignedChain  string    `json:"assigned_chain,omitempty"`
 	AssignedRegion string    `json:"assigned_region,omitempty"`
 	Active         bool      `json:"active"`
-	ResetToken     string    `json:"-"`
-	TokenExpiry    time.Time `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
 	LastLogin      time.Time `json:"last_login"`
 	// PasswordChangedAt is set on every password change / reset (millisecond precision); JWTs
 	// issued before it are rejected.
 	PasswordChangedAt time.Time `json:"-"`
+}
+
+// PasswordResetToken is the server-side record of an emailed reset link. Only the SHA-256 hash of
+// the token is stored (it is also the record id); the raw token exists only in the email.
+type PasswordResetToken struct {
+	TokenHash string `json:"-"`
+	UserID    string `json:"-"`
+	// PortalSlug is the company slug (or "admin") the user returns to after the reset.
+	PortalSlug string    `json:"-"`
+	CreatedAt  time.Time `json:"-"`
+	ExpiresAt  time.Time `json:"-"`
+	// UsedAt is zero until the token is redeemed (single use).
+	UsedAt time.Time `json:"-"`
 }
 
 // TenantProfile represents an enterprise tenant's branding and access configuration.
@@ -81,9 +92,10 @@ type LoginResponse struct {
 	Tenant TenantProfile `json:"tenant"`
 }
 
-// ForgotPasswordRequest initiates password recovery.
+// ForgotPasswordRequest initiates password recovery. TenantID is an optional hint (the portal the
+// request came from); the email alone identifies the account(s).
 type ForgotPasswordRequest struct {
-	TenantID string `json:"tenant_id"`
+	TenantID string `json:"tenant_id,omitempty"`
 	Email    string `json:"email"`
 }
 
@@ -102,6 +114,8 @@ type ResetPasswordRequest struct {
 // ResetPasswordResponse acknowledges password reset completion.
 type ResetPasswordResponse struct {
 	Message string `json:"message"`
+	// Portal is the company slug (or "admin") whose login the user should return to.
+	Portal string `json:"portal,omitempty"`
 }
 
 // ChangePasswordRequest allows authenticated users to update their password.

@@ -1,0 +1,29 @@
+/// Result of a successful reset: [portal] is the company slug (or `admin`) whose login the user
+/// should return to; empty when the server did not say.
+class PasswordResetResult {
+  const PasswordResetResult({required this.message, this.portal = ''});
+  final String message;
+  final String portal;
+}
+
+/// A rejected reset. [code] is stable: `token_invalid`, `token_expired`, `weak_password`,
+/// `missing_fields`, `rate_limited`, `network`, `error`.
+class PasswordResetException implements Exception {
+  const PasswordResetException(this.code, this.message);
+  final String code;
+  final String message;
+
+  bool get isLinkProblem => code == 'token_invalid' || code == 'token_expired';
+
+  @override
+  String toString() => message;
+}
+
+/// Password rules shown on the reset form (mirror of the backend policy).
+abstract final class PasswordPolicy {
+  static const minLength = 8;
+  static bool hasMinLength(String p) => p.runes.length >= minLength;
+  static bool hasLetter(String p) => RegExp(r'\p{L}', unicode: true).hasMatch(p);
+  static bool hasNumber(String p) => RegExp(r'\p{Nd}', unicode: true).hasMatch(p);
+  static bool isValid(String p) => hasMinLength(p) && hasLetter(p) && hasNumber(p);
+}

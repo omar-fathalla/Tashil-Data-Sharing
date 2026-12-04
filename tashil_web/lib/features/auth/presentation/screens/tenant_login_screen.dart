@@ -7,7 +7,7 @@ import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../main.dart';
 import '../widgets/auth_form_parts.dart';
 import '../widgets/auth_split_layout.dart';
-import '../widgets/forgot_password_dialog.dart';
+import 'forgot_password_screen.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// TenantLoginScreen provides unified Material Design 3 login experience
@@ -181,9 +181,9 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
   }
 
   void _openForgotPassword() {
-    showDialog(
-      context: context,
-      builder: (ctx) => ForgotPasswordDialog(
+    Navigator.of(context).push(
+      ForgotPasswordScreen.route(
+        context,
         apiClient: widget.apiClient,
         tenantSlug: widget.tenantSlug,
         initialEmail: _emailController.text.trim(),

@@ -15,20 +15,29 @@ import (
 	"github.com/tashil/data-sharing/backend/internal/middleware"
 	"github.com/tashil/data-sharing/backend/internal/security"
 	"github.com/tashil/data-sharing/backend/internal/service/firestore"
+	"github.com/tashil/data-sharing/backend/internal/service/mailer"
 )
 
 // Generic forgot-password acknowledgement — identical for known and unknown emails
 // so responses never enumerate accounts or leak reset tokens.
-const forgotPasswordAckMessage = "إذا كان البريد مسجلاً، فسيتم إرسال رابط استعادة كلمة المرور"
+const forgotPasswordAckMessage = "إذا كان البريد مسجلاً لدينا، سيصلك رابط لتغيير كلمة المرور خلال دقائق"
 
 const (
 	authLoginRateLimitMsg  = "تم تجاوز عدد محاولات تسجيل الدخول. حاول مرة أخرى لاحقاً"
 	authForgotRateLimitMsg = "تم تجاوز عدد طلبات استعادة كلمة المرور. حاول مرة أخرى لاحقاً"
 
-	authLoginMaxAttempts  = 10
-	authLoginWindow       = time.Minute
-	authForgotMaxAttempts = 5
-	authForgotWindow      = 15 * time.Minute
+	authLoginMaxAttempts = 10
+	authLoginWindow      = time.Minute
+	// Forgot-password is limited per client IP and, separately, per email address.
+	authForgotIPMaxAttempts    = 10
+	authForgotEmailMaxAttempts = 3
+	authForgotWindow           = 15 * time.Minute
+	// Reset attempts (token redemption) per client IP.
+	authResetMaxAttempts = 20
+	authResetWindow      = 15 * time.Minute
+	// maxResetEmailsPerRequest caps accounts that share one email address (one link each).
+	maxResetEmailsPerRequest = 5
+	authBodyLimit            = 16 << 10
 
 	authTokenTTL           = 24 * time.Hour
 	authRememberMeTokenTTL = 30 * 24 * time.Hour
@@ -52,7 +61,16 @@ type AuthHandler struct {
 
 	rateMu     sync.Mutex
 	loginHits  map[string][]time.Time // failed logins only: IP|email → timestamps
-	forgotHits map[string][]time.Time
+	forgotIP   map[string][]time.Time // forgot-password requests by client IP
+	forgotMail map[string][]time.Time // forgot-password requests by normalized email
+	resetHits  map[string][]time.Time // reset-password attempts by client IP
+
+	// mailer delivers the reset link (log-only when SMTP is not configured).
+	mailer mailer.Sender
+	// runAsync runs the lookup/token/send work after the HTTP response so response time never
+	// depends on whether the account exists. Tests replace it with a synchronous runner.
+	runAsync func(func())
+	now      func() time.Time
 }
 
 // NewAuthHandler constructs an AuthHandler.
@@ -62,8 +80,21 @@ func NewAuthHandler(fsRepo firestore.Repository, authMW *middleware.AuthMiddlewa
 		authMW:        authMW,
 		publicBaseURL: config.DefaultPublicBaseURL,
 		loginHits:     make(map[string][]time.Time),
-		forgotHits:    make(map[string][]time.Time),
+		forgotIP:      make(map[string][]time.Time),
+		forgotMail:    make(map[string][]time.Time),
+		resetHits:     make(map[string][]time.Time),
+		mailer:        mailer.LogSender{},
+		runAsync:      func(f func()) { go f() },
+		now:           time.Now,
 	}
+}
+
+// WithMailer sets the sender used for password-reset emails.
+func (h *AuthHandler) WithMailer(m mailer.Sender) *AuthHandler {
+	if m != nil {
+		h.mailer = m
+	}
+	return h
 }
 
 // WithPublicBaseURL sets the web app origin used for portal links in the login response.
@@ -122,11 +153,25 @@ func (h *AuthHandler) recordRateHit(bucket map[string][]time.Time, key string, w
 func (h *AuthHandler) allowRate(bucket map[string][]time.Time, key string, max int, window time.Duration) bool {
 	h.rateMu.Lock()
 	defer h.rateMu.Unlock()
+	if len(bucket) > rateBucketSweepSize {
+		h.sweepRateLocked(bucket, window)
+	}
 	if h.pruneRateLocked(bucket, key, window) >= max {
 		return false
 	}
 	bucket[key] = append(bucket[key], time.Now())
 	return true
+}
+
+// rateBucketSweepSize bounds memory: above this many keys, fully expired keys are dropped.
+const rateBucketSweepSize = 5000
+
+func (h *AuthHandler) sweepRateLocked(bucket map[string][]time.Time, window time.Duration) {
+	for key := range bucket {
+		if h.pruneRateLocked(bucket, key, window) == 0 {
+			delete(bucket, key)
+		}
+	}
 }
 
 // authRateKey uses extractRequestIP (X-Forwarded-For leftmost hop — Cloud Run/GFE
@@ -260,9 +305,6 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// HandleForgotPassword serves POST /api/v1/auth/forgot-password.
-// Always returns the same generic 200 body; never returns the reset token.
-// Token is stored server-side for the reset-password endpoint (email OOB when wired).
 func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
@@ -279,115 +321,6 @@ func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
 		"tenant_id": claims.TenantID,
 		"email":     claims.Email,
 		"role":      string(claims.Role),
-	})
-}
-
-func (h *AuthHandler) HandleForgotPassword(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req domain.ForgotPasswordRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
-		return
-	}
-
-	if req.Email == "" {
-		http.Error(w, `{"error":"email is required"}`, http.StatusBadRequest)
-		return
-	}
-
-	if !h.allowRate(h.forgotHits, authRateKey(r, req.Email), authForgotMaxAttempts, authForgotWindow) {
-		writeErr(w, http.StatusTooManyRequests, authForgotRateLimitMsg)
-		return
-	}
-
-	writeForgotAck := func() {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(domain.ForgotPasswordResponse{
-			Message: forgotPasswordAckMessage,
-		})
-	}
-
-	user, err := h.fsRepo.GetUserByEmail(r.Context(), req.TenantID, req.Email)
-	if err != nil {
-		writeForgotAck()
-		return
-	}
-
-	resetToken := security.GenerateResetToken()
-	expiry := time.Now().Add(1 * time.Hour)
-
-	// Store server-side only. Deliver via email when an outbound mail channel exists;
-	// never put the token in the HTTP response.
-	if err := h.fsRepo.SetUserResetToken(r.Context(), user.UserID, resetToken, expiry); err != nil {
-		// Do not reveal whether the account exists; still return the generic ack.
-		writeForgotAck()
-		return
-	}
-
-	writeForgotAck()
-}
-
-// HandleResetPassword serves POST /api/v1/auth/reset-password.
-func (h *AuthHandler) HandleResetPassword(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req domain.ResetPasswordRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
-		return
-	}
-
-	if req.Token == "" || req.NewPassword == "" {
-		http.Error(w, `{"error":"token and new_password are required"}`, http.StatusBadRequest)
-		return
-	}
-
-	if len(req.NewPassword) < 8 {
-		http.Error(w, `{"error":"password must be at least 8 characters long"}`, http.StatusBadRequest)
-		return
-	}
-
-	user, err := h.fsRepo.GetUserByResetToken(r.Context(), req.Token)
-	if err != nil {
-		http.Error(w, `{"error":"invalid or expired reset token"}`, http.StatusBadRequest)
-		return
-	}
-
-	hash, err := security.HashPassword(req.NewPassword)
-	if err != nil {
-		http.Error(w, `{"error":"failed to process password"}`, http.StatusInternalServerError)
-		return
-	}
-
-	if err := h.fsRepo.UpdateUserPassword(r.Context(), user.UserID, hash); err != nil {
-		http.Error(w, `{"error":"failed to update password"}`, http.StatusInternalServerError)
-		return
-	}
-
-	_ = h.fsRepo.SaveAuditLog(r.Context(), &domain.AuditLogEntry{
-		TenantID:  normalizeAuditTenantID(user.TenantID),
-		UserID:    user.UserID,
-		UserEmail: user.Email,
-		UserRole:  string(user.Role),
-		Action:    "PASSWORD_RESET",
-		Resource:  "auth/reset-password",
-		Details:   fmt.Sprintf("استعادة وتحديث كلمة المرور للمستخدم %s", user.Email),
-		IPAddress: extractRequestIP(r),
-		Status:    "SUCCESS",
-		CreatedAt: time.Now(),
-	})
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(domain.ResetPasswordResponse{
-		Message: "تم تحديث كلمة المرور بنجاح، يمكنك الآن تسجيل الدخول",
 	})
 }
 
@@ -415,8 +348,7 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if len(req.NewPassword) < 8 {
-		http.Error(w, `{"error":"new password must be at least 8 characters long"}`, http.StatusBadRequest)
+	if !rejectWeakPassword(w, req.NewPassword) {
 		return
 	}
 

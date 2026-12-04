@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'password_reset.dart';
 import 'package:tashil_web/core/network/backend_http.dart';
 import '../../features/competitor_comparison/domain/unit_index_models.dart';
 import '../../features/cpfr_replenishment/domain/cpfr_models.dart';
@@ -6330,7 +6331,6 @@ class ApiClient {
   /// Current authenticated user (if any)
   TenantUserModel? currentUser;
   TenantProfileModel? currentTenantProfile;
-  String? lastResetToken;
 
   static final List<TenantProfileModel> _inMemoryTenants = [
     TenantProfileModel(
@@ -6605,59 +6605,60 @@ class ApiClient {
     ));
   }
 
-  /// Request forgot password (server never returns reset_token).
-  /// UI directs users to an admin until outbound email exists — do not invent tokens.
+  /// Request a password-reset email. The server answers the same generic message whether or not
+  /// the email is registered, and never returns the token. Throws on rate limit or no connection.
   Future<String> forgotPassword({required String tenantId, required String email}) async {
-    http.Response? resp;
+    http.Response resp;
     try {
-      final uri = Uri.parse(ApiEndpoints.authForgotPassword);
       resp = await BackendHttp.post(
-        uri,
+        Uri.parse(ApiEndpoints.authForgotPassword),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'tenant_id': tenantId, 'email': email}),
-      ).timeout(const Duration(seconds: 4));
+        body: jsonEncode({'tenant_id': tenantId, 'email': email.trim()}),
+      ).timeout(const Duration(seconds: 15));
     } catch (e) {
       debugPrint('[ApiClient] Forgot password request failed: $e');
+      throw Exception('تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.');
     }
-
-    if (resp != null && resp.statusCode == 200) {
+    if (resp.statusCode == 200) {
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      // Intentionally ignore any reset_token field — tokens are server-side / OOB only.
-      lastResetToken = null;
-      return body['message'] as String? ?? 'إذا كان البريد مسجلاً، فسيتم إرسال رابط استعادة كلمة المرور';
-    } else if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
-      throw Exception(_extractBackendError(resp, 'فشل طلب استعادة كلمة المرور'));
+      return body['message'] as String? ?? 'إذا كان البريد مسجلاً لدينا، فستصلك رسالة تحتوي على رابط الاستعادة.';
     }
-
-    lastResetToken = null;
-    return 'تواصل مع المسؤول لإعادة تعيين كلمة المرور';
+    throw Exception(_extractBackendError(resp, 'فشل طلب استعادة كلمة المرور'));
   }
 
-  /// Reset password using token
-  Future<String> resetPassword({required String token, required String newPassword}) async {
-    http.Response? resp;
+  /// Redeem a reset token and set a new password. Throws [PasswordResetException] with a
+  /// machine-readable [PasswordResetException.code] (`token_invalid`, `token_expired`,
+  /// `weak_password`, `rate_limited`, `network`, ...).
+  Future<PasswordResetResult> resetPassword({required String token, required String newPassword}) async {
+    http.Response resp;
     try {
-      final uri = Uri.parse(ApiEndpoints.authResetPassword);
       resp = await BackendHttp.post(
-        uri,
+        Uri.parse(ApiEndpoints.authResetPassword),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'token': token, 'new_password': newPassword}),
-      ).timeout(const Duration(seconds: 4));
+      ).timeout(const Duration(seconds: 15));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback reset password: $e');
+      debugPrint('[ApiClient] Reset password request failed: $e');
+      throw const PasswordResetException(
+        'network',
+        'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.',
+      );
     }
-
-    if (resp != null && resp.statusCode == 200) {
-      final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      return body['message'] as String? ?? 'تم تحديث كلمة المرور بنجاح';
-    } else if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
-      throw Exception(_extractBackendError(resp, 'فشل تحديث كلمة المرور'));
+    Map<String, dynamic> body = const {};
+    try {
+      final decoded = jsonDecode(resp.body);
+      if (decoded is Map<String, dynamic>) body = decoded;
+    } catch (_) {}
+    if (resp.statusCode == 200) {
+      return PasswordResetResult(
+        message: body['message'] as String? ?? 'تم تحديث كلمة المرور بنجاح',
+        portal: (body['portal'] as String?) ?? '',
+      );
     }
-
-    if (token.trim().isEmpty || newPassword.trim().length < 8) {
-      throw Exception('فشل تحديث كلمة المرور: يجب ألا تقل كلمة المرور عن 8 أحرف');
-    }
-    return 'تم تحديث كلمة المرور بنجاح';
+    throw PasswordResetException(
+      (body['code'] as String?) ?? (resp.statusCode == 429 ? 'rate_limited' : 'error'),
+      (body['error'] as String?) ?? 'فشل تحديث كلمة المرور',
+    );
   }
 
   /// Change password for authenticated session
@@ -6689,8 +6690,8 @@ class ApiClient {
 
     if (oldPassword.trim().isEmpty ||
         oldPassword.toLowerCase().contains('wrong') ||
-        newPassword.trim().length < 8) {
-      throw Exception('فشل تعديل كلمة المرور: تحقق من كلمة المرور الحالية وطول الجديدة');
+        !PasswordPolicy.isValid(newPassword)) {
+      throw Exception('فشل تعديل كلمة المرور: تحقق من كلمة المرور الحالية وشروط الجديدة');
     }
     return 'تم تعديل كلمة المرور بنجاح';
   }

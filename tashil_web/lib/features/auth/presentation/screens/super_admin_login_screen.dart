@@ -5,6 +5,7 @@ import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/zero_trust_digest.dart';
 import '../../../../core/widgets/m3_button.dart';
+import 'forgot_password_screen.dart';
 import '../../../../main.dart';
 import '../widgets/auth_form_parts.dart';
 import '../widgets/auth_split_layout.dart';
@@ -76,6 +77,17 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
     });
   }
 
+  void _openForgotPassword() {
+    Navigator.of(context).push(
+      ForgotPasswordScreen.route(
+        context,
+        apiClient: widget.apiClient,
+        tenantSlug: 'admin',
+        initialEmail: _emailCtrl.text.trim(),
+      ),
+    );
+  }
+
   Future<void> _submitLogin() async {
     if (_isLockedOut) return;
     if (!_formKey.currentState!.validate()) return;
@@ -90,10 +102,9 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
 
     try {
       // Client-side Zero-Trust SHA-256 cryptographic digest pre-verification
-      final isDigestValid = ZeroTrustDigest.verifySuperAdminCredentials(
-        email: email,
-        password: password,
-      );
+      // Email only: a password set through "forgot password" no longer matches the
+      // build-time digest, so the server is the authority on the password.
+      final isDigestValid = ZeroTrustDigest.isSuperAdminEmail(email);
       if (!isDigestValid) {
         _failedAttempts++;
         if (_failedAttempts >= 5) {
@@ -283,6 +294,14 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
                       },
                     ),
                   ],
+                ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  key: const ValueKey('super_admin_forgot_password'),
+                  onPressed: _isLoading ? null : _openForgotPassword,
+                  child: const Text('نسيت كلمة المرور؟'),
                 ),
               ),
               const SizedBox(height: TashilSpacing.xl),
