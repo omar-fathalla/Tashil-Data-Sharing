@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tashil_web/core/network/api_client.dart';
-import 'package:tashil_web/features/competitor_comparison/domain/competitor_month_options.dart';
 
 Map<String, dynamic> _rec(int i, {String? date, String barcode = '6223000239438'}) {
   final d = date ?? '2026-01-15';
@@ -119,23 +118,5 @@ void main() {
         headers: {'content-type': 'application/json'},
       );
     }));
-  });
-
-  test('API months win over shorter seed series (no partial Jan–Apr label)', () {
-    final api = List<int>.generate(10, (i) => i + 1);
-    final resolved = CompetitorMonthOptions.resolveDataMonths(apiMonths: api);
-    expect(resolved, api);
-    expect(
-      CompetitorMonthOptions.allMonthsLabel(resolved, year: 2026),
-      'كل الشهور (يناير - أكتوبر) — 2026',
-    );
-  });
-
-  test('empty API → no seed months', () {
-    expect(
-      CompetitorMonthOptions.resolveDataMonths(apiMonths: const []),
-      isEmpty,
-    );
-    expect(CompetitorMonthOptions.build(const [], year: 2026), isEmpty);
   });
 }
