@@ -93,6 +93,18 @@ void _assertSellOutCard(
       reason: '$name title ellipsized: ${tester.widget<M3SectionTitle>(title).text}');
 }
 
+/// Sell-In KPI cards are Tashil cards: same height across the row and a
+/// one-line title that is never ellipsized.
+void _assertSellInCard(
+  WidgetTester tester, {
+  required Finder card,
+  required String name,
+}) {
+  expect(card, findsOneWidget, reason: name);
+  final title = find.descendant(of: card, matching: find.byType(Text)).first;
+  expect(_ellipsized(tester, title), isFalse, reason: '$name title ellipsized');
+}
+
 bool _paragraphClipped(RenderParagraph p) {
   if (p.didExceedMaxLines) return true;
   if (p.constraints.hasBoundedWidth &&
@@ -167,13 +179,17 @@ void main() {
       'kpi_card_Gross Sell-In (incl. VAT)',
     ];
     for (final k in sellInKeys) {
-      _assertSellOutCard(
+      _assertSellInCard(
         tester,
         card: find.byKey(ValueKey(k)),
-        sellOutTitle: sellOutStyle,
         name: 'Sell-In $k',
       );
     }
+    final sellInHeights = [
+      for (final k in sellInKeys) tester.getSize(find.byKey(ValueKey(k))).height,
+    ];
+    expect(sellInHeights.toSet().length, 1,
+        reason: 'Sell-In KPI cards share one height: $sellInHeights');
     expect(find.text('صافي التوريد'), findsWidgets);
     expect(find.text('قيمة الفواتير'), findsWidgets);
     expect(find.text('صافي التوريد بعد المرتجعات'), findsNothing);
