@@ -1,15 +1,17 @@
 import 'dart:async';
-import 'package:tashil_web/core/theme/m3_typography.dart';
+
 import 'package:flutter/material.dart';
-import '../../../../core/theme/m3_shape.dart';
+
+import '../../../../core/design/components/tashil_banner.dart';
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_status_tag.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/security/zero_trust_digest.dart';
-import '../../../../core/widgets/m3_button.dart';
-import 'forgot_password_screen.dart';
 import '../../../../main.dart';
 import '../widgets/auth_form_parts.dart';
 import '../widgets/auth_split_layout.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+import 'forgot_password_screen.dart';
 
 class SuperAdminLoginScreen extends StatefulWidget {
   final ApiClient apiClient;
@@ -88,6 +90,10 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
     );
   }
 
+  bool get _ar => appLocaleNotifier.value.languageCode == 'ar';
+
+  String _t(String ar, String en) => _ar ? ar : en;
+
   Future<void> _submitLogin() async {
     if (_isLockedOut) return;
     if (!_formKey.currentState!.validate()) return;
@@ -109,13 +115,15 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
         _failedAttempts++;
         if (_failedAttempts >= 5) {
           _triggerLockout();
-          throw Exception(
-            'تم إيقاف المحاولات مؤقتاً لمدة 30 ثانية لحماية البوابة من الاختراق (Brute-Force Protection)',
-          );
+          throw Exception(_t(
+            'تم إيقاف المحاولات مؤقتًا لمدة 30 ثانية لحماية البوابة من محاولات التخمين المتكررة.',
+            'Sign-in is paused for 30 seconds to protect the portal from repeated guessing.',
+          ));
         }
-        throw Exception(
-          'رفض الوصول الأمني: البريد الإلكتروني أو كلمة المرور غير مصرح لها بدخول بوابة الإدارة المركزية',
-        );
+        throw Exception(_t(
+          'رفض الوصول: البريد الإلكتروني أو كلمة المرور غير مصرح لهما بدخول بوابة الإدارة المركزية.',
+          'Access denied: this e-mail or password is not authorised for the central admin portal.',
+        ));
       }
 
       final res = await widget.apiClient.login(
@@ -125,7 +133,10 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
       );
 
       if (!res.user.isSuperAdmin) {
-        throw Exception('رفض الوصول: هذا الحساب لا يمتلك صلاحيات Super Admin');
+        throw Exception(_t(
+          'رفض الوصول: هذا الحساب لا يملك صلاحيات مدير النظام.',
+          'Access denied: this account does not have Super Admin rights.',
+        ));
       }
 
       if (!mounted) return;
@@ -145,253 +156,182 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocaleNotifier,
+      builder: (context, _, __) => _buildGate(context),
+    );
+  }
+
+  Widget _buildGate(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final ar = _ar;
 
     return Scaffold(
       backgroundColor: cs.surfaceContainerLowest,
-      body: AuthSplitLayout(
-        isArabic: appLocaleNotifier.value.languageCode == 'ar',
-        form: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const AuthSecurityChip(label: 'Zero-Trust Gate'),
-              const SizedBox(height: TashilSpacing.lg),
-
-              // Unified M3 Header Rule: Left Bold English Title + Right Arabic Subtitle
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Align(
+      body: Directionality(
+        textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+        child: AuthSplitLayout(
+          isArabic: ar,
+          onToggleLanguage: toggleAppLocale,
+          form: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    'Super Admin Security Gate',
-                    style: tt.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
-                      letterSpacing: -0.3,
-                    ),
+                  child: AuthSecurityChip(
+                      label: _t('بوابة محمية', 'Zero-Trust Gate')),
+                ),
+                TashilGap.lg,
+                Text(
+                  _t('بوابة أمان مدير النظام', 'Super Admin Security Gate'),
+                  style: tt.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Directionality(
-                textDirection: TextDirection.rtl,
-                child: Align(
+                TashilGap.xs,
+                Text(
+                  _t(
+                    'بوابة التحكم المركزي المشفرة لإدارة الشركات وسلاسل التجزئة وسجلات التدقيق.',
+                    'Encrypted control centre for companies, retail chains and audit logs.',
+                  ),
+                  style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                TashilGap.xl,
+                if (_errorMsg != null) ...[
+                  TashilBanner(
+                    key: const ValueKey('super_admin_login_error'),
+                    tone: TashilStatusTone.error,
+                    icon: Icons.gpp_bad_rounded,
+                    message: _errorMsg!,
+                  ),
+                  TashilGap.xl,
+                ],
+                AuthFieldLabel(
+                    _t('البريد الإلكتروني للمسؤول', 'Super Admin Email')),
+                TextFormField(
+                  key: const ValueKey('super_admin_email_field'),
+                  controller: _emailCtrl,
+                  enabled: !_isLockedOut && !_isLoading,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textDirection: TextDirection.ltr,
+                  decoration: authInputDecoration(
+                    context,
+                    hintText: 'name@domain.com',
+                    prefixIcon: Icons.alternate_email_rounded,
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return _t('يرجى إدخال البريد الإلكتروني للمسؤول',
+                          'Enter the administrator e-mail');
+                    }
+                    if (!v.contains('@') || !v.contains('.')) {
+                      return _t('صيغة البريد الإلكتروني غير صحيحة',
+                          'The e-mail format is not valid');
+                    }
+                    return null;
+                  },
+                ),
+                TashilGap.lg,
+                AuthFieldLabel(_t('كلمة المرور', 'Master Security Password')),
+                TextFormField(
+                  key: const ValueKey('super_admin_password_field'),
+                  controller: _passwordCtrl,
+                  enabled: !_isLockedOut && !_isLoading,
+                  obscureText: _obscurePassword,
+                  textDirection: TextDirection.ltr,
+                  onFieldSubmitted: (_) => _submitLogin(),
+                  decoration: authInputDecoration(
+                    context,
+                    hintText: '••••••••••••',
+                    prefixIcon: Icons.lock_outline_rounded,
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword
+                          ? _t('إظهار كلمة المرور', 'Show password')
+                          : _t('إخفاء كلمة المرور', 'Hide password'),
+                      onPressed: () => setState(
+                        () => _obscurePassword = !_obscurePassword,
+                      ),
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_rounded
+                            : Icons.visibility_off_rounded,
+                      ),
+                    ),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.isEmpty) {
+                      return _t('يرجى إدخال كلمة المرور', 'Enter the password');
+                    }
+                    return null;
+                  },
+                ),
+                Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: Text(
-                    'بوابة التحكم المركزي المشفرة لإدارة الشركات وسلاسل التجزئة وسجلات التدقيق',
-                    style: tt.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: TextButton(
+                    key: const ValueKey('super_admin_forgot_password'),
+                    onPressed: _isLoading ? null : _openForgotPassword,
+                    child: Text(_t('نسيت كلمة المرور؟', 'Forgot password?')),
                   ),
                 ),
-              ),
-              const SizedBox(height: TashilSpacing.xl),
-
-              if (_errorMsg != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: cs.errorContainer.withValues(alpha: 0.75),
-                    borderRadius: M3Shape.radiusMd,
-                    border: Border.all(
-                      color: cs.error.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.gpp_bad_rounded,
-                        color: cs.onErrorContainer,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _errorMsg!,
-                          style: tt.bodySmall?.copyWith(
-                            color: cs.onErrorContainer,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              // Email Input (LTR)
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const AuthFieldLabel('Super Admin Email'),
-                    TextFormField(
-                      key: const ValueKey('super_admin_email_field'),
-                      controller: _emailCtrl,
-                      enabled: !_isLockedOut && !_isLoading,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      decoration: authInputDecoration(
-                        context,
-                        hintText: 'name@domain.com',
-                        prefixIcon: Icons.alternate_email_rounded,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return 'يرجى إدخال البريد الإلكتروني للمسؤول';
-                        }
-                        if (!v.contains('@') || !v.contains('.')) {
-                          return 'صيغة البريد الإلكتروني غير صحيحة';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: TashilSpacing.lg),
-
-              // Password Input (LTR)
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const AuthFieldLabel('Master Security Password'),
-                    TextFormField(
-                      key: const ValueKey('super_admin_password_field'),
-                      controller: _passwordCtrl,
-                      enabled: !_isLockedOut && !_isLoading,
-                      obscureText: _obscurePassword,
-                      onFieldSubmitted: (_) => _submitLogin(),
-                      decoration: authInputDecoration(
-                        context,
-                        hintText: '••••••••••••',
-                        prefixIcon: Icons.lock_outline_rounded,
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_rounded
-                                : Icons.visibility_off_rounded,
-                          ),
-                        ),
-                      ),
-                      validator: (v) {
-                        if (v == null || v.isEmpty) {
-                          return 'يرجى إدخال كلمة المرور السرية';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  key: const ValueKey('super_admin_forgot_password'),
-                  onPressed: _isLoading ? null : _openForgotPassword,
-                  child: const Text('نسيت كلمة المرور؟'),
-                ),
-              ),
-              const SizedBox(height: TashilSpacing.xl),
-
-              // Connected M3 Action Button Group
-              SizedBox(
-                width: double.infinity,
-                child: M3ActionButtonGroup(
-                  actions: [
-                    M3ActionItem(
+                TashilGap.xl,
+                TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      key: const ValueKey('super_admin_sign_in'),
                       label: _isLockedOut
-                          ? 'Locked (${_remainingLockoutSeconds}s)'
-                          : (_isLoading ? 'Verifying...' : 'Sign In'),
+                          ? _t('مقفلة ($_remainingLockoutSeconds ث)',
+                              'Locked (${_remainingLockoutSeconds}s)')
+                          : (_isLoading
+                              ? _t('جارٍ التحقق…', 'Verifying…')
+                              : _t('تسجيل الدخول', 'Sign In')),
                       icon: _isLockedOut
                           ? Icons.timer_rounded
                           : Icons.login_rounded,
-                      isPrimary: true,
+                      kind: TashilButtonKind.filled,
                       onPressed:
                           (_isLoading || _isLockedOut) ? null : _submitLogin,
                     ),
-                    M3ActionItem(
-                      label: 'Portal',
+                    TashilButtonItem(
+                      key: const ValueKey('super_admin_back_to_portal'),
+                      label: _t('بوابة الشركات', 'Portal'),
                       icon: Icons.storefront_rounded,
+                      kind: TashilButtonKind.outlined,
                       onPressed: _isLoading ? null : widget.onCancel,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
-
-              // Security Protection Notice Chips
-              Wrap(
-                spacing: TashilSpacing.sm,
-                runSpacing: TashilSpacing.sm,
-                alignment: WrapAlignment.center,
-                children: [
-                  _buildSecurityBadgeChip(
-                    cs,
-                    tt,
-                    Icons.enhanced_encryption_rounded,
-                    'Zero Plaintext Secrets',
-                  ),
-                  _buildSecurityBadgeChip(
-                    cs,
-                    tt,
-                    Icons.shield_rounded,
-                    'RLS Multi-Tenant Guard',
-                  ),
-                  _buildSecurityBadgeChip(
-                    cs,
-                    tt,
-                    Icons.policy_rounded,
-                    'Brute-Force Lockout',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSecurityBadgeChip(
-    ColorScheme cs,
-    TextTheme tt,
-    IconData icon,
-    String text,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh.withValues(alpha: 0.65),
-        borderRadius: M3Shape.radiusSm,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: cs.primary),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: tt.labelSmall?.copyWith(
-              color: cs.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              fontSize: M3FontSize.labelSmall,
+                TashilGap.xl,
+                Wrap(
+                  spacing: TashilSpacing.sm,
+                  runSpacing: TashilSpacing.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TashilStatusTag(
+                      icon: Icons.enhanced_encryption_rounded,
+                      label: _t('لا تُحفظ كلمات المرور كنص',
+                          'Zero Plaintext Secrets'),
+                    ),
+                    TashilStatusTag(
+                      icon: Icons.shield_rounded,
+                      label: _t('عزل بيانات كل شركة', 'RLS Multi-Tenant Guard'),
+                    ),
+                    TashilStatusTag(
+                      icon: Icons.policy_rounded,
+                      label:
+                          _t('قفل المحاولات المتكررة', 'Brute-Force Lockout'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

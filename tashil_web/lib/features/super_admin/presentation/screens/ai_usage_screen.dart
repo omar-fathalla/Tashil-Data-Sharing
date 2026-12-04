@@ -1,34 +1,54 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/design/components/tashil_banner.dart';
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_filter_chip_group.dart';
+import '../../../../core/design/components/tashil_kpi_card.dart';
+import '../../../../core/design/components/tashil_search_field.dart';
+import '../../../../core/design/components/tashil_states.dart';
+import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/semantic_colors.dart';
-import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/theme/m3_spacing.dart';
-import '../../../../core/utils/cairo_time.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_card.dart';
-import '../../../../core/widgets/m3_data_table.dart';
-import '../../../../core/widgets/m3_section_title.dart';
-import '../../../../core/widgets/m3_states.dart';
-import '../../../../core/widgets/m3_summary_kpi_card.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/typography.dart';
+import '../../../../core/network/api_client.dart' show TenantProfileModel;
+import '../../../../core/utils/excel_export_service.dart';
 import '../../data/ai_usage_models.dart';
 import '../../data/ai_usage_repository.dart';
+import '../widgets/ai_usage_daily_chart.dart';
+import '../widgets/ai_usage_format.dart';
+import '../widgets/ai_usage_tables.dart';
 
-const String _pricingSourceHost = 'console.anthropic.com';
+enum _DayRange { month, week, today }
 
-/// Super Admin page: AI API usage and money spent by the "اسأل بياناتك" chat.
+enum _Section { tenants, models, recent }
+
+/// Super Admin page: AI API usage and money spent by the «اسأل بياناتك» chat,
+/// for one month. Every figure comes from the backend; the filters narrow the
+/// returned rows on the client.
 class AiUsageScreen extends StatefulWidget {
   const AiUsageScreen({
     super.key,
     required this.repository,
+    this.loadTenants,
     this.now,
     this.onBack,
   });
 
   final AiUsageRepository repository;
 
+  /// Companies for turning tenant ids into names (the admin tenants call).
+  /// Ids are shown as they are when it is null or fails.
+  final Future<List<TenantProfileModel>> Function()? loadTenants;
+
   /// Clock for the month selector (tests).
   final DateTime Function()? now;
   final VoidCallback? onBack;
+
+  /// Widths at which the KPI row becomes two and four columns, and below which
+  /// the page switches to the phone layout.
+  static const double compactWidth = 600;
+  static const double wideWidth = 960;
 
   @override
   State<AiUsageScreen> createState() => _AiUsageScreenState();
@@ -37,28 +57,76 @@ class AiUsageScreen extends StatefulWidget {
 class _AiUsageScreenState extends State<AiUsageScreen> {
   late String _month;
   late final String _currentMonth;
+  late final DateTime _nowUtc;
   AiUsageSummary? _data;
-  AiUsageFailureKind? _error;
+  AiUsageException? _error;
   bool _loading = true;
   int _seq = 0;
+
+  final Map<String, String> _names = {};
+
+  _DayRange _range = _DayRange.month;
+  String? _tenant;
+  String _provider = 'all';
+  String? _outcome;
+  String _query = '';
+  String _companyQuery = '';
+  _Section _section = _Section.tenants;
+  final _search = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    final now = (widget.now ?? DateTime.now)().toUtc();
-    _currentMonth = _monthKey(now);
+    _nowUtc = (widget.now ?? DateTime.now)().toUtc();
+    _currentMonth = _monthKey(_nowUtc);
     _month = _currentMonth;
     _load();
+    _loadNames();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   static String _monthKey(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+
+  static String _dayKey(DateTime d) =>
+      '${_monthKey(d)}-${d.day.toString().padLeft(2, '0')}';
 
   static String _shiftMonth(String month, int delta) {
     final y = int.parse(month.substring(0, 4));
     final m = int.parse(month.substring(5, 7));
     return _monthKey(DateTime.utc(y, m + delta));
   }
+
+  Future<void> _loadNames() async {
+    final load = widget.loadTenants;
+    if (load == null) return;
+    try {
+      final tenants = await load();
+      if (!mounted) return;
+      setState(() {
+        for (final t in tenants) {
+          final name = t.displayName.trim();
+          if (name.isEmpty) continue;
+          for (final k in [
+            t.tenantId,
+            t.slug,
+            if (t.slug.startsWith('tenant-')) t.slug.substring(7),
+          ]) {
+            if (k.trim().isNotEmpty) _names[k.trim().toLowerCase()] = name;
+          }
+        }
+      });
+    } catch (_) {
+      // Names are a nicety; the ids stay readable without them.
+    }
+  }
+
+  String _nameOf(String key) => _names[key.trim().toLowerCase()] ?? key;
 
   Future<void> _load() async {
     final seq = ++_seq;
@@ -76,13 +144,13 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     } on AiUsageException catch (e) {
       if (!mounted || seq != _seq) return;
       setState(() {
-        _error = e.kind;
+        _error = e;
         _loading = false;
       });
     } catch (_) {
       if (!mounted || seq != _seq) return;
       setState(() {
-        _error = AiUsageFailureKind.server;
+        _error = const AiUsageException(AiUsageFailureKind.server);
         _loading = false;
       });
     }
@@ -90,9 +158,160 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
 
   void _setMonth(String month) {
     if (month == _month) return;
-    setState(() => _month = month);
+    setState(() {
+      _month = month;
+      // Never show one month's figures under another month's name.
+      _data = null;
+      _tenant = null;
+      _range = _DayRange.month;
+    });
     _load();
   }
+
+  bool get _filtersActive =>
+      _tenant != null ||
+      _provider != 'all' ||
+      _outcome != null ||
+      _query.isNotEmpty ||
+      _range != _DayRange.month;
+
+  String get _filterSignature =>
+      '$_month|$_range|$_tenant|$_provider|$_outcome|$_query';
+
+  void _clearFilters() {
+    setState(() {
+      _tenant = null;
+      _provider = 'all';
+      _outcome = null;
+      _query = '';
+      _companyQuery = '';
+      _range = _DayRange.month;
+      _search.clear();
+    });
+  }
+
+  void _toggleTenant(String key) =>
+      setState(() => _tenant = _tenant == key ? null : key);
+
+  void _showGemini() => setState(() {
+        _provider = 'gemini';
+        _section = _Section.recent;
+      });
+
+  // ---------------------------------------------------------------- data ---
+
+  /// UTC days of the selected range inside the month (up to today in the
+  /// current month).
+  List<String> _rangeDays(AiUsageSummary d) {
+    final y = int.parse(_month.substring(0, 4));
+    final m = int.parse(_month.substring(5, 7));
+    final lastOfMonth = DateTime.utc(y, m + 1, 0).day;
+    final last = d.isCurrentMonth && _month == _currentMonth
+        ? _nowUtc.day.clamp(1, lastOfMonth)
+        : lastOfMonth;
+    final first = switch (_range) {
+      _DayRange.month => 1,
+      _DayRange.week => (last - 6).clamp(1, last),
+      _DayRange.today => last,
+    };
+    return [for (var i = first; i <= last; i++) _dayKey(DateTime.utc(y, m, i))];
+  }
+
+  List<AiUsageDay> _chartDays(AiUsageSummary d) {
+    final byKey = {for (final b in d.byDay) b.key: b};
+    final days = _rangeDays(d);
+    // Keep days the backend reports beyond "today" (clock skew) visible.
+    final extra = d.byDay
+        .where((b) => !days.contains(b.key) && b.key.startsWith(_month))
+        .where((b) => _range == _DayRange.month)
+        .map((b) => b.key);
+    final all = {...days, ...extra}.toList()..sort();
+    return [
+      for (final k in all)
+        AiUsageDay(k,
+            costUsd: byKey[k]?.costUsd ?? 0,
+            questions: byKey[k]?.questions ?? 0),
+    ];
+  }
+
+  List<AiUsageBucket> _tenantRows(AiUsageSummary d) => [
+        for (final b in d.byTenant)
+          if (_tenant == null || b.key == _tenant) b,
+      ];
+
+  List<AiUsageBucket> _modelRows(AiUsageSummary d) => [
+        for (final b in d.byModel)
+          if (_provider == 'all' ||
+              AiUsageFormat.providerKey(b.provider) == _provider)
+            b,
+      ];
+
+  List<AiUsageRecent> _recentRows(AiUsageSummary d) {
+    final days = _range == _DayRange.month ? null : _rangeDays(d).toSet();
+    final q = _query.trim().toLowerCase();
+    return [
+      for (final r in d.recent)
+        if ((_tenant == null || r.tenantId == _tenant) &&
+            (_provider == 'all' ||
+                AiUsageFormat.providerKey(r.provider) == _provider) &&
+            (_outcome == null ||
+                (r.outcome.isEmpty ? 'ok' : r.outcome) == _outcome) &&
+            (days == null || days.contains(_dayKey(r.createdAt))) &&
+            (q.isEmpty ||
+                r.questionPreview.toLowerCase().contains(q) ||
+                r.userId.toLowerCase().contains(q) ||
+                r.tenantId.toLowerCase().contains(q) ||
+                _nameOf(r.tenantId).toLowerCase().contains(q) ||
+                r.reportId.toLowerCase().contains(q)))
+          r,
+    ];
+  }
+
+  void _exportCsv() {
+    final d = _data;
+    if (d == null) return;
+    final rows = _recentRows(d);
+    final csv = ExcelExportService.generateCsv(
+      headers: const [
+        'الوقت (القاهرة)',
+        'الشركة',
+        'المستخدم',
+        'السؤال',
+        'المزوّد',
+        'النموذج',
+        'الاستدعاءات',
+        'رموز الإدخال',
+        'رموز الإخراج',
+        'المدة (مللي ثانية)',
+        'التكلفة (دولار)',
+        'النتيجة',
+        'حالة التنفيذ',
+        'معرّف التقرير',
+      ],
+      rows: [
+        for (final r in rows)
+          [
+            '${AiUsageFormat.cairo(r.createdAt).$1} ${AiUsageFormat.cairo(r.createdAt).$2}',
+            _nameOf(r.tenantId),
+            r.userId,
+            r.questionPreview,
+            AiUsageFormat.providerName(r.provider),
+            AiUsageFormat.modelName(r.provider, r.model),
+            r.aiCalls,
+            r.inputTokens,
+            r.outputTokens,
+            r.durationMs,
+            r.costUsd.toStringAsFixed(4),
+            AiUsageFormat.outcome(r.outcome).$1,
+            AiUsageFormat.status(r.status),
+            r.reportId,
+          ],
+      ],
+    );
+    ExcelExportService.downloadCsv('ai_usage_$_month.csv', csv);
+  }
+
+  // -------------------------------------------------------------- layout ---
 
   @override
   Widget build(BuildContext context) {
@@ -103,204 +322,162 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
         key: const ValueKey('ai_usage_screen'),
         backgroundColor: cs.surface,
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(M3Spacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                M3PageHeader(
-                  title: 'استهلاك الذكاء الاصطناعي',
-                  description:
-                      'تكلفة واستهلاك واجهات الذكاء الاصطناعي لمحادثة «اسأل بياناتك» لكل الشركات',
-                  leading: widget.onBack == null
-                      ? null
-                      : IconButton(
-                          key: const ValueKey('ai_usage_back'),
-                          tooltip: 'رجوع',
-                          icon: const Icon(Icons.arrow_forward_rounded),
-                          onPressed: widget.onBack,
-                        ),
-                  actions: M3ActionButtonGroup(
-                    actions: [
-                      M3ActionItem(
-                        label: 'تحديث',
-                        icon: Icons.refresh_rounded,
-                        onPressed: _load,
-                      ),
-                    ],
-                  ),
+          child: LayoutBuilder(builder: (context, c) {
+            final margin = TashilSpacing.pageMarginForWidth(c.maxWidth);
+            final compact = c.maxWidth < AiUsageScreen.compactWidth;
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                  horizontal: margin, vertical: TashilSpacing.xl),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: LayoutBuilder(builder: (context, inner) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _header(context, compact),
+                        TashilGap.xl,
+                        _filters(context, compact),
+                        if (_loading && _data != null) ...[
+                          TashilGap.lg,
+                          const TashilLoadingState(
+                            key: ValueKey('ai_usage_refreshing'),
+                            linear: true,
+                            message: 'جارٍ تحديث بيانات الشهر المختار…',
+                          ),
+                        ],
+                        ..._body(context, compact, inner.maxWidth),
+                      ],
+                    );
+                  }),
                 ),
-                const SizedBox(height: M3Spacing.sm),
-                _MonthSelector(
-                  month: _month,
-                  canGoNext: _month.compareTo(_currentMonth) < 0,
-                  onPrev: () => _setMonth(_shiftMonth(_month, -1)),
-                  onNext: () => _setMonth(_shiftMonth(_month, 1)),
-                ),
-                const SizedBox(height: M3Spacing.sm),
-                _body(context),
-              ],
-            ),
-          ),
+              ),
+            );
+          }),
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context) {
-    if (_loading && _data == null) {
-      return const Padding(
-        padding: EdgeInsets.all(M3Spacing.xl),
-        child: M3LoadingState(message: 'جارٍ تحميل بيانات الاستهلاك…'),
-      );
-    }
-    if (_error != null && _data == null) {
-      final forbidden = _error == AiUsageFailureKind.forbidden;
-      return M3ErrorState(
-        title: forbidden
-            ? 'هذه الصفحة للمشرف العام فقط'
-            : 'تعذّر تحميل بيانات الاستهلاك',
-        message: forbidden ? null : 'تحقق من الاتصال ثم أعد المحاولة.',
-        onRetry: forbidden ? null : _load,
-      );
-    }
-    final d = _data!;
-    return Opacity(
-      opacity: _loading ? 0.5 : 1,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: M3Spacing.sm),
-              child: Text(
-                'تعذّر تحديث البيانات، المعروض آخر نتيجة ناجحة.',
-                key: const ValueKey('ai_usage_stale'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (d.truncated)
-            const _Notice(
-              key: ValueKey('ai_usage_truncated'),
-              text: 'عدد الأسئلة كبير؛ قد تكون الأرقام التفصيلية جزئية.',
-            ),
-          if (d.spend.switchedToGemini)
-            _Notice(
-              key: const ValueKey('ai_usage_switched'),
-              text:
-                  'بلغ الاستهلاك ميزانية التحويل (${_usd(d.spend.switchBudgetUsd)}) فتُجاب الأسئلة بنموذج Gemini البديل حتى بداية الشهر القادم.',
-              isWarning: true,
-            ),
-          _KpiRow(data: d),
-          const SizedBox(height: M3Spacing.sm),
-          _DailySpendCard(days: d.byDay),
-          const SizedBox(height: M3Spacing.sm),
-          _TenantTable(rows: d.byTenant),
-          const SizedBox(height: M3Spacing.sm),
-          _ModelTable(rows: d.byModel),
-          const SizedBox(height: M3Spacing.sm),
-          _RecentTable(rows: d.recent),
-          const SizedBox(height: M3Spacing.sm),
-          _PricingNote(data: d),
-        ],
+  Widget _header(BuildContext context, bool compact) {
+    final theme = Theme.of(context);
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('استهلاك الذكاء الاصطناعي',
+            style: TashilType.emphasized(
+                theme.textTheme, TashilTextRole.headlineSmall)),
+        TashilGap.xs,
+        Text(
+          'متابعة تكلفة واستهلاك واجهات الذكاء الاصطناعي لمحادثة «اسأل بياناتك» عبر جميع الشركات',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final back = widget.onBack == null
+        ? null
+        : IconButton(
+            key: const ValueKey('ai_usage_back'),
+            tooltip: 'رجوع إلى بوابة الإدارة',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: widget.onBack,
+          );
+    final actions = TashilButtonGroup(items: [
+      TashilButtonItem(
+        key: const ValueKey('ai_usage_refresh'),
+        label: 'تحديث',
+        icon: Icons.refresh_rounded,
+        kind: TashilButtonKind.tonal,
+        isLoading: _loading,
+        onPressed: _load,
       ),
+      TashilButtonItem(
+        key: const ValueKey('ai_usage_export'),
+        label: 'تصدير CSV',
+        icon: Icons.download_rounded,
+        kind: TashilButtonKind.outlined,
+        tooltip: 'تصدير سجل الأسئلة الظاهر',
+        onPressed: _data == null || _data!.recent.isEmpty ? null : _exportCsv,
+      ),
+      if (_filtersActive)
+        TashilButtonItem(
+          key: const ValueKey('ai_usage_clear_filters'),
+          label: 'مسح الفلاتر',
+          icon: Icons.filter_alt_off_rounded,
+          kind: TashilButtonKind.text,
+          onPressed: _clearFilters,
+        ),
+    ]);
+    final head = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (back != null) ...[back, TashilGap.hSm],
+        Expanded(child: titleBlock),
+        if (!compact) ...[TashilGap.hLg, actions],
+      ],
+    );
+    if (!compact) return head;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [head, TashilGap.md, actions],
     );
   }
-}
 
-String _usd(double v, {int? digits}) {
-  final abs = v.abs();
-  final d = digits ?? (abs == 0 || abs >= 1 ? 2 : (abs >= 0.01 ? 3 : 4));
-  return '\$${v.toStringAsFixed(d)}';
-}
-
-String _int(int v) {
-  final s = v.abs().toString();
-  final b = StringBuffer(v < 0 ? '-' : '');
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
-    b.write(s[i]);
+  Widget _filterRow(
+      BuildContext context, bool compact, String label, Widget child) {
+    final style = Theme.of(context)
+        .textTheme
+        .labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(label, style: style), TashilGap.xs, child],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(width: 72, child: Text(label, style: style)),
+        TashilGap.hMd,
+        Expanded(child: child),
+      ],
+    );
   }
-  return b.toString();
-}
 
-const _monthNamesAr = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
-
-String _monthLabel(String month) {
-  final y = month.substring(0, 4);
-  final m = int.parse(month.substring(5, 7));
-  return '${_monthNamesAr[m - 1]} $y';
-}
-
-String _outcomeLabel(String o) => switch (o) {
-      'ok' => 'ناجح',
-      'fallback' => 'بديل',
-      'error' => 'خطأ',
-      _ => o.isEmpty ? 'ناجح' : o,
-    };
-
-String _modelLabel(String provider, String model) {
-  if (provider == 'none' || provider.isEmpty) {
-    return model.isEmpty ? 'بدون نموذج' : model;
-  }
-  final name = model.isEmpty ? provider : model;
-  return provider == 'gemini' ? '$name (Gemini)' : name;
-}
-
-class _MonthSelector extends StatelessWidget {
-  const _MonthSelector({
-    required this.month,
-    required this.canGoNext,
-    required this.onPrev,
-    required this.onNext,
-  });
-
-  final String month;
-  final bool canGoNext;
-  final VoidCallback onPrev;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _monthSelector(BuildContext context) {
+    final theme = Theme.of(context);
+    final canGoNext = _month.compareTo(_currentMonth) < 0;
     return Row(
       key: const ValueKey('ai_usage_month_selector'),
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // RTL: "previous" sits to the right and points right.
+        // RTL: «previous» sits on the right and points right.
         IconButton.outlined(
           key: const ValueKey('ai_usage_prev_month'),
           tooltip: 'الشهر السابق',
           icon: const Icon(Icons.chevron_right_rounded),
-          onPressed: onPrev,
+          onPressed: () => _setMonth(_shiftMonth(_month, -1)),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: M3Spacing.sm),
+          padding: TashilInsets.hMd,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _monthLabel(month),
+                AiUsageFormat.monthLabel(_month),
                 key: const ValueKey('ai_usage_month_label'),
-                style: Theme.of(context).textTheme.titleMedium,
+                style: TashilType.emphasized(
+                    theme.textTheme, TashilTextRole.titleMedium),
               ),
               Text(
-                month,
+                _month,
                 key: const ValueKey('ai_usage_month_key'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                textDirection: TextDirection.ltr,
+                style: TashilType.tabular(
+                        theme.textTheme.bodySmall ?? const TextStyle())
+                    .copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -309,414 +486,618 @@ class _MonthSelector extends StatelessWidget {
           key: const ValueKey('ai_usage_next_month'),
           tooltip: 'الشهر التالي',
           icon: const Icon(Icons.chevron_left_rounded),
-          onPressed: canGoNext ? onNext : null,
+          onPressed: canGoNext ? () => _setMonth(_shiftMonth(_month, 1)) : null,
         ),
       ],
     );
   }
-}
 
-class _Notice extends StatelessWidget {
-  const _Notice({super.key, required this.text, this.isWarning = false});
+  Widget _filters(BuildContext context, bool compact) {
+    final d = _data;
+    final isCurrent = _month == _currentMonth;
+    final range = TashilConnectedButtonGroup<_DayRange>(
+      shape: TashilConnectedShape.pill,
+      segments: [
+        const TashilSegment(value: _DayRange.month, label: 'الشهر كاملًا'),
+        const TashilSegment(value: _DayRange.week, label: 'آخر 7 أيام'),
+        if (isCurrent)
+          const TashilSegment(value: _DayRange.today, label: 'اليوم'),
+      ],
+      selected: _range,
+      onChanged: (r) => setState(() => _range = r),
+    );
 
-  final String text;
-  final bool isWarning;
+    final children = <Widget>[
+      Wrap(
+        spacing: TashilSpacing.xl,
+        runSpacing: TashilSpacing.md,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [_monthSelector(context), if (d != null) range],
+      ),
+    ];
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: M3Spacing.sm),
-      child: Container(
-        padding: const EdgeInsets.all(M3Spacing.s12),
-        decoration: BoxDecoration(
-          color: isWarning ? cs.errorContainer : cs.surfaceContainerHigh,
-          borderRadius: M3Shape.radiusMd,
+    if (d != null) {
+      final companies = [...d.byTenant]
+        ..sort((a, b) => b.costUsd.compareTo(a.costUsd));
+      final many = companies.length > 6;
+      final cq = _companyQuery.trim().toLowerCase();
+      final shown = many
+          ? [
+              ...companies.where((b) =>
+                  cq.isEmpty ||
+                  _nameOf(b.key).toLowerCase().contains(cq) ||
+                  b.key.toLowerCase().contains(cq)),
+            ].take(8).toList()
+          : companies;
+      if (_tenant != null && !shown.any((b) => b.key == _tenant)) {
+        final sel = companies.where((b) => b.key == _tenant);
+        shown.insertAll(0, sel);
+      }
+      String short(String s) => s.length > 20 ? '${s.substring(0, 19)}…' : s;
+
+      final providers = <String>{'anthropic', 'gemini'};
+      for (final b in d.byModel) {
+        providers.add(AiUsageFormat.providerKey(b.provider));
+      }
+      final outcomes = d.byOutcome;
+
+      children.addAll([
+        TashilGap.lg,
+        _filterRow(
+          context,
+          compact,
+          'الشركة',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (many) ...[
+                SizedBox(
+                  width: compact ? double.infinity : 320,
+                  child: TashilSearchField(
+                    key: const ValueKey('ai_usage_company_search'),
+                    hintText: 'ابحث عن شركة',
+                    onChanged: (v) => setState(() => _companyQuery = v),
+                  ),
+                ),
+                TashilGap.sm,
+              ],
+              TashilFilterChipGroup<String>(
+                key: const ValueKey('ai_usage_company_filter'),
+                singleSelect: true,
+                options: [
+                  const TashilChipOption('company:*', 'الكل'),
+                  for (final b in shown)
+                    TashilChipOption('company:${b.key}', short(_nameOf(b.key))),
+                ],
+                selected: {'company:${_tenant ?? '*'}'},
+                onChanged: (s) {
+                  final v = s.first.substring('company:'.length);
+                  setState(() => _tenant = v == '*' ? null : v);
+                },
+              ),
+            ],
+          ),
         ),
-        child: Row(
+        TashilGap.md,
+        Wrap(
+          spacing: TashilSpacing.xl,
+          runSpacing: TashilSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(
-              isWarning
-                  ? Icons.warning_amber_rounded
-                  : Icons.info_outline_rounded,
-              color: isWarning ? cs.onErrorContainer : cs.onSurfaceVariant,
+            _filterRowInline(
+              context,
+              compact,
+              'النموذج',
+              TashilConnectedButtonGroup<String>(
+                key: const ValueKey('ai_usage_model_filter'),
+                shape: TashilConnectedShape.pill,
+                segments: [
+                  const TashilSegment(value: 'all', label: 'الكل'),
+                  for (final p in providers)
+                    TashilSegment(
+                        value: p, label: AiUsageFormat.providerName(p)),
+                ],
+                selected: _provider,
+                onChanged: (p) => setState(() => _provider = p),
+              ),
             ),
-            const SizedBox(width: M3Spacing.xs),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: isWarning ? cs.onErrorContainer : cs.onSurface,
+            _filterRowInline(
+              context,
+              compact,
+              'الحالة',
+              TashilFilterChipGroup<String>(
+                key: const ValueKey('ai_usage_outcome_filter'),
+                singleSelect: true,
+                options: [
+                  const TashilChipOption('outcome:*', 'الكل'),
+                  for (final o in const ['ok', 'fallback', 'error'])
+                    TashilChipOption('outcome:$o',
+                        '${AiUsageFormat.outcome(o).$1} (${AiUsageFormat.count(outcomes[o] ?? 0)})'),
+                ],
+                selected: {'outcome:${_outcome ?? '*'}'},
+                onChanged: (s) {
+                  final v = s.first.substring('outcome:'.length);
+                  setState(() => _outcome = v == '*' ? null : v);
+                },
+              ),
+            ),
+          ],
+        ),
+        TashilGap.md,
+        Wrap(
+          spacing: TashilSpacing.lg,
+          runSpacing: TashilSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: compact ? double.infinity : 400,
+              child: TashilSearchField(
+                key: const ValueKey('ai_usage_search'),
+                controller: _search,
+                hintText: 'ابحث في نص السؤال أو المستخدم أو الشركة…',
+                onChanged: (v) => setState(() => _query = v),
+                onCleared: () => setState(() => _query = ''),
+              ),
+            ),
+            if (_filtersActive)
+              const TashilStatusTag(
+                key: ValueKey('ai_usage_filtered_tag'),
+                label: 'نتائج مفلترة',
+                tone: TashilStatusTone.info,
+                icon: Icons.filter_alt_rounded,
+              ),
+          ],
+        ),
+        if (_filtersActive) ...[
+          TashilGap.sm,
+          Text(
+            'تُطبَّق الفلاتر على الجداول وسجل الأسئلة، ويتبع الرسم اليومي نطاق الأيام فقط. مؤشرات الميزانية في الأعلى للشهر كاملًا.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ]);
+    }
+
+    return TashilCard(
+      key: const ValueKey('ai_usage_filters'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  Widget _filterRowInline(
+      BuildContext context, bool compact, String label, Widget child) {
+    if (compact) return _filterRow(context, true, label, child);
+    final style = Theme.of(context)
+        .textTheme
+        .labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(width: 72, child: Text(label, style: style)),
+        TashilGap.hMd,
+        Flexible(child: child),
+      ],
+    );
+  }
+
+  List<Widget> _body(BuildContext context, bool compact, double width) {
+    final d = _data;
+    if (d == null && _error != null) {
+      return [TashilGap.xl, _errorState()];
+    }
+    if (d == null) {
+      return [
+        TashilGap.xl,
+        Semantics(
+          label: 'جارٍ تحميل بيانات استهلاك الذكاء الاصطناعي…',
+          liveRegion: true,
+          child: _kpis(context, null, width),
+        ),
+        TashilGap.xl,
+        const AiUsageDailyChart(days: [], isLoading: true),
+        TashilGap.xl,
+        if (!compact)
+          AiUsageTenantTable(
+            rows: const [],
+            shareBase: 0,
+            nameOf: _nameOf,
+            selected: null,
+            onSelect: (_) {},
+            compact: false,
+            isLoading: true,
+          ),
+      ];
+    }
+
+    final emptyMonth =
+        d.questions.month == 0 && d.byTenant.isEmpty && d.recent.isEmpty;
+    final filteredEmpty = TashilEmptyState(
+      icon: Icons.filter_alt_off_rounded,
+      title: 'لا توجد نتائج مطابقة للفلاتر',
+      message: 'جرّب تغيير الشركة أو النموذج أو مسح البحث.',
+      action: TashilButtonGroup(items: [
+        TashilButtonItem(
+          label: 'مسح الفلاتر',
+          icon: Icons.filter_alt_off_rounded,
+          onPressed: _clearFilters,
+        ),
+      ]),
+    );
+
+    return [
+      ..._banners(d),
+      TashilGap.xl,
+      _kpis(context, d, width),
+      TashilGap.xl,
+      if (emptyMonth)
+        TashilCard(
+          key: const ValueKey('ai_usage_empty_month'),
+          child: TashilEmptyState(
+            icon: Icons.insights_rounded,
+            title:
+                'لا يوجد استهلاك مسجّل في شهر ${AiUsageFormat.monthLabel(_month)}',
+            message:
+                'لم تُسجَّل أي أسئلة في محادثة «اسأل بياناتك» خلال هذا الشهر.',
+            action: _month == _currentMonth
+                ? null
+                : TashilButtonGroup(items: [
+                    TashilButtonItem(
+                      key: const ValueKey('ai_usage_back_to_current'),
+                      label: 'العودة إلى الشهر الحالي',
+                      icon: Icons.today_rounded,
+                      onPressed: () => _setMonth(_currentMonth),
+                    ),
+                  ]),
+          ),
+        )
+      else ...[
+        AiUsageDailyChart(days: _chartDays(d)),
+        TashilGap.xl,
+        ..._tables(d, compact, filteredEmpty),
+      ],
+      TashilGap.xl,
+      _pricingNote(context, d),
+    ];
+  }
+
+  Widget _errorState() {
+    final e = _error!;
+    final (title, message, retry) = switch (e.kind) {
+      AiUsageFailureKind.forbidden => (
+          'هذه الصفحة للمشرف العام فقط',
+          'سجّل الدخول بحساب مشرف النظام للوصول إلى تقارير الاستهلاك.',
+          false
+        ),
+      AiUsageFailureKind.network => (
+          'تعذّر الاتصال بالخادم',
+          'تحقق من الاتصال بالإنترنت ثم أعد المحاولة.',
+          true
+        ),
+      AiUsageFailureKind.server when e.statusCode == 503 => (
+          'خدمة تقارير الاستهلاك غير مفعّلة',
+          'لم يُضبط مخزن سجلات الاستهلاك على الخادم بعد. أعد المحاولة لاحقًا.',
+          true
+        ),
+      AiUsageFailureKind.server => (
+          'تعذّر تحميل بيانات الاستهلاك',
+          'حدث خطأ غير متوقع في الخادم. أعد المحاولة بعد قليل.',
+          true
+        ),
+    };
+    return TashilCard(
+      key: const ValueKey('ai_usage_error'),
+      child: TashilErrorState(
+        title: title,
+        message: message,
+        onRetry: retry ? _load : null,
+      ),
+    );
+  }
+
+  List<Widget> _banners(AiUsageSummary d) {
+    final out = <Widget>[];
+    void add(Widget w) => out
+      ..add(TashilGap.lg)
+      ..add(w);
+    if (_error != null) {
+      add(TashilBanner(
+        key: const ValueKey('ai_usage_stale'),
+        tone: TashilStatusTone.error,
+        message: 'تعذّر تحديث البيانات، وتظهر حاليًا آخر نتيجة ناجحة.',
+        actionLabel: 'إعادة المحاولة',
+        onAction: _load,
+      ));
+    }
+    if (d.spend.switchedToGemini) {
+      final over = d.spend.monthSpendUsd >= d.spend.monthlyCreditUsd &&
+          d.spend.monthlyCreditUsd > 0;
+      add(TashilBanner(
+        key: const ValueKey('ai_usage_switched'),
+        tone: over ? TashilStatusTone.error : TashilStatusTone.warning,
+        title: 'تم التحويل إلى Gemini',
+        message:
+            'بلغ استهلاك هذا الشهر حد التحويل (${AiUsageFormat.ltr(AiUsageFormat.usd(d.spend.switchBudgetUsd))})، وتُجاب الأسئلة الجديدة تلقائيًا بنموذج Gemini البديل حتى بداية الشهر القادم.',
+        actionLabel: 'عرض أسئلة Gemini',
+        onAction: _showGemini,
+      ));
+    }
+    if (d.truncated) {
+      add(const TashilBanner(
+        key: ValueKey('ai_usage_truncated'),
+        tone: TashilStatusTone.info,
+        message:
+            'عدد الأسئلة كبير هذا الشهر (تجاوز 20,000 سجل)؛ قد تكون الجداول التفصيلية جزئية بينما يظل إجمالي المصروف في البطاقة من سجل الفوترة الشهري.',
+      ));
+    }
+    return out;
+  }
+
+  Widget _kpis(BuildContext context, AiUsageSummary? d, double width) {
+    final cs = Theme.of(context).colorScheme;
+    final sem = TashilSemanticColors.of(context);
+    final loading = d == null;
+    final cards = <Widget>[];
+
+    if (d == null) {
+      for (final (t, icon) in const [
+        ('مصروف الشهر', Icons.payments_rounded),
+        ('المتبقي من الرصيد الشهري', Icons.account_balance_wallet_rounded),
+        ('الأسئلة والاستدعاءات', Icons.forum_rounded),
+        ('متوسط تكلفة السؤال', Icons.calculate_rounded),
+      ]) {
+        cards.add(TashilKpiCard(
+            title: t, value: '—', icon: icon, isLoading: loading));
+      }
+    } else {
+      final s = d.spend;
+      final credit = s.monthlyCreditUsd;
+      final used =
+          credit <= 0 ? 0.0 : (s.monthSpendUsd / credit).clamp(0.0, 1.0);
+      final pct = credit <= 0 ? 0.0 : s.monthSpendUsd / credit * 100;
+      final (
+        stateLabel,
+        stateTone,
+        stateColor
+      ) = s.switchedToGemini || pct >= 90
+          ? ('تم التحويل لـ Gemini', TashilStatusTone.error, cs.error)
+          : pct >= 75
+              ? ('اقترب من الحد', TashilStatusTone.warning, sem.warning.color)
+              : ('وضع طبيعي', TashilStatusTone.success, sem.success.color);
+
+      final logged = s.ledgerAvailable &&
+          (s.loggedSpendUsd - s.monthSpendUsd).abs() >= 0.01;
+      cards.add(TashilKpiCard(
+        key: const ValueKey('ai_usage_kpi_spend_card'),
+        title: _filtersActive ? 'مصروف الشهر (كامل)' : 'مصروف الشهر',
+        value: AiUsageFormat.usd(s.monthSpendUsd),
+        valueKey: const ValueKey('ai_usage_kpi_spend'),
+        icon: Icons.payments_rounded,
+        iconColor: cs.primary,
+        tag: TashilStatusTag(
+            label:
+                'من أصل ${AiUsageFormat.ltr(AiUsageFormat.usd(credit, digits: 0))}'),
+        detail: [
+          s.ledgerAvailable
+              ? 'من سجل الفوترة الشهري'
+              : 'من مجموع الأسئلة المسجلة',
+          'أسئلة الذكاء: ${AiUsageFormat.count(d.questions.aiQuestions)}',
+          if (logged)
+            'المسجّل بالأسئلة: ${AiUsageFormat.ltr(AiUsageFormat.usd(s.loggedSpendUsd))}',
+        ].join(' · '),
+        detailKey: const ValueKey('ai_usage_kpi_spend_detail'),
+      ));
+
+      cards.add(TashilKpiCard(
+        key: const ValueKey('ai_usage_kpi_remaining'),
+        title: 'المتبقي من الرصيد الشهري',
+        icon: Icons.account_balance_wallet_rounded,
+        iconColor: stateColor,
+        tag: TashilStatusTag(
+          key: const ValueKey('ai_usage_credit_state'),
+          label: stateLabel,
+          tone: stateTone,
+        ),
+        valueWidget: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AiUsageFormat.usd(s.creditRemainingUsd),
+              key: const ValueKey('ai_usage_remaining_value'),
+              maxLines: 1,
+              softWrap: false,
+              style: TashilType.tabular(TashilType.emphasized(
+                  Theme.of(context).textTheme, TashilTextRole.headlineSmall)),
+            ),
+            TashilGap.sm,
+            SizedBox(
+              width: 200,
+              child: ClipRRect(
+                borderRadius: TashilRadius.fullBorder,
+                child: LinearProgressIndicator(
+                  key: const ValueKey('ai_usage_credit_progress'),
+                  value: used,
+                  minHeight: 6,
+                  color: stateColor,
+                  backgroundColor: cs.surfaceContainerHighest,
+                  semanticsLabel: 'نسبة استهلاك الرصيد الشهري',
                 ),
               ),
             ),
           ],
         ),
-      ),
+        detail:
+            'مستهلك ${AiUsageFormat.ltr(AiUsageFormat.percent(pct))} · حد التحويل إلى Gemini عند ${AiUsageFormat.ltr(AiUsageFormat.usd(s.switchBudgetUsd, digits: 0))} (متبقٍ ${AiUsageFormat.ltr(AiUsageFormat.usd(s.switchBudgetRemainingUsd))})',
+        detailKey: const ValueKey('ai_usage_kpi_remaining_detail'),
+      ));
+
+      final ok = d.byOutcome['ok'] ?? 0;
+      final outcomeTotal = d.byOutcome.values.fold<int>(0, (a, b) => a + b);
+      final rate = outcomeTotal == 0 ? null : ok / outcomeTotal * 100;
+      cards.add(TashilKpiCard(
+        key: const ValueKey('ai_usage_kpi_questions_card'),
+        title: 'الأسئلة والاستدعاءات',
+        value: AiUsageFormat.count(d.questions.month),
+        valueKey: const ValueKey('ai_usage_kpi_questions'),
+        icon: Icons.forum_rounded,
+        iconColor: sem.info.color,
+        tag: rate == null
+            ? null
+            : TashilStatusTag(
+                label:
+                    'نسبة النجاح ${AiUsageFormat.ltr('${rate.toStringAsFixed(0)}%')}',
+                tone: rate >= 80
+                    ? TashilStatusTone.success
+                    : TashilStatusTone.warning,
+              ),
+        detail: [
+          if (d.isCurrentMonth)
+            'اليوم: ${AiUsageFormat.count(d.questions.today)}',
+          'استدعاءات النماذج: ${AiUsageFormat.count(d.tokens.aiCalls)}',
+          'ناجح: ${AiUsageFormat.count(ok)}',
+          if ((d.byOutcome['error'] ?? 0) > 0)
+            'خطأ: ${AiUsageFormat.count(d.byOutcome['error']!)}',
+        ].join(' · '),
+        detailKey: const ValueKey('ai_usage_kpi_questions_detail'),
+      ));
+
+      cards.add(TashilKpiCard(
+        key: const ValueKey('ai_usage_kpi_avg_card'),
+        title: 'متوسط تكلفة السؤال',
+        value: AiUsageFormat.usd(d.questions.avgCostUsd, digits: 3),
+        valueKey: const ValueKey('ai_usage_kpi_avg'),
+        icon: Icons.calculate_rounded,
+        iconColor: cs.tertiary,
+        detail:
+            'الإدخال: ${AiUsageFormat.ltr(AiUsageFormat.compact(d.tokens.input))} · الإخراج: ${AiUsageFormat.ltr(AiUsageFormat.compact(d.tokens.output))} رمز',
+        detailKey: const ValueKey('ai_usage_kpi_avg_detail'),
+        tooltip:
+            'رموز الإدخال: ${AiUsageFormat.count(d.tokens.input)} · رموز الإخراج: ${AiUsageFormat.count(d.tokens.output)}',
+      ));
+    }
+
+    final columns = width >= AiUsageScreen.wideWidth
+        ? 4
+        : width >= AiUsageScreen.compactWidth
+            ? 2
+            : 1;
+    final rows = <Widget>[];
+    for (var i = 0; i < cards.length; i += columns) {
+      if (rows.isNotEmpty) rows.add(TashilGap.lg);
+      final slice = cards.sublist(i, (i + columns).clamp(0, cards.length));
+      rows.add(IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var j = 0; j < slice.length; j++) ...[
+              if (j > 0) TashilGap.hLg,
+              Expanded(child: slice[j]),
+            ],
+          ],
+        ),
+      ));
+    }
+    return Column(
+      key: const ValueKey('ai_usage_kpis'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
   }
-}
 
-class _KpiRow extends StatelessWidget {
-  const _KpiRow({required this.data});
-
-  final AiUsageSummary data;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final sem = TashilSemanticColors.of(context);
-    final s = data.spend;
-    final cards = <Widget>[
-      M3SummaryKpiCard(
-        valueKey: const ValueKey('ai_usage_kpi_spend'),
-        title: data.isCurrentMonth ? 'المصروف هذا الشهر' : 'المصروف في الشهر',
-        value: _usd(s.monthSpendUsd),
-        subtitle: s.ledgerAvailable
-            ? 'من سجل الاستهلاك الشهري'
-            : 'مجموع الأسئلة المسجلة',
-        icon: Icons.payments_rounded,
-        color: cs.primary,
+  List<Widget> _tables(AiUsageSummary d, bool compact, Widget filteredEmpty) {
+    final shareBase = d.byTenant.fold<double>(0, (s, b) => s + b.costUsd);
+    final tenants = AiUsageTenantTable(
+      rows: _tenantRows(d),
+      shareBase: shareBase,
+      nameOf: _nameOf,
+      selected: _tenant,
+      onSelect: _toggleTenant,
+      compact: compact,
+      emptyState: filteredEmpty,
+    );
+    final models = AiUsageModelTable(
+      rows: _modelRows(d),
+      outcomes: d.byOutcome,
+      compact: compact,
+      emptyState: filteredEmpty,
+    );
+    final recent = AiUsageRecentTable(
+      rows: _recentRows(d),
+      total: d.recent.length,
+      nameOf: _nameOf,
+      compact: compact,
+      filterSignature: _filterSignature,
+      emptyState: filteredEmpty,
+    );
+    if (!compact) {
+      return [tenants, TashilGap.xl, models, TashilGap.xl, recent];
+    }
+    return [
+      TashilConnectedButtonGroup<_Section>(
+        key: const ValueKey('ai_usage_mobile_tabs'),
+        segments: const [
+          TashilSegment(value: _Section.tenants, label: 'الشركات'),
+          TashilSegment(value: _Section.models, label: 'النماذج'),
+          TashilSegment(value: _Section.recent, label: 'سجل الأسئلة'),
+        ],
+        selected: _section,
+        onChanged: (s) => setState(() => _section = s),
       ),
-      _RemainingCard(spend: s),
-      M3SummaryKpiCard(
-        valueKey: const ValueKey('ai_usage_kpi_questions'),
-        title: 'عدد الأسئلة',
-        value: _int(data.questions.month),
-        subtitle: data.isCurrentMonth
-            ? 'اليوم: ${_int(data.questions.today)} · استدعاءات: ${_int(data.tokens.aiCalls)}'
-            : 'استدعاءات: ${_int(data.tokens.aiCalls)}',
-        icon: Icons.forum_rounded,
-        color: sem.info.color,
-      ),
-      M3SummaryKpiCard(
-        valueKey: const ValueKey('ai_usage_kpi_avg'),
-        title: 'متوسط تكلفة السؤال',
-        value: _usd(data.questions.avgCostUsd),
-        subtitle:
-            'رموز: ${_int(data.tokens.input)} إدخال / ${_int(data.tokens.output)} إخراج',
-        icon: Icons.calculate_rounded,
-        color: cs.tertiary,
-      ),
+      TashilGap.lg,
+      switch (_section) {
+        _Section.tenants => tenants,
+        _Section.models => models,
+        _Section.recent => recent,
+      },
     ];
-    return LayoutBuilder(builder: (context, c) {
-      final cols = c.maxWidth >= 1000 ? 4 : (c.maxWidth >= 560 ? 2 : 1);
-      const gap = M3Spacing.sm;
-      final w = (c.maxWidth - gap * (cols - 1)) / cols;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [for (final card in cards) SizedBox(width: w, child: card)],
-      );
-    });
   }
-}
 
-class _RemainingCard extends StatelessWidget {
-  const _RemainingCard({required this.spend});
-
-  final AiUsageSpend spend;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _pricingNote(BuildContext context, AiUsageSummary d) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final sem = TashilSemanticColors.of(context);
-    final credit = spend.monthlyCreditUsd;
-    final fraction = credit <= 0
-        ? 0.0
-        : (spend.monthSpendUsd / credit).clamp(0.0, 1.0).toDouble();
-    final danger = fraction >= 0.9;
-    final accent = danger ? cs.error : sem.success.color;
-    final valueStyle = M3SummaryKpiStyle.valueStyle(context);
-    final subStyle = M3SummaryKpiStyle.subtitleStyle(context);
-    return Container(
-      key: const ValueKey('ai_usage_kpi_remaining'),
-      padding: M3SummaryKpiStyle.padding,
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        borderRadius: M3SummaryKpiStyle.radius,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Column(
+    final p = d.pricing;
+    final model = p.model.isEmpty ? 'Claude' : p.model;
+    final source = p.sourceUrl
+        .trim()
+        .replaceFirst(RegExp(r'^https?://'), '')
+        .replaceFirst(RegExp(r'/$'), '');
+    final text = StringBuffer(
+        'التكاليف المعروضة تقديرية، وتُحسب من عدد الرموز وفق التعرفة المعتمدة حاليًا لنموذج ${AiUsageFormat.ltr(model)}: '
+        '${AiUsageFormat.ltr(AiUsageFormat.rate(p.inputUsdPerMTok))} لكل مليون رمز إدخال، '
+        'و${AiUsageFormat.ltr(AiUsageFormat.rate(p.outputUsdPerMTok))} لكل مليون رمز إخراج. '
+        'استهلاك نموذج Gemini البديل غير مسعّر هنا ويظهر بقيمة ${AiUsageFormat.ltr(r'$0.00')}. '
+        'تُحتسب المجاميع لأسئلة «اسأل بياناتك» فقط، والمرجع المالي الرسمي هو فاتورة Anthropic الشهرية.');
+    if (source.isNotEmpty) {
+      text.write(' مصدر التعرفة: ${AiUsageFormat.ltr(source)}');
+    }
+    return TashilCard.filled(
+      key: const ValueKey('ai_usage_pricing_note'),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Container(
-              padding: M3SummaryKpiStyle.iconPadding,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                borderRadius: M3SummaryKpiStyle.iconRadius,
-              ),
-              child: Icon(Icons.savings_rounded,
-                  color: accent, size: M3SummaryKpiStyle.iconSize),
-            ),
-            const SizedBox(width: M3SummaryKpiStyle.iconGap),
-            Expanded(
-              child: M3SectionTitle(
-                'المتبقي من ${_usd(credit).replaceAll('.00', '')}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ]),
-          M3Spacing.gapSM,
-          Text(
-            _usd(spend.creditRemainingUsd),
-            key: const ValueKey('ai_usage_remaining_value'),
-            style: valueStyle,
-          ),
-          const SizedBox(height: M3SummaryKpiStyle.valueGap),
-          ClipRRect(
-            borderRadius: M3Shape.radiusSm,
-            child: LinearProgressIndicator(
-              key: const ValueKey('ai_usage_credit_progress'),
-              value: fraction,
-              minHeight: 8,
-              color: accent,
-              backgroundColor: cs.surfaceContainerHighest,
-            ),
-          ),
-          const SizedBox(height: M3SummaryKpiStyle.valueGap),
-          Text(
-            'مستهلك ${spend.creditUsedPct.toStringAsFixed(1)}% · التحويل إلى Gemini عند ${_usd(spend.switchBudgetUsd).replaceAll('.00', '')} (متبقٍ ${_usd(spend.switchBudgetRemainingUsd)})',
-            key: const ValueKey('ai_usage_switch_budget'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: subStyle,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DailySpendCard extends StatelessWidget {
-  const _DailySpendCard({required this.days});
-
-  final List<AiUsageBucket> days;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final maxCost =
-        days.fold<double>(0, (m, d) => d.costUsd > m ? d.costUsd : m);
-    return M3Card(
-      key: const ValueKey('ai_usage_daily_chart'),
-      padding: M3Spacing.pSm,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const M3SectionTitle('المصروف اليومي (بالدولار، بتوقيت UTC)'),
-          const SizedBox(height: M3Spacing.xs),
-          if (days.isEmpty || maxCost == 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: M3Spacing.md),
-              child: Text(
-                'لا استهلاك مسجل في هذا الشهر.',
-                key: const ValueKey('ai_usage_daily_empty'),
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            )
-          else ...[
-            SizedBox(
-              height: 140,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final d in days)
-                    Expanded(
-                      child: Tooltip(
-                        message:
-                            '${d.key}\n${_usd(d.costUsd)} · ${_int(d.questions)} سؤال',
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: FractionallySizedBox(
-                              widthFactor: 1.0,
-                              heightFactor: d.costUsd <= 0
-                                  ? 0.0
-                                  : (d.costUsd / maxCost).clamp(0.02, 1.0),
-                              child: DecoratedBox(
-                                key: ValueKey('ai_usage_bar_${d.key}'),
-                                decoration: BoxDecoration(
-                                  color: cs.primary,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(3),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: M3Spacing.xxs),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Icon(Icons.info_rounded,
+              size: TashilSizes.icon,
+              color: theme.colorScheme.onSurfaceVariant),
+          TashilGap.hMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(days.first.key.substring(5),
-                    style: theme.textTheme.bodySmall),
-                Text('الأعلى: ${_usd(maxCost)}',
-                    key: const ValueKey('ai_usage_daily_max'),
-                    style: theme.textTheme.bodySmall),
-                Text(days.last.key.substring(5),
-                    style: theme.textTheme.bodySmall),
+                Text('ملاحظة عن التسعير والنطاق',
+                    style: TashilType.emphasized(
+                        theme.textTheme, TashilTextRole.titleSmall)),
+                TashilGap.xs,
+                Text(
+                  text.toString(),
+                  key: const ValueKey('ai_usage_pricing_text'),
+                  style: theme.textTheme.bodyMedium,
+                ),
               ],
             ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-DataColumn _col(String label, {bool numeric = false}) =>
-    DataColumn(label: Text(label), numeric: numeric);
-
-class _TenantTable extends StatelessWidget {
-  const _TenantTable({required this.rows});
-
-  final List<AiUsageBucket> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return M3DataTable(
-      key: const ValueKey('ai_usage_tenant_table'),
-      title: 'حسب الشركة',
-      columns: [
-        _col('الشركة'),
-        _col('الأسئلة', numeric: true),
-        _col('رموز الإدخال', numeric: true),
-        _col('رموز الإخراج', numeric: true),
-        _col('التكلفة', numeric: true),
-      ],
-      rows: [
-        for (final r in rows)
-          DataRow(cells: [
-            DataCell(Text(r.key)),
-            DataCell(Text(_int(r.questions))),
-            DataCell(Text(_int(r.inputTokens))),
-            DataCell(Text(_int(r.outputTokens))),
-            DataCell(Text(_usd(r.costUsd))),
-          ]),
-      ],
-    );
-  }
-}
-
-class _ModelTable extends StatelessWidget {
-  const _ModelTable({required this.rows});
-
-  final List<AiUsageBucket> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return M3DataTable(
-      key: const ValueKey('ai_usage_model_table'),
-      title: 'حسب النموذج (Claude مقابل Gemini البديل)',
-      columns: [
-        _col('النموذج'),
-        _col('الأسئلة', numeric: true),
-        _col('الاستدعاءات', numeric: true),
-        _col('رموز الإدخال', numeric: true),
-        _col('رموز الإخراج', numeric: true),
-        _col('التكلفة', numeric: true),
-      ],
-      rows: [
-        for (final r in rows)
-          DataRow(cells: [
-            DataCell(Text(_modelLabel(r.provider, r.model))),
-            DataCell(Text(_int(r.questions))),
-            DataCell(Text(_int(r.aiCalls))),
-            DataCell(Text(_int(r.inputTokens))),
-            DataCell(Text(_int(r.outputTokens))),
-            DataCell(Text(_usd(r.costUsd))),
-          ]),
-      ],
-    );
-  }
-}
-
-class _RecentTable extends StatelessWidget {
-  const _RecentTable({required this.rows});
-
-  final List<AiUsageRecent> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return M3DataTable(
-      key: const ValueKey('ai_usage_recent_table'),
-      title: 'آخر الأسئلة',
-      subtitle: 'الوقت بتوقيت القاهرة',
-      columns: [
-        _col('الوقت'),
-        _col('الشركة'),
-        _col('المستخدم'),
-        _col('النموذج'),
-        _col('الرموز (إدخال / إخراج)', numeric: true),
-        _col('التكلفة', numeric: true),
-        _col('الحالة'),
-      ],
-      rows: [
-        for (final r in rows)
-          DataRow(cells: [
-            DataCell(Text(CairoTime.format(r.createdAt))),
-            DataCell(Text(r.tenantId)),
-            DataCell(Text(r.userId)),
-            DataCell(Text(_modelLabel(r.provider, r.model))),
-            DataCell(Text('${_int(r.inputTokens)} / ${_int(r.outputTokens)}')),
-            DataCell(Text(_usd(r.costUsd, digits: 4))),
-            DataCell(Tooltip(
-              message: r.questionPreview.isEmpty
-                  ? r.status
-                  : '${r.status}\n${r.questionPreview}',
-              child: Text(_outcomeLabel(r.outcome)),
-            )),
-          ]),
-      ],
-    );
-  }
-}
-
-class _PricingNote extends StatelessWidget {
-  const _PricingNote({required this.data});
-
-  final AiUsageSummary data;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = data.pricing;
-    String rate(double v) => v == v.roundToDouble()
-        ? '\$${v.toStringAsFixed(0)}'
-        : '\$${v.toStringAsFixed(2)}';
-    return M3Card(
-      key: const ValueKey('ai_usage_pricing_note'),
-      padding: M3Spacing.pSm,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.info_outline_rounded,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
-            const SizedBox(width: M3Spacing.xs),
-            const M3SectionTitle('ملاحظة عن التكلفة'),
-          ]),
-          const SizedBox(height: M3Spacing.xs),
-          Text(
-            'التكاليف تقديرية وتُحسب من عدد الرموز بحسب الأسعار المستخدمة في الكود'
-            '${p.model.isEmpty ? '' : ' (${p.model})'}: '
-            'الإدخال ${rate(p.inputUsdPerMTok)} لكل مليون رمز، '
-            'والإخراج ${rate(p.outputUsdPerMTok)} لكل مليون رمز. '
-            'تكلفة Gemini البديل غير محسوبة (تظهر كصفر). '
-            'الفاتورة الرسمية والمرجع النهائي هو $_pricingSourceHost.',
-            key: const ValueKey('ai_usage_pricing_text'),
           ),
         ],
       ),

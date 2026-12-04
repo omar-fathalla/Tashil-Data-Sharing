@@ -39,6 +39,11 @@ class TableScrollContainer extends StatefulWidget {
   /// ones less. Length must match the column count; otherwise ignored.
   final List<double>? columnFlex;
 
+  /// Padding around the title / controls row. Defaults to a 12dp gap below
+  /// it; tables framed by [decoration] pass an inset so the title does not
+  /// touch the border.
+  final EdgeInsetsGeometry headerPadding;
+
   const TableScrollContainer({
     super.key,
     required this.child,
@@ -55,6 +60,7 @@ class TableScrollContainer extends StatefulWidget {
     this.pinnedEnd,
     this.columnFlex,
     this.pinnedStart,
+    this.headerPadding = const EdgeInsets.only(bottom: 12.0),
   });
 
   @override
@@ -204,9 +210,15 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
             ),
             const SizedBox(width: 8.0),
           ],
+          // east/west never mirror, so each arrow points the way its word
+          // says in RTL and LTR alike; each sits on its own outer side.
           OutlinedButton.icon(
+            key: const ValueKey('table_scroll_right'),
             onPressed: _scrollRight,
-            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            icon: const Icon(Icons.east_rounded, size: 18),
+            iconAlignment: Directionality.of(context) == TextDirection.rtl
+                ? IconAlignment.start
+                : IconAlignment.end,
             label: const Text('يمين'),
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.standard,
@@ -215,9 +227,13 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
           ),
           const SizedBox(width: 6.0),
           OutlinedButton.icon(
+            key: const ValueKey('table_scroll_left'),
             onPressed: _scrollLeft,
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
-            label: const Text('شمال'),
+            icon: const Icon(Icons.west_rounded, size: 18),
+            iconAlignment: Directionality.of(context) == TextDirection.rtl
+                ? IconAlignment.end
+                : IconAlignment.start,
+            label: const Text('يسار'),
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.standard,
               tapTargetSize: MaterialTapTargetSize.padded,
@@ -249,7 +265,7 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
         children: [
           if (hasHeader) ...[
             Padding(
-              padding: const EdgeInsets.only(bottom: 12.0),
+              padding: widget.headerPadding,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final isCompact = constraints.maxWidth < 640;
@@ -270,7 +286,7 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
                               Text(
                                 widget.title!,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               if (widget.subtitle != null) ...[
@@ -418,11 +434,6 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
     );
   }
 
-  /// Columns that opt in with `headingRowAlignment: MainAxisAlignment.center`
-  /// get their cells centred too (header and content share one axis).
-  static List<DataRow> _centerCells(DataTable dt) =>
-      centerCellsUnderCenteredHeadings(dt.columns, dt.rows);
-
   Widget _buildExpandedChild(Widget child, double availableWidth) {
     if (availableWidth <= 0) return child;
 
@@ -433,7 +444,10 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
       dt = child.child as DataTable;
     }
 
-    _fitsDataTable = dt != null && dt.columns.isNotEmpty;
+    // Columns with their own width (fixed / flex) are not shrunk to fit.
+    _fitsDataTable = dt != null &&
+        dt.columns.isNotEmpty &&
+        dt.columns.any((c) => c.columnWidth == null);
     if (dt != null && dt.columns.isNotEmpty) {
       if (availableWidth != _shrinkForWidth ||
           dt.rows.length != _shrinkForRows) {
@@ -457,33 +471,46 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
       final useFlex =
           flex != null && flex.length == colCount && flex.every((f) => f > 0);
       final flexSum = useFlex ? flex.fold<double>(0, (a, b) => a + b) : 0.0;
+      // DataTable gives the only text column the slack; keep that once every
+      // column is handed back as non-numeric below.
+      final textColumns = [
+        for (var i = 0; i < colCount; i++)
+          if (!dt.columns[i].numeric) i,
+      ];
+      final onlyTextColumn = textColumns.length == 1 ? textColumns.single : -1;
       var colIndex = 0;
       final expandedColumns = dt.columns.map((col) {
         final i = colIndex++;
+        final axis = tableColumnAxis(col);
         final share =
             useFlex ? minColWidth * colCount * flex[i] / flexSum : minColWidth;
         // A sortable header adds the arrow (16 + 2); a centred one adds the
         // same spacer on the other side to keep the label centred.
         final sortAllowance = col.onSort == null
             ? 0.0
-            : col.headingRowAlignment == MainAxisAlignment.center
+            : axis == TableColumnAxis.center
                 ? 36.0
                 : 20.0;
-        final colMin = (share - sortAllowance).clamp(0.0, double.infinity);
+        final colMin = col.columnWidth != null
+            ? 0.0
+            : (share - sortAllowance).clamp(0.0, double.infinity);
         return DataColumn(
-          numeric: col.numeric,
+          // Flutter pins numeric headings and cells to the physical right even
+          // in RTL; the column is rebuilt as directional so the heading and
+          // its cells follow [axis] together (see [alignCellsUnderHeadings]).
+          numeric: false,
           tooltip: col.tooltip,
           onSort: col.onSort,
           mouseCursor: col.mouseCursor,
-          headingRowAlignment: col.headingRowAlignment,
+          headingRowAlignment: axis.headingRowAlignment,
+          columnWidth: col.columnWidth ??
+              (i == onlyTextColumn
+                  ? const IntrinsicColumnWidth(flex: 1.0)
+                  : null),
           label: ConstrainedBox(
             constraints: BoxConstraints(minWidth: colMin),
             child: Align(
-              alignment: col.headingRowAlignment == MainAxisAlignment.center
-                  ? AlignmentDirectional.center
-                  : col.numeric
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
+              alignment: axis.alignment,
               widthFactor: 1.0,
               child: col.label,
             ),
@@ -512,7 +539,7 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
           showCheckboxColumn: dt.showCheckboxColumn,
           showBottomBorder: dt.showBottomBorder,
           dividerThickness: dt.dividerThickness,
-          rows: _centerCells(dt),
+          rows: alignCellsUnderHeadings(dt.columns, dt.rows),
           checkboxHorizontalMargin: dt.checkboxHorizontalMargin,
           border: dt.border,
           clipBehavior: dt.clipBehavior,
@@ -525,6 +552,83 @@ class _TableScrollContainerState extends State<TableScrollContainer> {
       child: child,
     );
   }
+}
+
+/// The axis a column's heading and cells share inside a [TableScrollContainer].
+enum TableColumnAxis {
+  start(MainAxisAlignment.start, AlignmentDirectional.centerStart),
+  center(MainAxisAlignment.center, AlignmentDirectional.center),
+  end(MainAxisAlignment.end, AlignmentDirectional.centerEnd);
+
+  const TableColumnAxis(this.headingRowAlignment, this.alignment);
+
+  final MainAxisAlignment headingRowAlignment;
+  final AlignmentDirectional alignment;
+}
+
+/// Where [column]'s heading and cells line up: centred when the heading asks
+/// for it, at the inline end for numbers (left in RTL) or an explicit `end`,
+/// otherwise at the inline start.
+TableColumnAxis tableColumnAxis(DataColumn column) =>
+    switch (column.headingRowAlignment) {
+      MainAxisAlignment.center => TableColumnAxis.center,
+      MainAxisAlignment.end => TableColumnAxis.end,
+      MainAxisAlignment.start => TableColumnAxis.start,
+      _ => column.numeric ? TableColumnAxis.end : TableColumnAxis.start,
+    };
+
+/// Width of DataTable's sort arrow plus its padding. A sortable end-aligned
+/// heading ends this far before the column edge, so its cells do too.
+const double kTableSortArrowGutter = 18.0;
+
+/// Aligns every cell on its column's [tableColumnAxis]: centred columns are
+/// centred, end-aligned ones (numbers) sit at the inline end, matching the
+/// heading in both RTL and LTR. Start-aligned cells are left as they are.
+List<DataRow> alignCellsUnderHeadings(
+    List<DataColumn> columns, List<DataRow> rows) {
+  final axes = [for (final c in columns) tableColumnAxis(c)];
+  if (axes.every((a) => a == TableColumnAxis.start)) return rows;
+  Widget align(int i, Widget child) => switch (axes[i]) {
+        TableColumnAxis.start => child,
+        TableColumnAxis.center => Center(child: child),
+        TableColumnAxis.end => Padding(
+            padding: EdgeInsetsDirectional.only(
+              end: columns[i].onSort == null ? 0.0 : kTableSortArrowGutter,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              heightFactor: 1.0,
+              child: child,
+            ),
+          ),
+      };
+  return [
+    for (final r in rows)
+      DataRow(
+        key: r.key,
+        selected: r.selected,
+        onSelectChanged: r.onSelectChanged,
+        onLongPress: r.onLongPress,
+        onHover: r.onHover,
+        color: r.color,
+        mouseCursor: r.mouseCursor,
+        cells: [
+          for (var i = 0; i < r.cells.length; i++)
+            i < axes.length && axes[i] != TableColumnAxis.start
+                ? DataCell(
+                    align(i, r.cells[i].child),
+                    placeholder: r.cells[i].placeholder,
+                    showEditIcon: r.cells[i].showEditIcon,
+                    onTap: r.cells[i].onTap,
+                    onLongPress: r.cells[i].onLongPress,
+                    onTapDown: r.cells[i].onTapDown,
+                    onDoubleTap: r.cells[i].onDoubleTap,
+                    onTapCancel: r.cells[i].onTapCancel,
+                  )
+                : r.cells[i],
+        ],
+      ),
+  ];
 }
 
 /// Centres the cells of every column whose heading uses

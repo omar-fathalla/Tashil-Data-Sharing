@@ -172,7 +172,9 @@ void main() {
 
   testWidgets('table rows are at least 48dp and numeric columns are flagged', (tester) async {
     await pumpStoreMatrix(tester, sidebar: true);
-    final dt = tester.widget<DataTable>(_inPage(find.byType(DataTable)));
+    // The rendered DataTable gets directional columns (numeric columns become
+    // end-aligned), so the numeric flags are read from the table's input.
+    final dt = tester.widget<TashilDataTable>(_inPage(find.byType(TashilDataTable)));
     expect(dt.columns.map((c) => c.numeric), [true, false, false, false, false, true, true, true]);
     final tops = [for (final n in kStrippedNames) tester.getRect(find.text(n)).center.dy]..sort();
     for (var i = 1; i < tops.length; i++) {

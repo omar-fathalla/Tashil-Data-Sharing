@@ -396,6 +396,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Default locale here is English: the whole form follows it.
       expect(find.text('Super Admin Security Gate'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
 
@@ -406,7 +407,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(authResult, isNull);
-      expect(find.textContaining('رفض الوصول'), findsWidgets);
+      expect(find.textContaining('Access denied'), findsWidgets);
 
       // 2. Without a reachable backend there is no offline/demo session:
       // even valid-looking credentials must not authenticate locally.

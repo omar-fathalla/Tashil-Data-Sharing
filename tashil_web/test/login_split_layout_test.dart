@@ -378,20 +378,60 @@ void main() {
         (tester) async {
       await _pump(tester, admin(), const Size(1280, 800));
       expect(find.byType(AuthBrandPanel), findsOneWidget);
-      expect(find.text('Super Admin Security Gate'), findsOneWidget);
-      expect(find.text('Portal'), findsOneWidget);
+      expect(find.text('بوابة أمان مدير النظام'), findsOneWidget);
+      expect(find.text('بوابة الشركات'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await _pump(tester, admin(), const Size(390, 844));
       expect(find.byType(AuthBrandPanel), findsNothing);
-      expect(find.text('Super Admin Security Gate'), findsOneWidget);
+      expect(find.text('بوابة أمان مدير النظام'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Arabic gate has no English form copy; inputs stay LTR',
+        (tester) async {
+      await _pump(tester, admin(), const Size(1280, 800));
+      for (final english in [
+        'Super Admin Security Gate',
+        'Zero-Trust Gate',
+        'Sign In',
+        'Portal',
+        'Super Admin Email',
+        'Master Security Password',
+        'RLS Multi-Tenant Guard',
+      ]) {
+        expect(find.text(english), findsNothing, reason: english);
+      }
+      final form = find.byKey(AuthSplitLayout.formPanelKey);
+      expect(
+        Directionality.of(tester.element(
+            find.descendant(of: form, matching: find.text('تسجيل الدخول')))),
+        TextDirection.rtl,
+      );
+      final email = tester.widget<TextField>(find.descendant(
+          of: find.byKey(const ValueKey('super_admin_email_field')),
+          matching: find.byType(TextField)));
+      expect(email.textDirection, TextDirection.ltr);
+    });
+
+    testWidgets('the language toggle switches the whole form to English',
+        (tester) async {
+      await _pump(tester, admin(), const Size(1280, 800));
+      await tester.tap(find.text('English'));
+      await tester.pumpAndSettle();
+      expect(appLocaleNotifier.value.languageCode, 'en');
+      expect(find.text('Super Admin Security Gate'), findsOneWidget);
+      expect(find.text('Sign In'), findsOneWidget);
+      expect(find.text('نسيت كلمة المرور؟'), findsNothing);
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the administrator e-mail'), findsOneWidget);
     });
 
     testWidgets('empty email shows its own validation message',
         (tester) async {
       await _pump(tester, admin(), const Size(1280, 800));
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('تسجيل الدخول'));
       await tester.pumpAndSettle();
       expect(find.text('يرجى إدخال البريد الإلكتروني للمسؤول'), findsOneWidget);
     });

@@ -1,13 +1,90 @@
-import 'package:tashil_web/core/widgets/m3_search_field.dart';
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_states.dart';
-import '../../../../core/theme/m3_shape.dart';
+
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_data_table.dart';
+import '../../../../core/design/components/tashil_filter_chip_group.dart';
+import '../../../../core/design/components/tashil_search_field.dart';
+import '../../../../core/design/components/tashil_states.dart';
+import '../../../../core/design/components/tashil_status_tag.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/typography.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_segmented_button_group.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+
+/// Arabic labels for an audit entry's action, status and actor role.
+abstract final class AuditLogLabels {
+  /// (label, icon, tone) for an action code such as `INGEST_UPLOAD`.
+  static (String, IconData, TashilStatusTone) action(String code) {
+    final upper = code.toUpperCase();
+    if (upper.contains('LOGOUT')) {
+      return ('تسجيل خروج', Icons.logout_rounded, TashilStatusTone.neutral);
+    }
+    if (upper.contains('LOGIN')) {
+      return ('تسجيل دخول', Icons.login_rounded, TashilStatusTone.neutral);
+    }
+    if (upper.contains('UPLOAD') || upper.contains('INGEST')) {
+      return ('رفع ملف', Icons.cloud_upload_rounded, TashilStatusTone.info);
+    }
+    if (upper.contains('EXPORT')) {
+      return ('تصدير بيانات', Icons.download_rounded, TashilStatusTone.info);
+    }
+    if (upper.contains('DELETE')) {
+      return ('حذف', Icons.delete_outline_rounded, TashilStatusTone.error);
+    }
+    if (upper.contains('PASSWORD') || upper.contains('RESET')) {
+      return (
+        'إعادة تعيين كلمة المرور',
+        Icons.lock_reset_rounded,
+        TashilStatusTone.warning
+      );
+    }
+    if (upper.contains('PROVISION') || upper.contains('CREATE')) {
+      return ('إنشاء', Icons.domain_add_rounded, TashilStatusTone.success);
+    }
+    if (upper.contains('UPDATE') || upper.contains('EDIT')) {
+      return ('تعديل', Icons.edit_rounded, TashilStatusTone.info);
+    }
+    return ('عملية نظام', Icons.security_rounded, TashilStatusTone.neutral);
+  }
+
+  /// (label, tone) for a status such as `SUCCESS` / `FAILED`.
+  static (String, TashilStatusTone) status(String raw) {
+    switch (raw.trim().toUpperCase()) {
+      case 'SUCCESS':
+      case 'OK':
+        return ('ناجحة', TashilStatusTone.success);
+      case 'FAILED':
+      case 'FAILURE':
+      case 'ERROR':
+        return ('فاشلة', TashilStatusTone.error);
+      case 'DENIED':
+      case 'FORBIDDEN':
+      case 'BLOCKED':
+        return ('مرفوضة', TashilStatusTone.error);
+      case 'PENDING':
+        return ('قيد التنفيذ', TashilStatusTone.warning);
+      case '':
+        return ('غير محددة', TashilStatusTone.neutral);
+      default:
+        return ('حالة أخرى', TashilStatusTone.neutral);
+    }
+  }
+
+  /// Arabic role name without the English hint in parentheses.
+  static String role(String role) => TenantUserModel.mapRoleToArabic(role)
+      .replaceAll(RegExp(r'\s*\([^)]*\)'), '')
+      .trim();
+
+  /// `2026-12-02 10:05` from an ISO timestamp (raw text when unparseable).
+  static String timestamp(String raw) {
+    final t = DateTime.tryParse(raw);
+    if (t == null) return raw;
+    final l = t.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${l.year}-${two(l.month)}-${two(l.day)} '
+        '${two(l.hour)}:${two(l.minute)}';
+  }
+}
 
 class AuditLogsPanel extends StatefulWidget {
   final ApiClient apiClient;
@@ -19,7 +96,7 @@ class AuditLogsPanel extends StatefulWidget {
     required this.apiClient,
     this.title = 'سجل التدقيق الأمني',
     this.subtitle =
-        'سجل التدقيق الأمني الشامل — تسجيل غير قابل للتعديل لعمليات الدخول ورفع الملفات والتصدير',
+        'سجل غير قابل للتعديل لعمليات الدخول ورفع الملفات والتصدير وإدارة الشركات.',
   });
 
   static Future<void> showAuditLogsDialog(
@@ -28,36 +105,39 @@ class AuditLogsPanel extends StatefulWidget {
   ) {
     return showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(TashilSpacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 780),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(TashilSpacing.lg),
-                  child: AuditLogsPanel(apiClient: apiClient),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: M3ActionButtonGroup(
-                    compact: true,
-                    actions: [
-                      M3ActionItem(
-                        label: 'إغلاق',
-                        icon: Icons.close_rounded,
-                        isPrimary: true,
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          insetPadding: const EdgeInsets.all(TashilSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 780),
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
+                    child: AuditLogsPanel(apiClient: apiClient),
                   ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                      TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.lg),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TashilButtonGroup(
+                      items: [
+                        TashilButtonItem(
+                          label: 'إغلاق',
+                          icon: Icons.close_rounded,
+                          kind: TashilButtonKind.filled,
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -70,6 +150,7 @@ class AuditLogsPanel extends StatefulWidget {
 
 class _AuditLogsPanelState extends State<AuditLogsPanel> {
   static const int _pageSize = 25;
+  static const double _compactWidth = 720;
 
   List<AuditLogEntryModel> _logs = [];
   bool _isLoading = true;
@@ -111,9 +192,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
         _currentPage = 1;
       });
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -130,874 +209,335 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     }).toList();
   }
 
-  int get _totalPages {
-    final total = _filteredLogs.length;
-    if (total == 0) return 1;
-    return (total / _pageSize).ceil();
-  }
-
-  List<AuditLogEntryModel> get _currentPageLogs {
-    final all = _filteredLogs;
-    if (all.isEmpty) return const [];
-    final safePage = _currentPage.clamp(1, _totalPages);
-    final start = (safePage - 1) * _pageSize;
-    if (start >= all.length) return const [];
-    final end = (start + _pageSize).clamp(0, all.length);
-    return all.sublist(start, end);
-  }
+  void _setSearch(String v) => setState(() {
+        _searchQuery = v;
+        _currentPage = 1;
+      });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final tt = theme.textTheme;
 
     final filtered = _filteredLogs;
-    final pageLogs = _currentPageLogs;
-    final totalPages = _totalPages;
-    final safePage = _currentPage.clamp(1, totalPages);
-    final startRecord = filtered.isEmpty ? 0 : ((safePage - 1) * _pageSize) + 1;
-    final endRecord = filtered.isEmpty
-        ? 0
-        : (startRecord + pageLogs.length - 1).clamp(0, filtered.length);
+    final totalPages =
+        filtered.isEmpty ? 1 : (filtered.length / _pageSize).ceil();
+    final page = _currentPage.clamp(1, totalPages);
+    final start = (page - 1) * _pageSize;
+    final pageLogs = filtered.isEmpty
+        ? const <AuditLogEntryModel>[]
+        : filtered.sublist(
+            start, (start + _pageSize).clamp(0, filtered.length));
 
-    return Container(
-      padding: const EdgeInsets.all(TashilSpacing.xl),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(builder: (context, c) {
+      final compact = c.maxWidth < _compactWidth;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Unified M3 Header: Left English Title + Right Arabic Subtitle + Action Group
-          Wrap(
-            spacing: TashilSpacing.lg,
-            runSpacing: TashilSpacing.md,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
+          TashilCard(
+            key: const ValueKey('audit_logs_header'),
+            padding: const EdgeInsets.all(TashilSpacing.xl),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: TashilSpacing.lg,
+                  runSpacing: TashilSpacing.md,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           padding: const EdgeInsets.all(TashilSpacing.sm),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
-                            borderRadius: M3Shape.radiusSm,
+                            borderRadius: TashilRadius.smallBorder,
                           ),
-                          child: Icon(
-                            Icons.policy_rounded,
-                            color: cs.onPrimaryContainer,
-                            size: 20,
-                          ),
+                          child: Icon(Icons.policy_rounded,
+                              color: cs.onPrimaryContainer,
+                              size: TashilSizes.iconDense),
                         ),
-                        const SizedBox(width: 10),
-                        Text(
-                          widget.title,
-                          style: tt.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: cs.onSurface,
+                        TashilGap.hMd,
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(widget.title,
+                                  style: tt.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w700)),
+                              Text(widget.subtitle,
+                                  style: tt.bodySmall
+                                      ?.copyWith(color: cs.onSurfaceVariant)),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.subtitle,
-                    style: tt.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.secondaryContainer.withValues(alpha: 0.7),
-                      borderRadius: M3Shape.radiusSm,
-                    ),
-                    child: Text(
-                      '${filtered.length} سجل • 25 في الصفحة',
-                      style: tt.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  M3ActionButtonGroup(
-                    compact: true,
-                    actions: [
-                      M3ActionItem(
-                        label: 'تحديث',
-                        icon: Icons.refresh_rounded,
-                        onPressed: _isLoading ? null : _loadAuditLogs,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: TashilSpacing.lg),
-
-          // Filter Chips & Search Bar Row
-          Wrap(
-            spacing: TashilSpacing.md,
-            runSpacing: TashilSpacing.md,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              M3SegmentedButtonGroup<String>(
-                selectedValue: _selectedActionFilter,
-                onSelectionChanged: (val) {
-                  setState(() {
-                    _selectedActionFilter = val;
-                    _currentPage = 1;
-                  });
-                  _loadAuditLogs();
-                },
-                segments: _filterOptions
-                    .map(
-                      (opt) => M3SegmentItem<String>(
-                        value: opt.$1,
-                        label: opt.$2,
-                      ),
-                    )
-                    .toList(),
-              ),
-              M3SearchFieldWidth(
-                hintText: 'بحث في السجل (مستخدم، شركة، IP)...',
-                width: 280,
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (val) {
-                    setState(() {
-                      _searchQuery = val;
-                      _currentPage = 1;
-                    });
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'بحث في السجل (مستخدم، شركة، IP)...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() {
-                                _searchQuery = '';
-                                _currentPage = 1;
-                              });
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: TashilSpacing.md,
-                      vertical: 10,
-                    ),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
-                    border: OutlineInputBorder(
-                      borderRadius: M3Shape.radiusSm,
-                      borderSide: BorderSide(color: cs.outlineVariant),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: TashilSpacing.lg),
-
-          if (_isLoading)
-            const M3LoadingState(message: 'جاري تحميل سجلات التدقيق...')
-          else if (filtered.isEmpty)
-            const M3EmptyState(
-              icon: AppIcons.empty,
-              title: 'لا توجد سجلات تدقيق مطابقة للفلتر المحدد',
-            )
-          else ...[
-            LayoutBuilder(
-              builder: (context, auditConstraints) {
-                final isCompactAudit = auditConstraints.maxWidth < 720.0;
-                if (isCompactAudit) {
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: pageLogs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final globalIndex = startRecord + index;
-                      return _buildMobileAuditCard(
-                        pageLogs[index],
-                        globalIndex,
-                        cs,
-                        tt,
-                      );
-                    },
-                  );
-                }
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Structured M3 Audit Table Header
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHigh,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(12),
-                        ),
-                        border: Border.all(
-                          color: cs.outlineVariant.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 48,
-                            child: Text(
-                              '#',
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'نوع العملية / الحالة',
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 4,
-                            child: Text(
-                              'التفاصيل والمورد',
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              'المستخدم والشركة',
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'التوقيت / IP',
-                              textAlign: TextAlign.end,
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // 25-Row Paginated Table Body
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(
-                            color: cs.outlineVariant.withValues(alpha: 0.6),
-                          ),
-                          right: BorderSide(
-                            color: cs.outlineVariant.withValues(alpha: 0.6),
-                          ),
-                          bottom: BorderSide(
-                            color: cs.outlineVariant.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(12),
-                        ),
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: pageLogs.length,
-                        separatorBuilder: (_, __) => Divider(
-                          height: 1,
-                          color: cs.outlineVariant.withValues(alpha: 0.4),
-                        ),
-                        itemBuilder: (context, index) {
-                          final globalIndex = startRecord + index;
-                          return _buildAuditTableRow(
-                            pageLogs[index],
-                            globalIndex,
-                            cs,
-                            tt,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: TashilSpacing.lg),
-
-            // M3 Pagination Footer Bar (25 per page)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLow,
-                borderRadius: M3Shape.radiusMd,
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Wrap(
-                spacing: TashilSpacing.md,
-                runSpacing: 10,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.table_rows_rounded,
-                        size: 16,
-                        color: cs.primary,
-                      ),
-                      const SizedBox(width: TashilSpacing.sm),
-                      Text(
-                        'عرض السجلات $startRecord إلى $endRecord من إجمالي ${filtered.length} سجل (صفحة $safePage من $totalPages)',
-                        style: tt.labelMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        M3ActionButtonGroup(
-                          compact: true,
-                          actions: [
-                            M3ActionItem(
-                              label: 'السابق',
-                              icon: Icons.chevron_left_rounded,
-                              onPressed: safePage > 1
-                                  ? () => setState(() => _currentPage = safePage - 1)
-                                  : null,
-                            ),
-                            for (int p = 1; p <= totalPages; p++)
-                              M3ActionItem(
-                                label: 'صفحة $p',
-                                isPrimary: p == safePage,
-                                onPressed: () =>
-                                    setState(() => _currentPage = p),
-                              ),
-                            M3ActionItem(
-                              label: 'التالي',
-                              icon: Icons.chevron_right_rounded,
-                              onPressed: safePage < totalPages
-                                  ? () => setState(() => _currentPage = safePage + 1)
-                                  : null,
+                        TashilStatusTag(
+                          key: const ValueKey('audit_logs_count'),
+                          label: '${filtered.length} سجل',
+                          icon: Icons.table_rows_rounded,
+                        ),
+                        TashilGap.hMd,
+                        TashilButtonGroup(
+                          items: [
+                            TashilButtonItem(
+                              key: const ValueKey('audit_logs_refresh'),
+                              label: 'تحديث',
+                              icon: Icons.refresh_rounded,
+                              onPressed: _isLoading ? null : _loadAuditLogs,
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+                TashilGap.lg,
+                Wrap(
+                  spacing: TashilSpacing.md,
+                  runSpacing: TashilSpacing.md,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TashilFilterChipGroup<String>(
+                      key: const ValueKey('audit_logs_filter'),
+                      singleSelect: true,
+                      options: [
+                        for (final (value, label) in _filterOptions)
+                          TashilChipOption(value, label),
+                      ],
+                      selected: {_selectedActionFilter},
+                      onChanged: (s) {
+                        if (s.isEmpty) return;
+                        setState(() {
+                          _selectedActionFilter = s.first;
+                          _currentPage = 1;
+                        });
+                        _loadAuditLogs();
+                      },
+                    ),
+                    SizedBox(
+                      width: compact ? c.maxWidth : 300,
+                      child: TashilSearchField(
+                        key: const ValueKey('audit_logs_search'),
+                        controller: _searchCtrl,
+                        hintText: 'ابحث بالمستخدم أو الشركة أو عنوان IP',
+                        onChanged: _setSearch,
+                        onCleared: () => _setSearch(''),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          TashilGap.lg,
+          if (_isLoading)
+            const TashilLoadingState(message: 'جارٍ تحميل سجلات التدقيق…')
+          else if (filtered.isEmpty)
+            const TashilEmptyState(
+              icon: Icons.inbox_rounded,
+              title: 'لا توجد سجلات مطابقة للفلتر المحدد',
+              message: 'غيّر نوع العملية أو امسح البحث لعرض سجلات أخرى.',
+            )
+          else ...[
+            if (compact)
+              for (var i = 0; i < pageLogs.length; i++) ...[
+                if (i > 0) TashilGap.md,
+                _card(pageLogs[i], start + i + 1, theme),
+              ]
+            else
+              _table(pageLogs, start, theme),
+            TashilGap.lg,
+            _pager(
+              filtered.length,
+              start,
+              pageLogs.length,
+              page,
+              totalPages,
+              theme,
             ),
           ],
         ],
-      ),
+      );
+    });
+  }
+
+  Widget _table(List<AuditLogEntryModel> logs, int offset, ThemeData theme) {
+    final muted = theme.textTheme.bodySmall
+        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return TashilDataTable(
+      key: const ValueKey('audit_logs_table'),
+      density: TashilTableDensity.report,
+      semanticsLabel: widget.title,
+      columns: [
+        TashilTableCells.column('#',
+            numeric: true, alignment: MainAxisAlignment.end, width: 40),
+        TashilTableCells.column('العملية',
+            alignment: MainAxisAlignment.center, width: 168),
+        TashilTableCells.column('الحالة',
+            alignment: MainAxisAlignment.center, width: 96),
+        TashilTableCells.column('التفاصيل والمورد',
+            alignment: MainAxisAlignment.start, width: 240, fill: true),
+        TashilTableCells.column('المستخدم والشركة',
+            alignment: MainAxisAlignment.start, width: 208),
+        TashilTableCells.column('التوقيت وعنوان IP',
+            alignment: MainAxisAlignment.center, width: 136),
+      ],
+      rows: [
+        for (var i = 0; i < logs.length; i++)
+          () {
+            final e = logs[i];
+            final (aLabel, aIcon, aTone) = AuditLogLabels.action(e.action);
+            final (sLabel, sTone) = AuditLogLabels.status(e.status);
+            return DataRow(
+              key: ValueKey('audit_log_row_${offset + i + 1}'),
+              cells: [
+                TashilTableCells.number('${offset + i + 1}',
+                    align: TextAlign.end),
+                TashilTableCells.status(aLabel, tone: aTone, icon: aIcon),
+                TashilTableCells.status(sLabel, tone: sTone),
+                TashilTableCells.text(
+                  e.details,
+                  align: TextAlign.start,
+                  maxLines: 1,
+                  below: e.resource.isEmpty
+                      ? null
+                      : Text(e.resource,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          style: muted),
+                ),
+                TashilTableCells.text(
+                  e.actorEmail,
+                  align: TextAlign.start,
+                  maxLines: 1,
+                  textDirection: TextDirection.ltr,
+                  below: Text(
+                    '${AuditLogLabels.role(e.actorRole)} · ${e.tenantId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
+                ),
+                TashilTableCells.text(
+                  AuditLogLabels.timestamp(e.timestamp),
+                  maxLines: 1,
+                  textDirection: TextDirection.ltr,
+                  style: TashilType.tabular(
+                      theme.textTheme.bodyMedium ?? const TextStyle()),
+                  below: Text(e.ipAddress,
+                      textDirection: TextDirection.ltr,
+                      style: TashilType.tabular(muted ?? const TextStyle())),
+                ),
+              ],
+            );
+          }(),
+      ],
     );
   }
 
-  Widget _buildMobileAuditCard(
-    AuditLogEntryModel entry,
-    int rowNumber,
-    ColorScheme cs,
-    TextTheme tt,
-  ) {
-    final badge = _resolveActionBadge(entry.action, cs);
-    final isSuccess = entry.status.toUpperCase() == 'SUCCESS';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: M3Shape.radiusMd,
-        border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
+  Widget _card(AuditLogEntryModel e, int number, ThemeData theme) {
+    final cs = theme.colorScheme;
+    final tt = theme.textTheme;
+    final muted = tt.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    final (aLabel, aIcon, aTone) = AuditLogLabels.action(e.action);
+    final (sLabel, sTone) = AuditLogLabels.status(e.status);
+    return TashilCard(
+      key: ValueKey('audit_log_card_$number'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Text(
-                  '#$rowNumber',
-                  style: tt.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: TashilSpacing.sm),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badge.$3,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(badge.$2, size: 13, color: badge.$4),
-                    const SizedBox(width: TashilSpacing.xs),
-                    Text(
-                      badge.$1,
-                      style: tt.labelSmall?.copyWith(
-                        color: badge.$4,
-                        fontWeight: FontWeight.w700,
-                        fontSize: M3FontSize.tinyPlus,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Text('#$number', style: TashilType.tabular(muted!)),
+              TashilGap.hSm,
+              TashilStatusTag(label: aLabel, tone: aTone, icon: aIcon),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isSuccess ? cs.secondaryContainer : cs.errorContainer,
-                  borderRadius: M3Shape.radiusSm,
-                ),
-                child: Text(
-                  entry.status.toUpperCase(),
-                  style: tt.labelSmall?.copyWith(
-                    fontSize: M3FontSize.microPlus,
-                    fontWeight: FontWeight.w700,
-                    color: isSuccess
-                        ? cs.onSecondaryContainer
-                        : cs.onErrorContainer,
-                  ),
-                ),
-              ),
+              TashilStatusTag(label: sLabel, tone: sTone),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            entry.details,
-            style: tt.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: M3Shape.radiusXs,
-                ),
-                child: Text(
-                  entry.resource,
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: M3FontSize.tiny,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          TashilGap.md,
+          Text(e.details,
+              style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+          if (e.resource.isNotEmpty)
+            Text(e.resource, textDirection: TextDirection.ltr, style: muted),
+          TashilGap.sm,
+          Text(e.actorEmail,
+              textDirection: TextDirection.ltr, style: tt.bodySmall),
+          Text('${AuditLogLabels.role(e.actorRole)} · ${e.tenantId}',
+              style: muted),
+          TashilGap.sm,
+          Row(
             children: [
-              _buildMetaChip(
-                cs,
-                tt,
-                Icons.person_outline_rounded,
-                entry.actorEmail,
+              Expanded(
+                child: Text(
+                  AuditLogLabels.timestamp(e.timestamp),
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  style: TashilType.tabular(muted),
+                ),
               ),
-              _buildMetaChip(
-                cs,
-                tt,
-                Icons.domain_rounded,
-                entry.tenantId.toUpperCase(),
-              ),
-              _buildMetaChip(
-                cs,
-                tt,
-                Icons.badge_rounded,
-                TenantUserModel.mapRoleToEnglish(entry.actorRole),
-              ),
+              TashilGap.hMd,
+              Text('IP ', textDirection: TextDirection.ltr, style: muted),
+              Text(e.ipAddress,
+                  textDirection: TextDirection.ltr,
+                  style: TashilType.tabular(muted)),
             ],
           ),
-          const SizedBox(height: TashilSpacing.sm),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  entry.timestamp,
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                    fontSize: M3FontSize.tinyPlus,
-                  ),
-                ),
-                Text(
-                  'IP: ${entry.ipAddress}',
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: M3FontSize.tiny,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildAuditTableRow(
-    AuditLogEntryModel entry,
-    int rowNumber,
-    ColorScheme cs,
-    TextTheme tt,
-  ) {
-    final badge = _resolveActionBadge(entry.action, cs);
-    final isSuccess = entry.status.toUpperCase() == 'SUCCESS';
-
-    return Container(
-      color: rowNumber.isEven
-          ? cs.surfaceContainerLowest
-          : cs.surfaceContainerLow.withValues(alpha: 0.45),
-      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // # Row Number
-          SizedBox(
-            width: 48,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
-                borderRadius: M3Shape.radiusSm,
-              ),
-              child: Text(
-                '#$rowNumber',
-                textAlign: TextAlign.center,
-                style: tt.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+  Widget _pager(
+      int total, int start, int shown, int page, int pages, ThemeData theme) {
+    final from = total == 0 ? 0 : start + 1;
+    final to = start + shown;
+    return Wrap(
+      spacing: TashilSpacing.md,
+      runSpacing: TashilSpacing.sm,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'عرض السجلات $from–$to من $total (صفحة $page من $pages)',
+          key: const ValueKey('audit_logs_page_label'),
+          style: TashilType.tabular(theme.textTheme.labelLarge
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant) ??
+              const TextStyle()),
+        ),
+        TashilButtonGroup(
+          items: [
+            TashilButtonItem(
+              key: const ValueKey('audit_logs_prev'),
+              label: 'السابق',
+              icon: Icons.chevron_right_rounded,
+              kind: TashilButtonKind.outlined,
+              onPressed: page > 1
+                  ? () => setState(() => _currentPage = page - 1)
+                  : null,
             ),
-          ),
-
-          // Action Type & Status Chips
-          Expanded(
-            flex: 2,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: TashilSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: TashilSpacing.sm,
-                    vertical: TashilSpacing.xs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badge.$3,
-                    borderRadius: M3Shape.radiusSm,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(badge.$2, size: 13, color: badge.$4),
-                      const SizedBox(width: TashilSpacing.xs),
-                      Flexible(
-                        child: Text(
-                          badge.$1,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelSmall?.copyWith(
-                            color: badge.$4,
-                            fontWeight: FontWeight.w700,
-                            fontSize: M3FontSize.tinyPlus,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSuccess
-                        ? cs.secondaryContainer
-                        : cs.errorContainer,
-                    borderRadius: M3Shape.radiusSm,
-                  ),
-                  child: Text(
-                    entry.status.toUpperCase(),
-                    style: tt.labelSmall?.copyWith(
-                      fontSize: M3FontSize.microPlus,
-                      fontWeight: FontWeight.w700,
-                      color: isSuccess
-                          ? cs.onSecondaryContainer
-                          : cs.onErrorContainer,
-                    ),
-                  ),
-                ),
-              ],
+            TashilButtonItem(
+              key: const ValueKey('audit_logs_next'),
+              label: 'التالي',
+              icon: Icons.chevron_left_rounded,
+              kind: TashilButtonKind.outlined,
+              onPressed: page < pages
+                  ? () => setState(() => _currentPage = page + 1)
+                  : null,
             ),
-          ),
-
-          // Details & Resource
-          Expanded(
-            flex: 4,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.details,
-                    style: tt.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: TashilSpacing.xs),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHigh,
-                        borderRadius: M3Shape.radiusXs,
-                      ),
-                      child: Text(
-                        entry.resource,
-                        style: tt.labelSmall?.copyWith(
-                          color: cs.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: M3FontSize.tiny,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // User & Tenant Chips
-          Expanded(
-            flex: 3,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: TashilSpacing.xs,
-              children: [
-                _buildMetaChip(
-                  cs,
-                  tt,
-                  Icons.person_outline_rounded,
-                  entry.actorEmail,
-                ),
-                _buildMetaChip(
-                  cs,
-                  tt,
-                  Icons.domain_rounded,
-                  entry.tenantId.toUpperCase(),
-                ),
-                _buildMetaChip(
-                  cs,
-                  tt,
-                  Icons.badge_rounded,
-                  TenantUserModel.mapRoleToEnglish(entry.actorRole),
-                ),
-              ],
-            ),
-          ),
-
-          // Timestamp & IP
-          Expanded(
-            flex: 2,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    entry.timestamp,
-                    style: tt.labelSmall?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w700,
-                      fontSize: M3FontSize.labelSmall,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'IP: ${entry.ipAddress}',
-                    style: tt.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontSize: M3FontSize.tiny,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetaChip(
-    ColorScheme cs,
-    TextTheme tt,
-    IconData icon,
-    String text,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
-        borderRadius: M3Shape.radiusSm,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: cs.onSurfaceVariant),
-          const SizedBox(width: TashilSpacing.xs),
-          Flexible(
-            child: Text(
-              text,
-              overflow: TextOverflow.ellipsis,
-              style: tt.labelSmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-                fontSize: M3FontSize.tinyPlus,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  (String, IconData, Color, Color) _resolveActionBadge(
-    String action,
-    ColorScheme cs,
-  ) {
-    final upper = action.toUpperCase();
-    if (upper.contains('LOGIN')) {
-      return (
-        'تسجيل دخول',
-        Icons.login_rounded,
-        cs.primaryContainer,
-        cs.onPrimaryContainer,
-      );
-    }
-    if (upper.contains('UPLOAD') || upper.contains('INGEST')) {
-      return (
-        'رفع ملف',
-        Icons.cloud_upload_rounded,
-        cs.secondaryContainer,
-        cs.onSecondaryContainer,
-      );
-    }
-    if (upper.contains('EXPORT')) {
-      return (
-        'تصدير بيانات',
-        Icons.download_rounded,
-        cs.tertiaryContainer,
-        cs.onTertiaryContainer,
-      );
-    }
-    if (upper.contains('DELETE')) {
-      return (
-        'حذف',
-        Icons.delete_outline_rounded,
-        cs.errorContainer,
-        cs.onErrorContainer,
-      );
-    }
-    if (upper.contains('PROVISION') || upper.contains('CREATE')) {
-      return (
-        'إنشاء',
-        Icons.domain_add_rounded,
-        cs.tertiaryContainer,
-        cs.onTertiaryContainer,
-      );
-    }
-    return (
-      action,
-      Icons.security_rounded,
-      cs.secondaryContainer,
-      cs.onSecondaryContainer,
+          ],
+        ),
+      ],
     );
   }
 }
