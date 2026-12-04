@@ -9,6 +9,7 @@ import '../../../../core/design/components/tashil_search_field.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/semantic_colors.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/design/typography.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_color_roles.dart';
 import '../../../../core/utils/web_file_helper.dart';
@@ -729,8 +730,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     effectiveUrl,
                     textDirection: TextDirection.ltr,
                     textAlign: TextAlign.end,
-                    style: tt.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
+                    style: TashilType.tabular(tt.bodySmall!).copyWith(
                       fontWeight: FontWeight.w700,
                       color: cs.primary,
                     ),
@@ -1234,10 +1234,9 @@ class _TenantProvisionWizardDialogState
                 Expanded(
                   child: Text(
                     previewUrl,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontFamily: 'monospace',
-                    ),
+                    textDirection: TextDirection.ltr,
+                    style: TashilType.tabular(theme.textTheme.labelSmall!)
+                        .copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ),
                 IconButton(
@@ -1669,12 +1668,12 @@ class _CredentialField extends StatelessWidget {
                 Expanded(
                   child: SelectableText(
                     value,
-                    style: (secret
+                    style: TashilType.tabular((secret
                             ? theme.textTheme.titleMedium
-                            : theme.textTheme.bodyMedium)
-                        ?.copyWith(
+                            : theme.textTheme.bodyMedium)!)
+                        .copyWith(
                       fontWeight: FontWeight.w700,
-                      fontFamily: secret ? 'monospace' : null,
+                      letterSpacing: secret ? 1.0 : null,
                       color: cs.onSurface,
                     ),
                   ),

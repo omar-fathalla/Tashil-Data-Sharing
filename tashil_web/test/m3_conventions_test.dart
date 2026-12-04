@@ -301,6 +301,9 @@ void main() {
       'numeric fontSize': RegExp(r'fontSize:\s*[0-9]'),
       'heavy weight': RegExp(r'FontWeight\.(w[89]00|bold)\b'),
       'withOpacity': RegExp(r'\.withOpacity\('),
+      // Families outside the bundled theme fonts render blank on the web until
+      // a CDN fallback loads; use TashilType.tabular for codes and passwords.
+      'hard-coded fontFamily': RegExp(r'fontFamily:'),
       // Any legacy M3* widget, helper or token (M3Card, M3Feedback, M3Shape,
       // M3FontSize, M3ActionButtonGroup, …).
       'legacy M3 symbol': RegExp(r'\bM3[A-Z]\w*'),
