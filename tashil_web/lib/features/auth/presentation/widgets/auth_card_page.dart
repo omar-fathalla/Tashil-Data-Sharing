@@ -214,6 +214,9 @@ class AuthField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The value is typed left to right, but an Arabic hint («8 أحرف على
+    // الأقل») keeps the page direction so its number does not jump to the end.
+    final pageDirection = Directionality.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -242,6 +245,7 @@ class AuthField extends StatelessWidget {
             ).copyWith(
               constraints: const BoxConstraints(minHeight: kAuthControlHeight),
               errorMaxLines: 3,
+              hintTextDirection: pageDirection,
             ),
           ),
         ),

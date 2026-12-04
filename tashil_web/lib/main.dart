@@ -129,6 +129,9 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
         ZeroTrustDigest.isVerifiedSuperAdminToken(savedToken);
 
     if (isAdminRoute) {
+      // The admin portal is Arabic-first (the login gate keeps an English
+      // toggle); opening /admin directly must not land on an English LTR gate.
+      appLocaleNotifier.value = const Locale('ar');
       _isGenericCompanyPortal = false;
       if (hasValidSuperAdminSession) {
         _isAdminMode = true;
