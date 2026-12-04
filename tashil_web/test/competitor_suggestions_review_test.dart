@@ -115,7 +115,7 @@ void main() {
 
       await tester.tap(find.text('موافقة'));
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد اقتراحات بانتظار الموافقة'), findsOneWidget);
+      expect(find.text('مفيش اقتراحات بانتظار الموافقة'), findsOneWidget);
     }, fake);
   });
 
@@ -366,7 +366,7 @@ void main() {
 
       expect(find.byType(SnackBar), findsOneWidget);
       expect(
-        find.textContaining('تعذر تشغيل الاقتراحات'),
+        find.textContaining('مقدرناش نشغّل الاقتراحات'),
         findsWidgets,
       );
     }, fake);

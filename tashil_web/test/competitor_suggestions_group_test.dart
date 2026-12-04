@@ -265,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(approved, containsAll(['csug_1', 'csug_2']));
-      expect(find.text('لا توجد اقتراحات بانتظار الموافقة'), findsOneWidget);
+      expect(find.text('مفيش اقتراحات بانتظار الموافقة'), findsOneWidget);
       expect(mappingsChanged, greaterThan(0));
     }, fake);
   });

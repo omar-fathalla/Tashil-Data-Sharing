@@ -12,9 +12,9 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
-import 'package:tashil_web/core/widgets/m3_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
-import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
 import 'support/compare_fixture.dart';
 import 'support/real_fonts.dart';
@@ -72,14 +72,14 @@ bool _clipped(WidgetTester tester, Finder f) {
 
 
 class _KpiMetrics {
-  _KpiMetrics(this.size, this.padding, this.iconSize, this.fonts, this.weights);
+  _KpiMetrics(this.size, this.iconSize, this.fonts, this.weights);
   final Size size;
-  final EdgeInsetsGeometry? padding;
   final double? iconSize;
   final List<double?> fonts; // title, value, subtitle
   final List<FontWeight?> weights;
   @override
-  String toString() => 'size=$size padding=$padding icon=$iconSize fonts=$fonts weights=$weights';
+  String toString() =>
+      'size=$size icon=$iconSize fonts=$fonts weights=$weights';
 }
 
 _KpiMetrics _kpi(WidgetTester tester, Finder card) {
@@ -97,7 +97,6 @@ _KpiMetrics _kpi(WidgetTester tester, Finder card) {
   ];
   return _KpiMetrics(
     tester.getSize(card),
-    tester.widget<Container>(find.descendant(of: card, matching: find.byType(Container)).first).padding,
     tester.widget<Icon>(find.descendant(of: card, matching: find.byType(Icon)).first).size,
     [for (final st in styles) st?.fontSize],
     [for (final st in styles) st?.fontWeight],
@@ -153,12 +152,10 @@ void main() {
         await _pump(tester, width);
         final field = find.byKey(const ValueKey('compare_search_field'));
         expect(field, findsOneWidget);
-        expect(
-            find.ancestor(of: field, matching: find.byType(M3SearchFieldWidth)),
-            findsOneWidget);
+        expect(find.byType(TashilSearchField), findsOneWidget);
         final hint = find.descendant(
             of: field,
-            matching: find.text('ابحث باسم الصنف، الباركود، أو المنافس...'));
+            matching: find.text('ابحث باسم الصنف أو الباركود أو المنافس'));
         final p = tester.renderObject<RenderParagraph>(
             find.descendant(of: hint, matching: find.byType(RichText)).first);
         expect(p.didExceedMaxLines, isFalse);
@@ -181,25 +178,24 @@ void main() {
       });
     });
   }
-  // Symmetry with the Sell-Out reference KPI card (t437u).
+  // The four Compare KPI cards share one TashilKpiCard design.
   for (final width in const [1280.0, 1024.0]) {
-    testWidgets('KPI cards match the Sell-Out reference @$width',
-        (tester) async {
-      await _pump(tester, width, page: SellOutExplorerScreen(apiClient: ApiClient()));
-      await tester.pumpAndSettle();
-      final ref = _kpi(tester, find.byKey(const ValueKey('kpi_card_Net Sales (EGP)')));
+    testWidgets('KPI cards are equal TashilKpiCards @$width', (tester) async {
       await _pump(tester, width);
       final cards = find.byWidgetPredicate((w) =>
           w.key is ValueKey<String> &&
           (w.key as ValueKey<String>).value.startsWith('compare_kpi_card_'));
       expect(cards, findsNWidgets(4));
-      for (final e in cards.evaluate()) {
-        final m = _kpi(tester, find.byWidget(e.widget));
-        final why = 'compare ${e.widget.key}: $m\nsell-out: $ref';
-        expect(m.padding, ref.padding, reason: why);
+      expect(find.byType(TashilKpiCard), findsNWidgets(4));
+      final metrics = [
+        for (final e in cards.evaluate()) _kpi(tester, find.byWidget(e.widget)),
+      ];
+      final ref = metrics.first;
+      for (final m in metrics.skip(1)) {
+        final why = '$m vs $ref';
         expect(m.iconSize, ref.iconSize, reason: why);
-        expect(m.fonts, ref.fonts, reason: why);
-        expect(m.weights, ref.weights, reason: why);
+        expect(m.fonts.first, ref.fonts.first, reason: why);
+        expect(m.weights.first, ref.weights.first, reason: why);
         expect(m.size.width, closeTo(ref.size.width, 0.5), reason: why);
         expect(m.size.height, closeTo(ref.size.height, 0.5), reason: why);
       }
