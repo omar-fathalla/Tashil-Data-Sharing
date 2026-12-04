@@ -576,12 +576,7 @@ func (e *evaluator) matchesFilters(it *Item) bool {
 	if e.q.Category != "" && Normalize(it.Category) != Normalize(e.q.Category) {
 		return false
 	}
-	if s := NormalizeSearch(e.q.Search); s != "" {
-		if !strings.Contains(NormalizeSearch(it.Name+" "+it.RawName), s) && !strings.Contains(it.Barcode, s) {
-			return false
-		}
-	}
-	return true
+	return MatchesSearch(e.q.Search, it.Name, it.RawName, it.Brand, it.Barcode)
 }
 
 func (e *evaluator) evalSKU(it *Item, a *agg, withPeers bool) SKURow {

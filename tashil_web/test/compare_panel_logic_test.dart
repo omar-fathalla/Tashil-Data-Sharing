@@ -54,6 +54,21 @@ void main() {
     expect(c.weightedPrice, 20, reason: 'with nothing in the comparison, all SKUs are the basis');
   });
 
+  test('compareMatchesSearch folds Arabic spelling and understands synonyms', () {
+    const shower = 'ديفا سائل الاستحمام 1 لتر Diva Shower Gel 6221234567890';
+    expect(compareMatchesSearch('دوش', shower), isTrue);
+    expect(compareMatchesSearch('شاور', shower), isTrue);
+    expect(compareMatchesSearch('الدوش', shower), isTrue);
+    expect(compareMatchesSearch('اســتحمام', shower), isTrue);
+    expect(compareMatchesSearch('ديفا 1 لتر', shower), isTrue);
+    expect(compareMatchesSearch('6221234', shower), isTrue);
+    expect(compareMatchesSearch('أطباق', 'صابون سائل اطباق'), isTrue);
+    expect(compareMatchesSearch('ليموني', 'ليمونى'), isTrue);
+    expect(compareMatchesSearch('دوش فيبا', shower), isFalse);
+    expect(compareMatchesSearch('جل', 'مسحوق غسيل'), isFalse);
+    expect(compareMatchesSearch('', shower), isTrue);
+  });
+
   test('search keeps matching SKUs but each brand keeps its full roll-up', () {
     final g = compareGroupByBrand(peers, info, search: 'a2');
     expect(g, hasLength(1));
