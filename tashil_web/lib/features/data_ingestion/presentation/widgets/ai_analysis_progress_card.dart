@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// AiAnalysisProgressCard displays real-time ingestion execution stages
@@ -32,7 +32,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
     if (result.isStaged) {
       return '$sourceLabel • بانتظار المراجعة والاعتماد';
     }
-    return '$sourceLabel • اكتملت المعالجة والتحميل في Google BigQuery بنجاح';
+    return '$sourceLabel • اكتملت المعالجة والحفظ';
   }
 
   /// Honest Arabic label from mapping_source (never claims AI for deterministic/mock).
@@ -67,8 +67,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
   }
 
   /// Short status chip + description under it (Sell-Out / TM / Compare pattern).
-  static (String, String) stagedStatusParts() =>
-      ('معاينة', 'لم تُحفظ بعد');
+  static (String, String) stagedStatusParts() => ('معاينة', 'لم تُحفظ بعد');
 
   /// Short confidence chip + percentage description. Null when not AI-mapped.
   static (String, String)? confidenceStatusParts(IngestionResultModel result) {
@@ -132,7 +131,8 @@ class AiAnalysisProgressCard extends StatelessWidget {
         'بدون استدعاء ذكاء اصطناعي',
       if (result.needsHumanApproval) 'بانتظار الاعتماد',
       if (result.branchNormSummaryAr.trim().isNotEmpty) 'توحيد أسماء الفروع',
-      if (result.branchNormChanged > 0) '${result.branchNormChanged} فرع وُحِّد',
+      if (result.branchNormChanged > 0)
+        '${result.branchNormChanged} فرع وُحِّد',
     ];
     return parts.join(' • ');
   }
@@ -161,9 +161,10 @@ class AiAnalysisProgressCard extends StatelessWidget {
     final confidenceParts =
         result == null ? null : confidenceStatusParts(result!);
 
-    return Card(
+    return TashilCard(
+      padding: TashilInsets.allXxl,
       child: Padding(
-        padding: TashilInsets.allXxl,
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -182,7 +183,7 @@ class AiAnalysisProgressCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(TashilSpacing.sm),
                         decoration: BoxDecoration(
-                          color: colorScheme.tertiary.withOpacity(0.12),
+                          color: colorScheme.tertiary.withValues(alpha: 0.12),
                           borderRadius: M3Shape.radiusSm,
                         ),
                         child: Icon(
@@ -245,18 +246,16 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   ),
               ],
             ),
-
             TashilGap.xl,
-
             if (result != null && humanApprovalBanner(result!) != null) ...[
               Container(
                 width: double.infinity,
                 padding: TashilInsets.allLg,
                 decoration: BoxDecoration(
-                  color: status.warningContainer.withOpacity(0.55),
+                  color: status.warningContainer.withValues(alpha: 0.55),
                   borderRadius: M3Shape.radiusMd,
-                  border: Border.all(
-                      color: status.warning.withOpacity(0.35)),
+                  border:
+                      Border.all(color: status.warning.withValues(alpha: 0.35)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,7 +293,6 @@ class AiAnalysisProgressCard extends StatelessWidget {
               ),
               TashilGap.xl,
             ],
-
             if (isAnalyzing) ...[
               const LinearProgressIndicator(),
               TashilGap.xl,
@@ -314,16 +312,14 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   false,
                   status),
               _buildStageItem(
-                  '4. التوزيع المباشر على الفروع والتحميل في Google BigQuery & Firestore',
-                  false,
-                  false,
-                  status),
+                  '4. توزيع البيانات على الفروع وحفظها', false, false, status),
             ] else if (result != null) ...[
               // Summary Metrics Row
               Container(
                 padding: TashilInsets.allLg,
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
+                  color: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.3),
                   borderRadius: M3Shape.radiusMd,
                 ),
                 child: Wrap(
@@ -331,7 +327,8 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   runSpacing: TashilSpacing.lg,
                   alignment: WrapAlignment.spaceAround,
                   children: [
-                    _buildStatCol('السلسلة المكتشفة',
+                    _buildStatCol(
+                        'السلسلة المكتشفة',
                         result!.retailerDetected.toUpperCase(),
                         colorScheme.primary),
                     _buildStatCol(
@@ -343,7 +340,8 @@ class AiAnalysisProgressCard extends StatelessWidget {
                         '${result!.autoCreatedStoresCount} فرع',
                         colorScheme.primary),
                     if (result!.competitorsDetected > 0)
-                      _buildStatCol('الموردون المنافسون',
+                      _buildStatCol(
+                          'الموردون المنافسون',
                           '${result!.competitorsDetected} مورد',
                           colorScheme.tertiary),
                     if (marketShareStatValue(result!) != null)
@@ -362,10 +360,11 @@ class AiAnalysisProgressCard extends StatelessWidget {
                 Container(
                   padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer.withOpacity(0.25),
+                    color:
+                        colorScheme.secondaryContainer.withValues(alpha: 0.25),
                     borderRadius: M3Shape.radiusMd,
                     border: Border.all(
-                        color: colorScheme.secondary.withOpacity(0.35)),
+                        color: colorScheme.secondary.withValues(alpha: 0.35)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,11 +420,12 @@ class AiAnalysisProgressCard extends StatelessWidget {
                           return M3ChipSurface(
                             color: isHidden
                                 ? colorScheme.surfaceContainerHighest
-                                    .withOpacity(0.5)
+                                    .withValues(alpha: 0.5)
                                 : colorScheme.surface,
                             borderColor: isHidden
-                                ? colorScheme.outlineVariant.withOpacity(0.4)
-                                : colorScheme.secondary.withOpacity(0.4),
+                                ? colorScheme.outlineVariant
+                                    .withValues(alpha: 0.4)
+                                : colorScheme.secondary.withValues(alpha: 0.4),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -464,13 +464,13 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
                     color: result!.validationStatus == 'rejected'
-                        ? colorScheme.errorContainer.withOpacity(0.35)
-                        : colorScheme.tertiaryContainer.withOpacity(0.28),
+                        ? colorScheme.errorContainer.withValues(alpha: 0.35)
+                        : colorScheme.tertiaryContainer.withValues(alpha: 0.28),
                     borderRadius: M3Shape.radiusMd,
                     border: Border.all(
                       color: result!.validationStatus == 'rejected'
-                          ? colorScheme.error.withOpacity(0.45)
-                          : colorScheme.tertiary.withOpacity(0.35),
+                          ? colorScheme.error.withValues(alpha: 0.45)
+                          : colorScheme.tertiary.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Column(
@@ -520,10 +520,11 @@ class AiAnalysisProgressCard extends StatelessWidget {
                   width: double.infinity,
                   padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer.withOpacity(0.28),
+                    color:
+                        colorScheme.secondaryContainer.withValues(alpha: 0.28),
                     borderRadius: M3Shape.radiusMd,
                     border: Border.all(
-                      color: colorScheme.secondary.withOpacity(0.35),
+                      color: colorScheme.secondary.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Column(
@@ -566,10 +567,10 @@ class AiAnalysisProgressCard extends StatelessWidget {
                 Container(
                   padding: TashilInsets.allLg,
                   decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withOpacity(0.22),
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.22),
                     borderRadius: M3Shape.radiusMd,
-                    border:
-                        Border.all(color: colorScheme.primary.withOpacity(0.3)),
+                    border: Border.all(
+                        color: colorScheme.primary.withValues(alpha: 0.3)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -596,16 +597,15 @@ class AiAnalysisProgressCard extends StatelessWidget {
                         runSpacing: 6.0,
                         children: () {
                           final rawNames = result!.discoveredBranches
-                              .map((b) =>
-                                  (b['branch_name'] ?? b['id'] ?? '').toString())
+                              .map((b) => (b['branch_name'] ?? b['id'] ?? '')
+                                  .toString())
                               .toList();
                           final labels =
                               displayNamesWithoutSharedPrefix(rawNames);
                           return result!.discoveredBranches.take(18).map((b) {
-                            final name = labels[(b['branch_name'] ??
-                                        b['id'] ??
-                                        '')
-                                    .toString()] ??
+                            final name = labels[
+                                    (b['branch_name'] ?? b['id'] ?? '')
+                                        .toString()] ??
                                 (b['branch_name'] ?? b['id'] ?? '').toString();
                             return M3ChipSurface(
                               color: colorScheme.surface,
@@ -642,12 +642,11 @@ class AiAnalysisProgressCard extends StatelessWidget {
                         Wrap(
                           spacing: 6.0,
                           runSpacing: 6.0,
-                          children: result!.discoveredCategories
-                              .take(14)
-                              .map((cat) {
+                          children:
+                              result!.discoveredCategories.take(14).map((cat) {
                             return M3ChipSurface(
                               color: colorScheme.tertiaryContainer
-                                  .withOpacity(0.55),
+                                  .withValues(alpha: 0.55),
                               child: Text(
                                 cat,
                                 style: theme.textTheme.labelSmall?.copyWith(
@@ -721,47 +720,49 @@ class AiAnalysisProgressCard extends StatelessWidget {
 
   Widget _buildStageItem(
       String title, bool isDone, bool isInProgress, M3StatusColors status) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Row(
-        children: [
-          Icon(
-            isDone
-                ? Icons.check_circle_rounded
-                : (isInProgress
-                    ? Icons.hourglass_top_rounded
-                    : Icons.radio_button_unchecked_rounded),
-            size: 16.0,
-            color: isDone
-                ? status.success
-                : (isInProgress
-                    ? status.warning
-                    : Colors.grey),
-          ),
-          const SizedBox(width: TashilSpacing.sm),
-          Text(title,
-              style: const TextStyle(fontSize: M3FontSize.bodySmall)),
-        ],
-      ),
-    );
+    return Builder(builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs),
+        child: Row(
+          children: [
+            Icon(
+              isDone
+                  ? Icons.check_circle_rounded
+                  : (isInProgress
+                      ? Icons.hourglass_top_rounded
+                      : Icons.radio_button_unchecked_rounded),
+              size: 16.0,
+              color: isDone
+                  ? status.success
+                  : (isInProgress ? status.warning : scheme.outline),
+            ),
+            const SizedBox(width: TashilSpacing.sm),
+            Text(title, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildStatCol(String title, String val, Color? valColor) {
-    return Column(
-      children: [
-        Text(title,
-            style: const TextStyle(
-                fontSize: M3FontSize.labelSmall, color: Colors.grey)),
-        const SizedBox(height: 2.0),
-        Text(
-          val,
-          style: TextStyle(
-            fontSize: M3FontSize.bodyMedium,
-            fontWeight: FontWeight.bold,
-            color: valColor,
+    return Builder(builder: (context) {
+      final theme = Theme.of(context);
+      return Column(
+        children: [
+          Text(title,
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 2.0),
+          Text(
+            val,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: valColor,
+            ),
           ),
-        ),
-      ],
-    );
+        ],
+      );
+    });
   }
 }

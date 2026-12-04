@@ -12,7 +12,7 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/screens/upload_portal_screen.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/widgets/ai_analysis_progress_card.dart';
 import 'package:tashil_web/features/data_ingestion/presentation/widgets/anomaly_resolution_table.dart';
@@ -165,7 +165,8 @@ void main() {
     expect(UploadPortalScreen.formatArchiveDateTime(''), '—');
     expect(UploadPortalScreen.formatArchiveDateTime('2026-11-02T10:15:00Z'),
         '2026-11-02 10:15');
-    expect(UploadPortalScreen.formatArchiveDateTime(''), isNot(contains('2026-03-08')));
+    expect(UploadPortalScreen.formatArchiveDateTime(''),
+        isNot(contains('2026-03-08')));
   });
 
   test('zero-metric archive files resolve to null labels (UI shows —)', () {
@@ -173,7 +174,8 @@ void main() {
       id: 'm',
       tenantId: 'tenant-adeco',
       fileName: 'x.xlsx',
-      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      contentType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       fileSizeBytes: 1,
       retailChain: 'fathalla',
       chainNameAr: 'فتح الله',
@@ -194,7 +196,8 @@ void main() {
       tenantId: 'tenant-adeco',
       fileType: 'product_master',
       fileName: 'prices.xlsx',
-      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      contentType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       fileSizeBytes: 1,
       retailChain: 'product-master',
       chainNameAr: 'كارتة الأصناف',
@@ -210,20 +213,18 @@ void main() {
     expect(UploadPortalScreen.archiveRowsLabel(productMaster), isNotNull);
   });
 
-  testWidgets(
-      'empty archive: Records + Revenue KPIs are «—», not fake 0',
+  testWidgets('empty archive: Records + Revenue KPIs are «—», not fake 0',
       (tester) async {
-    await _pump(
-        tester, UploadPortalScreen(apiClient: _EmptyArchiveApi()));
-    expect(find.byType(M3SummaryKpiCard), findsNWidgets(4));
+    await _pump(tester, UploadPortalScreen(apiClient: _EmptyArchiveApi()));
+    expect(find.byType(TashilKpiCard), findsNWidgets(4));
     final records =
         tester.widget<Text>(find.byKey(const ValueKey('kpi_value_Records')));
     final revenue =
         tester.widget<Text>(find.byKey(const ValueKey('kpi_value_Revenue')));
     expect(records.data, '—');
     expect(revenue.data, '—');
-    expect(find.text('لا توجد ملفات مطابقة للفلتر'), findsOneWidget);
-    expect(find.text('لا توجد مبيعات للعرض'), findsOneWidget);
+    expect(find.text('مفيش ملفات مؤرشفة مطابقة للفلتر'), findsOneWidget);
+    expect(find.text('مفيش مبيعات للعرض'), findsOneWidget);
     expect(find.textContaining('0.0%'), findsNothing);
   });
 
@@ -233,31 +234,29 @@ void main() {
     await _pump(
         tester, UploadPortalScreen(apiClient: _MissingMetricsArchiveApi()));
     expect(find.text('—'), findsWidgets);
-    expect(find.text(UploadPortalScreen.archiveMissingMetricNote), findsWidgets);
+    final noteTooltip = find.byWidgetPredicate((w) =>
+        w is Tooltip &&
+        w.message == UploadPortalScreen.archiveMissingMetricNote);
+    expect(noteTooltip, findsWidgets);
     expect(find.text('2026-03-08'), findsNothing);
-    final branches =
-        find.byKey(const ValueKey('file_branches_missing-1'));
+    final branches = find.byKey(const ValueKey('file_branches_missing-1'));
     expect(branches, findsOneWidget);
-    expect(
-        find.descendant(of: branches, matching: find.text('—')), findsOneWidget);
-    expect(
-        find.descendant(
-            of: branches,
-            matching: find.text(UploadPortalScreen.archiveMissingMetricNote)),
-        findsOneWidget);
+    expect(tester.widget<Text>(branches).data, '—');
+    expect(find.ancestor(of: branches, matching: noteTooltip), findsOneWidget);
   });
 
   test('AI staged/confidence status parts are short word + description', () {
-    expect(AiAnalysisProgressCard.stagedStatusParts(), ('معاينة', 'لم تُحفظ بعد'));
-    final parts = AiAnalysisProgressCard.confidenceStatusParts(_stagedAiResult());
+    expect(
+        AiAnalysisProgressCard.stagedStatusParts(), ('معاينة', 'لم تُحفظ بعد'));
+    final parts =
+        AiAnalysisProgressCard.confidenceStatusParts(_stagedAiResult());
     expect(parts, isNotNull);
     expect(parts!.$1, 'ثقة');
     expect(parts.$2, '87.0%');
     expect(AiAnalysisProgressCard.revenueStatValue(_stagedAiResult()), '—');
   });
 
-  testWidgets(
-      'staged AI card uses M3ChipSurface short status + description',
+  testWidgets('staged AI card uses M3ChipSurface short status + description',
       (tester) async {
     await _pump(
       tester,
@@ -286,7 +285,8 @@ void main() {
         ('فرع', 'صف 3 • فرع غير مربوط'));
   });
 
-  testWidgets('anomaly table renders M3ChipSurface short labels', (tester) async {
+  testWidgets('anomaly table renders M3ChipSurface short labels',
+      (tester) async {
     await _pump(
       tester,
       const AnomalyResolutionTable(anomalies: [

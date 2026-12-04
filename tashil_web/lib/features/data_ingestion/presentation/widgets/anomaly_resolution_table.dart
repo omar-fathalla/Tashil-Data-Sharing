@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// AnomalyResolutionTable lists anomalies detected and resolved by Gemini 3.8 Flash.
@@ -36,9 +37,10 @@ class AnomalyResolutionTable extends StatelessWidget {
     final status = M3StatusColors.of(context);
 
     if (anomalies.isEmpty) {
-      return Card(
+      return TashilCard(
+        padding: TashilInsets.allXl,
         child: Padding(
-          padding: TashilInsets.allXl,
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
               Icon(Icons.check_circle_outline_rounded,
@@ -46,7 +48,7 @@ class AnomalyResolutionTable extends StatelessWidget {
               TashilGap.lg,
               Expanded(
                 child: Text(
-                  'لم يتم رصد أي شذوذ في البيانات؛ جميع السجلات مطابقة للمعايير القياسية بنسبة 100%.',
+                  'مفيش أي ملاحظات على البيانات. كل السجلات سليمة.',
                   maxLines: 3,
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -57,9 +59,10 @@ class AnomalyResolutionTable extends StatelessWidget {
       );
     }
 
-    return Card(
+    return TashilCard(
+      padding: TashilInsets.allXl,
       child: Padding(
-        padding: TashilInsets.allXl,
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -70,7 +73,7 @@ class AnomalyResolutionTable extends StatelessWidget {
                 TashilGap.lg,
                 Expanded(
                   child: Text(
-                    'تقرير المعالجة الدلالية وكشف الشذوذ (Semantic Resolutions)',
+                    'ملاحظات على البيانات اتصلحت تلقائياً',
                     maxLines: 3,
                     style: theme.textTheme.titleMedium,
                   ),
@@ -79,7 +82,7 @@ class AnomalyResolutionTable extends StatelessWidget {
             ),
             const SizedBox(height: TashilSpacing.xs),
             Text(
-              'سجل الحالات التي تم فحصها وتصحيحها تلقائياً بواسطة وكيل الذكاء الاصطناعي',
+              'الحالات اللي اتفحصت واتصلحت بواسطة الذكاء الاصطناعي',
               maxLines: 3,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
@@ -93,7 +96,8 @@ class AnomalyResolutionTable extends StatelessWidget {
               separatorBuilder: (_, __) => const Divider(height: 12.0),
               itemBuilder: (context, index) {
                 final a = anomalies[index] as Map<String, dynamic>;
-                final rowNum = (a['row_number'] as num?)?.toInt() ?? (index + 1);
+                final rowNum =
+                    (a['row_number'] as num?)?.toInt() ?? (index + 1);
                 final issueType = a['issue_type']?.toString() ?? 'issue';
                 final desc = a['description']?.toString() ?? '';
                 final (shortLabel, chipDesc) = issueParts(issueType, rowNum);

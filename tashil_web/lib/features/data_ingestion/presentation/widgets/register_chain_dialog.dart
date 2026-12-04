@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/widgets/m3_feedback.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// What the admin typed in «تسجيل سلسلة».
@@ -19,10 +21,10 @@ class RegisterChainInput {
 }
 
 const _chainTypes = [
-  M3DropdownOption<String>('supermarket', 'سوبر ماركت'),
-  M3DropdownOption<String>('hypermarket', 'هايبر ماركت'),
-  M3DropdownOption<String>('wholesale', 'جملة'),
-  M3DropdownOption<String>('pharmacy', 'صيدلية'),
+  TashilChipOption<String>('supermarket', 'سوبر ماركت'),
+  TashilChipOption<String>('hypermarket', 'هايبر ماركت'),
+  TashilChipOption<String>('wholesale', 'جملة'),
+  TashilChipOption<String>('pharmacy', 'صيدلية'),
 ];
 
 /// A chain code: lowercase latin letters, digits, "_" or "-".
@@ -56,7 +58,7 @@ class RegisterChainButton extends StatelessWidget {
   }
 
   Future<void> _register(BuildContext context) async {
-    final input = await showDialog<RegisterChainInput>(
+    final input = await showTashilDialog<RegisterChainInput>(
       context: context,
       builder: (_) => const RegisterChainDialog(),
     );
@@ -75,8 +77,10 @@ class RegisterChainButton extends StatelessWidget {
     } on ChainAlreadyRegisteredException catch (e) {
       if (context.mounted) M3Feedback.showWarning(context, e.message);
     } catch (e) {
+      debugPrint('[RegisterChain] failed: $e');
       if (context.mounted) {
-        M3Feedback.showError(context, '$e'.replaceFirst('Exception: ', ''));
+        M3Feedback.showError(
+            context, 'تعذر تسجيل السلسلة. جرّب تاني بعد شوية.');
       }
     }
   }
@@ -108,55 +112,54 @@ class _RegisterChainDialogState extends State<RegisterChainDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AlertDialog(
+    return TashilDialog(
       key: const ValueKey('register_chain_dialog'),
-      icon: const Icon(AppIcons.store),
-      title: const Text('تسجيل سلسلة'),
+      icon: AppIcons.store,
+      iconColor: theme.colorScheme.primary,
+      title: 'تسجيل سلسلة',
       content: SizedBox(
         width: 360.0,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('بيضيف السلسلة للقوايم بس. مفيش أي صف بيانات بيتغير.',
-                  style: theme.textTheme.bodyMedium),
-              const SizedBox(height: TashilSpacing.lg),
-              TextField(
-                key: const ValueKey('register_chain_name'),
-                controller: _name,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                    labelText: 'اسم السلسلة', hintText: 'مثال: زهران'),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: TashilSpacing.lg),
-              TextField(
-                key: const ValueKey('register_chain_code'),
-                controller: _code,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(
-                  labelText: 'الكود',
-                  hintText: 'zahran',
-                  helperText: rtlEnd('حروف إنجليزي صغيرة وأرقام و ${ltrIsolate('_')} أو ${ltrIsolate('-')}'),
-                  errorText: _code.text.isEmpty || isValidChainCode(_code.text)
-                      ? null
-                      : 'كود مش صالح',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: TashilSpacing.lg),
-              M3Dropdown<String>(
-                fitOptions: true,
-                key: const ValueKey('register_chain_type'),
-                value: _type,
-                label: 'النوع',
-                expand: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('بيضيف السلسلة للقوايم بس. مفيش أي صف بيانات بيتغير.',
+                style: theme.textTheme.bodyMedium),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const ValueKey('register_chain_name'),
+              controller: _name,
+              label: 'اسم السلسلة',
+              hint: 'مثال: زهران',
+              textInputAction: TextInputAction.next,
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const ValueKey('register_chain_code'),
+              controller: _code,
+              label: 'الكود',
+              hint: 'zahran',
+              helper: rtlEnd(
+                  'حروف إنجليزي صغيرة وأرقام و ${ltrIsolate('_')} أو ${ltrIsolate('-')}'),
+              errorText: _code.text.isEmpty || isValidChainCode(_code.text)
+                  ? null
+                  : 'كود مش صالح',
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: TashilSpacing.lg),
+            Text('النوع', style: theme.textTheme.labelLarge),
+            const SizedBox(height: TashilSpacing.sm),
+            KeyedSubtree(
+              key: const ValueKey('register_chain_type'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                selected: {_type},
                 options: _chainTypes,
-                onChanged: (v) => setState(() => _type = v),
+                onChanged: (v) => setState(() => _type = v.first),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
       actions: [
