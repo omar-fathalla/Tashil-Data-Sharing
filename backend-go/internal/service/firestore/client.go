@@ -45,10 +45,17 @@ type Repository interface {
 	RefreshAuthUsers(ctx context.Context) error
 	GetUserByEmail(ctx context.Context, tenantID string, email string) (*domain.TenantUser, error)
 	GetUserByID(ctx context.Context, userID string) (*domain.TenantUser, error)
-	GetUserByResetToken(ctx context.Context, token string) (*domain.TenantUser, error)
+	// FindUsersByEmail returns every account (across tenants, including the digest-protected Super
+	// Admin) whose login email matches. Used by forgot-password, which only knows the email.
+	FindUsersByEmail(ctx context.Context, email string) ([]domain.TenantUser, error)
 	SaveUser(ctx context.Context, user *domain.TenantUser) error
 	UpdateUserPassword(ctx context.Context, userID string, passwordHash string) error
-	SetUserResetToken(ctx context.Context, userID string, token string, expiry time.Time) error
+	// CreatePasswordResetToken stores a new reset token record (hash only) and invalidates every
+	// older token of the same user.
+	CreatePasswordResetToken(ctx context.Context, tok domain.PasswordResetToken) error
+	// ConsumePasswordResetToken atomically validates (exists, unused, unexpired at now) and marks
+	// the token used. It returns ErrResetTokenInvalid / ErrResetTokenExpired otherwise.
+	ConsumePasswordResetToken(ctx context.Context, tokenHash string, now time.Time) (*domain.PasswordResetToken, error)
 
 	// Tenant-Scoped & Master Retail Chains Catalog
 	ListRetailChains(ctx context.Context) ([]domain.RetailChain, error)
@@ -99,6 +106,12 @@ type Client struct {
 	// write cannot roll back or race a newer successful update.
 	userWriteGatesMu sync.Mutex
 	userWriteGates   map[string]*sync.Mutex
+	// Password reset tokens (hash → record). In-memory when Firestore is not connected;
+	// Firestore (collection password_reset_tokens) is the source of truth otherwise.
+	resetMu     sync.Mutex
+	resetTokens map[string]domain.PasswordResetToken
+	// Optional test seam for the Super Admin credential override write.
+	persistSuperAdminFn func(ctx context.Context, u domain.TenantUser) error
 	// Optional test seam; when set, replaces the Firestore Set path.
 	persistTenantUserFn func(ctx context.Context, u domain.TenantUser) error
 	stores              map[string][]domain.Store
@@ -226,6 +239,7 @@ func (c *Client) initAndSyncMetadata(useMock bool) {
 	if err := c.syncDeletedArchivesFromFirestore(metaCtx); err != nil {
 		log.Printf("[Firestore] Warning: deleted_archives refresh at startup: %v", err)
 	}
+	c.loadSuperAdminCredentials(metaCtx)
 	metaCancel()
 
 	// Auth load is atomic, retried, and gates readiness.
@@ -2287,25 +2301,6 @@ func (c *Client) GetUserByID(ctx context.Context, userID string) (*domain.Tenant
 	return &user, nil
 }
 
-func (c *Client) GetUserByResetToken(ctx context.Context, token string) (*domain.TenantUser, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	if token == "" {
-		return nil, fmt.Errorf("invalid token")
-	}
-
-	for _, u := range c.users {
-		if u.ResetToken == token {
-			if time.Now().After(u.TokenExpiry) {
-				return nil, fmt.Errorf("reset token has expired")
-			}
-			return &u, nil
-		}
-	}
-	return nil, fmt.Errorf("reset token not recognized")
-}
-
 func (c *Client) persistTenantUser(ctx context.Context, u domain.TenantUser) error {
 	if isReservedAuthUserID(u.UserID) || u.Role == domain.RoleSuperAdmin {
 		// Super Admin is digest/env backed — never write it into tenant_users.
@@ -2367,33 +2362,21 @@ func (c *Client) UpdateUserPassword(ctx context.Context, userID string, password
 	}
 	next := user
 	next.PasswordHash = passwordHash
-	next.ResetToken = ""
-	next.TokenExpiry = time.Time{}
 	// Millisecond precision survives the Firestore round trip and matches the JWT pwd_changed_at claim.
 	next.PasswordChangedAt = time.Now().UTC().Truncate(time.Millisecond)
 	c.mu.Unlock()
 
-	if err := c.persistTenantUser(ctx, next); err != nil {
+	persist := c.persistTenantUser
+	if isReservedAuthUserID(userID) {
+		persist = c.persistSuperAdminCredentials
+	}
+	if err := persist(ctx, next); err != nil {
 		return err
 	}
 
 	c.mu.Lock()
 	c.publishTenantUserLocked(next)
 	c.mu.Unlock()
-	return nil
-}
-
-func (c *Client) SetUserResetToken(ctx context.Context, userID string, token string, expiry time.Time) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	user, ok := c.users[userID]
-	if !ok {
-		return fmt.Errorf("user not found: %s", userID)
-	}
-	user.ResetToken = token
-	user.TokenExpiry = expiry
-	c.users[userID] = user
 	return nil
 }
 

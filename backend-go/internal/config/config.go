@@ -53,6 +53,13 @@ type Config struct {
 	// CORSExtraOrigins are browser origins allowed on top of the production allow-list
 	// (CORS_EXTRA_ORIGINS, comma-separated; e.g. a local Flutter dev server). Empty in production.
 	CORSExtraOrigins []string
+	// SMTP settings for transactional email (password reset). All optional: when SMTP_HOST or
+	// MAIL_FROM is missing, mail is not sent and the request is only logged (without any link).
+	SMTPHost string
+	SMTPPort int
+	SMTPUser string
+	SMTPPass string
+	MailFrom string
 }
 
 // Load reads configuration from environment variables with sensible production defaults.
@@ -162,6 +169,12 @@ func Load() *Config {
 		UseMockServices:               useMock,
 		PublicBaseURL:                 PublicBaseURL(getEnv("PUBLIC_BASE_URL", "")),
 		CORSExtraOrigins:              splitList(getEnv("CORS_EXTRA_ORIGINS", "")),
+		SMTPHost:                      strings.TrimSpace(getEnv("SMTP_HOST", "")),
+		SMTPPort:                      getIntEnv("SMTP_PORT", 587),
+		SMTPUser:                      strings.TrimSpace(getEnv("SMTP_USER", "")),
+		// Secret Manager mounts often append a trailing newline.
+		SMTPPass: strings.TrimSpace(getEnv("SMTP_PASS", "")),
+		MailFrom: strings.TrimSpace(getEnv("MAIL_FROM", "")),
 	}
 }
 

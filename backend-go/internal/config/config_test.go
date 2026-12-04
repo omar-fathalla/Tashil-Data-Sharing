@@ -110,3 +110,26 @@ func TestLoadOOSChatProviderDefaultsAndOverrides(t *testing.T) {
 		t.Fatalf("unknown provider must default to anthropic, got %q", got)
 	}
 }
+
+func TestLoadSMTPSettings(t *testing.T) {
+	t.Setenv("SMTP_HOST", " smtp.example.test ")
+	t.Setenv("SMTP_PORT", "465")
+	t.Setenv("SMTP_USER", "mailer")
+	t.Setenv("SMTP_PASS", "s3cret\n")
+	t.Setenv("MAIL_FROM", "Tashil <no-reply@example.test>")
+	c := Load()
+	if c.SMTPHost != "smtp.example.test" || c.SMTPPort != 465 || c.SMTPUser != "mailer" ||
+		c.SMTPPass != "s3cret" || c.MailFrom != "Tashil <no-reply@example.test>" {
+		t.Fatalf("unexpected SMTP config: %+v", c)
+	}
+}
+
+func TestLoadSMTPDefaultsAreEmpty(t *testing.T) {
+	for _, k := range []string{"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"} {
+		t.Setenv(k, "")
+	}
+	c := Load()
+	if c.SMTPHost != "" || c.MailFrom != "" || c.SMTPPort != 587 {
+		t.Fatalf("unexpected defaults: %+v", c)
+	}
+}

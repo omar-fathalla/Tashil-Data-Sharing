@@ -14,7 +14,7 @@ var reservedTenantSlugs = map[string]bool{
 	"dashboard": true, "sell-out": true, "sell-in": true, "returns": true, "ask-data": true,
 	"store-matrix": true, "pricing": true, "compare": true, "trade-marketing": true, "cpfr": true,
 	"upload": true, "product-master": true, "data-errors": true, "oos": true,
-	"admin": true, "portal": true, "api": true, "system": true,
+	"admin": true, "portal": true, "api": true, "system": true, "reset-password": true,
 }
 
 // ValidateTenantSlug reports why slug cannot be a company slug ("" when it can).

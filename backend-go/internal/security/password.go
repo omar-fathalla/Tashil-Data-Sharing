@@ -4,11 +4,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"math/big"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -17,12 +20,16 @@ import (
 // environment variables (populated from Secret Manager in production). No credential material,
 // salt, or digest is compiled into the binary. When the variables are unset, Super Admin login is disabled.
 //
-//   SUPERADMIN_SALT          domain-separation salt
-//   SUPERADMIN_EMAIL_DIGEST  hex SHA-256 of (salt + lower(trim(email)))
-//   SUPERADMIN_PASS_DIGEST   hex SHA-256 of (salt + password)
-func superAdminSalt() string        { return os.Getenv("SUPERADMIN_SALT") }
-func superAdminEmailDigest() string { return strings.ToLower(strings.TrimSpace(os.Getenv("SUPERADMIN_EMAIL_DIGEST"))) }
-func superAdminPassDigest() string  { return strings.ToLower(strings.TrimSpace(os.Getenv("SUPERADMIN_PASS_DIGEST"))) }
+//	SUPERADMIN_SALT          domain-separation salt
+//	SUPERADMIN_EMAIL_DIGEST  hex SHA-256 of (salt + lower(trim(email)))
+//	SUPERADMIN_PASS_DIGEST   hex SHA-256 of (salt + password)
+func superAdminSalt() string { return os.Getenv("SUPERADMIN_SALT") }
+func superAdminEmailDigest() string {
+	return strings.ToLower(strings.TrimSpace(os.Getenv("SUPERADMIN_EMAIL_DIGEST")))
+}
+func superAdminPassDigest() string {
+	return strings.ToLower(strings.TrimSpace(os.Getenv("SUPERADMIN_PASS_DIGEST")))
+}
 
 // SuperAdminConfigured reports whether Super Admin digest verification material is present.
 func SuperAdminConfigured() bool {
@@ -116,9 +123,64 @@ func GenerateTemporaryPassword(length int) string {
 	return string(res)
 }
 
-// GenerateResetToken creates a cryptographically secure random hex token.
-func GenerateResetToken() string {
-	b := make([]byte, 24)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+// ResetTokenBytes is the entropy of a password-reset token (256 bits).
+const ResetTokenBytes = 32
+
+// GenerateResetToken creates a cryptographically secure, URL-safe random reset token.
+// It fails (rather than falling back to a weaker source) if the system RNG is unavailable.
+func GenerateResetToken() (string, error) {
+	b := make([]byte, ResetTokenBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate reset token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// HashResetToken returns the lowercase hex SHA-256 of a reset token. Only this hash is ever
+// stored; the raw token exists only in the emailed link.
+func HashResetToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// Password policy for self-service resets.
+const (
+	MinPasswordLength = 8
+	// MaxPasswordBytes is bcrypt's input limit; longer passwords would be rejected by the hasher.
+	MaxPasswordBytes = 72
+)
+
+// Password policy violation codes (stable, used by the API and tests).
+const (
+	PasswordTooShort = "too_short"
+	PasswordTooLong  = "too_long"
+	PasswordNoLetter = "no_letter"
+	PasswordNoNumber = "no_number"
+)
+
+// ValidatePasswordPolicy returns "" when password satisfies the policy (at least 8 characters,
+// at least one letter and one number) or the code of the first violated rule.
+func ValidatePasswordPolicy(password string) string {
+	if utf8.RuneCountInString(password) < MinPasswordLength {
+		return PasswordTooShort
+	}
+	if len(password) > MaxPasswordBytes {
+		return PasswordTooLong
+	}
+	hasLetter, hasNumber := false, false
+	for _, r := range password {
+		switch {
+		case unicode.IsLetter(r):
+			hasLetter = true
+		case unicode.IsDigit(r):
+			hasNumber = true
+		}
+	}
+	if !hasLetter {
+		return PasswordNoLetter
+	}
+	if !hasNumber {
+		return PasswordNoNumber
+	}
+	return ""
 }
