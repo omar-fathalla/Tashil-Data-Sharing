@@ -77,7 +77,6 @@ void main() {
       'lib/features/product_master/presentation/screens/product_master_screen.dart',
       'lib/features/sell_out_analytics/presentation/widgets/barcode_scanner_dialog.dart',
       'lib/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart',
-      'lib/features/super_admin/presentation/screens/super_admin_screen.dart',
       'lib/features/trade_marketing/presentation/screens/trade_marketing_roi_screen.dart',
     ];
     final bad = <String>[];
@@ -276,6 +275,38 @@ void main() {
       'legacy menu/dropdown': RegExp(r'PopupMenuButton|PopupMenuItem|DropdownButton|DropdownMenu'),
       'snackbar': RegExp(r'SnackBar|showSnackBar'),
       'literal skeleton size': RegExp(r'TashilSkeleton\((width|height):\s*[0-9]'),
+    };
+    final violations = <String>[];
+    for (final f in files) {
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        rules.forEach((name, re) {
+          if (re.hasMatch(lines[i])) violations.add('${f.path}:${i + 1} $name');
+        });
+      }
+    }
+    expect(violations, isEmpty, reason: violations.join('\n'));
+  });
+
+  test('Super Admin uses only design-system playground components and tokens', () {
+    final files = Directory('lib/features/super_admin/presentation')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
+    expect(files, isNotEmpty);
+    final rules = <String, RegExp>{
+      'Color literal': RegExp(r'Color\(0x'),
+      'Material swatch': RegExp(r'(?<![A-Za-z])Colors\.(?!transparent\b|white\b|black\b)[a-z]'),
+      'numeric fontSize': RegExp(r'fontSize:\s*[0-9]'),
+      'heavy weight': RegExp(r'FontWeight\.(w[89]00|bold)\b'),
+      'withOpacity': RegExp(r'\.withOpacity\('),
+      // Any legacy M3* widget, helper or token (M3Card, M3Feedback, M3Shape,
+      // M3FontSize, M3ActionButtonGroup, …).
+      'legacy M3 symbol': RegExp(r'\bM3[A-Z]\w*'),
+      'raw Card / DataTable / spinner': RegExp(r'(?<![A-Za-z])(Card|DataTable|CircularProgressIndicator)\('),
+      'legacy menu/dropdown': RegExp(r'PopupMenuButton|PopupMenuItem|DropdownButton|DropdownMenu'),
+      'non-rounded icon': RegExp(r'(?<![A-Za-z])Icons\.(?![a-z0-9_]+_rounded\b)[a-z0-9_]+'),
     };
     final violations = <String>[];
     for (final f in files) {
