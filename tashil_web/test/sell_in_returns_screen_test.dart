@@ -218,6 +218,28 @@ void main() {
     expect(_pivotOrder(tester), hasLength(3));
   });
 
+  testWidgets('changing the year resets the branch chip and its search', (tester) async {
+    final repo = await _pump(tester);
+    final field = _in('returns_filter_branch', find.byType(EditableText));
+    await tester.enterText(field, 'المنشيه');
+    await tester.pumpAndSettle();
+    await _tap(tester, _chip('returns_filter_branch', 'mansheya'));
+    expect(repo.calls.last.query.branch, 'mansheya');
+
+    await _tap(tester, _in('returns_filter_year', find.byKey(const ValueKey('tashil_segment_2025'))));
+    expect(repo.calls.last.query.year, 2025);
+    expect(repo.calls.last.query.branch, isNull, reason: 'the branch belongs to the period it was picked in');
+    expect(tester.widget<FilterChip>(_chip('returns_filter_branch', 'الكل')).selected, isTrue);
+    expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+
+    await _tap(tester, _in('returns_filter_year', find.byKey(const ValueKey('tashil_segment_2026'))));
+    await tester.enterText(field, 'المنشيه');
+    await tester.pumpAndSettle();
+    await _tap(tester, _chip('returns_filter_branch', 'mansheya'));
+    await _tap(tester, _chip('returns_filter_month', 2));
+    expect(repo.calls.last.query.branch, 'mansheya', reason: 'a month change keeps the branch');
+  });
+
   testWidgets('product options follow the group; a product outside the new group is dropped', (tester) async {
     final repo = await _pump(tester);
     final field = _in('returns_filter_product', find.byType(EditableText));

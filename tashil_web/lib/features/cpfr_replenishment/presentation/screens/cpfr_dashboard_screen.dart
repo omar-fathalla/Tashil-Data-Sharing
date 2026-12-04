@@ -121,6 +121,10 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
   CpfrSection _section = CpfrSection.reconciliation;
   CpfrBreakdown _breakdown = CpfrBreakdown.regions;
 
+  /// Set when the picked filters left the selected year without data and the page moved to the
+  /// latest year that has some (e.g. a chain with 2025 data only); explained by a banner.
+  int? _yearJumpFrom;
+
   bool _isLoading = true;
   String? _error;
   CPFRDashboardModel? _data;
@@ -184,6 +188,10 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
   bool get _regionLocked => _data?.scope.regionLocked ?? _role == 'field_supervisor';
   bool get _showFinancials => _scope.showFinancials;
 
+  /// Something besides the data filters differs from a fresh page: section, table view or a sort.
+  bool get _viewChanged =>
+      _section != CpfrSection.reconciliation || _breakdown != CpfrBreakdown.regions || _sort.isNotEmpty;
+
   bool get _hasFilters =>
       (_year != null && _year != _defaultYear) ||
       (_month != null && _month != _defaultMonth) ||
@@ -208,6 +216,9 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
     _search.clear();
     _sort.clear();
     _shown.clear();
+    _section = CpfrSection.reconciliation;
+    _breakdown = CpfrBreakdown.regions;
+    _yearJumpFrom = null;
   }
 
   CpfrQuery get _q => CpfrQuery(
@@ -235,6 +246,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
       success: (r) {
         // A year that no longer has data (e.g. after a re-upload) falls back to the latest.
         if (_year != null && r.availableYears.isNotEmpty && !r.availableYears.contains(_year)) {
+          _yearJumpFrom = _year;
           _year = null;
           _month = null;
           _load(forceRefresh: forceRefresh);
@@ -288,8 +300,9 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
   }
 
   void _clearFilters() {
+    final reload = _hasFilters;
     setState(_resetFilterState);
-    _load();
+    if (reload) _load();
   }
 
   String get _periodLabel => _data?.periodLabel ?? '';
@@ -516,7 +529,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
           label: 'مسح الفلاتر',
           icon: Icons.filter_alt_off_rounded,
           kind: TashilButtonKind.text,
-          onPressed: _hasFilters ? _clearFilters : null,
+          onPressed: _hasFilters || _viewChanged ? _clearFilters : null,
         ),
       ],
     );
@@ -632,6 +645,7 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
             onChanged: (y) => _setFilter(() {
               _year = y;
               _month = null;
+              _yearJumpFrom = null;
             }),
           ),
         ),
@@ -659,7 +673,10 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
             singleSelect: true,
             options: chainOptions,
             selected: {_chain},
-            onChanged: (s) => _setFilter(() => _chain = s.first),
+            onChanged: (s) => _setFilter(() {
+              _chain = s.first;
+              _yearJumpFrom = null;
+            }),
           ),
         ),
       if (d.sectorOptions.isNotEmpty)
@@ -730,6 +747,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         message: d.estimateNotes.join('\n'),
       ));
     }
+    final jump = _yearJumpBanner(d);
+    if (jump != null) add(jump);
     _chainBanners(d).forEach(add);
     if (d.pendingSellOutMonths.isNotEmpty) {
       final names = d.pendingSellOutMonths.map(arabicMonth).join('، ');
@@ -770,6 +789,22 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
       ));
     }
     return out;
+  }
+
+  /// Why the page is on another year than the one the user was on: the picked chain has no data
+  /// there (e.g. Beet El-Gomla has 2025 only).
+  Widget? _yearJumpBanner(CPFRDashboardModel d) {
+    final from = _yearJumpFrom;
+    if (from == null || d.year <= 0 || d.year == from || _chain.isEmpty) return null;
+    final label = _optionLabel(d.chainOptions, _chain);
+    final years = ([...d.availableYears]..sort()).map((y) => '$y').join(' و');
+    return TashilBanner(
+      key: const ValueKey('cpfr_chain_year_banner'),
+      tone: TashilStatusTone.info,
+      title: '$label ليها بيانات $years بس',
+      message: 'مفيش توريد ولا كاشير للسلسلة دي في $from، فالصفحة اتحوّلت لآخر فترة فيها بيانات: ${d.periodLabel}. '
+          'اختار «كل السلاسل» عشان ترجع لـ $from.',
+    );
   }
 
   /// Where the period's supply is recorded when it explains why a chain's figures look the way

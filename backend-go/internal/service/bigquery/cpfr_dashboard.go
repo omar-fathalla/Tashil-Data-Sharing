@@ -229,6 +229,7 @@ type cpfrSnapshot struct {
 	sellIn          []cpfrSellInRow
 	classes         []rowClass // per sellIn row (sale / return / reversal), as on the Returns page
 	rejectedSellOut int
+	hasRepData      bool // some uploaded Sell-In row names a real rep
 }
 
 type cpfrSnapEntry struct {
@@ -483,6 +484,12 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 		recs[i] = snap.sellIn[i].rec
 	}
 	snap.classes = classifySellInRows(recs)
+	for i := range snap.sellIn {
+		if !snap.sellIn[i].derived && domain.IsRealSalesRep(snap.sellIn[i].rec.SalesRep) {
+			snap.hasRepData = true
+			break
+		}
+	}
 	return snap
 }
 
@@ -1345,17 +1352,19 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		ra.tons += r.rec.WeightTons
 
 		repName := strings.TrimSpace(r.rec.SalesRep)
-		if repName == "" {
-			repName = "غير محدد"
-		} else {
+		var rp *repAgg
+		if domain.IsRealSalesRep(repName) {
 			activeReps[repName] = true
-		}
-		rk := repName + "|" + r.region
-		rp := reps[rk]
-		if rp == nil {
-			rp = &repAgg{rep: repName, officer: r.rec.KAOfficer, mgr: r.rec.SalesManager, region: r.region, gov: r.rec.Governorate,
-				branches: map[string]bool{}, skus: map[string]bool{}}
-			reps[rk] = rp
+			rk := repName + "|" + r.region
+			rp = reps[rk]
+			if rp == nil {
+				rp = &repAgg{rep: repName, officer: r.rec.KAOfficer, mgr: r.rec.SalesManager, region: r.region, gov: r.rec.Governorate,
+					branches: map[string]bool{}, skus: map[string]bool{}}
+				reps[rk] = rp
+			}
+		} else {
+			// Rows without a real rep feed the other tables but never appear as a rep.
+			rp = &repAgg{branches: map[string]bool{}, skus: map[string]bool{}}
 		}
 		rp.records++
 		if b := branchKeyOf(r.rec); b != "" {
@@ -1692,6 +1701,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 		Summary: sum, Forecast: fc, StockCounts: counts, POTotalItems: poTotal,
 		SellThroughThresholdPct: cpfrSellThroughThresholdPct,
 		RejectedSellOutRows:     snap.rejectedSellOut,
+		RepDataAvailable:        snap.hasRepData,
 		PendingSellOutMonths:    pendingMonths,
 		ChainBreakdown:          chainBreakdown,
 	}

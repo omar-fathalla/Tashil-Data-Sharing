@@ -9,6 +9,20 @@ int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 String _s(Object? v) => v as String? ?? '';
 bool _b(Object? v) => v as bool? ?? false;
 List<Map<String, dynamic>> _maps(Object? v) => (v as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+/// Rows built from chain files carry this team label instead of a rep.
+const cpfrChainTeamPlaceholder = 'فريق مبيعات السلاسل';
+
+/// True for an actual rep name: not blank, not the chain-files team label, not «غير محدد».
+bool cpfrIsRealRep(String name) {
+  final n = name.trim();
+  return n.isNotEmpty && n != cpfrChainTeamPlaceholder && n != 'غير محدد';
+}
+
+String _rep(Object? v) {
+  final n = _s(v).trim();
+  return cpfrIsRealRep(n) ? n : '';
+}
+
 List<int> _ints(Object? v) => (v as List<dynamic>? ?? const []).whereType<num>().map((e) => e.toInt()).toList();
 
 class ReconciliationMonthModel {
@@ -324,7 +338,7 @@ class SKUBranchInventoryModel {
       subCategory: _s(json['sub_category']),
       regionCode: _s(json['region_code']),
       governorate: _s(json['governorate']),
-      salesRep: _s(json['sales_rep']),
+      salesRep: _rep(json['sales_rep']),
       unitsPerCarton: _i(json['units_per_carton']),
       sellInCases: _d(json['sell_in_cases']),
       sellInUnits: _i(json['sell_in_units']),
@@ -516,7 +530,7 @@ class SalesRepScorecardModel {
   });
 
   factory SalesRepScorecardModel.fromJson(Map<String, dynamic> json) => SalesRepScorecardModel(
-        salesRep: _s(json['sales_rep']),
+        salesRep: _rep(json['sales_rep']),
         kaOfficer: _s(json['ka_officer']),
         salesManager: _s(json['sales_manager']),
         regionCode: _s(json['region_code']),
@@ -580,7 +594,7 @@ class ReturnItemSummaryModel {
         regionCode: _s(json['region_code']),
         governorate: _s(json['governorate']),
         regionLabel: _s(json['region_label']),
-        salesRep: _s(json['sales_rep']),
+        salesRep: _rep(json['sales_rep']),
         productKey: _s(json['product_key']),
         returnCases: _d(json['return_cases']),
         returnValueEgp: _d(json['return_value_egp']),
@@ -1027,6 +1041,9 @@ class CPFRDashboardModel {
   final bool isEstimated;
   final List<String> estimateNotes;
   final int rejectedSellOutRows;
+
+  /// False when no uploaded Sell-In row names a real rep (chain files carry only a team placeholder).
+  final bool repDataAvailable;
   final List<int> pendingSellOutMonths;
   final List<CPFRChainBreakdownModel> chainBreakdown;
 
@@ -1121,6 +1138,7 @@ class CPFRDashboardModel {
     this.isEstimated = false,
     this.estimateNotes = const [],
     this.rejectedSellOutRows = 0,
+    this.repDataAvailable = true,
     this.pendingSellOutMonths = const [],
     this.chainBreakdown = const [],
     this.sections = const [],
@@ -1131,6 +1149,10 @@ class CPFRDashboardModel {
 
   factory CPFRDashboardModel.fromJson(Map<String, dynamic> json) {
     final inv = _maps(json['inventory_and_po_items']).map(SKUBranchInventoryModel.fromJson).toList();
+    final reps = _maps(json['sales_rep_scorecards'])
+        .map(SalesRepScorecardModel.fromJson)
+        .where((r) => r.salesRep.isNotEmpty)
+        .toList();
     Map<String, dynamic> obj(String k) => json[k] as Map<String, dynamic>? ?? const {};
     List<CPFROptionModel> opts(String k) => _maps(json[k]).map(CPFROptionModel.fromJson).toList();
     return CPFRDashboardModel(
@@ -1203,7 +1225,7 @@ class CPFRDashboardModel {
       inventoryAndPoItems: inv,
       brandForecasts: _maps(json['brand_forecasts']).map(BrandForecastModel.fromJson).toList(),
       regionPerformances: _maps(json['region_performances']).map(RegionPerformanceModel.fromJson).toList(),
-      salesRepScorecards: _maps(json['sales_rep_scorecards']).map(SalesRepScorecardModel.fromJson).toList(),
+      salesRepScorecards: reps,
       promoAndReturns: PromoAndReturnSummaryModel.fromJson(obj('promo_and_returns')),
       dataReady: json['data_ready'] as bool? ?? true,
       year: _i(json['year']),
@@ -1224,6 +1246,7 @@ class CPFRDashboardModel {
       isEstimated: _b(json['is_estimated']),
       estimateNotes: (json['estimate_notes'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
       rejectedSellOutRows: _i(json['rejected_sell_out_rows']),
+      repDataAvailable: json['rep_data_available'] as bool? ?? reps.isNotEmpty,
       pendingSellOutMonths: _ints(json['pending_sell_out_months']),
       chainBreakdown: _maps(json['chain_breakdown']).map(CPFRChainBreakdownModel.fromJson).toList(),
       sections: (json['sections'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),

@@ -1597,7 +1597,7 @@ func (p *Processor) ProcessSellInPlan(ctx context.Context, tenantID, filename st
 				ItemGroup:          nr.Barcode,
 				ItemName:           nr.SKUName,
 				PromotionType:      "عادي",
-				SalesRep:           "فريق مبيعات السلاسل",
+				SalesRep:           domain.ChainSalesTeamPlaceholder,
 				NetQtyCases:        qtyCases,
 				NetValueEGP:        valEGP,
 				TurnoverEGP:        valEGP,

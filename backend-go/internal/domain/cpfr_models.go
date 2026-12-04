@@ -537,6 +537,9 @@ type CPFRDashboardPayload struct {
 	IsEstimated             bool     `json:"is_estimated"`
 	EstimateNotes           []string `json:"estimate_notes"`
 	RejectedSellOutRows     int                      `json:"rejected_sell_out_rows"`
+	// RepDataAvailable is false when no uploaded Sell-In row names a real sales rep (chain files
+	// carry only a team placeholder), so the page explains it instead of listing a fake rep.
+	RepDataAvailable        bool                     `json:"rep_data_available"`
 	PendingSellOutMonths    []int                    `json:"pending_sell_out_months"`
 	ChainBreakdown          []CPFRChainBreakdownItem `json:"chain_breakdown"`
 	// Sections lists the page sections whose heavy lists are included (reconciliation, stock,

@@ -204,6 +204,13 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen> with DataRefr
       _branchQuery.trim().isNotEmpty ||
       _productQuery.trim().isNotEmpty;
 
+  /// A branch belongs to the period it was picked in, so a new year starts on «كل الفروع».
+  void _resetBranch() {
+    _branch = '';
+    _branchQuery = '';
+    _branchSearch.clear();
+  }
+
   void _resetFilterState() {
     _year = null;
     _month = 0;
@@ -241,6 +248,7 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen> with DataRefr
         if (_year != null && r.availableYears.isNotEmpty && !r.availableYears.contains(_year)) {
           _year = null;
           _month = 0;
+          _resetBranch();
           _load(forceRefresh: forceRefresh);
           return;
         }
@@ -585,6 +593,7 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen> with DataRefr
                 onChanged: (y) => _setFilter(() {
                   _year = y;
                   _month = 0;
+                  _resetBranch();
                 }),
               ),
             ),

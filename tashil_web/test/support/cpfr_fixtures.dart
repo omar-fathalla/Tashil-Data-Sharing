@@ -107,6 +107,12 @@ Map<String, dynamic> cpfrPayloadJson({
   List<String> unmatchedChains = const [],
   double sellInNet = 500000.0,
   String? section,
+  bool repDataAvailable = true,
+  List<Map<String, dynamic>>? reps,
+  List<Map<String, dynamic>>? returnItems,
+  double overallReturnPct = 9.09,
+  double grossSales = 550000.0,
+  List<int> availableYears = const [2026, 2025],
 }) {
   // Like the server: a section request carries only that section's lists.
   bool has(String s) => section == null || section == s;
@@ -151,7 +157,7 @@ Map<String, dynamic> cpfrPayloadJson({
     'year': year,
     'month': month,
     'period_label': month > 0 ? 'مايو $year' : 'سنة $year',
-    'available_years': [2025, 2026],
+    'available_years': availableYears,
     'available_months': [1, 2, 3, 4, 5],
     'chain_options': [
       {'value': 'fathalla', 'label': 'أسواق فتح الله (Fathalla Market)'},
@@ -270,8 +276,9 @@ Map<String, dynamic> cpfrPayloadJson({
       {'region_code': 'BRG', 'region_label': 'برج العرب', 'actual_value_egp': 150000.0, 'share_pct': 30.0},
       {'region_code': 'LXR', 'region_label': 'الأقصر', 'actual_value_egp': 50000.0, 'share_pct': 10.0},
     ],
-    'sales_rep_scorecards': showFinancials && has('breakdown')
-        ? [
+    'rep_data_available': repDataAvailable,
+    'sales_rep_scorecards': showFinancials && has('breakdown') && repDataAvailable
+        ? reps ?? [
             {
               'sales_rep': kCpfrLongRep,
               'region_code': 'ALX',
@@ -289,9 +296,9 @@ Map<String, dynamic> cpfrPayloadJson({
       'promo_value_share_pct': 4.0,
       'total_return_value_egp': 50000.0,
       'total_return_cases': 200.0,
-      'overall_return_pct': 9.09,
-      'gross_sales_value_egp': 550000.0,
-      'top_return_items': !has('breakdown') ? const <Map<String, dynamic>>[] : [
+      'overall_return_pct': overallReturnPct,
+      'gross_sales_value_egp': grossSales,
+      'top_return_items': !has('breakdown') ? const <Map<String, dynamic>>[] : returnItems ?? [
         {
           'item_name': '=HYPERLINK("x")',
           'brand': 'فيبا (Feba)',
