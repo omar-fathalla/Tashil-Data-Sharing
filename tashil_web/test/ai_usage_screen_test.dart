@@ -363,6 +363,30 @@ void main() {
     expect(inTable('أديكو (مثال)').top, lessThan(inTable('بيبسي (مثال)').top));
   });
 
+  testWidgets('at 1280 the questions log fits without sideways scrolling',
+      (tester) async {
+    await pumpDefault(tester);
+    final table = find.byKey(const ValueKey('ai_usage_recent_table'));
+    final dt = tester.widget<DataTable>(
+        find.descendant(of: table, matching: find.byType(DataTable)));
+    expect(dt.columns, hasLength(10));
+    final fixed = dt.columns
+        .map((c) => (c.columnWidth! is MaxColumnWidth)
+            ? ((c.columnWidth! as MaxColumnWidth).a as FixedColumnWidth).value
+            : (c.columnWidth! as FixedColumnWidth).value)
+        .fold<double>(0, (s, w) => s + w);
+    expect(fixed, lessThanOrEqualTo(tester.getSize(table).width));
+    expect(
+        tester
+            .getRect(find.descendant(of: table, matching: find.byType(DataTable)))
+            .width,
+        moreOrLessEquals(tester.getSize(table).width, epsilon: 2));
+    final scroll = tester.state<ScrollableState>(find
+        .descendant(of: table, matching: find.byType(Scrollable))
+        .first);
+    expect(scroll.position.maxScrollExtent, 0);
+  });
+
   testWidgets('tapping a company filters the log; clear filters restores it',
       (tester) async {
     await pumpDefault(tester);

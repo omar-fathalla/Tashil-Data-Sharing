@@ -777,26 +777,29 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
           sortColumnIndex: _sort.column,
           sortAscending: _sort.ascending,
           columns: [
+            // Content widths total 900dp, so with the 16dp cell padding all ten
+            // columns fit the 1232dp admin content width without scrolling.
+            // Sortable number columns include the 18dp sort-arrow gutter.
             TashilTableCells.column('الوقت (القاهرة)',
                 alignment: MainAxisAlignment.center,
-                width: 96,
+                width: 84,
                 onSort: _onSort),
             TashilTableCells.column('الشركة والمستخدم',
                 alignment: MainAxisAlignment.start,
-                width: 136,
+                width: 120,
                 onSort: _onSort),
             TashilTableCells.column('السؤال',
-                alignment: MainAxisAlignment.start, width: 176, fill: true),
+                alignment: MainAxisAlignment.start, width: 140, fill: true),
             TashilTableCells.column('النموذج',
                 alignment: MainAxisAlignment.center,
                 width: 88,
                 onSort: _onSort),
             for (final (label, width) in const [
-              ('الاستدعاءات', 80.0),
-              ('رموز الإدخال', 72.0),
-              ('رموز الإخراج', 72.0),
-              ('المدة', 56.0),
-              ('التكلفة', 72.0),
+              ('الاستدعاءات', 88.0),
+              ('رموز الإدخال', 68.0),
+              ('رموز الإخراج', 68.0),
+              ('المدة', 64.0),
+              ('التكلفة', 76.0),
             ])
               TashilTableCells.column(label,
                   numeric: true,
@@ -805,7 +808,7 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
                   onSort: _onSort),
             TashilTableCells.column('النتيجة',
                 alignment: MainAxisAlignment.center,
-                width: 120,
+                width: 104,
                 onSort: _onSort),
           ],
           rows: [

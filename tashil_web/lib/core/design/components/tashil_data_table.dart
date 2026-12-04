@@ -135,11 +135,37 @@ class TashilDataTable extends StatelessWidget {
         ),
       );
     } else {
-      surface = TableScrollContainer(
+      // Clipped so the heading and totals fills follow the rounded corners;
+      // the border is painted on top so those fills cannot cover it.
+      surface = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: TashilRadius.mediumBorder,
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: ClipRRect(
+          borderRadius: TashilRadius.mediumBorder,
+          child: _scrollContainer(context, hasHeader, report, compact),
+        ),
+      );
+    }
+    if (semanticsLabel == null) return surface;
+    return Semantics(
+      label: semanticsLabel,
+      container: true,
+      explicitChildNodes: true,
+      child: surface,
+    );
+  }
+
+  Widget _scrollContainer(
+      BuildContext context, bool hasHeader, bool report, bool compact) {
+    final cs = Theme.of(context).colorScheme;
+    return TableScrollContainer(
         title: title,
         subtitle: subtitle,
         trailing: trailing,
-        decoration: decoration,
+        decoration: BoxDecoration(color: backgroundColor ?? cs.surface),
         headerPadding: hasHeader
             ? const EdgeInsetsDirectional.fromSTEB(TashilSpacing.lg,
                 TashilSpacing.lg, TashilSpacing.lg, TashilSpacing.md)
@@ -181,14 +207,6 @@ class TashilDataTable extends StatelessWidget {
               horizontalMargin ?? (report ? reportCellPadding : null),
         ),
       );
-    }
-    if (semanticsLabel == null) return surface;
-    return Semantics(
-      label: semanticsLabel,
-      container: true,
-      explicitChildNodes: true,
-      child: surface,
-    );
   }
 }
 

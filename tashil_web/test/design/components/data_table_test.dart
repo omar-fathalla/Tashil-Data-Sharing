@@ -95,12 +95,21 @@ void main() {
       expect(find.text('زيت'), findsOneWidget);
       expect(find.text('1,200 ج.م'), findsOneWidget);
       expect(find.byType(TashilStatusTag), findsNWidgets(2));
-      final box = tester
-          .widgetList<Container>(find.byType(Container))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .firstWhere((d) => d.border != null && d.borderRadius != null);
-      expect(box.borderRadius, TashilRadius.mediumBorder);
+      final frame = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .firstWhere((b) =>
+              b.decoration is BoxDecoration &&
+              (b.decoration as BoxDecoration).border != null &&
+              (b.decoration as BoxDecoration).borderRadius != null);
+      expect((frame.decoration as BoxDecoration).borderRadius,
+          TashilRadius.mediumBorder);
+      // The border sits above the rows and the rows are clipped to the
+      // rounded corners, so heading and totals fills never cover the frame.
+      expect(frame.position, DecorationPosition.foreground);
+      final clip = tester.widget<ClipRRect>(find
+          .descendant(of: find.byWidget(frame), matching: find.byType(ClipRRect))
+          .first);
+      expect(clip.borderRadius, TashilRadius.mediumBorder);
     });
 
     testWidgets('comfortable rows are at least 48dp, compact 36dp',
