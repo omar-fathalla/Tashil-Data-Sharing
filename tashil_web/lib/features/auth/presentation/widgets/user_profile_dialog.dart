@@ -429,7 +429,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                   TashilButtonItem(
                     key: const ValueKey('profile_edit_button'),
                     label: 'تعديل البيانات',
-                    icon: Icons.edit_outlined,
+                    icon: Icons.edit_rounded,
                     kind: TashilButtonKind.outlined,
                     selected: _isEditingProfile,
                     onPressed: () => setState(() {
@@ -455,7 +455,7 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
                     TashilButtonItem(
                       key: const ValueKey('profile_audit_logs_button'),
                       label: 'سجل العمليات',
-                      icon: Icons.policy_outlined,
+                      icon: Icons.policy_rounded,
                       kind: TashilButtonKind.outlined,
                       onPressed: () => AuditLogsPanel.showAuditLogsDialog(
                           context, widget.apiClient),
