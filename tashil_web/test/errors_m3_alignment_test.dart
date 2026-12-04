@@ -74,16 +74,17 @@ void main() {
       for (final header in [
         'الخطورة',
         'النوع',
-        'الصف',
         'كود الصنف',
-        'الباركود',
         'اسم الصنف',
-        'الموجود',
-        'المتوقع',
+        'الموجود / المتوقع',
         'التأثير',
         'الحالة',
       ]) {
         expect(_inTable(find.text(header)), findsOneWidget, reason: header);
+      }
+      for (final folded in ['الصف', 'الباركود', 'الموجود', 'المتوقع']) {
+        expect(_inTable(find.text(folded)), findsNothing,
+            reason: '$folded is folded into another column');
       }
       expect(find.byKey(const ValueKey('dq_item_name')), findsWidgets);
       expect(
@@ -91,8 +92,10 @@ void main() {
               of: find.byKey(const ValueKey('dq_item_name')).first,
               matching: find.text(kLongSkuName))),
           findsOneWidget);
-      expect(_inTable(find.text(kLongExpected)), findsOneWidget);
-      expect(_inTable(find.text(kLongFound)), findsOneWidget);
+      expect(_inTable(find.textContaining(kLongExpected)), findsOneWidget);
+      expect(_inTable(find.textContaining(kLongFound)), findsOneWidget);
+      expect(_inTable(find.textContaining('الموجود: ')), findsWidgets);
+      expect(_inTable(find.textContaining('المتوقع: ')), findsWidgets);
       expect(find.byKey(const ValueKey('dq_item_code_$kLiveMissingCode')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('dq_status_e1')), findsOneWidget);
@@ -104,87 +107,6 @@ void main() {
           in tester.widget<DataTable>(find.byType(DataTable)).columns) {
         expect(c.headingRowAlignment, MainAxisAlignment.center);
       }
-    });
-
-    testWidgets('live shell: 1280 viewport with the 250dp sidebar open',
-        (tester) async {
-      final overflows = <FlutterErrorDetails>[];
-      final old = FlutterError.onError;
-      FlutterError.onError = (d) {
-        if (d.exceptionAsString().contains('overflowed')) overflows.add(d);
-      };
-      addTearDown(() => FlutterError.onError = old);
-
-      tester.view.physicalSize = const Size(kLiveViewportWidth, 3600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar'), Locale('en')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: Row(
-              textDirection: TextDirection.rtl,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(
-                  width: kLiveSidebarWidth,
-                  child: ColoredBox(color: Color(0xFF1A1C19)),
-                ),
-                Expanded(
-                  child: DataQualityScreen(
-                    dataSource: ErrorsShotSource(),
-                    pollInterval: const Duration(hours: 1),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-      FlutterError.onError = old;
-
-      expect(overflows, isEmpty,
-          reason: overflows.map((e) => e.exceptionAsString()).join('\n'));
-      expect(tester.takeException(), isNull);
-
-      // 11 columns do not fit 980dp: the table scrolls sideways inside its
-      // card instead of overflowing the page. Key columns come first in
-      // reading order, and the status column is reachable by scrolling.
-      final table = find.byKey(const ValueKey('dq_table'));
-      expect(table, findsOneWidget);
-      expect(tester.getRect(table).right,
-          lessThanOrEqualTo(kLiveViewportWidth - kLiveSidebarWidth + 0.5));
-
-      final scroller = tester
-          .widgetList<SingleChildScrollView>(find.descendant(
-              of: table, matching: find.byType(SingleChildScrollView)))
-          .firstWhere((w) => w.scrollDirection == Axis.horizontal);
-      final position = scroller.controller!.position;
-      expect(position.maxScrollExtent, greaterThan(0));
-
-      bool visible(String header) {
-        final r = tester.getRect(_inTable(find.text(header)));
-        return r.left >= -0.5 && r.right <= kLiveViewportWidth + 0.5;
-      }
-
-      expect(visible('الخطورة'), isTrue);
-      expect(visible('النوع'), isTrue);
-      expect(visible('الحالة'), isFalse);
-
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(visible('الحالة'), isTrue);
-      expect(tester.takeException(), isNull);
     });
 
     testWidgets(
@@ -230,6 +152,101 @@ void main() {
       expect(find.text('90.2%'), findsOneWidget);
     });
   }
+
+  testWidgets('live shell: 1280 viewport with the 250dp sidebar open',
+      (tester) async {
+    final overflows = <FlutterErrorDetails>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) {
+      if (d.exceptionAsString().contains('overflowed')) overflows.add(d);
+    };
+    addTearDown(() => FlutterError.onError = old);
+
+    tester.view.physicalSize = const Size(kLiveViewportWidth, 3600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Row(
+            textDirection: TextDirection.rtl,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(
+                width: kLiveSidebarWidth,
+                child: ColoredBox(color: Color(0xFF1A1C19)),
+              ),
+              Expanded(
+                child: DataQualityScreen(
+                  dataSource: ErrorsShotSource(),
+                  pollInterval: const Duration(hours: 1),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    FlutterError.onError = old;
+
+    expect(overflows, isEmpty,
+        reason: overflows.map((e) => e.exceptionAsString()).join('\n'));
+    expect(tester.takeException(), isNull);
+
+    const contentWidth = kLiveViewportWidth - kLiveSidebarWidth;
+    final table = find.byKey(const ValueKey('dq_table'));
+    expect(tester.getRect(table).right, lessThanOrEqualTo(contentWidth + 0.5));
+
+    // No horizontal scroll: every column fits the content width.
+    final scroller = tester
+        .widgetList<SingleChildScrollView>(find.descendant(
+            of: table, matching: find.byType(SingleChildScrollView)))
+        .firstWhere((w) => w.scrollDirection == Axis.horizontal);
+    expect(scroller.controller!.position.maxScrollExtent, lessThan(1.0),
+        reason: 'the table must not need horizontal scroll at 1280+sidebar');
+
+    for (final header in [
+      'الخطورة',
+      'النوع',
+      'كود الصنف',
+      'اسم الصنف',
+      'الموجود / المتوقع',
+      'التأثير',
+      'الحالة',
+    ]) {
+      final r = tester.getRect(_inTable(find.text(header)));
+      expect(r.left, greaterThanOrEqualTo(-0.5), reason: '$header off-screen');
+      expect(r.right, lessThanOrEqualTo(contentWidth + 0.5),
+          reason: '$header past the content edge');
+    }
+    final action = tester.getRect(find.byKey(const ValueKey('dq_status_e1')));
+    expect(action.right, lessThanOrEqualTo(contentWidth + 0.5));
+    expect(action.left, greaterThanOrEqualTo(-0.5));
+
+    // The folded fields open from the item name.
+    await tester.tap(find.byKey(const ValueKey('dq_item_name')).first);
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('dq_details_e1'));
+    expect(sheet, findsOneWidget);
+    for (final label in ['الباركود', 'الصف', 'الموجود', 'المتوقع']) {
+      expect(find.descendant(of: sheet, matching: find.text(label)),
+          findsOneWidget,
+          reason: label);
+    }
+    expect(find.descendant(of: sheet, matching: find.text(kLongExpected)),
+        findsOneWidget);
+  });
 
   testWidgets('filters are chips and segments, not dropdowns; tapping filters',
       (tester) async {
