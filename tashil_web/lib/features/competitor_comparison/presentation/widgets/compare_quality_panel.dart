@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/components/tashil_banner.dart';
 import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_data_table.dart';
+import '../../../../core/design/components/tashil_dialogs.dart';
 import '../../../../core/design/components/tashil_filter_chip_group.dart';
 import '../../../../core/design/components/tashil_money_text.dart';
 import '../../../../core/design/components/tashil_sheets.dart';
@@ -13,6 +14,7 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../data/unit_index_repository.dart';
 import '../../domain/unit_index_models.dart';
+import 'compare_index_tables.dart';
 
 /// Client copy of the server's pack-override rules; the server stays the authority.
 String? validatePackOverride({required double? qty, required String unit, required int? multiplier, required String note}) {
@@ -96,6 +98,18 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
   }
 
   Future<void> _delete(SkuPackOverride o) async {
+    final ok = await showTashilDialog<bool>(
+      context: context,
+      builder: (ctx) => TashilConfirmDialog(
+        title: 'حذف الحجم المعدّل',
+        message: 'الحجم المعدّل لباركود ${o.barcode}${o.skuName.isEmpty ? '' : ' (${o.skuName})'} هيتحذف، '
+            'والصنف هيرجع يتقرا حجمه من الاسم في كل السلاسل والفروع.',
+        confirmLabel: 'احذف الحجم',
+        danger: true,
+        confirmKey: const ValueKey('compare_override_delete_confirm'),
+      ),
+    );
+    if (ok != true || !mounted) return;
     setState(() => _actionError = null);
     final r = await widget.repository.deleteOverride(o.id);
     if (!mounted) return;
@@ -128,6 +142,8 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
           subtitle: loading ? 'جارٍ التحميل' : '${x.kept} صف داخل الحساب من ${x.rows} صف في بيانات البيع للسلسلة',
           isLoading: loading,
           density: TashilTableDensity.compact,
+          columnSpacing: compareTableColumnSpacing,
+          horizontalMargin: compareTableMargin,
           columns: [
             TashilTableCells.column('السبب'),
             TashilTableCells.column('عدد الصفوف', numeric: true),
@@ -143,6 +159,8 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
               DataRow(cells: [TashilTableCells.text(label), TashilTableCells.number('$n')]),
           ],
         ),
+        TashilGap.xl,
+        _outliersTable(q, loading),
         TashilGap.xl,
         _issuesTable(
           key: 'compare_own_issues_table',
@@ -167,6 +185,9 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
           title: 'تغطية الفروع',
           subtitle: loading ? 'جارٍ التحميل' : 'عدد أصناف أدكو والمنافسين المباعة في كل فرع في الفترة دي',
           isLoading: loading,
+          density: TashilTableDensity.compact,
+          columnSpacing: compareTableColumnSpacing,
+          horizontalMargin: compareTableMargin,
           emptyState: const TashilEmptyState(
             icon: Icons.store_rounded,
             title: 'مفيش فروع',
@@ -195,6 +216,48 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
     );
   }
 
+  Widget _outliersTable(UnitIndexQuality q, bool loading) {
+    final n = widget.report.rules.outlierFactor;
+    return TashilDataTable(
+      key: const ValueKey('compare_outliers_table'),
+      title: 'أسعار شاذة مستبعدة',
+      subtitle: loading
+          ? 'جارٍ التحميل'
+          : '${q.outlierSkus} صنف منافس مستبعد من سعر المرجع لأن سعره أقل من الوسيط ÷ ${compareQtyText(n)} '
+              'أو أكتر من الوسيط × ${compareQtyText(n)} ومعزول عن باقي الأسعار',
+      isLoading: loading,
+      density: TashilTableDensity.compact,
+      columnSpacing: compareTableColumnSpacing,
+      horizontalMargin: compareTableMargin,
+      emptyState: const TashilEmptyState(
+        key: ValueKey('compare_outliers_empty'),
+        icon: Icons.task_alt_rounded,
+        title: 'مفيش أسعار شاذة',
+        message: 'مفيش منافس اتشال من المرجع بسبب سعر شاذ في الفترة دي',
+      ),
+      columns: [
+        TashilTableCells.column('الصنف'),
+        TashilTableCells.column('التصنيف'),
+        TashilTableCells.column('سعر الوحدة', numeric: true),
+        TashilTableCells.column('الوسيط', numeric: true),
+        TashilTableCells.column('المبيعات', numeric: true),
+      ],
+      rows: [
+        for (final o in q.outliers)
+          DataRow(
+            key: ValueKey('compare_outlier_${o.barcode}'),
+            cells: [
+              TashilTableCells.text(o.name.isEmpty ? o.barcode : o.name, maxWidth: compareNameMaxWidth),
+              TashilTableCells.text(o.category, maxWidth: 160),
+              TashilTableCells.number(compareUnitPriceText(o.unitPrice, o.unit)),
+              TashilTableCells.number(compareUnitPriceText(o.refMedian, o.unit)),
+              TashilTableCells.money(o.revenue, display: TashilMoneyStyle.compact),
+            ],
+          ),
+      ],
+    );
+  }
+
   Widget _issuesTable({
     required String key,
     required String title,
@@ -207,6 +270,10 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
       title: title,
       subtitle: loading ? 'جارٍ التحميل' : '${items.length} صنف · $subtitle',
       isLoading: loading,
+      density: TashilTableDensity.compact,
+      columnSpacing: compareTableColumnSpacing,
+      horizontalMargin: compareTableMargin,
+      rowMaxHeight: compareRowMaxHeight,
       emptyState: const TashilEmptyState(
         icon: Icons.task_alt_rounded,
         title: 'كل الأحجام مقروءة',
@@ -215,17 +282,17 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
       columns: [
         TashilTableCells.column('الصنف'),
         TashilTableCells.column('التصنيف'),
-        TashilTableCells.column('الحجم المقروء'),
+        TashilTableCells.column('المقروء', tooltip: 'الحجم اللي قراه النظام'),
         TashilTableCells.column('الحالة'),
         TashilTableCells.column('المبيعات', numeric: true),
-        if (widget.canEdit) TashilTableCells.column('الإجراء'),
+        if (widget.canEdit) TashilTableCells.column('إجراء'),
       ],
       rows: [
         for (final i in items)
           DataRow(
             key: ValueKey('${key}_${i.barcode}'),
             cells: [
-              TashilTableCells.text(i.name.isEmpty ? i.barcode : i.name),
+              TashilTableCells.text(i.name.isEmpty ? i.barcode : i.name, maxWidth: compareNameMaxWidth),
               TashilTableCells.text(i.category),
               TashilTableCells.text(i.size.isEmpty ? compareNoValue : i.size),
               i.override != null
@@ -238,7 +305,8 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
                     TashilButtonItem(
                       key: ValueKey('compare_override_${i.barcode}'),
                       semanticsIdentifier: TestIds.compareOverride(i.barcode),
-                      label: 'تعديل الحجم',
+                      label: 'تعديل',
+                      tooltip: 'تعديل حجم العبوة',
                       icon: Icons.edit_rounded,
                       kind: TashilButtonKind.text,
                       onPressed: () => _edit(i.barcode, i.name, i.override),
@@ -257,6 +325,10 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
       title: 'أحجام متعدّلة يدويًا',
       subtitle: _loadingOverrides ? 'جارٍ التحميل' : '${_overrides.length} باركود · بتتطبق على كل السلاسل والفروع',
       isLoading: _loadingOverrides,
+      density: TashilTableDensity.compact,
+      columnSpacing: compareTableColumnSpacing,
+      horizontalMargin: compareTableMargin,
+      rowMaxHeight: compareRowMaxHeight,
       emptyState: _overridesError != null
           ? TashilErrorState(
               title: 'تعذّر تحميل الأحجام المعدّلة',
@@ -274,7 +346,7 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
         TashilTableCells.column('الحجم'),
         TashilTableCells.column('النوع'),
         TashilTableCells.column('ملاحظة'),
-        if (widget.canEdit) TashilTableCells.column('الإجراء'),
+        if (widget.canEdit) TashilTableCells.column('إجراء'),
       ],
       rows: [
         for (final o in _overrides)
@@ -282,10 +354,10 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
             key: ValueKey('compare_override_row_${o.barcode}'),
             cells: [
               TashilTableCells.number(o.barcode),
-              TashilTableCells.text(o.skuName.isEmpty ? compareNoValue : o.skuName),
+              TashilTableCells.text(o.skuName.isEmpty ? compareNoValue : o.skuName, maxWidth: compareNameMaxWidth),
               TashilTableCells.text(o.sizeLabel),
               TashilTableCells.text(o.kind.isEmpty ? 'تلقائي' : compareKindLabel(o.kind)),
-              TashilTableCells.text(o.note.isEmpty ? compareNoValue : o.note),
+              TashilTableCells.text(o.note.isEmpty ? compareNoValue : o.note, maxWidth: 200),
               if (widget.canEdit)
                 DataCell(Center(
                   child: TashilButtonGroup(items: [

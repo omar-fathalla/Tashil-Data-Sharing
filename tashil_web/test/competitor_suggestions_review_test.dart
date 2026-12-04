@@ -307,7 +307,7 @@ void main() {
     }, fake);
   });
 
-  testWidgets('run failure shows Arabic snackbar instead of empty silence',
+  testWidgets('run failure shows an Arabic banner instead of empty silence',
       (tester) async {
     MockClient fake() => MockClient((req) async {
           if (req.url.path.contains('/competitors/suggestions/run') &&
@@ -364,7 +364,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('run-suggestions-batch')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing, reason: 'the page uses the design-system banner');
+      expect(find.byKey(const ValueKey('suggestions-notice')), findsOneWidget);
       expect(
         find.textContaining('مقدرناش نشغّل الاقتراحات'),
         findsWidgets,

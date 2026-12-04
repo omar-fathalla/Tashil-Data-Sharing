@@ -199,6 +199,8 @@ var (
 	reBonusWord    = regexp.MustCompile(`هديه|مجانا|مجاني|زياده|اضافي|free|extra`)
 	reRefillWord   = regexp.MustCompile(`^\s*(?:غيار|عبوه|رشاش|اقتصادي|بامب)`)
 	reTwoPacksWord = regexp.MustCompile(`(?:^|[^\p{Arabic}])عبوتين(?:[^\p{Arabic}]|$)`)
+	reDuoWord      = regexp.MustCompile(`(?:^|[^\p{Arabic}])(ثنائي|ثلاثي)ه?(?:[^\p{Arabic}]|$)`)
+	rePumpRefill   = regexp.MustCompile(`\([^()]*(?:مضخه|بامب|رشاش)[^()]*غيار[^()]*\)|\([^()]*غيار[^()]*(?:مضخه|بامب|رشاش)[^()]*\)|\d*\s*(?:مضخه|بامب)\s*\+\s*\d*\s*غيار`)
 )
 
 func maskSpans(s string, re *regexp.Regexp) string {
@@ -315,6 +317,10 @@ func Parse(in ParseInput) PackSize {
 			note("bonus_percent")
 		}
 		masked = maskSpans(masked, re)
+	}
+	if rePumpRefill.MatchString(masked) {
+		note("pump_refill_ignored")
+		masked = maskSpans(masked, rePumpRefill)
 	}
 	masked = maskSpans(masked, reDiscount)
 	masked = maskSpans(masked, reMoney)
@@ -672,6 +678,14 @@ func Parse(in ParseInput) PackSize {
 	mult := 1
 	if reTwoPacksWord.MatchString(masked) {
 		packCounts = append(packCounts, numTok{val: 2, kind: tkPack})
+	}
+	if m := reDuoWord.FindStringSubmatch(masked); m != nil && len(packCounts) == 0 && bareMult == 0 {
+		n := 2.0
+		if m[1] == "ثلاثي" {
+			n = 3
+		}
+		packCounts = append(packCounts, numTok{val: n, kind: tkPack})
+		note("duo_word")
 	}
 	if nonBonus <= 1 {
 		var counts []float64

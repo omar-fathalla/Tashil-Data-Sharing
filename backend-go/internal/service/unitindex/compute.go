@@ -129,11 +129,32 @@ type KPIs struct {
 
 // CategoryResult groups SKUs of one category with its own roll-up.
 type CategoryResult struct {
-	Category string   `json:"category"`
-	Leader   string   `json:"leader_brand"`
-	KPIs     KPIs     `json:"kpis"`
-	SKUs     []SKURow `json:"skus"`
+	Category string      `json:"category"`
+	Leader   string      `json:"leader_brand"`
+	KPIs     KPIs        `json:"kpis"`
+	SKUs     []SKURow    `json:"skus"`
+	Ladder   []LadderRow `json:"ladder"`
 }
+
+// LadderRow is one SKU on a category's price ladder (EGP per kg / L, cheapest
+// first): every Adeco SKU with a unit price plus the best-selling competitors.
+type LadderRow struct {
+	Barcode     string   `json:"barcode"`
+	Name        string   `json:"name"`
+	Line        string   `json:"line"`
+	IsOwn       bool     `json:"is_own"`
+	Size        string   `json:"size"`
+	Qty         float64  `json:"qty"`
+	Unit        Unit     `json:"unit"`
+	Kind        PackKind `json:"kind"`
+	UnitPrice   float64  `json:"unit_price"`
+	Revenue     float64  `json:"revenue"`
+	InversionVs string   `json:"inversion_vs,omitempty"`
+	form        Form
+}
+
+// ladderCompetitors caps the competitor rows per category ladder.
+const ladderCompetitors = 25
 
 // CompetitorInfo describes a competitor barcode referenced by peers.
 type CompetitorInfo struct {
@@ -181,6 +202,19 @@ type QualityItem struct {
 	Override   *Override  `json:"override,omitempty"`
 }
 
+// OutlierItem is a competitor SKU dropped from reference prices because its
+// unit price was extreme and isolated (see markOutliers).
+type OutlierItem struct {
+	Barcode   string  `json:"barcode"`
+	Name      string  `json:"name"`
+	Category  string  `json:"category"`
+	Unit      Unit    `json:"unit"`
+	UnitPrice float64 `json:"unit_price"`
+	RefMedian float64 `json:"ref_median"`
+	Revenue   float64 `json:"revenue"`
+	Rows      int     `json:"rows"`
+}
+
 // BranchCoverage reports how much competitor data a branch has.
 type BranchCoverage struct {
 	StoreID         string  `json:"store_id"`
@@ -198,6 +232,8 @@ type Quality struct {
 	CompetitorCounts map[string]int   `json:"competitor_counts"`
 	OwnCounts        map[string]int   `json:"own_counts"`
 	Exclusions       ExclusionStats   `json:"exclusions"`
+	OutlierSKUs      int              `json:"outlier_skus"`
+	Outliers         []OutlierItem    `json:"outliers"`
 	Branches         []BranchCoverage `json:"branches"`
 	Overrides        int              `json:"overrides"`
 }
@@ -321,6 +357,7 @@ type evaluator struct {
 	compByCat map[string][]string
 	leaders   map[string]string
 	packs     map[string]PackSize
+	outliers  map[string]*OutlierItem
 }
 
 func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluator {
@@ -329,7 +366,8 @@ func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluat
 		set[m] = true
 	}
 	e := &evaluator{ds: ds, q: q, opts: opts, sa: ds.aggregate(q, set),
-		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{}}
+		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{},
+		outliers: map[string]*OutlierItem{}}
 	brandRev := map[string]map[string]float64{}
 	for bc, a := range e.sa.chain {
 		it := ds.Items[bc]
@@ -416,18 +454,7 @@ func (e *evaluator) peers(own *Item, op PackSize, src map[string]*agg, includeOu
 	for _, bc := range e.compByCat[own.Category] {
 		consider(bc, false)
 	}
-	var prices []float64
-	for _, p := range out {
-		if !p.Excluded && (!p.OutOfBand || p.Pinned) {
-			prices = append(prices, p.UnitPrice)
-		}
-	}
-	med := median(prices)
-	for i := range out {
-		if med > 0 && (out[i].UnitPrice < med/OutlierFactor || out[i].UnitPrice > med*OutlierFactor) {
-			out[i].Outlier = true
-		}
-	}
+	markOutliers(out)
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].UnitPrice != out[j].UnitPrice {
 			return out[i].UnitPrice < out[j].UnitPrice
@@ -435,6 +462,44 @@ func (e *evaluator) peers(own *Item, op PackSize, src map[string]*agg, includeOu
 		return out[i].Barcode < out[j].Barcode
 	})
 	return out
+}
+
+// markOutliers flags only extreme, isolated unit prices: beyond ×/÷OutlierFactor
+// of the revenue-weighted median and with no neighbour within ×/÷2. Two price
+// tiers in one category (cheap cleaners vs Dettol) are both kept, because a
+// tier's members support each other.
+func markOutliers(ps []Peer) {
+	var prices, weights []float64
+	for _, p := range ps {
+		if !p.Excluded && (!p.OutOfBand || p.Pinned) {
+			prices = append(prices, p.UnitPrice)
+			weights = append(weights, p.Revenue)
+		}
+	}
+	med := weightedMedian(prices, weights)
+	if med <= 0 {
+		return
+	}
+	for i := range ps {
+		if ps[i].Excluded || (ps[i].OutOfBand && !ps[i].Pinned) {
+			continue
+		}
+		up := ps[i].UnitPrice
+		if up >= med/OutlierFactor && up <= med*OutlierFactor {
+			continue
+		}
+		isolated := true
+		for j, o := range ps {
+			if j == i || o.Excluded || (o.OutOfBand && !o.Pinned) {
+				continue
+			}
+			if o.UnitPrice >= up/tierFactor && o.UnitPrice <= up*tierFactor {
+				isolated = false
+				break
+			}
+		}
+		ps[i].Outlier = isolated
+	}
 }
 
 func counted(p Peer) bool { return !p.Outlier && !p.Excluded && (!p.OutOfBand || p.Pinned) }
@@ -479,6 +544,25 @@ func refsOf(ps []Peer) refs {
 		r.leader = lrev / lvol
 	}
 	return r
+}
+
+func (e *evaluator) noteOutliers(ps []Peer, refMedian float64) {
+	for _, p := range ps {
+		if !p.Outlier {
+			continue
+		}
+		o := e.outliers[p.Barcode]
+		if o == nil {
+			it := e.ds.Items[p.Barcode]
+			o = &OutlierItem{Barcode: p.Barcode, Unit: e.packOf(it).Unit, UnitPrice: round2(p.UnitPrice),
+				RefMedian: round2(refMedian), Revenue: round2(p.Revenue)}
+			if it != nil {
+				o.Name, o.Category = firstNonEmpty(it.Name, it.RawName), it.Category
+			}
+			e.outliers[p.Barcode] = o
+		}
+		o.Rows++
+	}
 }
 
 func (e *evaluator) ownScope() map[string]*agg {
@@ -543,6 +627,7 @@ func (e *evaluator) evalSKU(it *Item, a *agg, withPeers bool) SKURow {
 		ps = e.peers(it, p, e.sa.chain, false)
 	}
 	r := refsOf(ps)
+	e.noteOutliers(ps, r.med)
 	row.NPeers = r.n
 	row.LowCoverage = r.n < LowCoverageN
 	if withPeers {
@@ -751,7 +836,7 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 			}
 			return list[i].Barcode < list[j].Barcode
 		})
-		cr := CategoryResult{Category: cat, Leader: e.leaders[cat], KPIs: rollup(list), SKUs: list}
+		cr := CategoryResult{Category: cat, Leader: e.leaders[cat], KPIs: rollup(list), SKUs: list, Ladder: e.ladder(cat, list)}
 		cr.KPIs.VolumeShare, cr.KPIs.OwnVolume, cr.KPIs.CompetitorVolume = e.volumeShare(list)
 		res.Categories = append(res.Categories, cr)
 		for _, r := range list {
@@ -769,6 +854,88 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 	res.Offers = e.offers(rows)
 	res.Quality = e.quality(rows)
 	return res
+}
+
+// ladder orders a category's Adeco SKUs and top competitors by price per kg / L
+// and flags inversions: within one line (brand, same unit and form) a bigger
+// single pack that costs more per unit than a smaller one.
+func (e *evaluator) ladder(cat string, rows []SKURow) []LadderRow {
+	out := []LadderRow{}
+	for _, r := range rows {
+		if r.UnitPrice == nil || r.Kind == KindBundle || (r.Unit != UnitKg && r.Unit != UnitL) {
+			continue
+		}
+		out = append(out, LadderRow{Barcode: r.Barcode, Name: r.Name, Line: r.Brand, IsOwn: true, Size: r.Size, Qty: r.Qty,
+			Unit: r.Unit, Kind: r.Kind, UnitPrice: *r.UnitPrice, Revenue: r.Revenue, form: r.Form})
+	}
+	src := e.ownScope()
+	var comps []LadderRow
+	for _, bc := range e.compByCat[cat] {
+		a, it := src[bc], e.ds.Items[bc]
+		if a == nil || it == nil || a.units <= 0 || a.revenue <= 0 {
+			continue
+		}
+		p := e.packOf(it)
+		if (p.Unit != UnitKg && p.Unit != UnitL) || p.Qty <= 0 {
+			continue
+		}
+		comps = append(comps, LadderRow{Barcode: bc, Name: firstNonEmpty(it.Name, it.RawName), Line: it.Brand, Size: p.Label(),
+			Qty: p.Qty, Unit: p.Unit, Kind: p.Kind, UnitPrice: a.revenue / (a.units * p.Qty), Revenue: round2(a.revenue), form: it.Form})
+	}
+	sort.Slice(comps, func(i, j int) bool {
+		if comps[i].Revenue != comps[j].Revenue {
+			return comps[i].Revenue > comps[j].Revenue
+		}
+		return comps[i].Barcode < comps[j].Barcode
+	})
+	if len(comps) > ladderCompetitors {
+		comps = comps[:ladderCompetitors]
+	}
+	out = append(out, comps...)
+	markLadderInversions(out)
+	for i := range out {
+		out[i].UnitPrice = round2(out[i].UnitPrice)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].UnitPrice != out[j].UnitPrice {
+			return out[i].UnitPrice < out[j].UnitPrice
+		}
+		return out[i].Barcode < out[j].Barcode
+	})
+	return out
+}
+
+func markLadderInversions(rows []LadderRow) {
+	type grp struct {
+		line string
+		unit Unit
+		form Form
+	}
+	groups := map[grp][]int{}
+	for i, r := range rows {
+		if r.Kind != KindSingle || r.Line == "" {
+			continue
+		}
+		u := r.Unit
+		if u == UnitL && r.form.KgEqualsL() {
+			u = UnitKg
+		}
+		g := grp{r.Line, u, r.form}
+		groups[g] = append(groups[g], i)
+	}
+	for _, idx := range groups {
+		sort.Slice(idx, func(a, b int) bool { return rows[idx[a]].Qty < rows[idx[b]].Qty })
+		for j := 1; j < len(idx); j++ {
+			big := &rows[idx[j]]
+			for k := 0; k < j; k++ {
+				small := rows[idx[k]]
+				if small.Qty < big.Qty && big.UnitPrice > small.UnitPrice*(1+EqualBand/100) {
+					big.InversionVs = small.Barcode
+					break
+				}
+			}
+		}
+	}
 }
 
 func (e *evaluator) competitorInfo(bc string) CompetitorInfo {
@@ -828,7 +995,7 @@ func (e *evaluator) offers(rows []SKURow) []OfferRow {
 }
 
 func (e *evaluator) quality(rows []SKURow) Quality {
-	q := Quality{OwnIssues: []QualityItem{}, CompetitorIssues: []QualityItem{}, CompetitorCounts: map[string]int{},
+	q := Quality{Outliers: []OutlierItem{}, OwnIssues: []QualityItem{}, CompetitorIssues: []QualityItem{}, CompetitorCounts: map[string]int{},
 		OwnCounts: map[string]int{}, Exclusions: e.ds.Exclusions, Branches: []BranchCoverage{}, Overrides: len(e.opts.Overrides)}
 	issue := func(it *Item, rev float64) QualityItem {
 		p := e.packOf(it)
@@ -869,6 +1036,19 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 			}
 			return list[i].Barcode < list[j].Barcode
 		})
+	}
+	for _, o := range e.outliers {
+		q.Outliers = append(q.Outliers, *o)
+	}
+	sort.Slice(q.Outliers, func(i, j int) bool {
+		if q.Outliers[i].Revenue != q.Outliers[j].Revenue {
+			return q.Outliers[i].Revenue > q.Outliers[j].Revenue
+		}
+		return q.Outliers[i].Barcode < q.Outliers[j].Barcode
+	})
+	q.OutlierSKUs = len(q.Outliers)
+	if len(q.Outliers) > 50 {
+		q.Outliers = q.Outliers[:50]
 	}
 	byRev(q.OwnIssues)
 	byRev(q.CompetitorIssues)

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/network/api_client.dart';
-import 'package:tashil_web/core/theme/m3_palette.dart';
-import 'package:tashil_web/core/theme/m3_shape.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
 import 'package:tashil_web/core/widgets/app_icons.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
-import 'package:tashil_web/core/widgets/m3_feedback.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/typography.dart';
+import 'package:tashil_web/core/testing/test_semantics.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// One own-SKU card with its pending competitor suggestions (2–3 typically).
@@ -103,7 +104,13 @@ class CompetitorSuggestionsReviewState
   bool _running = false;
   bool _generatingAll = false;
   bool _stopGenerateAll = false;
-  String? _error;
+
+  /// The pending list could not be loaded (replaces the list with a retry).
+  String? _loadError;
+
+  /// Outcome of the last action, shown as a dismissible banner above the list.
+  String? _notice;
+  TashilStatusTone _noticeTone = TashilStatusTone.error;
   int _batchSize = 10;
   String? _busyId;
   String? _busyGroupKey;
@@ -148,17 +155,22 @@ class CompetitorSuggestionsReviewState
 
   void _surfaceError(Object e) {
     debugPrint('competitor suggestions failed: $e');
-    final msg = _userFacingDetail(e,
-        fallback: 'حصلت مشكلة في اقتراحات المنافسين. جرّب تاني بعد شوية.');
-    setState(() => _error = msg);
+    _notify(_userFacingDetail(e,
+        fallback: 'حصلت مشكلة في اقتراحات المنافسين. جرّب تاني بعد شوية.'));
+  }
+
+  void _notify(String message, {TashilStatusTone tone = TashilStatusTone.error}) {
     if (!mounted) return;
-    M3Feedback.showError(context, msg);
+    setState(() {
+      _notice = message;
+      _noticeTone = tone;
+    });
   }
 
   Future<void> _reload() async {
     setState(() {
       _loading = true;
-      _error = null;
+      _loadError = null;
     });
     try {
       final items = await widget.apiClient.listCompetitorSuggestions(
@@ -177,8 +189,12 @@ class CompetitorSuggestionsReviewState
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      _surfaceError(e);
+      debugPrint('competitor suggestions failed: $e');
+      setState(() {
+        _loading = false;
+        _loadError = _userFacingDetail(e,
+            fallback: 'حصلت مشكلة في اقتراحات المنافسين. جرّب تاني بعد شوية.');
+      });
     }
   }
 
@@ -186,7 +202,7 @@ class CompetitorSuggestionsReviewState
     if (!widget.isOwner || _busyBatch) return;
     setState(() {
       _running = true;
-      _error = null;
+      _notice = null;
     });
     try {
       final result = await widget.apiClient.runCompetitorSuggestions(
@@ -229,7 +245,7 @@ class CompetitorSuggestionsReviewState
     setState(() {
       _generatingAll = true;
       _stopGenerateAll = false;
-      _error = null;
+      _notice = null;
       _generateAllDone = 0;
       _generateAllTotal = 0;
     });
@@ -331,20 +347,14 @@ class CompetitorSuggestionsReviewState
     }
   }
 
-  void _showInfoMessage(String message) {
-    setState(() => _error = message);
-    if (!mounted) return;
-    M3Feedback.showInfo(context, message);
-  }
+  void _showInfoMessage(String message) =>
+      _notify(message, tone: TashilStatusTone.info);
 
-  /// Surfaces empty/failed batch runs with an Arabic snackbar (not silent empty).
+  /// Surfaces empty/failed batch runs with an Arabic banner (not silent empty).
   void _showRunFailure(String detail) {
-    final message = detail.startsWith('مقدرناش نشغّل الاقتراحات')
+    _notify(detail.startsWith('مقدرناش نشغّل الاقتراحات')
         ? detail
-        : 'مقدرناش نشغّل الاقتراحات: $detail';
-    setState(() => _error = message);
-    if (!mounted) return;
-    M3Feedback.showError(context, message);
+        : 'مقدرناش نشغّل الاقتراحات: $detail');
   }
 
   Future<void> _approve(CompetitorSuggestionModel s) async {
@@ -405,9 +415,7 @@ class CompetitorSuggestionsReviewState
         ? const <PendingSuggestionGroup>[]
         : groups.sublist(pageStart, pageEnd);
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -415,9 +423,8 @@ class CompetitorSuggestionsReviewState
               Expanded(
                 child: Text(
                   'اقتراحات المنافسين (بانتظار الموافقة)',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TashilType.emphasized(
+                      theme.textTheme, TashilTextRole.titleMedium),
                 ),
               ),
               if (widget.isOwner) ...[
@@ -444,6 +451,7 @@ class CompetitorSuggestionsReviewState
                     items: [
                       TashilButtonItem(
                         key: const ValueKey('run-suggestions-batch'),
+                        semanticsIdentifier: TestIds.compareAiRunBatch,
                         label: _running && !_generatingAll
                             ? 'جاري التشغيل…'
                             : 'تشغيل دفعة',
@@ -454,6 +462,7 @@ class CompetitorSuggestionsReviewState
                       if (_generatingAll)
                         TashilButtonItem(
                           key: const ValueKey('stop-generate-all-suggestions'),
+                          semanticsIdentifier: TestIds.compareAiStop,
                           label: _stopGenerateAll ? 'جارٍ الإيقاف…' : 'إيقاف',
                           icon: Icons.stop_circle_rounded,
                           kind: TashilButtonKind.outlined,
@@ -463,6 +472,7 @@ class CompetitorSuggestionsReviewState
                       else
                         TashilButtonItem(
                           key: const ValueKey('generate-all-suggestions'),
+                          semanticsIdentifier: TestIds.compareAiGenerateAll,
                           label: 'توليد للكل',
                           icon: Icons.playlist_add_check_rounded,
                           onPressed: _busyBatch ? null : _generateAll,
@@ -477,15 +487,6 @@ class CompetitorSuggestionsReviewState
             TashilGap.lg,
             Row(
               children: [
-                SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: cs.primary,
-                  ),
-                ),
-                TashilGap.lg,
                 Expanded(
                   child: Text(
                     _generateAllTotal > 0
@@ -494,7 +495,6 @@ class CompetitorSuggestionsReviewState
                     key: const ValueKey('generate-all-progress'),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -518,26 +518,35 @@ class CompetitorSuggestionsReviewState
               key: const ValueKey('pending-suggestions-count'),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
               ),
             ),
           ],
-          if (_error != null) ...[
+          if (_notice != null) ...[
             TashilGap.lg,
-            Text(
-              _error!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: M3Palette.dangerAccent,
-              ),
+            TashilBanner(
+              key: const ValueKey('suggestions-notice'),
+              tone: _noticeTone,
+              message: _notice!,
+              onDismiss: () => setState(() => _notice = null),
             ),
           ],
           TashilGap.xl,
           if (_loading)
             const TashilLoadingState()
+          else if (_loadError != null)
+            TashilErrorState(
+              key: const ValueKey('suggestions-load-error'),
+              title: 'تعذّر تحميل الاقتراحات',
+              message: _loadError,
+              onRetry: _reload,
+            )
           else if (groups.isEmpty)
             const TashilEmptyState(
+              key: ValueKey('suggestions-empty'),
               icon: Icons.rate_review_rounded,
               title: 'مفيش اقتراحات بانتظار الموافقة',
+              message:
+                  'اضغط «تشغيل دفعة» أو «توليد للكل» عشان يطلع اقتراحات جديدة، أو اختار صنف من تبويب المقارنة',
             )
           else ...[
             for (final g in pageGroups) _buildGroupCard(g),
@@ -548,7 +557,6 @@ class CompetitorSuggestionsReviewState
             ],
           ],
         ],
-      ),
     );
   }
 
@@ -565,11 +573,17 @@ class CompetitorSuggestionsReviewState
         : '${pageStart + 1}–$pageEnd من $totalGroups';
     return Row(
       children: [
-        IconButton(
-          tooltip: 'الصفحة السابقة',
-          onPressed: _pageIndex > 0 ? () => setState(() => _pageIndex--) : null,
-          icon: const Icon(AppIcons.chevronStart),
-        ),
+        TashilButtonGroup(items: [
+          TashilButtonItem(
+            key: const ValueKey('suggestions-page-prev'),
+            semanticsIdentifier: TestIds.compareAiPagePrev,
+            label: 'السابقة',
+            tooltip: 'الصفحة السابقة',
+            icon: AppIcons.chevronStart,
+            kind: TashilButtonKind.text,
+            onPressed: _pageIndex > 0 ? () => setState(() => _pageIndex--) : null,
+          ),
+        ]),
         Expanded(
           child: Text(
             'صفحة ${_pageIndex + 1} من $pageCount · $rangeLabel',
@@ -578,13 +592,19 @@ class CompetitorSuggestionsReviewState
                 theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
-        IconButton(
-          tooltip: 'الصفحة التالية',
-          onPressed: _pageIndex < pageCount - 1
-              ? () => setState(() => _pageIndex++)
-              : null,
-          icon: const Icon(AppIcons.chevronEnd),
-        ),
+        TashilButtonGroup(items: [
+          TashilButtonItem(
+            key: const ValueKey('suggestions-page-next'),
+            semanticsIdentifier: TestIds.compareAiPageNext,
+            label: 'التالية',
+            tooltip: 'الصفحة التالية',
+            icon: AppIcons.chevronEnd,
+            kind: TashilButtonKind.text,
+            onPressed: _pageIndex < pageCount - 1
+                ? () => setState(() => _pageIndex++)
+                : null,
+          ),
+        ]),
       ],
     );
   }
@@ -614,17 +634,14 @@ class CompetitorSuggestionsReviewState
                       children: [
                         Text(
                           'صنف الشركة',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: M3Palette.success,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: TashilType.emphasized(
+                              theme.textTheme, TashilTextRole.labelMedium),
                         ),
                         TashilGap.xs,
                         Text(
                           ownName,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: TashilType.emphasized(
+                              theme.textTheme, TashilTextRole.titleMedium),
                         ),
                         Text(
                           group.ownBarcode,
@@ -645,6 +662,9 @@ class CompetitorSuggestionsReviewState
                     TashilButtonGroup(
                       items: [
                         TashilButtonItem(
+                          key: ValueKey('suggestion-approve-all-${group.ownBarcode}'),
+                          semanticsIdentifier:
+                              TestIds.compareAiAction('approve-all', group.ownBarcode),
                           label: 'موافقة على الكل',
                           icon: Icons.done_all_rounded,
                           isLoading: groupBusy,
@@ -677,14 +697,9 @@ class CompetitorSuggestionsReviewState
     final name =
         s.competitorSkuName.isEmpty ? s.competitorBarcode : s.competitorSkuName;
 
-    return Container(
+    return TashilCard.filled(
       key: ValueKey('suggestion-${s.id}'),
-      padding: const EdgeInsets.all(TashilSpacing.md),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: M3Shape.radiusMd,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-      ),
+      padding: TashilInsets.allMd,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -697,16 +712,14 @@ class CompetitorSuggestionsReviewState
                   children: [
                     Text(
                       'المنافس المقترح',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: TashilType.emphasized(
+                              theme.textTheme, TashilTextRole.labelMedium)
+                          .copyWith(color: cs.onSurfaceVariant),
                     ),
                     Text(
                       name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: TashilType.emphasized(
+                          theme.textTheme, TashilTextRole.titleMedium),
                     ),
                     if (s.competitorBrand.isNotEmpty)
                       Text(
@@ -728,15 +741,6 @@ class CompetitorSuggestionsReviewState
                   ],
                 ),
               ),
-              if (busy)
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 8),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
             ],
           ),
           TashilGap.sm,
@@ -760,10 +764,14 @@ class CompetitorSuggestionsReviewState
                 child: TashilButtonGroup(
                   items: [
                     TashilButtonItem(
+                      key: ValueKey('suggestion-approve-${s.id}'),
+                      semanticsIdentifier: TestIds.compareAiAction('approve', s.id),
                       label: 'موافقة',
                       onPressed: busy ? null : () => _approve(s),
                     ),
                     TashilButtonItem(
+                      key: ValueKey('suggestion-reject-${s.id}'),
+                      semanticsIdentifier: TestIds.compareAiAction('reject', s.id),
                       label: 'رفض',
                       kind: TashilButtonKind.outlined,
                       onPressed: busy ? null : () => _reject(s),

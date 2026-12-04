@@ -1,6 +1,7 @@
 package unitindex
 
 import (
+	"fmt"
 	"math"
 	"testing"
 )
@@ -57,13 +58,13 @@ func baseRows() []Row {
 		// Feba 4 kg: 10 packs × 42.82 = 428.2 → 10.705 EGP/kg.
 		sale("own4", "فيبا 4 كجم ليمون", catDish, storeA, d, true, 10, 42.82),
 		// Competitors 2–8 kg are in band; 1 kg (0.25×) and 9 kg (2.25×) are not.
-		sale("c3kg", "بريل 3 كجم", catDish, storeA, d, false, 20, 36),    // 12.00/kg, vol 60
-		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, d, false, 10, 44),   // 11.00/kg, vol 40
-		sale("c2l", "فيري 2 لتر", catDish, storeA, d, false, 5, 30),      // 15.00/L, vol 10
-		sale("c8kg", "بريل 8 كجم", catDish, storeB, d, false, 2, 72),     // 9.00/kg, vol 16
-		sale("c1kg", "اوكسي 1 كجم", catDish, storeA, d, false, 50, 12),   // out of band
-		sale("c9kg", "بريل 9 كجم", catDish, storeA, d, false, 1, 90),     // out of band
-		sale("cbig", "بريل 4.5 كجم", catDish, storeA, d, false, 1, 5000), // outlier price
+		sale("c3kg", "بريل 3 كجم", catDish, storeA, d, false, 20, 36),   // 12.00/kg, vol 60
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, d, false, 10, 44),  // 11.00/kg, vol 40
+		sale("c2l", "فيري 2 لتر", catDish, storeA, d, false, 5, 30),     // 15.00/L, vol 10
+		sale("c8kg", "بريل 8 كجم", catDish, storeB, d, false, 2, 72),    // 9.00/kg, vol 16
+		sale("c1kg", "اوكسي 1 كجم", catDish, storeA, d, false, 50, 12),  // out of band
+		sale("c9kg", "بريل 9 كجم", catDish, storeA, d, false, 1, 90),    // out of band
+		sale("cbig", "بريل 4.5 كجم", catDish, storeA, d, false, 1, 600), // 133/kg: beyond 6× the weighted median
 		sale("own1", "فيبا 730 جم", catDish, storeA, d, true, 100, 9.5),
 	}
 }
@@ -103,7 +104,7 @@ func TestComputeChainIndexBandOutlierAndRefs(t *testing.T) {
 	if sku.LowCoverage {
 		t.Fatalf("4 peers is not low coverage")
 	}
-	// Leader brand = بريل (720+144+90+5000 revenue) → ref over c3kg + c8kg.
+	// Leader brand = بريل (720+144+90+600 revenue) → ref over c3kg + c8kg.
 	near(t, "ref_leader", sku.RefLeader, (720.0+144)/(60+16))
 	if res.Competitors["c8kg"].Size != "8 كجم" {
 		t.Fatalf("competitor dictionary = %+v", res.Competitors)
@@ -385,6 +386,31 @@ func TestDetailTrendAndBranches(t *testing.T) {
 	}
 }
 
+func TestDetailCompetitorTrendLeavesGapsForMonthsWithoutSales(t *testing.T) {
+	rows := append(baseRows(),
+		sale("own4", "فيبا 4 كجم ليمون", catDish, storeA, "2026-09-01", true, 5, 40),
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, "2026-09-01", false, 5, 48),
+		sale("own4", "فيبا 4 كجم ليمون", catDish, storeA, "2026-08-01", true, 5, 40))
+	d, ok := Prepare(rows).Detail(Query{Chain: chainFat, Year: 2026, Month: 10}, "own4", Options{})
+	if !ok {
+		t.Fatal("detail not found")
+	}
+	series := d.CompetitorTrend["c4kg"]
+	if len(series) != 2 || series[0].Month != "2026-09" || series[1].Month != "2026-10" {
+		t.Fatalf("c4kg sold in September and October only (August is a gap), series = %+v", series)
+	}
+	if series[0].UnitPrice != 12 || series[0].Units != 5 || series[1].UnitPrice != 11 || series[1].Units != 10 {
+		t.Fatalf("c4kg points = %+v, want 12 EGP/kg on 5 units then 11 on 10", series)
+	}
+	for bc, pts := range d.CompetitorTrend {
+		for _, p := range pts {
+			if p.UnitPrice <= 0 || p.Units <= 0 {
+				t.Fatalf("%s has a zero point %+v: gaps must be missing months", bc, p)
+			}
+		}
+	}
+}
+
 func TestInversionFlag(t *testing.T) {
 	d := "2026-10-01"
 	rows := []Row{
@@ -412,5 +438,321 @@ func TestAllowedStoresRestrictsEveryScope(t *testing.T) {
 		if b.StoreID != storeA {
 			t.Fatalf("branch outside the allowed set: %+v", b)
 		}
+	}
+}
+
+func rawSale(bc, name, raw, cat, store, date string, own bool, units, price float64) Row {
+	r := sale(bc, name, cat, store, date, own, units, price)
+	r.RawName = raw
+	return r
+}
+
+// Barcode 6223000239438 in the October 2026 serving view: sku_name is the
+// 6 kg shrink offer, the retailer raw name describes one 3 kg unit.
+func TestBestParsePrefersSkuNameOverRawName(t *testing.T) {
+	d := "2026-10-01"
+	const shrink = "عرض شرنك فيبا بلس 3كجم & فيبا 3كجم"
+	const raw = "فيبا 3 كجم 1 روائح عاديه + 1 روائح خاصه"
+	rows := []Row{
+		rawSale("6223000239438", shrink, raw, catDish, storeA, d, true, 10, 295.08), // 49.18 EGP/kg at 6 kg
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, d, false, 10, 200),
+		sale("c6kg", "اوكسي 6 كجم", catDish, storeA, d, false, 10, 300),
+	}
+	ds := Prepare(rows)
+	p := ds.Items["6223000239438"].Pack
+	if p.Qty != 6 || p.Unit != UnitKg || p.Kind != KindMultipack {
+		t.Fatalf("shrink must read as 6 kg from sku_name: %+v", p)
+	}
+	res := ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	sku := findSKU(t, res, "6223000239438")
+	near(t, "unit price", sku.UnitPrice, 49.18)
+	if sku.Index == nil || *sku.Index > 110 {
+		t.Fatalf("index must not be inflated by the raw 3 kg reading: %v", sku.Index)
+	}
+}
+
+func TestBestParseMarkerNameWinsEvenWhenUnreliable(t *testing.T) {
+	it := &Item{Name: "عرض فيبا 4 كجم & فيبا 2 كجم", RawName: "فيبا 4 كجم", IsOwn: true, IsOffer: true}
+	if p := bestParse(it); p.Qty != 6 {
+		t.Fatalf("marked name total must win: %+v", p)
+	}
+	it = &Item{Name: "ثنائي ديتول 950 مل", RawName: "ديتول 950 مل", IsOwn: true}
+	if p := bestParse(it); p.Qty != 1.9 {
+		t.Fatalf("ثنائي name must win over the single-unit raw name: %+v", p)
+	}
+}
+
+func TestBestParseFallsBackToRawOnlyWithoutSize(t *testing.T) {
+	cases := []struct {
+		name, nm, raw string
+		want          float64
+	}{
+		{"name without size", "ديفا هند سوب (1 مضخة +1 غيار)", "ديفا هند سوب 500 مل", 0.5},
+		{"name with plain size ignores raw", "فيبا 4 كجم", "فيبا 3 كجم", 4},
+		{"size only in pump name", "ديفا هند سوب 400 مل (1 مضخة +1 غيار)", "ديفا هند سوب", 0.4},
+	}
+	for _, c := range cases {
+		it := &Item{Name: c.nm, RawName: c.raw, IsOwn: true}
+		if p := bestParse(it); p.Qty != c.want {
+			t.Errorf("%s: qty = %v, want %v (%+v)", c.name, p.Qty, c.want, p)
+		}
+	}
+	// No size anywhere → stays in the unread list, nothing is invented.
+	ds := Prepare([]Row{
+		rawSale("pump", "ديفا هند سوب (1 مضخة +1 غيار)", "ديفا هند سوب", catDish, storeA, "2026-10-01", true, 5, 30),
+	})
+	res := ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	if s := findSKU(t, res, "pump"); s.Status != StatusNoSize {
+		t.Fatalf("status = %s", s.Status)
+	}
+	if len(res.Quality.OwnIssues) != 1 || res.Quality.OwnIssues[0].Barcode != "pump" {
+		t.Fatalf("unread sizes = %+v", res.Quality.OwnIssues)
+	}
+}
+
+func TestDettolDuoPackIsOnePointNineLitres(t *testing.T) {
+	d := "2026-10-01"
+	ds := Prepare([]Row{
+		sale("own", "ديتول مطهر عام 1.9 لتر", "مطهر عام", storeA, d, true, 10, 190),
+		sale("duo", "ديتول مطهر عام 950 مل ثنائى", "مطهر عام", storeA, d, false, 10, 190),
+	})
+	p := ds.Items["duo"].Pack
+	if p.Qty != 1.9 || p.Unit != UnitL || p.Multiplier != 2 {
+		t.Fatalf("duo = %+v", p)
+	}
+	sku := findSKU(t, ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{}), "own")
+	if sku.NPeers != 1 {
+		t.Fatalf("the duo pack is a same-size peer: %+v", sku)
+	}
+	near(t, "index", sku.Index, 100)
+}
+
+func TestOutlierRuleKeepsBimodalTiersAndDropsExtremes(t *testing.T) {
+	d := "2026-10-01"
+	const cat = "مطهر عام"
+	rows := []Row{
+		sale("own1", "ديتول مطهر 1 لتر", cat, storeA, d, true, 10, 90),
+		// Cheap cleaners: ~10 EGP/L, large unweighted count.
+		sale("cheap1", "فلاش مطهر 1 لتر", cat, storeA, d, false, 100, 10),
+		sale("cheap2", "جنرال مطهر 1 لتر", cat, storeA, d, false, 100, 11),
+		sale("cheap3", "اوكسي مطهر 1 لتر", cat, storeA, d, false, 100, 12),
+		sale("cheap4", "برسيل مطهر 1 لتر", cat, storeA, d, false, 100, 9),
+		// Premium tier: ~8x the cheap tier with several members, so a plain
+		// unweighted median/4 or /6 rule would drop the whole value tier.
+		sale("dett1", "ديتول مطهر عام 1 لتر", cat, storeA, d, false, 80, 85),
+		sale("dett2", "ديتول مطهر عام 1 لتر اخضر", cat, storeA, d, false, 80, 90),
+		sale("dett3", "ديتول مطهر عام 1 لتر ازرق", cat, storeA, d, false, 80, 95),
+		// A genuine data error: 100x the market, isolated.
+		sale("bad", "منظف خطا 1 لتر", cat, storeA, d, false, 1, 1000),
+	}
+	ds := Prepare(rows)
+	q := Query{Chain: chainFat, Year: 2026, Month: 10}
+	sku := detailSKU(t, ds, q, "own1", Options{})
+	flagged := map[string]bool{}
+	for _, p := range sku.Peers {
+		flagged[p.Barcode] = p.Outlier
+	}
+	for _, bc := range []string{"cheap1", "cheap2", "cheap3", "cheap4", "dett1", "dett2", "dett3"} {
+		if flagged[bc] {
+			t.Errorf("%s belongs to a price tier and must not be dropped", bc)
+		}
+	}
+	if !flagged["bad"] {
+		t.Errorf("isolated 100x price must be dropped: %+v", sku.Peers)
+	}
+	if sku.NPeers != 7 {
+		t.Fatalf("n_peers = %d, want 7", sku.NPeers)
+	}
+	// wavg over both tiers: (1000+1100+1200+900 + 80*(85+90+95)) / (400+240)
+	near(t, "ref_wavg", sku.RefWavg, (4200.0+21600)/640)
+
+	res := ds.Compute(q, Options{})
+	if res.Quality.OutlierSKUs != 1 || len(res.Quality.Outliers) != 1 || res.Quality.Outliers[0].Barcode != "bad" {
+		t.Fatalf("data-quality outlier list = %+v", res.Quality)
+	}
+	if o := res.Quality.Outliers[0]; o.Rows != 1 || o.UnitPrice != 1000 || o.RefMedian <= 0 {
+		t.Fatalf("outlier item = %+v", o)
+	}
+}
+
+func TestOutlierUsesRevenueWeightedMedianAndSixFold(t *testing.T) {
+	// Unweighted median is 10 (so 50/L sits at 5x, inside the old /4 ×4 rule's
+	// reach once the median is low) but revenue is concentrated in the 40-50 tier.
+	ps := []Peer{
+		{Barcode: "a", UnitPrice: 8, Revenue: 10},
+		{Barcode: "b", UnitPrice: 10, Revenue: 10},
+		{Barcode: "c", UnitPrice: 12, Revenue: 10},
+		{Barcode: "d", UnitPrice: 45, Revenue: 500},
+		{Barcode: "e", UnitPrice: 50, Revenue: 500},
+	}
+	markOutliers(ps)
+	for _, p := range ps {
+		if p.Outlier {
+			t.Fatalf("%s flagged although the weighted median is 45: %+v", p.Barcode, ps)
+		}
+	}
+	if m := weightedMedian([]float64{8, 10, 12, 45, 50}, []float64{10, 10, 10, 500, 500}); m != 45 {
+		t.Fatalf("weighted median = %v", m)
+	}
+	// 5x the median is kept, 7x isolated is dropped.
+	ps = []Peer{
+		{Barcode: "m1", UnitPrice: 10, Revenue: 100}, {Barcode: "m2", UnitPrice: 11, Revenue: 100},
+		{Barcode: "x5", UnitPrice: 52, Revenue: 5}, {Barcode: "x7", UnitPrice: 400, Revenue: 5},
+	}
+	markOutliers(ps)
+	if ps[2].Outlier || !ps[3].Outlier {
+		t.Fatalf("5x must stay, isolated 40x must go: %+v", ps)
+	}
+}
+
+func TestThirteenMixedBundlesStayOutOfTheIndex(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{
+		sale("single4", "فيبا 4 كجم", catDish, storeA, d, true, 10, 171.28),
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, d, false, 10, 176),
+	}
+	for i := 0; i < 13; i++ {
+		bc := fmt.Sprintf("mix%02d", i)
+		rows = append(rows, Row{Barcode: bc, Name: "عرض شرنك فيبا 4 كجم & ماكسيل ماجيك 1 لتر ارضيات - 3 مجموعة", RawName: "فيبا 4 كجم",
+			ItemType: "عرض", Category: catDish, Chain: chainFat, StoreID: storeA, Date: d, IsOwn: true, Units: 5, Revenue: 300, UnitPrice: 60})
+	}
+	res := Prepare(rows).Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	bundles := 0
+	for _, s := range res.Categories[0].SKUs {
+		if s.Status == StatusBundle {
+			bundles++
+			if s.Index != nil {
+				t.Fatalf("bundle %s has an index", s.Barcode)
+			}
+		}
+	}
+	if bundles != 13 || res.KPIs.Matched != 1 || res.KPIs.Sold != 14 {
+		t.Fatalf("bundles=%d matched=%d sold=%d", bundles, res.KPIs.Matched, res.KPIs.Sold)
+	}
+	inOffers := 0
+	for _, o := range res.Offers {
+		if !o.InIndex && o.Kind == KindBundle {
+			inOffers++
+		}
+	}
+	if inOffers != 13 {
+		t.Fatalf("bundles in the offers list = %d", inOffers)
+	}
+	near(t, "headline index covers the single only", res.KPIs.Index, 42.82/(176.0/4)*100)
+}
+
+func TestDefaultPeriodIsLatestCompleteMonthOctober(t *testing.T) {
+	var rows []Row
+	for i := 0; i < 20; i++ {
+		bc := fmt.Sprintf("s%02d", i)
+		for _, m := range []string{"2026-09-01", "2026-10-01"} {
+			rows = append(rows, sale(bc, "فيبا 4 كجم", catDish, storeA, m, true, 1, 40))
+		}
+	}
+	rows = append(rows, sale("s00", "فيبا 4 كجم", catDish, storeA, "2026-11-02", true, 1, 40))
+	ds := Prepare(rows)
+	if got := ds.LatestCompleteMonth(chainFat, "2026-12"); got != "2026-10" {
+		t.Fatalf("default period on 2026-12-04 = %s, want 2026-10", got)
+	}
+}
+
+// Offers tab: the Feba shrink was labelled «عبوة واحدة» (single) at 98.37 EGP/kg
+// because the raw name won; it must be a same-item 6 kg multipack in the index.
+func TestOffersTabClassifiesFebaShrinkAsMultipack(t *testing.T) {
+	d := "2026-10-01"
+	const name = "عرض شرنك فيبا بلس + 3 كجم & فيبا 3 كجم - 3 مجموعه"
+	const raw = "فيبا 3 كجم 1 روائح عاديه + 1 روائح خاصه"
+	rows := []Row{
+		sale("single4", "فيبا 4 كجم", catDish, storeA, d, true, 10, 171.28), // 42.82 EGP/kg
+		{Barcode: "6223000239438", Name: name, RawName: raw, ItemType: "عرض", Category: catDish, Chain: chainFat,
+			StoreID: storeA, Date: d, IsOwn: true, Units: 10, Revenue: 2951, UnitPrice: 295.1},
+		sale("c4kg", "اوكسي 4 كجم", catDish, storeA, d, false, 10, 176),
+		sale("c6kg", "اوكسي 6 كجم", catDish, storeA, d, false, 10, 270),
+	}
+	ds := Prepare(rows)
+	if p := ds.Items["6223000239438"].Pack; p.Qty != 6 || p.Unit != UnitKg {
+		t.Fatalf("pack = %+v, want 6 kg", p)
+	}
+	res := ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	var o *OfferRow
+	for i := range res.Offers {
+		if res.Offers[i].Barcode == "6223000239438" {
+			o = &res.Offers[i]
+		}
+	}
+	if o == nil {
+		t.Fatalf("shrink missing from the offers tab: %+v", res.Offers)
+	}
+	if o.Kind != KindMultipack || o.Size != "3 كجم + 3 كجم" || !o.InIndex {
+		t.Fatalf("offer = %+v, want a 6 kg multipack in the index", *o)
+	}
+	near(t, "unit price", o.UnitPrice, 49.18)
+	near(t, "single feba 4 kg", findSKU(t, res, "single4").UnitPrice, 42.82)
+}
+
+func TestPriceLadderOrdersByUnitPriceAndFlagsInversions(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{
+		sale("s2", "فيبا 2 كجم", catDish, storeA, d, true, 10, 20),  // 10/kg
+		sale("s4", "فيبا 4 كجم", catDish, storeA, d, true, 10, 48),  // 12/kg: bigger and dearer
+		sale("c3", "بريل 3 كجم", catDish, storeA, d, false, 10, 33), // 11/kg
+		sale("c6", "بريل 6 كجم", catDish, storeA, d, false, 10, 54), // 9/kg: cheaper per kg, no inversion
+		sale("c1", "بريل 1 كجم", catDish, storeA, d, false, 10, 12), // 12/kg: the smallest and dearest, no inversion
+	}
+	res := Prepare(rows).Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	if len(res.Categories) != 1 {
+		t.Fatalf("categories = %d", len(res.Categories))
+	}
+	ladder := res.Categories[0].Ladder
+	var order []string
+	byBC := map[string]LadderRow{}
+	for _, r := range ladder {
+		order = append(order, r.Barcode)
+		byBC[r.Barcode] = r
+	}
+	want := []string{"c6", "s2", "c3", "c1", "s4"}
+	if fmt.Sprint(order) != fmt.Sprint(want) {
+		t.Fatalf("ladder order = %v, want %v (cheapest per kg first)", order, want)
+	}
+	if !byBC["s2"].IsOwn || byBC["c3"].IsOwn {
+		t.Fatalf("own flags wrong: %+v", ladder)
+	}
+	if byBC["s4"].InversionVs != "s2" {
+		t.Fatalf("Adeco 4 kg costs more per kg than 2 kg: %+v", byBC["s4"])
+	}
+	for _, bc := range []string{"c1", "c6", "c3", "s2"} {
+		if byBC[bc].InversionVs != "" {
+			t.Fatalf("%s must not be flagged: %+v", bc, byBC[bc])
+		}
+	}
+	c6 := byBC["c6"].UnitPrice
+	near(t, "c6 unit price", &c6, 9)
+}
+
+func TestPriceLadderFlagsCompetitorInversionAndCapsRows(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{sale("own", "فيبا 4 كجم", catDish, storeA, d, true, 10, 48)}
+	rows = append(rows,
+		sale("b2", "بريل 2 كجم", catDish, storeA, d, false, 10, 20), // 10/kg
+		sale("b5", "بريل 5 كجم", catDish, storeA, d, false, 10, 75), // 15/kg: inversion vs b2
+	)
+	for i := 0; i < 40; i++ {
+		rows = append(rows, sale(fmt.Sprintf("x%02d", i), fmt.Sprintf("منتج %c%c 3 كجم", rune('a'+i/26), rune('a'+i%26)), catDish, storeA, d, false, 1, 30))
+	}
+	res := Prepare(rows).Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	ladder := res.Categories[0].Ladder
+	own, comps := 0, 0
+	for _, r := range ladder {
+		if r.IsOwn {
+			own++
+		} else {
+			comps++
+		}
+		if r.Barcode == "b5" && r.InversionVs != "b2" {
+			t.Fatalf("competitor inversion not flagged: %+v", r)
+		}
+	}
+	if own != 1 || comps != ladderCompetitors {
+		t.Fatalf("own=%d competitors=%d, want 1 and the %d best sellers", own, comps, ladderCompetitors)
 	}
 }

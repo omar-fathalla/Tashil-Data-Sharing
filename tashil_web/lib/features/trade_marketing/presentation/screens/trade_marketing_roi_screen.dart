@@ -1188,7 +1188,8 @@ class _TradeMarketingRoiScreenState extends State<TradeMarketingRoiScreen>
         ),
         TashilButtonItem(
           key: const ValueKey('btn_export_roi_excel'),
-          label: 'تصدير CSV',
+          label: 'تصدير',
+          tooltip: 'تصدير بصيغة CSV',
           icon: Icons.table_view_rounded,
           kind: TashilButtonKind.outlined,
           onPressed: hasRows ? _exportCsvReport : null,

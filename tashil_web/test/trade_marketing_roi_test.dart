@@ -179,7 +179,7 @@ void main() {
         expect(find.byKey(const ValueKey('btn_roi_simulator')), findsOneWidget);
         expect(
             find.byKey(const ValueKey('btn_export_roi_excel')), findsOneWidget);
-        expect(find.text('تصدير CSV'), findsOneWidget);
+        expect(find.text('تصدير'), findsOneWidget);
         expect(find.byKey(const ValueKey('btn_print_roi_pdf')), findsOneWidget);
 
         // January 2026 Fathalla MoM and YoY growth in the matrix.

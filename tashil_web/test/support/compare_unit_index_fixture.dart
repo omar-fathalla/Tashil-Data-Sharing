@@ -73,6 +73,7 @@ Map<String, dynamic> compareReportJson({
   bool branchOnly = false,
   int chainFallback = 0,
   List<Map<String, dynamic>>? categories,
+  List<Map<String, dynamic>>? stores,
 }) {
   final cats = categories ??
       [
@@ -80,6 +81,12 @@ Map<String, dynamic> compareReportJson({
           'category': 'صابون سائل اطباق',
           'leader_brand': 'بريل',
           'kpis': {'index': 94.9, 'matched': 2, 'sold': 3},
+          'ladder': [
+            {'barcode': '112', 'name': 'فيبا شرنك 6 كجم', 'line': 'أدكو', 'is_own': true, 'size': '2 × 3 كجم', 'qty': 6, 'unit': 'kg', 'kind': 'multipack', 'unit_price': 37.4, 'revenue': 9000},
+            {'barcode': '111', 'name': 'فيبا جل 4 كجم', 'line': 'أدكو', 'is_own': true, 'size': '4 كجم', 'qty': 4, 'unit': 'kg', 'kind': 'single', 'unit_price': 42.82, 'revenue': 17128},
+            {'barcode': '901', 'name': 'بريل جل 4 كجم', 'line': 'بريل', 'is_own': false, 'size': '4 كجم', 'qty': 4, 'unit': 'kg', 'kind': 'single', 'unit_price': 45.1, 'revenue': 54120},
+            {'barcode': '902', 'name': 'بريل جل 1 كجم', 'line': 'بريل', 'is_own': false, 'size': '1 كجم', 'qty': 1, 'unit': 'kg', 'kind': 'single', 'unit_price': 52, 'revenue': 5200, 'inversion_vs': '901'},
+          ],
           'skus': [
             compareSkuJson(barcode: '111', name: 'فيبا جل 4 كجم', chainFallback: chainFallback > 0, refSource: chainFallback > 0 ? 'chain' : 'branch'),
             compareSkuJson(
@@ -157,10 +164,11 @@ Map<String, dynamic> compareReportJson({
           'months': [11, 12],
         },
       ],
-      'stores': [
-        {'id': 'fat_rehab_city', 'name': 'مدينة الرحاب', 'own_skus': 209, 'competitor_skus': 900},
-        {'id': 'fat_smouha', 'name': 'سموحة', 'own_skus': 150, 'competitor_skus': 600},
-      ],
+      'stores': stores ??
+          [
+            {'id': 'fat_rehab_city', 'name': 'مدينة الرحاب', 'own_skus': 209, 'competitor_skus': 900},
+            {'id': 'fat_smouha', 'name': 'سموحة', 'own_skus': 150, 'competitor_skus': 600},
+          ],
       'categories': ['صابون سائل اطباق', 'مسحوق غسيل'],
     },
     'rules': {
@@ -168,7 +176,7 @@ Map<String, dynamic> compareReportJson({
       'band_max': 2,
       'equal_band': 1.5,
       'low_coverage_n': 3,
-      'outlier_factor': 4,
+      'outlier_factor': 6,
       'vat_label': 'شامل الضريبة',
     },
     'result': {
@@ -266,6 +274,19 @@ Map<String, dynamic> compareReportJson({
           },
         ],
         'overrides': 0,
+        'outlier_skus': 1,
+        'outliers': [
+          {
+            'barcode': '990',
+            'name': 'منافس شاذ 1 كجم',
+            'category': 'صابون سائل اطباق',
+            'unit': 'kg',
+            'unit_price': 410,
+            'ref_median': 44,
+            'revenue': 4100,
+            'rows': 3,
+          },
+        ],
       },
     },
   };
@@ -316,11 +337,92 @@ Map<String, dynamic> compareDetailJson({String barcode = '111', bool pinned = fa
           },
         ],
         'competitors': {
-          '901': {'barcode': '901', 'name': 'بريل جل 4 كجم', 'brand': 'بريل', 'size': '4 كجم'},
-          '902': {'barcode': '902', 'name': 'منافس 10 كجم', 'brand': 'وفير', 'size': '10 كجم'},
+          '901': {'barcode': '901', 'name': 'بريل جل 4 كجم', 'brand': 'بريل', 'size': '4 كجم', 'qty': 4, 'unit': 'kg'},
+          '902': {'barcode': '902', 'name': 'منافس 10 كجم', 'brand': 'وفير', 'size': '10 كجم', 'qty': 10, 'unit': 'kg'},
+        },
+        'competitor_trend': {
+          '901': [
+            {'month': '2026-09', 'unit_price': 44, 'units': 280},
+            {'month': '2026-10', 'unit_price': 45.1, 'units': 300},
+          ],
+          '902': [
+            {'month': '2026-10', 'unit_price': 20, 'units': 5},
+          ],
         },
       },
     };
+
+/// A sheet payload with several brands: Rivoly leads the category but sells the
+/// least here, so only the leader rule (not volume) puts it first.
+Map<String, dynamic> compareManyBrandsDetailJson({String barcode = '111'}) {
+  final peers = <Map<String, dynamic>>[];
+  final competitors = <String, dynamic>{};
+  void add(String bc, String brand, String name, double price, double volume, {bool leader = false, bool outOfBand = false}) {
+    peers.add({
+      'barcode': bc,
+      'unit_price': price,
+      'pack_price': price,
+      'units': volume,
+      'revenue': price * volume,
+      'volume': volume,
+      'leader': leader,
+      if (outOfBand) 'out_of_band': true,
+    });
+    competitors[bc] = {'barcode': bc, 'name': name, 'brand': brand, 'size': '1 لتر', 'qty': 1, 'unit': 'L'};
+  }
+
+  add('r1', 'ريفولي', 'ريفولي جل 1 لتر', 81.86, 50, leader: true);
+  add('r2', 'ريفولي', 'ريفولي جل 750 مل', 90, 20, leader: true, outOfBand: true);
+  add('d1', 'دوش', 'دوش جل استحمام 1 لتر', 30, 600);
+  add('d2', 'دوش', 'دوش جل استحمام اقتصادي', 20, 300);
+  add('b1', 'بريل', 'بريل سائل 1 لتر', 25, 700);
+  add('f1', 'فيري', 'فيري سائل 1 لتر', 28, 600);
+  add('l1', 'لوكس', 'لوكس جل 1 لتر', 40, 500);
+  add('t1', 'ديتول', 'ديتول جل 1 لتر', 45, 400);
+  add('s1', 'سانيتا', 'سانيتا جل 1 لتر', 22, 300);
+  return {
+    'scope': compareReportJson()['scope'],
+    'rules': compareReportJson()['rules'],
+    'detail': {
+      'sku': compareSkuJson(
+        barcode: barcode,
+        name: 'ديفا سائل الاستحمام 1 لتر عطر الاسترخاء',
+        unit: 'L',
+        size: '1 لتر',
+        qty: 1,
+        unitPrice: 49.18,
+        nPeers: 273,
+        refSource: 'chain',
+        chainFallback: true,
+      ),
+      'candidates': peers,
+      'trend': [
+        {'month': '2026-08', 'units': 10, 'unit_price': 48, 'ref_wavg': 40, 'index': 120, 'n_peers': 200, 'ref_source': 'chain'},
+        {'month': '2026-09', 'units': 0, 'n_peers': 210, 'ref_source': 'chain'},
+        {'month': '2026-10', 'units': 12, 'unit_price': 49.18, 'ref_wavg': 41, 'index': 120, 'n_peers': 273, 'ref_source': 'chain'},
+      ],
+      'branches': [
+        {'store_id': 'fat_rehab_city', 'store_name': 'مدينة الرحاب', 'units': 8, 'revenue': 400, 'unit_price': 50, 'ref_wavg': 41, 'index': 122, 'n_peers': 2, 'ref_source': 'chain'},
+        {'store_id': 'fat_smouha', 'store_name': 'سموحة', 'units': 4, 'revenue': 190, 'unit_price': 47.5, 'ref_wavg': 41, 'index': 116, 'n_peers': 9, 'ref_source': 'branch'},
+      ],
+      'competitors': competitors,
+      'competitor_trend': {
+        'r1': [
+          {'month': '2026-09', 'unit_price': 80, 'units': 40},
+          {'month': '2026-10', 'unit_price': 81.86, 'units': 50},
+        ],
+        's1': [
+          {'month': '2026-08', 'unit_price': 21, 'units': 280},
+          {'month': '2026-09', 'unit_price': 21.5, 'units': 290},
+          {'month': '2026-10', 'unit_price': 22, 'units': 300},
+        ],
+        'b1': [
+          {'month': '2026-10', 'unit_price': 25, 'units': 700},
+        ],
+      },
+    },
+  };
+}
 
 class CompareChoiceCall {
   final String chain;
@@ -339,6 +441,11 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
         chainLabel: q.chain == 'kazyon' ? 'كازيون' : 'فتح الله',
         store: q.store ?? '',
         storeName: q.store == 'fat_rehab_city' ? 'مدينة الرحاب' : '',
+        stores: q.chain == 'kazyon'
+            ? [
+                {'id': 'kaz_nasr', 'name': 'مدينة نصر', 'own_skus': 80, 'competitor_skus': 300},
+              ]
+            : null,
         year: q.year ?? 2026,
         month: q.year == null && q.month == null ? 10 : (q.month ?? 0),
         isDefault: q.year == null && q.month == null,
@@ -349,6 +456,9 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
       );
 
   Map<String, dynamic> Function(UnitIndexQuery q) build;
+
+  /// Overrides the sheet payload for a barcode (default: [compareDetailJson]).
+  Map<String, dynamic> Function(String barcode)? detailBuild;
   final List<UnitIndexQuery> calls = [];
   final List<String> skuCalls = [];
   final List<CompareChoiceCall> choices = [];
@@ -373,11 +483,14 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
   Future<Result<UnitIndexDetail>> loadSku(UnitIndexQuery q, String barcode, {bool forceRefresh = false}) async {
     skuCalls.add(barcode);
     final last = choices.isEmpty ? null : choices.last;
-    return Success(UnitIndexDetail.fromJson(compareDetailJson(
-      barcode: barcode,
-      pinned: last?.kind == 'pin',
-      excluded: last?.kind == 'exclude',
-    )));
+    final custom = detailBuild;
+    return Success(UnitIndexDetail.fromJson(custom != null
+        ? custom(barcode)
+        : compareDetailJson(
+            barcode: barcode,
+            pinned: last?.kind == 'pin',
+            excluded: last?.kind == 'exclude',
+          )));
   }
 
   @override

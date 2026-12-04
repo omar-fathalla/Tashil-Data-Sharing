@@ -6,7 +6,9 @@ import 'tashil_card.dart';
 import 'tashil_states.dart';
 
 /// Summary KPI on a [TashilCard]: icon + title, a big value and one muted
-/// detail line, with a skeleton while loading.
+/// detail line, with a skeleton while loading. An optional [tag] (a status
+/// pill) sits next to the title; [valueWidget] replaces the text [value] when
+/// the figure needs rich content.
 ///
 /// The value never wraps; when it is wider than the card it scales down
 /// instead of being cut. Pass the keys pages and tests already address
@@ -15,7 +17,9 @@ class TashilKpiCard extends StatelessWidget {
   const TashilKpiCard({
     super.key,
     required this.title,
-    required this.value,
+    this.value = '',
+    this.valueWidget,
+    this.tag,
     this.detail,
     this.icon,
     this.iconColor,
@@ -25,10 +29,16 @@ class TashilKpiCard extends StatelessWidget {
     this.titleKey,
     this.valueKey,
     this.detailKey,
-  });
+  }) : assert(value != '' || valueWidget != null, 'give the card a value or a valueWidget');
 
   final String title;
   final String value;
+
+  /// Rich replacement for [value]; shrinks to fit the card width the same way.
+  final Widget? valueWidget;
+
+  /// Status pill shown after the title (wraps under it on a narrow card).
+  final Widget? tag;
   final String? detail;
   final IconData? icon;
 
@@ -69,13 +79,29 @@ class TashilKpiCard extends StatelessWidget {
                   TashilGap.hSm,
                 ],
                 Expanded(
-                  child: Text(
-                    title,
-                    key: titleKey,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
+                  child: tag == null || isLoading
+                      ? Text(
+                          title,
+                          key: titleKey,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        )
+                      : Wrap(
+                          spacing: TashilSpacing.sm,
+                          runSpacing: TashilSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              title,
+                              key: titleKey,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            tag!,
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -92,16 +118,17 @@ class TashilKpiCard extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  value,
-                  key: valueKey,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TashilType.tabular(
-                    TashilType.emphasized(
-                        theme.textTheme, TashilTextRole.headlineSmall),
-                  ),
-                ),
+                child: valueWidget ??
+                    Text(
+                      value,
+                      key: valueKey,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TashilType.tabular(
+                        TashilType.emphasized(
+                            theme.textTheme, TashilTextRole.headlineSmall),
+                      ),
+                    ),
               ),
               if (detail != null && detail!.isNotEmpty) ...[
                 TashilGap.xs,

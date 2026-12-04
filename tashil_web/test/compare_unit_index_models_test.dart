@@ -13,7 +13,7 @@ import 'package:tashil_web/features/competitor_comparison/domain/unit_index_mode
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/widgets/compare_index_tables.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/widgets/compare_quality_panel.dart';
-import 'package:tashil_web/features/competitor_comparison/presentation/widgets/compare_sku_sheet.dart';
+import 'package:tashil_web/features/competitor_comparison/domain/compare_panel_logic.dart';
 
 import 'support/compare_unit_index_fixture.dart';
 

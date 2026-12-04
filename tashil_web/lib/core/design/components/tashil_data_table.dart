@@ -35,6 +35,9 @@ class TashilDataTable extends StatelessWidget {
     this.emptyState,
     this.semanticsLabel,
     this.backgroundColor,
+    this.columnSpacing,
+    this.horizontalMargin,
+    this.rowMaxHeight,
   });
 
   final List<DataColumn> columns;
@@ -50,6 +53,17 @@ class TashilDataTable extends StatelessWidget {
   final Widget? emptyState;
   final String? semanticsLabel;
   final Color? backgroundColor;
+
+  /// Gap between columns; null keeps the Material default. Dense tables that
+  /// must fit a 1030dp content width pass a smaller one.
+  final double? columnSpacing;
+
+  /// Tallest a row may grow; null keeps the density's default. Rows with stacked
+  /// content (a name with tags under it) raise it, other rows stay compact.
+  final double? rowMaxHeight;
+
+  /// Inset before the first and after the last column; null keeps the default.
+  final double? horizontalMargin;
 
   static const double comfortableRowHeight = 48;
   static const double compactMinRowHeight = 36;
@@ -104,8 +118,10 @@ class TashilDataTable extends StatelessWidget {
           sortAscending: sortAscending,
           showCheckboxColumn: showCheckboxColumn,
           dataRowMinHeight: compact ? compactMinRowHeight : null,
-          dataRowMaxHeight: compact ? compactMaxRowHeight : null,
+          dataRowMaxHeight: rowMaxHeight ?? (compact ? compactMaxRowHeight : null),
           headingRowHeight: compact ? compactHeadingHeight : null,
+          columnSpacing: columnSpacing,
+          horizontalMargin: horizontalMargin,
         ),
       );
     }
@@ -139,16 +155,40 @@ abstract final class TashilTableCells {
       );
 
   /// Plain text, wrapping to three lines with a tooltip when clipped.
+  ///
+  /// [maxWidth] caps the column so a long name wraps instead of widening the
+  /// table; [below] adds content (usually status tags) under the text, and
+  /// [semanticsIdentifier] exposes the cell to tests (as a button when [onTap]
+  /// is set).
   static DataCell text(
     String value, {
     TextAlign align = TextAlign.center,
     TextStyle? style,
     VoidCallback? onTap,
-  }) =>
-      DataCell(
-        M3TableText(value, textAlign: align, style: style),
-        onTap: onTap,
-      );
+    double? maxWidth,
+    Widget? below,
+    String? semanticsIdentifier,
+  }) {
+    final textWidget = M3TableText(value, textAlign: align, style: style);
+    Widget child = below == null
+        ? textWidget
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: switch (align) {
+              TextAlign.center => CrossAxisAlignment.center,
+              TextAlign.end || TextAlign.right => CrossAxisAlignment.end,
+              _ => CrossAxisAlignment.start,
+            },
+            children: [textWidget, const SizedBox(height: TashilSpacing.xs), below],
+          );
+    if (maxWidth != null) {
+      child = ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child);
+    }
+    if (semanticsIdentifier != null) {
+      child = Semantics(identifier: semanticsIdentifier, button: onTap != null, child: child);
+    }
+    return DataCell(child, onTap: onTap);
+  }
 
   /// A count or measure with equal-width digits that never wraps.
   static DataCell number(

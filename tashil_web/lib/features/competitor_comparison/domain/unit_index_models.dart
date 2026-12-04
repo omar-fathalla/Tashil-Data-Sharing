@@ -246,7 +246,7 @@ class UnitIndexRules {
     this.bandMax = 2,
     this.equalBand = 1.5,
     this.lowCoverageN = 3,
-    this.outlierFactor = 4,
+    this.outlierFactor = 6,
     this.vatLabel = 'شامل الضريبة',
   });
 
@@ -255,7 +255,7 @@ class UnitIndexRules {
         bandMax: _d(j['band_max']) ?? 2,
         equalBand: _d(j['equal_band']) ?? 1.5,
         lowCoverageN: j['low_coverage_n'] is num ? _i(j['low_coverage_n']) : 3,
-        outlierFactor: _d(j['outlier_factor']) ?? 4,
+        outlierFactor: _d(j['outlier_factor']) ?? 6,
         vatLabel: _s(j['vat_label']).isEmpty ? 'شامل الضريبة' : _s(j['vat_label']),
       );
 }
@@ -488,19 +488,73 @@ class UnitIndexSku {
   bool get matched => status == 'matched' && index != null;
 }
 
+/// One SKU on a category's price ladder (price per kg / L, cheapest first).
+class UnitIndexLadderRow {
+  final String barcode;
+  final String name;
+  final String line;
+  final bool isOwn;
+  final String size;
+  final double qty;
+  final String unit;
+  final String kind;
+  final double unitPrice;
+  final double revenue;
+  final String inversionVs;
+
+  const UnitIndexLadderRow({
+    required this.barcode,
+    this.name = '',
+    this.line = '',
+    this.isOwn = false,
+    this.size = '',
+    this.qty = 0,
+    this.unit = '',
+    this.kind = '',
+    this.unitPrice = 0,
+    this.revenue = 0,
+    this.inversionVs = '',
+  });
+
+  factory UnitIndexLadderRow.fromJson(Map<String, dynamic> j) => UnitIndexLadderRow(
+        barcode: _s(j['barcode']),
+        name: _s(j['name']),
+        line: _s(j['line']),
+        isOwn: _b(j['is_own']),
+        size: _s(j['size']),
+        qty: _d0(j['qty']),
+        unit: _s(j['unit']),
+        kind: _s(j['kind']),
+        unitPrice: _d0(j['unit_price']),
+        revenue: _d0(j['revenue']),
+        inversionVs: _s(j['inversion_vs']),
+      );
+
+  /// A bigger pack that costs more per unit than a smaller pack of the same line.
+  bool get inverted => inversionVs.isNotEmpty;
+}
+
 class UnitIndexCategory {
   final String category;
   final String leaderBrand;
   final UnitIndexKpis kpis;
   final List<UnitIndexSku> skus;
+  final List<UnitIndexLadderRow> ladder;
 
-  const UnitIndexCategory({required this.category, this.leaderBrand = '', this.kpis = const UnitIndexKpis(), this.skus = const []});
+  const UnitIndexCategory({
+    required this.category,
+    this.leaderBrand = '',
+    this.kpis = const UnitIndexKpis(),
+    this.skus = const [],
+    this.ladder = const [],
+  });
 
   factory UnitIndexCategory.fromJson(Map<String, dynamic> j) => UnitIndexCategory(
         category: _s(j['category']),
         leaderBrand: _s(j['leader_brand']),
         kpis: UnitIndexKpis.fromJson(_m(j['kpis'])),
         skus: [for (final s in _l(j['skus'])) UnitIndexSku.fromJson(s)],
+        ladder: [for (final r in _l(j['ladder'])) UnitIndexLadderRow.fromJson(r)],
       );
 }
 
@@ -697,6 +751,40 @@ class UnitIndexQualityItem {
   }
 }
 
+/// A competitor SKU left out of reference prices as an extreme, isolated price.
+class UnitIndexOutlier {
+  final String barcode;
+  final String name;
+  final String category;
+  final String unit;
+  final double unitPrice;
+  final double refMedian;
+  final double revenue;
+  final int rows;
+
+  const UnitIndexOutlier({
+    required this.barcode,
+    this.name = '',
+    this.category = '',
+    this.unit = '',
+    this.unitPrice = 0,
+    this.refMedian = 0,
+    this.revenue = 0,
+    this.rows = 0,
+  });
+
+  factory UnitIndexOutlier.fromJson(Map<String, dynamic> j) => UnitIndexOutlier(
+        barcode: _s(j['barcode']),
+        name: _s(j['name']),
+        category: _s(j['category']),
+        unit: _s(j['unit']),
+        unitPrice: _d0(j['unit_price']),
+        refMedian: _d0(j['ref_median']),
+        revenue: _d0(j['revenue']),
+        rows: _i(j['rows']),
+      );
+}
+
 class UnitIndexExclusions {
   final int rows;
   final int kept;
@@ -760,6 +848,8 @@ class UnitIndexQuality {
   final Map<String, int> ownCounts;
   final Map<String, int> competitorCounts;
   final UnitIndexExclusions exclusions;
+  final int outlierSkus;
+  final List<UnitIndexOutlier> outliers;
   final List<UnitIndexBranchCoverage> branches;
   final int overrides;
 
@@ -769,6 +859,8 @@ class UnitIndexQuality {
     this.ownCounts = const {},
     this.competitorCounts = const {},
     this.exclusions = const UnitIndexExclusions(),
+    this.outlierSkus = 0,
+    this.outliers = const [],
     this.branches = const [],
     this.overrides = 0,
   });
@@ -784,6 +876,8 @@ class UnitIndexQuality {
         ownCounts: _counts(j['own_counts']),
         competitorCounts: _counts(j['competitor_counts']),
         exclusions: UnitIndexExclusions.fromJson(_m(j['exclusions'])),
+        outlierSkus: _i(j['outlier_skus']),
+        outliers: [for (final o in _l(j['outliers'])) UnitIndexOutlier.fromJson(o)],
         branches: [for (final b in _l(j['branches'])) UnitIndexBranchCoverage.fromJson(b)],
         overrides: _i(j['overrides']),
       );
@@ -905,6 +999,18 @@ class UnitIndexBranchPoint {
       );
 }
 
+/// One month a competitor SKU sold (months without sales are absent: a gap on charts).
+class UnitIndexCompetitorMonth {
+  final String month;
+  final double unitPrice;
+  final double units;
+
+  const UnitIndexCompetitorMonth({required this.month, this.unitPrice = 0, this.units = 0});
+
+  factory UnitIndexCompetitorMonth.fromJson(Map<String, dynamic> j) =>
+      UnitIndexCompetitorMonth(month: _s(j['month']), unitPrice: _d0(j['unit_price']), units: _d0(j['units']));
+}
+
 /// `GET .../competitive-unit-index/sku/{barcode}`: one SKU with every candidate peer,
 /// its monthly trend and per-branch breakdown.
 class UnitIndexDetail {
@@ -916,6 +1022,9 @@ class UnitIndexDetail {
   final List<UnitIndexBranchPoint> branches;
   final Map<String, UnitIndexCompetitor> competitors;
 
+  /// Each candidate's monthly price per kg / L, by barcode.
+  final Map<String, List<UnitIndexCompetitorMonth>> competitorTrend;
+
   const UnitIndexDetail({
     this.scope = const UnitIndexScope(),
     this.rules = const UnitIndexRules(),
@@ -924,6 +1033,7 @@ class UnitIndexDetail {
     this.trend = const [],
     this.branches = const [],
     this.competitors = const {},
+    this.competitorTrend = const {},
   });
 
   factory UnitIndexDetail.fromJson(Map<String, dynamic> j) {
@@ -936,6 +1046,10 @@ class UnitIndexDetail {
       trend: [for (final t in _l(d['trend'])) UnitIndexTrendPoint.fromJson(t)],
       branches: [for (final b in _l(d['branches'])) UnitIndexBranchPoint.fromJson(b)],
       competitors: _competitors(d['competitors']),
+      competitorTrend: {
+        for (final e in _m(d['competitor_trend']).entries)
+          e.key: [for (final m in _l(e.value)) UnitIndexCompetitorMonth.fromJson(m)],
+      },
     );
   }
 }
