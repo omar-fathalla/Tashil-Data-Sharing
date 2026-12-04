@@ -531,7 +531,7 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
         ),
         TashilButtonItem(
           key: const ValueKey('store_matrix_export'),
-          label: 'تصدير CSV',
+          label: 'تصدير إكسل',
           icon: Icons.download_rounded,
           kind: TashilButtonKind.outlined,
           onPressed: _isLoading || _error != null || _visibleStores.isEmpty ? null : _export,
