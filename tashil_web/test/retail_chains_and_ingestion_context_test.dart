@@ -102,7 +102,7 @@ void main() {
 
       // Verify per-company chains metric tile
       expect(find.text('سلاسل الشركات'), findsOneWidget);
-      expect(find.text('كل شركة بتدير سلاسلها من صفحة الرفع'), findsOneWidget);
+      expect(find.text('تدير كل شركة سلاسلها من صفحة رفع الملفات'), findsOneWidget);
 
       // Global Master Retail Chains Catalog and New Chain button are removed from SuperAdmin
       expect(find.text('Master Retail Chains Catalog'), findsNothing);

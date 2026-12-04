@@ -1,25 +1,36 @@
-import 'package:tashil_web/core/widgets/m3_search_field.dart';
-import 'package:tashil_web/core/design/components/tashil_button_group.dart';
-import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
-import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
-import 'package:tashil_web/core/design/layout.dart';
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/m3_states.dart';
-import '../../../../core/theme/m3_shape.dart';
 import 'package:flutter/services.dart';
-import '../../../../core/layout/m3_content_boundary.dart';
+
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_dialogs.dart';
+import '../../../../core/design/components/tashil_kpi_card.dart';
+import '../../../../core/design/components/tashil_search_field.dart';
+import '../../../../core/design/components/tashil_states.dart';
+import '../../../../core/design/semantic_colors.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_color_roles.dart';
 import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/data_sharing_logo.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_feedback.dart';
 import '../../data/ai_usage_repository.dart';
+import '../widgets/admin_notice.dart';
 import '../widgets/audit_logs_panel.dart';
 import '../widgets/system_version_card.dart';
 import 'ai_usage_screen.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+
+/// Brand colours offered for a company portal, with Arabic names.
+const List<({String name, String hex})> _brandPresets = [
+  (name: 'أخضر', hex: '#35A211'),
+  (name: 'فيروزي', hex: '#0D9488'),
+  (name: 'أحمر قرمزي', hex: '#B91C1C'),
+  (name: 'زمردي', hex: '#059669'),
+  (name: 'نيلي', hex: '#4338CA'),
+  (name: 'كهرماني', hex: '#D97706'),
+];
+
+/// Left-to-right isolate for a slug, URL, e-mail or password inside Arabic.
+String _ltr(String v) => '\u2066$v\u2069';
 
 /// SuperAdminScreen provides enterprise multi-tenant provisioning, full CRUD
 /// management for companies and retail chains, and 25-row paginated audit logs.
@@ -103,7 +114,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         apiClient: widget.apiClient,
         onTenantCreated: (newTenant) {
           _loadTenants();
-          M3Feedback.showSuccess(
+          showAdminNotice(
             context,
             'تم تسجيل شركة ${newTenant.displayName} وتجهيز البوابة بنجاح',
           );
@@ -121,9 +132,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         tenant: tenant,
         onTenantUpdated: (updated) {
           _loadTenants();
-          M3Feedback.showSuccess(
+          showAdminNotice(
             context,
-            'تم تحديث بيانات شركة "${updated.displayName}" بنجاح',
+            'تم تحديث بيانات شركة «${updated.displayName}» بنجاح',
           );
         },
       ),
@@ -135,8 +146,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       context,
       title: 'حذف الشركة وإيقاف البوابة؟',
       message:
-          'هتتحذف شركة "${tenant.displayName}" (${tenant.slug}) نهائيًا، ويتقفل رابط البوابة '
-          '(${ApiClient.buildPortalUrl(tenant.slug)}) وكل صلاحيات الدخول المرتبطة بيها.',
+          'سيتم حذف شركة «${tenant.displayName}» (${_ltr(tenant.slug)}) نهائيًا، وإيقاف رابط بوابتها '
+          '(${_ltr(ApiClient.buildPortalUrl(tenant.slug))}) وإلغاء جميع صلاحيات الدخول المرتبطة بها. '
+          'لا يمكن التراجع عن هذا الإجراء.',
       confirmLabel: 'حذف الشركة',
       danger: true,
       confirmKey: const ValueKey('super_admin_confirm_delete'),
@@ -151,16 +163,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       await widget.apiClient.deleteTenant(tenant.slug);
       await _loadTenants();
       if (mounted) {
-        M3Feedback.showSuccess(
+        showAdminNotice(
           context,
-          'تم حذف شركة "${tenant.displayName}" وإيقاف بوابتها',
+          'تم حذف شركة «${tenant.displayName}» وإيقاف بوابتها',
         );
       }
     } catch (e) {
       debugPrint('deleteTenant failed: $e');
       if (mounted) {
         _loadTenants();
-        M3Feedback.showError(context, 'تعذر حذف الشركة. جرّب تاني.');
+        showAdminNotice(context, 'تعذّر حذف الشركة. أعد المحاولة.',
+            error: true);
       }
     }
   }
@@ -189,7 +202,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
-    M3Feedback.showSuccess(context, 'تم نسخ $label إلى الحافظة');
+    showAdminNotice(context, 'تم نسخ $label إلى الحافظة');
   }
 
   @override
@@ -197,33 +210,44 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    return Scaffold(
-      backgroundColor: cs.surface,
-      body: M3ContentBoundary(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(TashilSpacing.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _header(theme),
-              const SizedBox(height: 20),
-              const SystemVersionCard(),
-              const SizedBox(height: 20),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        body: LayoutBuilder(
+          builder: (context, c) => SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: TashilSpacing.pageMarginForWidth(c.maxWidth),
+              vertical: TashilSpacing.xl,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1280),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _header(theme),
+                    TashilGap.xl,
+                    const SystemVersionCard(),
+                    TashilGap.xl,
 
-              // 1. Metric / Security Summary Hero Cards
-              _buildStatsRow(cs, theme),
-              const SizedBox(height: TashilSpacing.xl),
+                    // 1. Metric / Security Summary Hero Cards
+                    _buildStatsRow(cs, theme),
+                    const SizedBox(height: TashilSpacing.xl),
 
-              // 2. Registered Companies (Tenants) Management Card
-              _buildTenantsSectionCard(cs, theme),
-              const SizedBox(height: TashilSpacing.xl),
+                    // 2. Registered Companies (Tenants) Management Card
+                    _buildTenantsSectionCard(cs, theme),
+                    const SizedBox(height: TashilSpacing.xl),
 
-              // 3. Paginated (25/Page) Enterprise Security Audit Logs Panel
-              Container(
-                key: _auditSectionKey,
-                child: AuditLogsPanel(apiClient: widget.apiClient),
+                    // 3. Paginated (25/Page) Enterprise Security Audit Logs Panel
+                    Container(
+                      key: _auditSectionKey,
+                      child: AuditLogsPanel(apiClient: widget.apiClient),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -282,8 +306,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           onPressed: widget.onLogout,
         ),
     ]);
+    // The actions keep their natural width beside the title (one line, so
+    // «تسجيل الخروج» never drops under the other buttons); narrower pages
+    // stack the actions under the title instead.
     return LayoutBuilder(
-      builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+      builder: (context, c) => c.maxWidth < 1080
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [title, TashilGap.lg, actions],
@@ -293,7 +320,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               children: [
                 Expanded(child: title),
                 TashilGap.hLg,
-                Flexible(child: actions),
+                actions,
               ],
             ),
     );
@@ -323,7 +350,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             key: const ValueKey('super_admin_kpi_chains'),
             title: 'سلاسل الشركات',
             value: '$totalCompanyChains',
-            detail: 'كل شركة بتدير سلاسلها من صفحة الرفع',
+            detail: 'تدير كل شركة سلاسلها من صفحة رفع الملفات',
             icon: Icons.storefront_rounded,
             accentColor: cs.tertiary,
           ),
@@ -331,14 +358,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             key: const ValueKey('super_admin_kpi_security'),
             title: 'أمان الهوية وعزل البيانات',
             value: 'SHA-256 + Bcrypt',
-            detail: 'مفيش كلمات مرور محفوظة كنص',
+            detail: 'لا تُحفظ أي كلمة مرور كنص صريح',
             icon: Icons.verified_user_rounded,
             accentColor: cs.primary,
           ),
           _buildMetricTile(
             key: const ValueKey('super_admin_kpi_audit'),
             title: 'سجل التدقيق الأمني',
-            value: '25 / صفحة',
+            value: '25 لكل صفحة',
             detail: 'اضغط لعرض السجل',
             icon: Icons.policy_rounded,
             accentColor: cs.secondary,
@@ -351,7 +378,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             children: [
               for (int i = 0; i < cards.length; i++) ...[
                 Expanded(child: cards[i]),
-                if (i < cards.length - 1) const SizedBox(width: TashilSpacing.lg),
+                if (i < cards.length - 1)
+                  const SizedBox(width: TashilSpacing.lg),
               ],
             ],
           );
@@ -408,17 +436,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final tt = theme.textTheme;
     final filtered = _filteredTenants;
 
-    return Container(
+    return TashilCard(
       padding: const EdgeInsets.all(TashilSpacing.xl),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Section Header (Left English Title + Right Arabic Subtitle + Search + Action Group)
           Wrap(
             spacing: TashilSpacing.lg,
             runSpacing: TashilSpacing.md,
@@ -428,37 +450,34 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(TashilSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer,
-                            borderRadius: M3Shape.radiusSm,
-                          ),
-                          child: Icon(
-                            Icons.business_rounded,
-                            color: cs.onPrimaryContainer,
-                            size: 20,
-                          ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(TashilSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: TashilRadius.smallBorder,
                         ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'الشركات المسجلة وبواباتها',
-                          style: tt.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: cs.onSurface,
-                          ),
+                        child: Icon(
+                          Icons.business_rounded,
+                          color: cs.onPrimaryContainer,
+                          size: 20,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'الشركات المسجلة وبواباتها',
+                        style: tt.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'كل شركة بتدير سلاسل التجزئة الخاصة بيها من صفحة الرفع.',
+                    'تدير كل شركة سلاسل التجزئة الخاصة بها من صفحة رفع الملفات.',
                     style: tt.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -471,45 +490,22 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  M3SearchFieldWidth(
-                    hintText: 'بحث عن شركة أو بريد أو كود...',
-                    width: 250,
-                    child: TextField(
+                  SizedBox(
+                    width: 280,
+                    child: TashilSearchField(
+                      key: const ValueKey('super_admin_tenant_search'),
                       controller: _tenantSearchCtrl,
+                      hintText: 'ابحث باسم الشركة أو البريد أو المعرّف',
                       onChanged: (v) => setState(() => _tenantSearchQuery = v),
-                      decoration: InputDecoration(
-                        hintText: 'بحث عن شركة أو بريد أو كود...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        suffixIcon: _tenantSearchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 16),
-                                onPressed: () {
-                                  _tenantSearchCtrl.clear();
-                                  setState(() => _tenantSearchQuery = '');
-                                },
-                              )
-                            : null,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: TashilSpacing.md,
-                          vertical: 10,
-                        ),
-                        filled: true,
-                        fillColor: cs.surfaceContainerLow,
-                        border: OutlineInputBorder(
-                          borderRadius: M3Shape.radiusSm,
-                          borderSide: BorderSide(color: cs.outlineVariant),
-                        ),
-                      ),
+                      onCleared: () => setState(() => _tenantSearchQuery = ''),
                     ),
                   ),
-                  M3ActionButtonGroup(
-                    compact: true,
-                    actions: [
-                      M3ActionItem(
+                  TashilButtonGroup(
+                    items: [
+                      TashilButtonItem(
                         label: 'شركة جديدة',
                         icon: Icons.add_business_rounded,
-                        isPrimary: true,
+                        kind: TashilButtonKind.filled,
                         onPressed: _openProvisionWizard,
                       ),
                     ],
@@ -519,9 +515,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             ],
           ),
           const SizedBox(height: 20),
-
           if (_isLoading)
-            const M3LoadingState(message: 'جاري تحميل الشركات...')
+            const TashilLoadingState(message: 'جارٍ تحميل الشركات…')
           else if (filtered.isEmpty)
             _buildEmptyState(cs, theme)
           else
@@ -529,7 +524,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(height: TashilSpacing.md),
+              separatorBuilder: (_, __) =>
+                  const SizedBox(height: TashilSpacing.md),
               itemBuilder: (context, index) {
                 return _buildTenantCardItem(filtered[index], cs, theme);
               },
@@ -549,13 +545,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         TenantBrandSeeds.parseHexColor(tenant.brandSeedColor) ?? cs.primary;
     final effectiveUrl = ApiClient.buildPortalUrl(tenant.slug);
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        borderRadius: M3Shape.radiusMd,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
-      ),
+    return TashilCard.filled(
+      key: ValueKey('super_admin_tenant_${tenant.slug}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -574,7 +565,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     height: 48,
                     decoration: BoxDecoration(
                       color: brandColor,
-                      borderRadius: M3Shape.radiusMd,
+                      borderRadius: TashilRadius.mediumBorder,
                     ),
                     alignment: Alignment.center,
                     child: Text(
@@ -666,49 +657,45 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 ],
               ),
 
-              // Full CRUD Connected M3 Action Button Group (Edit, Reset Pass, Delete, Copy URL, Open Portal)
-              Directionality(
-                textDirection: TextDirection.rtl,
-                child: M3ActionButtonGroup(
-                  compact: true,
-                  actions: [
-                    M3ActionItem(
-                      label: 'فتح البوابة',
-                      icon: Icons.open_in_new_rounded,
-                      isPrimary: true,
-                      onPressed: () {
-                        if (widget.onSwitchToPortal != null) {
-                          widget.onSwitchToPortal!(tenant.slug);
-                        } else {
-                          WebFileHelper.openUrlInNewTab(effectiveUrl);
-                        }
-                      },
+              TashilButtonGroup(
+                items: [
+                  TashilButtonItem(
+                    label: 'فتح البوابة',
+                    icon: Icons.open_in_new_rounded,
+                    kind: TashilButtonKind.filled,
+                    onPressed: () {
+                      if (widget.onSwitchToPortal != null) {
+                        widget.onSwitchToPortal!(tenant.slug);
+                      } else {
+                        WebFileHelper.openUrlInNewTab(effectiveUrl);
+                      }
+                    },
+                  ),
+                  TashilButtonItem(
+                    label: 'نسخ الرابط',
+                    icon: Icons.copy_rounded,
+                    onPressed: () => _copyToClipboard(
+                      effectiveUrl,
+                      'رابط بوابة ${tenant.displayName}',
                     ),
-                    M3ActionItem(
-                      label: 'نسخ الرابط',
-                      icon: Icons.copy_rounded,
-                      onPressed: () => _copyToClipboard(
-                        effectiveUrl,
-                        'رابط بوابة ${tenant.displayName}',
-                      ),
-                    ),
-                    M3ActionItem(
-                      label: 'تعديل',
-                      icon: Icons.edit_rounded,
-                      onPressed: () => _openEditTenantDialog(tenant),
-                    ),
-                    M3ActionItem(
-                      label: 'كلمة مرور جديدة',
-                      icon: Icons.lock_reset_rounded,
-                      onPressed: () => _openResetPasswordModal(tenant),
-                    ),
-                    M3ActionItem(
-                      label: 'حذف',
-                      icon: Icons.delete_outline_rounded,
-                      onPressed: () => _confirmDeleteTenant(tenant),
-                    ),
-                  ],
-                ),
+                  ),
+                  TashilButtonItem(
+                    label: 'تعديل',
+                    icon: Icons.edit_rounded,
+                    onPressed: () => _openEditTenantDialog(tenant),
+                  ),
+                  TashilButtonItem(
+                    label: 'كلمة مرور جديدة',
+                    icon: Icons.lock_reset_rounded,
+                    onPressed: () => _openResetPasswordModal(tenant),
+                  ),
+                  TashilButtonItem(
+                    label: 'حذف',
+                    icon: Icons.delete_outline_rounded,
+                    kind: TashilButtonKind.danger,
+                    onPressed: () => _confirmDeleteTenant(tenant),
+                  ),
+                ],
               ),
             ],
           ),
@@ -716,46 +703,46 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
 
           // Dedicated Portal URL Bar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8),
+            padding: const EdgeInsets.symmetric(
+                horizontal: TashilSpacing.md, vertical: 8),
             decoration: BoxDecoration(
               color: cs.surfaceContainerLowest,
-              borderRadius: M3Shape.radiusSm,
+              borderRadius: TashilRadius.smallBorder,
               border: Border.all(
                 color: cs.outlineVariant.withValues(alpha: 0.5),
               ),
             ),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: [
-                  Icon(Icons.link_rounded, size: 16, color: cs.primary),
-                  const SizedBox(width: TashilSpacing.sm),
-                  Text(
-                    'رابط البوابة',
-                    style: tt.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
+            child: Row(
+              children: [
+                Icon(Icons.link_rounded, size: 16, color: cs.primary),
+                const SizedBox(width: TashilSpacing.sm),
+                Text(
+                  'رابط البوابة',
+                  style: tt.labelSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: SelectableText(
+                    effectiveUrl,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.end,
+                    style: tt.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
                       fontWeight: FontWeight.w700,
+                      color: cs.primary,
                     ),
                   ),
-                  const SizedBox(width: TashilSpacing.sm),
-                  Expanded(
-                    child: SelectableText(
-                      effectiveUrl,
-                      style: tt.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w700,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'فتح في تبويب جديد',
-                    onPressed: () => WebFileHelper.openUrlInNewTab(effectiveUrl),
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'فتح في تبويب جديد',
+                  onPressed: () => WebFileHelper.openUrlInNewTab(effectiveUrl),
+                ),
+              ],
             ),
           ),
         ],
@@ -764,15 +751,15 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   Widget _buildEmptyState(ColorScheme cs, ThemeData theme) {
-    return M3EmptyState(
+    return TashilEmptyState(
       icon: Icons.business_rounded,
       title: 'لا توجد شركات مطابقة للبحث الحالي',
-      action: M3ActionButtonGroup(
-        actions: [
-          M3ActionItem(
+      action: TashilButtonGroup(
+        items: [
+          TashilButtonItem(
             label: 'شركة جديدة',
             icon: Icons.add_business_rounded,
-            isPrimary: true,
+            kind: TashilButtonKind.filled,
             onPressed: _openProvisionWizard,
           ),
         ],
@@ -789,10 +776,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     required Color fgColor,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
+      padding:
+          const EdgeInsets.symmetric(horizontal: TashilSpacing.sm, vertical: 4),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: M3Shape.radiusSm,
+        borderRadius: TashilRadius.smallBorder,
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -805,7 +793,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             style: tt.labelSmall?.copyWith(
               color: fgColor,
               fontWeight: FontWeight.w700,
-              fontSize: M3FontSize.labelSmall,
             ),
           ),
         ],
@@ -837,15 +824,6 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
   late final TextEditingController _emailController;
   late String _selectedHex;
   bool _isSubmitting = false;
-
-  static const List<Map<String, String>> _presetColors = [
-    {'name': 'Adeco Green', 'hex': '#35A211'},
-    {'name': 'Unilever Teal', 'hex': '#0D9488'},
-    {'name': 'Pepsi Crimson', 'hex': '#B91C1C'},
-    {'name': 'Juhayna Emerald', 'hex': '#059669'},
-    {'name': 'Royal Indigo', 'hex': '#4338CA'},
-    {'name': 'Warm Amber', 'hex': '#D97706'},
-  ];
 
   @override
   void initState() {
@@ -884,7 +862,8 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
       if (mounted) {
         setState(() => _isSubmitting = false);
         debugPrint('updateTenant failed: $e');
-        M3Feedback.showError(context, 'تعذر حفظ بيانات الشركة. جرّب تاني.');
+        showAdminNotice(context, 'تعذّر حفظ بيانات الشركة. أعد المحاولة.',
+            error: true);
       }
     }
   }
@@ -896,177 +875,157 @@ class _EditTenantDialogState extends State<_EditTenantDialog> {
     final currentSeed =
         TenantBrandSeeds.parseHexColor(_selectedHex) ?? cs.primary;
 
-    return Dialog(
-      backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusXl),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 580.0),
-        child: Padding(
-          padding: TashilInsets.allXxl,
-          child: SingleChildScrollView(
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10.0),
-                        decoration: BoxDecoration(
-                          color: currentSeed.withValues(alpha: 0.14),
-                          borderRadius: M3Shape.radiusMd,
-                        ),
-                        child: Icon(
-                          Icons.edit_note_rounded,
-                          color: currentSeed,
-                          size: 24.0,
-                        ),
-                      ),
-                      const SizedBox(width: TashilSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'تعديل بيانات الشركة (${widget.tenant.slug})',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              'تحديث اسم الشركة والبريد الإداري والهوية اللونية',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'اسم المؤسسة / الشركة *',
-                      prefixIcon: Icon(Icons.business_rounded),
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'اسم الشركة مطلوب'
-                        : null,
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    initialValue: widget.tenant.slug,
-                    enabled: false,
-                    decoration: const InputDecoration(
-                      labelText: 'معرف الرابط الفريد (Slug - ثابت)',
-                      prefixIcon: Icon(Icons.tag_rounded),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _emailController,
-                    decoration: const InputDecoration(
-                      labelText: 'البريد الإلكتروني لمسؤول الشركة *',
-                      prefixIcon: Icon(Icons.email_rounded),
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) => (v == null || !v.contains('@'))
-                        ? 'يرجى إدخال بريد إلكتروني صالح'
-                        : null,
-                  ),
-                  const SizedBox(height: TashilSpacing.lg),
-                  Text(
-                    'لون هوية الشركة',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: TashilSpacing.sm),
-                  Wrap(
-                    spacing: TashilSpacing.sm,
-                    runSpacing: TashilSpacing.sm,
-                    children: _presetColors.map((p) {
-                      final c = TenantBrandSeeds.parseHexColor(p['hex']!)!;
-                      final isSelected =
-                          _selectedHex.toUpperCase() == p['hex']!.toUpperCase();
-                      return FilterChip(
-                showCheckmark: false,
-                        label: Text(p['name']!),
-                        selected: isSelected,
-                        avatar: CircleAvatar(backgroundColor: c, radius: 8.0),
-                        onSelected: (val) {
-                          if (val) setState(() => _selectedHex = p['hex']!);
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: TashilSpacing.lg),
-                  Container(
-                    padding: const EdgeInsets.all(TashilSpacing.md),
-                    decoration: BoxDecoration(
-                      color: cs.secondaryContainer.withValues(alpha: 0.35),
-                      borderRadius: M3Shape.radiusSm,
-                      border: Border.all(
-                        color: cs.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.storefront_rounded,
-                          size: 18.0,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: TashilSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'تتم إدارة وإدخال سلاسل التجزئة بشكل مستقل من قِبل الشركة نفسها داخل صفحة الرفع (Upload).',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: cs.onSurface,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: TashilSpacing.xl),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: M3ActionButtonGroup(
-                        actions: [
-                          M3ActionItem(
-                            label: _isSubmitting ? 'جارٍ الحفظ…' : 'حفظ التعديلات',
-                            icon: Icons.check_rounded,
-                            isPrimary: true,
-                            onPressed: _isSubmitting ? null : _submit,
-                          ),
-                          M3ActionItem(
-                            label: 'إلغاء',
-                            icon: Icons.close_rounded,
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+    return _AdminDialogFrame(
+      maxWidth: 580,
+      formKey: _formKey,
+      header: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10.0),
+            decoration: BoxDecoration(
+              color: currentSeed.withValues(alpha: 0.14),
+              borderRadius: TashilRadius.mediumBorder,
+            ),
+            child: Icon(
+              Icons.edit_note_rounded,
+              color: currentSeed,
+              size: 24.0,
             ),
           ),
-        ),
+          const SizedBox(width: TashilSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'تعديل بيانات الشركة (${widget.tenant.slug})',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  'تحديث اسم الشركة والبريد الإداري والهوية اللونية',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            controller: _nameController,
+            decoration: const InputDecoration(
+              labelText: 'اسم المؤسسة / الشركة *',
+              prefixIcon: Icon(Icons.business_rounded),
+              border: OutlineInputBorder(),
+            ),
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'اسم الشركة مطلوب' : null,
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            initialValue: widget.tenant.slug,
+            enabled: false,
+            decoration: const InputDecoration(
+              labelText: 'معرف الرابط الفريد (Slug - ثابت)',
+              prefixIcon: Icon(Icons.tag_rounded),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: _emailController,
+            decoration: const InputDecoration(
+              labelText: 'البريد الإلكتروني لمسؤول الشركة *',
+              prefixIcon: Icon(Icons.email_rounded),
+              border: OutlineInputBorder(),
+            ),
+            validator: (v) => (v == null || !v.contains('@'))
+                ? 'يرجى إدخال بريد إلكتروني صالح'
+                : null,
+          ),
+          const SizedBox(height: TashilSpacing.lg),
+          Text(
+            'لون هوية الشركة',
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: TashilSpacing.sm),
+          Wrap(
+            spacing: TashilSpacing.sm,
+            runSpacing: TashilSpacing.sm,
+            children: _brandPresets.map((p) {
+              final c = TenantBrandSeeds.parseHexColor(p.hex)!;
+              final isSelected =
+                  _selectedHex.toUpperCase() == p.hex.toUpperCase();
+              return FilterChip(
+                showCheckmark: false,
+                label: Text(p.name),
+                selected: isSelected,
+                avatar: CircleAvatar(backgroundColor: c, radius: 8.0),
+                onSelected: (val) {
+                  if (val) setState(() => _selectedHex = p.hex);
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: TashilSpacing.lg),
+          Container(
+            padding: const EdgeInsets.all(TashilSpacing.md),
+            decoration: BoxDecoration(
+              color: cs.secondaryContainer.withValues(alpha: 0.35),
+              borderRadius: TashilRadius.smallBorder,
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.storefront_rounded,
+                  size: 18.0,
+                  color: cs.primary,
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'تتم إدارة وإدخال سلاسل التجزئة بشكل مستقل من قِبل الشركة نفسها داخل صفحة رفع الملفات.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: TashilButtonGroup(
+        items: [
+          TashilButtonItem(
+            label: _isSubmitting ? 'جارٍ الحفظ…' : 'حفظ التعديلات',
+            icon: Icons.check_rounded,
+            kind: TashilButtonKind.filled,
+            onPressed: _isSubmitting ? null : _submit,
+          ),
+          TashilButtonItem(
+            label: 'إلغاء',
+            icon: Icons.close_rounded,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }
@@ -1098,15 +1057,6 @@ class _TenantProvisionWizardDialogState
   String _selectedHex = '#35A211';
   bool _isSubmitting = false;
   ProvisionTenantResultModel? _createdResult;
-
-  final List<Map<String, String>> _presetColors = [
-    {'name': 'Adeco Green', 'hex': '#35A211'},
-    {'name': 'Unilever Teal', 'hex': '#0D9488'},
-    {'name': 'Pepsi Crimson', 'hex': '#B91C1C'},
-    {'name': 'Juhayna Emerald', 'hex': '#059669'},
-    {'name': 'Royal Indigo', 'hex': '#4338CA'},
-    {'name': 'Warm Amber', 'hex': '#D97706'},
-  ];
 
   @override
   void initState() {
@@ -1164,14 +1114,15 @@ class _TenantProvisionWizardDialogState
       if (mounted) {
         setState(() => _isSubmitting = false);
         debugPrint('provisionTenant failed: $e');
-        M3Feedback.showError(context, 'تعذر إنشاء الشركة. جرّب تاني.');
+        showAdminNotice(context, 'تعذّر إنشاء الشركة. أعد المحاولة.',
+            error: true);
       }
     }
   }
 
   void _copy(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
-    M3Feedback.showSuccess(context, 'تم نسخ $label');
+    showAdminNotice(context, 'تم نسخ $label');
   }
 
   @override
@@ -1181,24 +1132,9 @@ class _TenantProvisionWizardDialogState
     final currentSeed =
         TenantBrandSeeds.parseHexColor(_selectedHex) ?? colorScheme.primary;
 
-    final size = MediaQuery.sizeOf(context);
-    return Dialog(
-      shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusXl),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 600.0,
-          maxHeight: size.height * 0.88,
-        ),
-        child: Padding(
-          padding: TashilInsets.allXxl,
-          child: SingleChildScrollView(
-            child: _createdResult != null
-                ? _buildSuccessSummaryCard(theme, colorScheme, currentSeed)
-                : _buildWizardForm(theme, colorScheme, currentSeed),
-          ),
-        ),
-      ),
-    );
+    return _createdResult != null
+        ? _buildSuccessSummary(theme, colorScheme)
+        : _buildWizardForm(theme, colorScheme, currentSeed);
   }
 
   Widget _buildWizardForm(
@@ -1210,53 +1146,53 @@ class _TenantProvisionWizardDialogState
     final previewUrl =
         ApiClient.buildPortalUrl(cleanSlug.isNotEmpty ? cleanSlug : 'company');
 
-    return Form(
-      key: _formKey,
-      child: Column(
+    return _AdminDialogFrame(
+      maxWidth: 600,
+      formKey: _formKey,
+      header: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10.0),
+            decoration: BoxDecoration(
+              color: currentSeed.withValues(alpha: 0.12),
+              borderRadius: TashilRadius.mediumBorder,
+            ),
+            child: Icon(
+              Icons.domain_add_rounded,
+              color: currentSeed,
+              size: 24.0,
+            ),
+          ),
+          TashilGap.lg,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'معالج إضافة شركة جديدة وتوليد الرابط',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  'إنشاء بوابة مستقلة وحساب مسؤول مؤمن بتشفير Bcrypt',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
+      body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10.0),
-                decoration: BoxDecoration(
-                  color: currentSeed.withValues(alpha: 0.12),
-                  borderRadius: M3Shape.radiusMd,
-                ),
-                child: Icon(
-                  Icons.domain_add_rounded,
-                  color: currentSeed,
-                  size: 24.0,
-                ),
-              ),
-              TashilGap.lg,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'معالج إضافة شركة جديدة وتوليد الرابط',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'إنشاء بوابة مستقلة وحساب مسؤول مؤمن بتشفير Bcrypt',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          TashilGap.xl,
           TextFormField(
             controller: _nameController,
             decoration: const InputDecoration(
@@ -1266,8 +1202,9 @@ class _TenantProvisionWizardDialogState
               border: OutlineInputBorder(),
             ),
             onChanged: _onNameChanged,
-            validator: (v) =>
-                (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم الشركة' : null,
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'يرجى إدخال اسم الشركة'
+                : null,
           ),
           TashilGap.lg,
           TextFormField(
@@ -1284,11 +1221,11 @@ class _TenantProvisionWizardDialogState
           ),
           TashilGap.sm,
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: TashilSpacing.md, vertical: 8.0),
+            padding: const EdgeInsets.symmetric(
+                horizontal: TashilSpacing.md, vertical: 8.0),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              borderRadius: M3Shape.radiusSm,
+              borderRadius: TashilRadius.smallBorder,
             ),
             child: Row(
               children: [
@@ -1320,16 +1257,17 @@ class _TenantProvisionWizardDialogState
           Wrap(
             spacing: TashilSpacing.sm,
             runSpacing: TashilSpacing.sm,
-            children: _presetColors.map((p) {
-              final c = TenantBrandSeeds.parseHexColor(p['hex']!)!;
-              final isSelected = _selectedHex == p['hex'];
+            children: _brandPresets.map((p) {
+              final c = TenantBrandSeeds.parseHexColor(p.hex)!;
+              final isSelected =
+                  _selectedHex.toUpperCase() == p.hex.toUpperCase();
               return FilterChip(
                 showCheckmark: false,
-                label: Text(p['name']!),
+                label: Text(p.name),
                 selected: isSelected,
                 avatar: CircleAvatar(backgroundColor: c, radius: 8.0),
                 onSelected: (val) {
-                  if (val) setState(() => _selectedHex = p['hex']!);
+                  if (val) setState(() => _selectedHex = p.hex);
                 },
               );
             }).toList(),
@@ -1339,7 +1277,7 @@ class _TenantProvisionWizardDialogState
             padding: const EdgeInsets.all(TashilSpacing.md),
             decoration: BoxDecoration(
               color: colorScheme.secondaryContainer.withValues(alpha: 0.35),
-              borderRadius: M3Shape.radiusSm,
+              borderRadius: TashilRadius.smallBorder,
               border: Border.all(
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               ),
@@ -1354,7 +1292,7 @@ class _TenantProvisionWizardDialogState
                 const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Text(
-                    'يقوم مسؤول الشركة بإدخال وإدارة سلاسل التجزئة الخاصة بشركته مباشرة من داخل صفحة الرفع (Upload).',
+                    'يقوم مسؤول الشركة بإدخال وإدارة سلاسل التجزئة الخاصة بشركته مباشرة من داخل صفحة رفع الملفات.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurface,
                       fontWeight: FontWeight.w500,
@@ -1396,166 +1334,103 @@ class _TenantProvisionWizardDialogState
               border: const OutlineInputBorder(),
             ),
           ),
-          TashilGap.xxl,
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: M3ActionButtonGroup(
-                actions: [
-                  M3ActionItem(
-                    label: _isSubmitting ? 'جارٍ الإنشاء…' : 'إنشاء البوابة',
-                    icon: Icons.check_circle_rounded,
-                    isPrimary: true,
-                    onPressed: _isSubmitting ? null : _submit,
-                  ),
-                  M3ActionItem(
-                    label: 'إلغاء',
-                    icon: Icons.close_rounded,
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
+        ],
+      ),
+      actions: TashilButtonGroup(
+        items: [
+          TashilButtonItem(
+            label: _isSubmitting ? 'جارٍ الإنشاء…' : 'إنشاء البوابة',
+            icon: Icons.check_circle_rounded,
+            kind: TashilButtonKind.filled,
+            onPressed: _isSubmitting ? null : _submit,
+          ),
+          TashilButtonItem(
+            label: 'إلغاء',
+            icon: Icons.close_rounded,
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSuccessSummaryCard(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    Color seedColor,
-  ) {
+  Widget _buildSuccessSummary(ThemeData theme, ColorScheme colorScheme) {
     final res = _createdResult!;
+    final success = TashilSemanticColors.of(context).success;
+    final portalUrl = ApiClient.buildPortalUrl(res.tenant.slug);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(TashilSpacing.lg),
+    return _AdminDialogFrame(
+      maxWidth: 600,
+      header: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10.0),
             decoration: BoxDecoration(
-              color: Colors.green.withValues(alpha: 0.12),
+              color: success.container,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.verified_rounded,
-              color: Colors.green,
-              size: 40.0,
-            ),
+            child: Icon(Icons.verified_rounded, color: success.onContainer),
           ),
-        ),
-        TashilGap.xl,
-        Center(
-          child: Text(
-            'تم تجهيز بوابة ${res.tenant.displayName} بنجاح!',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        Center(
-          child: Text(
-            'يمكنك نسخ بيانات الاعتماد أدناه وإرسالها لمسؤول الشركة فوراً',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        TashilGap.xl,
-        Container(
-          padding: TashilInsets.allXl,
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerLow,
-            borderRadius: M3Shape.radiusMd,
-            border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Column(
-            children: [
-              Builder(
-                builder: (_) {
-                  final effectivePortalUrl =
-                      ApiClient.buildPortalUrl(res.tenant.slug);
-                  return _buildCredentialRow(
-                    label: 'رابط البوابة المخصص:',
-                    value: effectivePortalUrl,
-                    onCopy: () => _copy(effectivePortalUrl, 'رابط البوابة'),
-                  );
-                },
-              ),
-              const Divider(height: 16.0),
-              _buildCredentialRow(
-                label: 'البريد الإلكتروني:',
-                value: res.adminUser.email,
-                onCopy: () => _copy(res.adminUser.email, 'البريد الإلكتروني'),
-              ),
-              const Divider(height: 16.0),
-              _buildCredentialRow(
-                label: 'كلمة المرور المؤقتة:',
-                value: res.temporaryPassword,
-                onCopy: () => _copy(res.temporaryPassword, 'كلمة المرور'),
-                isSecret: true,
-              ),
-            ],
-          ),
-        ),
-        TashilGap.xxl,
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: M3ActionButtonGroup(
-            actions: [
-              M3ActionItem(
-                label: 'تم',
-                icon: Icons.done_all_rounded,
-                isPrimary: true,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCredentialRow({
-    required String label,
-    required String value,
-    required VoidCallback onCopy,
-    bool isSecret = false,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(fontSize: M3FontSize.bodySmall, color: Colors.grey),
-              ),
-              SelectableText(
-                value,
-                style: TextStyle(
-                  fontSize: M3FontSize.bodyMedium,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: isSecret ? 'monospace' : null,
+          TashilGap.hLg,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'تم تجهيز بوابة ${res.tenant.displayName} بنجاح!',
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-              ),
-            ],
+                Text(
+                  'انسخ بيانات الدخول أدناه وأرسلها إلى مسؤول الشركة.',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.copy_rounded, size: 18.0),
-          tooltip: 'نسخ',
-          onPressed: onCopy,
-        ),
-      ],
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CredentialField(
+            label: 'رابط البوابة',
+            value: portalUrl,
+            onCopy: () => _copy(portalUrl, 'رابط البوابة'),
+          ),
+          TashilGap.lg,
+          _CredentialField(
+            label: 'البريد الإلكتروني',
+            value: res.adminUser.email,
+            onCopy: () => _copy(res.adminUser.email, 'البريد الإلكتروني'),
+          ),
+          TashilGap.lg,
+          _CredentialField(
+            key: const ValueKey('super_admin_temp_password'),
+            label: 'كلمة المرور المؤقتة',
+            value: res.temporaryPassword,
+            secret: true,
+            onCopy: () => _copy(res.temporaryPassword, 'كلمة المرور'),
+          ),
+          TashilGap.md,
+          Text(
+            'يُطلب من المسؤول تغيير كلمة المرور المؤقتة عند أول تسجيل دخول.',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+      actions: TashilButtonGroup(
+        items: [
+          TashilButtonItem(
+            label: 'تم',
+            icon: Icons.done_all_rounded,
+            kind: TashilButtonKind.filled,
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1588,7 +1463,7 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
         _newPassword = pass;
         _isLoading = false;
       });
-      M3Feedback.showSuccess(context, 'تم إعادة تعيين كلمة المرور بنجاح');
+      showAdminNotice(context, 'تم إعادة تعيين كلمة المرور بنجاح');
     }
   }
 
@@ -1598,16 +1473,17 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
     final colorScheme = theme.colorScheme;
 
     return AlertDialog(
-      shape: const RoundedRectangleBorder(borderRadius: M3Shape.radiusLg),
+      shape:
+          const RoundedRectangleBorder(borderRadius: TashilRadius.largeBorder),
       title: Row(
         children: [
           Icon(Icons.lock_reset_rounded, color: colorScheme.error),
-          TashilGap.lg,
+          TashilGap.hLg,
           Expanded(
             child: Text(
               'إعادة تعيين كلمة المرور: ${widget.tenant.displayName}',
               style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -1619,72 +1495,197 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'سيتم توليد كلمة مرور جديدة صالحة للاستخدام الفوري لمسؤول الحساب (${widget.tenant.adminEmail}):',
+              'سيتم توليد كلمة مرور جديدة صالحة للاستخدام فورًا لمسؤول الحساب '
+              '(${_ltr(widget.tenant.adminEmail)}).',
               style: theme.textTheme.bodyMedium,
             ),
-            TashilGap.xl,
             if (_newPassword != null) ...[
-              Container(
-                padding: TashilInsets.allXl,
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.1),
-                  borderRadius: M3Shape.radiusSm,
-                  border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'كلمة المرور الجديدة:',
-                            style: TextStyle(fontSize: M3FontSize.bodySmall),
-                          ),
-                          SelectableText(
-                            _newPassword!,
-                            style: const TextStyle(
-                              fontSize: M3FontSize.bodyLarge,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.copy_rounded),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: _newPassword!));
-                        M3Feedback.showSuccess(context, 'تم نسخ كلمة المرور');
-                      },
-                    ),
-                  ],
-                ),
+              TashilGap.xl,
+              _CredentialField(
+                key: const ValueKey('super_admin_new_password'),
+                label: 'كلمة المرور الجديدة:',
+                value: _newPassword!,
+                secret: true,
+                onCopy: () {
+                  Clipboard.setData(ClipboardData(text: _newPassword!));
+                  showAdminNotice(context, 'تم نسخ كلمة المرور');
+                },
               ),
-              TashilGap.lg,
             ],
           ],
         ),
       ),
       actions: [
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: M3ActionButtonGroup(
-            actions: [
-              if (_newPassword == null)
-                M3ActionItem(
-                  label: _isLoading ? 'جارٍ التوليد…' : 'توليد كلمة مرور',
-                  icon: Icons.key_rounded,
-                  isPrimary: true,
-                  onPressed: _isLoading ? null : _performReset,
-                ),
-              M3ActionItem(
-                label: 'إغلاق',
-                icon: Icons.close_rounded,
-                onPressed: () => Navigator.pop(context),
+        TashilButtonGroup(
+          items: [
+            if (_newPassword == null)
+              TashilButtonItem(
+                label: _isLoading ? 'جارٍ التوليد…' : 'توليد كلمة مرور',
+                icon: Icons.key_rounded,
+                kind: TashilButtonKind.filled,
+                onPressed: _isLoading ? null : _performReset,
               ),
-            ],
+            TashilButtonItem(
+              label: 'إغلاق',
+              icon: Icons.close_rounded,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog shell for the company forms: the header and the actions stay
+/// pinned while the body scrolls, so the confirm button is never cut off on
+/// short windows.
+class _AdminDialogFrame extends StatefulWidget {
+  const _AdminDialogFrame({
+    required this.header,
+    required this.body,
+    required this.actions,
+    this.maxWidth = 600,
+    this.formKey,
+  });
+
+  final Widget header;
+  final Widget body;
+  final Widget actions;
+  final double maxWidth;
+  final GlobalKey<FormState>? formKey;
+
+  @override
+  State<_AdminDialogFrame> createState() => _AdminDialogFrameState();
+}
+
+class _AdminDialogFrameState extends State<_AdminDialogFrame> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final height = MediaQuery.sizeOf(context).height;
+    Widget content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.header,
+        TashilGap.lg,
+        const Divider(height: 1),
+        Flexible(
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsetsDirectional.only(
+                top: TashilSpacing.lg,
+                bottom: TashilSpacing.lg,
+                end: TashilSpacing.md,
+              ),
+              child: widget.body,
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        TashilGap.lg,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: widget.actions,
+        ),
+      ],
+    );
+    if (widget.formKey != null) {
+      content = Form(key: widget.formKey, child: content);
+    }
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: cs.surface,
+        shape: const RoundedRectangleBorder(
+            borderRadius: TashilRadius.extraLargeBorder),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: widget.maxWidth,
+            maxHeight: height * 0.88,
+          ),
+          child: Padding(padding: TashilInsets.allXxl, child: content),
+        ),
+      ),
+    );
+  }
+}
+
+/// A labelled credential (URL, e-mail, password) shown in a left-to-right
+/// box so Latin values never reorder inside the Arabic layout.
+class _CredentialField extends StatelessWidget {
+  const _CredentialField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onCopy,
+    this.secret = false,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onCopy;
+  final bool secret;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style:
+              theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        TashilGap.xs,
+        Container(
+          padding: const EdgeInsetsDirectional.only(
+            start: TashilSpacing.md,
+            end: TashilSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: TashilRadius.smallBorder,
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    value,
+                    style: (secret
+                            ? theme.textTheme.titleMedium
+                            : theme.textTheme.bodyMedium)
+                        ?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFamily: secret ? 'monospace' : null,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 18.0),
+                  tooltip: 'نسخ',
+                  onPressed: onCopy,
+                ),
+              ],
+            ),
           ),
         ),
       ],
