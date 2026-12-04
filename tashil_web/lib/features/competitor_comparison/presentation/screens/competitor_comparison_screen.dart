@@ -612,7 +612,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               key: const ValueKey('compare_search'),
               semanticsIdentifier: TestIds.compareSearch,
               controller: _skuSearch,
-              hintText: 'ابحث باسم صنف أدكو أو الباركود',
+              hintText: 'ابحث بالاسم أو الماركة أو الباركود',
               onDebouncedChanged: (v) {
                 final next = v.trim();
                 if (next == _search) return;

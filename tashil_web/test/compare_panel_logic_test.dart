@@ -18,8 +18,8 @@ UnitIndexPeer _peer(String bc, double price, double volume,
       if (outlier) 'outlier': true,
     });
 
-UnitIndexCompetitor _info(String name, String brand, double qty) =>
-    UnitIndexCompetitor.fromJson({'barcode': name, 'name': name, 'brand': brand, 'size': '$qty', 'qty': qty, 'unit': 'L'});
+UnitIndexCompetitor _info(String name, String brand, double qty) => UnitIndexCompetitor.fromJson(
+    {'barcode': name, 'name': name, 'brand': brand, 'size': '$qty', 'qty': qty, 'unit': 'L'});
 
 void main() {
   final info = {
@@ -111,7 +111,8 @@ void main() {
   test('size-band ladder skips excluded and outlier peers, marks Adeco\'s band and counts offers', () {
     final withKinds = {
       ...info,
-      'p1': UnitIndexCompetitor.fromJson({'barcode': 'p1', 'name': 'p1', 'brand': 'دال', 'qty': 1.0, 'unit': 'L', 'kind': 'multipack'}),
+      'p1': UnitIndexCompetitor.fromJson(
+          {'barcode': 'p1', 'name': 'p1', 'brand': 'دال', 'qty': 1.0, 'unit': 'L', 'kind': 'multipack'}),
     };
     final bands = compareLadder(
       peers: [..._peers(), _peer('p1', 12, 5), _peer('o1', 1, 5, excluded: true), _peer('o2', 99, 5, outlier: true)],

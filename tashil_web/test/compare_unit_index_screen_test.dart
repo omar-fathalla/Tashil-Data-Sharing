@@ -750,6 +750,29 @@ void main() {
       expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
     });
 
+    testWidgets('a chain round trip never leaks branches, a typed branch search or «الفرع فقط» across chains', (tester) async {
+      final repo = await _pump(tester);
+      final search = find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField));
+      await tester.enterText(search, 'سموح');
+      await tester.pumpAndSettle();
+      await _tap(tester, _chip('compare_filter_branch', 'fat_smouha'));
+      expect(repo.calls.last.store, 'fat_smouha');
+
+      await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
+      expect(repo.calls.last.store, '');
+      expect(repo.calls.last.branchOnly, isFalse);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty, reason: 'the branch search is cleared with the chain');
+      expect(_chip('compare_filter_branch', 'kaz_nasr'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsNothing);
+
+      await _tap(tester, _chip('compare_filter_chain', 'fathalla'));
+      expect(repo.calls.last.store, '');
+      expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'kaz_nasr'), findsNothing);
+      expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
+    });
+
     testWidgets('search inside the branch list narrows it and says when nothing matches', (tester) async {
       await _pump(tester);
       final field = find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField));
