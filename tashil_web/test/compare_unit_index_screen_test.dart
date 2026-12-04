@@ -592,6 +592,37 @@ void main() {
       expect(repo.skuCalls.length, greaterThanOrEqualTo(1));
     });
 
+    testWidgets('«مسح الفلاتر» collapses the open panel and it does not reopen', (tester) async {
+      final repo = await open(tester);
+      await _tap(tester, _chip('compare_filter_month', 9));
+      expect(find.byKey(panel), findsOneWidget, reason: 'the same SKU is still listed after a filter change');
+
+      await _tap(tester, find.byKey(const ValueKey('compare_clear_filters')));
+      expect(find.byKey(panel), findsNothing);
+
+      BackendHttp.dataRevision.value++;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(panel), findsNothing, reason: 'a refresh after clearing never reopens it');
+      expect(repo.calls, isNotEmpty);
+    });
+
+    testWidgets('a panel whose SKU leaves the list is dropped, not remembered', (tester) async {
+      final repo = FakeUnitIndexRepository(
+        build: (q) => compareReportJson(chain: q.chain ?? 'fathalla', search: q.search ?? '', categories: (q.search ?? '').isEmpty ? null : const []),
+      );
+      await _pump(tester, repo: repo);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(panel), findsOneWidget);
+      final field = find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byType(TextField));
+      await tester.enterText(field, 'لا يوجد');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(panel), findsNothing);
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(find.byKey(panel), findsNothing, reason: 'it does not pop back open when the SKU returns');
+    });
+
     testWidgets('survives the screen being rebuilt with the same repository', (tester) async {
       final repo = await open(tester);
       await tester.pumpWidget(_app(_owner(), repo));
@@ -622,7 +653,7 @@ void main() {
       expect(find.byKey(const ValueKey('compare_panel_112')), findsOneWidget);
     });
 
-    testWidgets('the panel goes away when its SKU leaves the data (another chain sells nothing of it)', (tester) async {
+    testWidgets('the panel goes away for good when its SKU leaves the data (another chain sells nothing of it)', (tester) async {
       final repo = FakeUnitIndexRepository(
         build: (q) => q.chain == 'kazyon'
             ? compareReportJson(chain: 'kazyon', chainLabel: 'كازيون', categories: const [])
@@ -634,7 +665,7 @@ void main() {
       await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
       expect(find.byKey(panel), findsNothing);
       await _tap(tester, _chip('compare_filter_chain', 'fathalla'));
-      expect(find.byKey(panel), findsOneWidget, reason: 'the choice is remembered while the SKU is out of the data');
+      expect(find.byKey(panel), findsNothing, reason: 'a panel closed because its SKU left the list does not reopen by itself');
     });
   });
 

@@ -212,6 +212,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         setState(() {
           _report = r;
           _isLoading = false;
+          if (_skuByBarcode(_expandedSku) == null) _expandedSku = null;
           final s = r.scope;
           if (_chain == null) _defaultChain = s.chain;
           _chain = s.chain;
@@ -237,7 +238,10 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   }
 
   void _clearFilters() {
-    setState(_resetFilterState);
+    setState(() {
+      _resetFilterState();
+      _expandedSku = null;
+    });
     _load();
   }
 
