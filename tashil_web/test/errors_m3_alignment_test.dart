@@ -3,8 +3,10 @@
 // 1280, 1030 (live content width) and 1024.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
@@ -66,8 +68,8 @@ void main() {
       expect(table, findsOneWidget);
       expect(tester.widget(table), isA<TashilDataTable>());
       expect(find.byType(DataTable), findsOneWidget);
-      expect(find.byKey(const ValueKey('dq_table_tonal_surface')),
-          findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('dq_table_tonal_surface')), findsOneWidget);
 
       for (final header in [
         'الخطورة',
@@ -91,20 +93,102 @@ void main() {
           findsOneWidget);
       expect(_inTable(find.text(kLongExpected)), findsOneWidget);
       expect(_inTable(find.text(kLongFound)), findsOneWidget);
-      expect(
-          find.byKey(const ValueKey('dq_item_code_$kLiveMissingCode')),
+      expect(find.byKey(const ValueKey('dq_item_code_$kLiveMissingCode')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('dq_status_e1')), findsOneWidget);
       expect(_inTable(find.text('مفتوحة')), findsWidgets);
       expect(_inTable(find.text('حرجة')), findsWidgets);
       expect(_inTable(find.text('تحذير')), findsWidgets);
 
-      for (final c in tester.widget<DataTable>(find.byType(DataTable)).columns) {
+      for (final c
+          in tester.widget<DataTable>(find.byType(DataTable)).columns) {
         expect(c.headingRowAlignment, MainAxisAlignment.center);
       }
     });
 
-    testWidgets('KPI cards are TashilKpiCard with their keys at ${width.toInt()}',
+    testWidgets('live shell: 1280 viewport with the 250dp sidebar open',
+        (tester) async {
+      final overflows = <FlutterErrorDetails>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (d.exceptionAsString().contains('overflowed')) overflows.add(d);
+      };
+      addTearDown(() => FlutterError.onError = old);
+
+      tester.view.physicalSize = const Size(kLiveViewportWidth, 3600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Row(
+              textDirection: TextDirection.rtl,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(
+                  width: kLiveSidebarWidth,
+                  child: ColoredBox(color: Color(0xFF1A1C19)),
+                ),
+                Expanded(
+                  child: DataQualityScreen(
+                    dataSource: ErrorsShotSource(),
+                    pollInterval: const Duration(hours: 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      FlutterError.onError = old;
+
+      expect(overflows, isEmpty,
+          reason: overflows.map((e) => e.exceptionAsString()).join('\n'));
+      expect(tester.takeException(), isNull);
+
+      // 11 columns do not fit 980dp: the table scrolls sideways inside its
+      // card instead of overflowing the page. Key columns come first in
+      // reading order, and the status column is reachable by scrolling.
+      final table = find.byKey(const ValueKey('dq_table'));
+      expect(table, findsOneWidget);
+      expect(tester.getRect(table).right,
+          lessThanOrEqualTo(kLiveViewportWidth - kLiveSidebarWidth + 0.5));
+
+      final scroller = tester
+          .widgetList<SingleChildScrollView>(find.descendant(
+              of: table, matching: find.byType(SingleChildScrollView)))
+          .firstWhere((w) => w.scrollDirection == Axis.horizontal);
+      final position = scroller.controller!.position;
+      expect(position.maxScrollExtent, greaterThan(0));
+
+      bool visible(String header) {
+        final r = tester.getRect(_inTable(find.text(header)));
+        return r.left >= -0.5 && r.right <= kLiveViewportWidth + 0.5;
+      }
+
+      expect(visible('الخطورة'), isTrue);
+      expect(visible('النوع'), isTrue);
+      expect(visible('الحالة'), isFalse);
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(visible('الحالة'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'KPI cards are TashilKpiCard with their keys at ${width.toInt()}',
         (tester) async {
       await _pumpPage(tester, width: width);
       expect(find.byKey(const ValueKey('dq_kpi_grid')), findsOneWidget);
@@ -164,8 +248,7 @@ void main() {
     expect(src.calls.last, 'issues:');
 
     final status = find.byKey(const ValueKey('dq_filter_status'));
-    expect(
-        tester.widget(status), isA<TashilConnectedButtonGroup<String>>());
+    expect(tester.widget(status), isA<TashilConnectedButtonGroup<String>>());
     await tester.tap(find.descendant(
         of: status,
         matching: find.byKey(const ValueKey('tashil_segment_$kDqIgnored'))));
@@ -180,12 +263,17 @@ void main() {
 
     final type = find.byKey(const ValueKey('dq_filter_type'));
     expect(tester.widget(type), isA<TashilFilterChipGroup<String>>());
-    for (final label in [kLongTypeMissing, kLongTypeDuplicate, kLongTypeMismatch]) {
+    for (final label in [
+      kLongTypeMissing,
+      kLongTypeDuplicate,
+      kLongTypeMismatch
+    ]) {
       expect(find.descendant(of: type, matching: find.text(label)),
           findsOneWidget);
     }
     await tester.tap(find.descendant(
-        of: type, matching: find.byKey(const ValueKey('tashil_chip_missing_sku'))));
+        of: type,
+        matching: find.byKey(const ValueKey('tashil_chip_missing_sku'))));
     await tester.pumpAndSettle();
     expect(src.calls.length, greaterThanOrEqualTo(4));
   });
@@ -245,8 +333,8 @@ void main() {
     expect(desc, findsOneWidget);
     expect(tester.widget<Text>(desc).data, kLongTypeMissing);
     expect(tester.widget<Text>(desc).maxLines, 3);
-    expect(find.byKey(const ValueKey('dq_type_meta_missing_sku')),
-        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('dq_type_meta_missing_sku')), findsOneWidget);
     expect(
         tester
             .widget<TashilStatusTag>(
