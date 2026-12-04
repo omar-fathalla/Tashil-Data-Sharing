@@ -149,7 +149,7 @@ void main() {
     }
     for (final (head, cell) in [
       ('كود الصنف', find.byKey(const ValueKey('dq_item_code_TEST-0001'))),
-      ('الباركود', find.text('0000000000001')),
+      ('كود الصنف', find.text('0000000000001')),
       ('النوع', find.text('باركود مكرر')),
     ]) {
       final h = find.descendant(of: table, matching: find.text(head));

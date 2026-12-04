@@ -11,6 +11,7 @@ import '../../../../core/design/components/tashil_filter_chip_group.dart';
 import '../../../../core/design/components/tashil_kpi_card.dart';
 import '../../../../core/design/components/tashil_money_text.dart';
 import '../../../../core/design/components/tashil_search_field.dart';
+import '../../../../core/design/components/tashil_sheets.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/components/tashil_text_field.dart';
@@ -180,24 +181,26 @@ class _DataQualityScreenState extends State<DataQualityScreen>
         'تاريخ الحل',
       ],
       rows: _visibleIssues
-          .map((i) => [
-                dqSourceLabel(i.source),
-                i.typeLabel,
-                i.severity,
-                i.sheet,
-                i.row,
-                i.column,
-                i.itemCode,
-                i.barcode,
-                i.itemName,
-                i.foundValue,
-                i.expectedValue,
-                i.impactEgp?.toStringAsFixed(2) ?? '',
-                i.status,
-                i.statusReason,
-                _d(i.firstSeen),
-                _d(i.resolvedAt),
-              ])
+          .map(
+            (i) => [
+              dqSourceLabel(i.source),
+              i.typeLabel,
+              i.severity,
+              i.sheet,
+              i.row,
+              i.column,
+              i.itemCode,
+              i.barcode,
+              i.itemName,
+              i.foundValue,
+              i.expectedValue,
+              i.impactEgp?.toStringAsFixed(2) ?? '',
+              i.status,
+              i.statusReason,
+              _d(i.firstSeen),
+              _d(i.resolvedAt),
+            ],
+          )
           .toList(),
     );
     ExcelExportService.downloadCsv('data_quality_issues.csv', csv);
@@ -230,7 +233,9 @@ class _DataQualityScreenState extends State<DataQualityScreen>
             _header(theme, visible.isNotEmpty),
             TashilGap.xl,
             _SummaryRow(
-                summary: _summary, isLoading: _loading && _version == null),
+              summary: _summary,
+              isLoading: _loading && _version == null,
+            ),
             TashilGap.xl,
             _Filters(
               summary: _summary,
@@ -271,14 +276,16 @@ class _DataQualityScreenState extends State<DataQualityScreen>
         TashilGap.xs,
         Text(
           'مشاكل بيانات الأصناف والمبيعات والتوريد: راجعها وصلّحها أو تجاهلها بسبب واضح',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
     final apiClient = widget.apiClient;
-    void open(Widget screen) => Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    void open(Widget screen) => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => screen));
     final actions = TashilButtonGroup(
       items: [
         TashilButtonItem(
@@ -342,7 +349,11 @@ class _DataQualityScreenState extends State<DataQualityScreen>
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Expanded(child: title), TashilGap.hLg, actions],
+              children: [
+                Expanded(child: title),
+                TashilGap.hLg,
+                actions,
+              ],
             ),
     );
   }
@@ -360,17 +371,19 @@ class _SummaryRow extends StatelessWidget {
     final rows = <Widget>[];
     for (var i = 0; i < cards.length; i += columns) {
       final slice = cards.skip(i).take(columns).toList();
-      rows.add(IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var j = 0; j < columns; j++) ...[
-              if (j > 0) TashilGap.hLg,
-              Expanded(child: j < slice.length ? slice[j] : const SizedBox()),
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < columns; j++) ...[
+                if (j > 0) TashilGap.hLg,
+                Expanded(child: j < slice.length ? slice[j] : const SizedBox()),
+              ],
             ],
-          ],
+          ),
         ),
-      ));
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -498,8 +511,9 @@ class _TypeChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final caption = theme.textTheme.bodySmall
-        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final caption = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return Wrap(
       spacing: TashilSpacing.lg,
       runSpacing: TashilSpacing.lg,
@@ -575,7 +589,7 @@ class _Filters extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final types = <String, String>{
-      for (final t in summary.types) t.type: t.typeLabel
+      for (final t in summary.types) t.type: t.typeLabel,
     };
     final sources = <String>{for (final t in summary.types) t.source};
     return TashilCard(
@@ -671,48 +685,134 @@ class _IssuesTable extends StatelessWidget {
     required this.onClearFilters,
   });
 
-  static const double _wideCell = 220.0;
-  static const double _codeCell = 190.0;
+  static const double _typeWidth = 116.0;
+  static const double _codeCell = 120.0;
+  static const double _nameCell = 110.0;
+  static const double _valuesCell = 120.0;
+  static const double _statusWidth = 96.0;
 
-  DataCell _text(String value, {Key? key, double maxWidth = _wideCell}) =>
-      DataCell(ConstrainedBox(
-        key: key,
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: TashilTableCells.text(value).child,
-      ));
-
-  DataCell _typeCell(BuildContext context, DataQualityIssue i) {
-    final caption = Theme.of(context)
-        .textTheme
-        .bodySmall
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return DataCell(ConstrainedBox(
-      key: ValueKey('dq_row_type_strip_${i.id}'),
-      constraints: const BoxConstraints(maxWidth: _wideCell),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            TashilStatusTag(
-              key: ValueKey('dq_row_type_chip_${i.id}'),
-              label: dqTypeShort(i.type, i.typeLabel),
-              tone: _severityTone(i.severity),
-            ),
-            TashilGap.xs,
-            Text(
-              i.typeLabel,
-              maxLines: 3,
-              softWrap: true,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: caption,
-            ),
-          ],
+  DataCell _codeAndBarcode(BuildContext context, DataQualityIssue i) {
+    final theme = Theme.of(context);
+    return DataCell(
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _codeCell),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              HyphenatedCodeText(
+                i.itemCode,
+                key: ValueKey('dq_item_code_${i.itemCode}'),
+                maxWidth: _codeCell,
+              ),
+              if (i.barcode.isNotEmpty) ...[
+                TashilGap.xs,
+                Text(
+                  i.barcode,
+                  key: ValueKey('dq_barcode_${i.id}'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
+  }
+
+  DataCell _foundExpectedCell(BuildContext context, DataQualityIssue i) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget line(Key key, String label, String value) => Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '$label: ', style: muted),
+              TextSpan(text: value.isEmpty ? '—' : value),
+            ],
+          ),
+          key: key,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium,
+        );
+    return DataCell(
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _valuesCell),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              line(ValueKey('dq_found_${i.id}'), 'الموجود', i.foundValue),
+              TashilGap.xs,
+              line(ValueKey('dq_expected_${i.id}'), 'المتوقع', i.expectedValue),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  DataCell _nameCellFor(BuildContext context, DataQualityIssue i) => DataCell(
+        ConstrainedBox(
+          key: const ValueKey('dq_item_name'),
+          constraints: const BoxConstraints(maxWidth: _nameCell),
+          child: TashilTableCells.text(i.itemName).child,
+        ),
+        onTap: () => _openDetails(context, i),
+      );
+
+  void _openDetails(BuildContext context, DataQualityIssue i) {
+    showTashilSideSheet<void>(
+      context: context,
+      title: i.typeLabel,
+      builder: (ctx) => _IssueDetails(issue: i, onChangeStatus: onChangeStatus),
+    );
+  }
+
+  DataCell _typeCell(BuildContext context, DataQualityIssue i) {
+    final caption = Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        );
+    return DataCell(
+      ConstrainedBox(
+        key: ValueKey('dq_row_type_strip_${i.id}'),
+        constraints: const BoxConstraints(maxWidth: _typeWidth),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              TashilStatusTag(
+                key: ValueKey('dq_row_type_chip_${i.id}'),
+                label: dqTypeShort(i.type, i.typeLabel),
+                tone: _severityTone(i.severity),
+              ),
+              TashilGap.xs,
+              Text(
+                i.typeLabel,
+                maxLines: 3,
+                softWrap: true,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: caption,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   DataCell _statusCell(BuildContext context, DataQualityIssue i) {
@@ -726,30 +826,33 @@ class _IssuesTable extends StatelessWidget {
       if (i.autoClosed) 'تلقائي',
       if (i.statusReason.isNotEmpty) i.statusReason,
     ].join(' · ');
-    return DataCell(ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _wideCell),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            TashilStatusTag(label: i.status, tone: tone),
-            if (desc.isNotEmpty) ...[
-              TashilGap.xs,
-              Text(
-                desc,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
+    return DataCell(
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _statusWidth),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              TashilStatusTag(label: i.status, tone: tone),
+              if (desc.isNotEmpty) ...[
+                TashilGap.xs,
+                Text(
+                  desc,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   DataCell _impactCell(DataQualityIssue i) {
@@ -758,13 +861,15 @@ class _IssuesTable extends StatelessWidget {
     if (impact == null) {
       return DataCell(Center(child: Text('—', key: key)));
     }
-    return DataCell(Center(
-      child: TashilMoneyText(
-        impact,
-        key: key,
-        display: TashilMoneyStyle.compact,
+    return DataCell(
+      Center(
+        child: TashilMoneyText(
+          impact,
+          key: key,
+          display: TashilMoneyStyle.compact,
+        ),
       ),
-    ));
+    );
   }
 
   @override
@@ -772,12 +877,9 @@ class _IssuesTable extends StatelessWidget {
     const headings = <(String, bool)>[
       ('الخطورة', false),
       ('النوع', false),
-      ('الصف', false),
       ('كود الصنف', false),
-      ('الباركود', false),
       ('اسم الصنف', false),
-      ('الموجود', false),
-      ('المتوقع', false),
+      ('الموجود / المتوقع', false),
       ('التأثير', true),
       ('الحالة', false),
       ('', false),
@@ -819,42 +921,119 @@ class _IssuesTable extends StatelessWidget {
           columns: columns,
           rows: [
             for (final i in issues)
-              DataRow(cells: [
-                TashilTableCells.status(
-                  i.severity,
-                  tone: _severityTone(i.severity),
-                ),
-                _typeCell(context, i),
-                _text(
-                  i.row > 0
-                      ? '${i.row}${i.column.isNotEmpty ? ' · ${i.column}' : ''}'
-                      : '',
-                  maxWidth: 120.0,
-                ),
-                DataCell(ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _codeCell),
-                  child: HyphenatedCodeText(
-                    i.itemCode,
-                    key: ValueKey('dq_item_code_${i.itemCode}'),
-                    maxWidth: _codeCell,
+              DataRow(
+                cells: [
+                  TashilTableCells.status(
+                    i.severity,
+                    tone: _severityTone(i.severity),
                   ),
-                )),
-                _text(i.barcode, maxWidth: 150.0),
-                _text(i.itemName, key: const ValueKey('dq_item_name')),
-                _text(i.foundValue, maxWidth: 160.0),
-                _text(i.expectedValue, maxWidth: 160.0),
-                _impactCell(i),
-                _statusCell(context, i),
-                DataCell(IconButton(
-                  key: ValueKey('dq_status_${i.id}'),
-                  tooltip: 'تغيير الحالة',
-                  icon: const Icon(AppIcons.edit),
-                  onPressed: () => onChangeStatus(i),
-                )),
-              ]),
+                  _typeCell(context, i),
+                  _codeAndBarcode(context, i),
+                  _nameCellFor(context, i),
+                  _foundExpectedCell(context, i),
+                  _impactCell(i),
+                  _statusCell(context, i),
+                  DataCell(
+                    IconButton(
+                      key: ValueKey('dq_status_${i.id}'),
+                      tooltip: 'تغيير الحالة',
+                      icon: const Icon(AppIcons.edit),
+                      onPressed: () => onChangeStatus(i),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _IssueDetails extends StatelessWidget {
+  final DataQualityIssue issue;
+  final ValueChanged<DataQualityIssue> onChangeStatus;
+  const _IssueDetails({required this.issue, required this.onChangeStatus});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final i = issue;
+    String v(String x) => x.isEmpty ? '—' : x;
+    final position = i.row > 0
+        ? '${i.row}${i.column.isNotEmpty ? ' · ${i.column}' : ''}'
+        : '—';
+    final reason = [
+      if (i.autoClosed) 'تلقائي',
+      if (i.statusReason.isNotEmpty) i.statusReason,
+    ].join(' · ');
+    final lines = <(String, Widget)>[
+      (
+        'الخطورة',
+        TashilStatusTag(label: i.severity, tone: _severityTone(i.severity)),
+      ),
+      ('الحالة', Text(v(i.status))),
+      if (reason.isNotEmpty) ('سبب الحالة', Text(reason)),
+      ('كود الصنف', Text(v(i.itemCode))),
+      ('الباركود', Text(v(i.barcode))),
+      ('اسم الصنف', Text(v(i.itemName))),
+      ('الموجود', Text(v(i.foundValue))),
+      ('المتوقع', Text(v(i.expectedValue))),
+      (
+        'التأثير',
+        i.impactEgp == null
+            ? const Text('—')
+            : TashilMoneyText(i.impactEgp!, display: TashilMoneyStyle.compact),
+      ),
+      if (i.sheet.isNotEmpty) ('الشيت', Text(i.sheet)),
+      ('الصف', Text(position)),
+    ];
+    return Column(
+      key: ValueKey('dq_details_${i.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (label, value) in lines) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 110.0,
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              TashilGap.hMd,
+              Expanded(
+                child: DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyLarge,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: value,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          TashilGap.md,
+        ],
+        TashilButtonGroup(
+          items: [
+            TashilButtonItem(
+              key: ValueKey('dq_details_status_${i.id}'),
+              label: 'تغيير الحالة',
+              icon: AppIcons.edit,
+              kind: TashilButtonKind.tonal,
+              onPressed: () {
+                Navigator.of(context).pop();
+                onChangeStatus(i);
+              },
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -902,8 +1081,9 @@ class _StatusDialogState extends State<_StatusDialog> {
                 maxLines: 3,
                 softWrap: true,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
             TashilGap.lg,
