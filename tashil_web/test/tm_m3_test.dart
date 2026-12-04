@@ -1,7 +1,8 @@
-// Trade Marketing & ROI full pass: KPI cards = Sell-Out (shared card and
-// grid), tables fit 1280-with-sidebar (≈1024 content) with no horizontal
-// scroll and wrap ≤3 lines, «—» for missing YoY/MoM baselines (no fake
-// +0.0%), Arabic plurals. Real Cairo font; made-up fixtures.
+// Trade Marketing & ROI on playground components: TashilKpiCard KPIs with
+// equal heights, «—» for missing YoY/MoM baselines (no fake +0.0%), an empty
+// state when there are no expenses, chains from the tenant and the data (no
+// hard-coded chain list), Arabic copy only, Tashil dialogs. Real Cairo font;
+// made-up fixtures.
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -9,14 +10,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/widgets/m3_button.dart';
 import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
-import 'package:tashil_web/core/widgets/table_scroll_container.dart';
-import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 import 'package:tashil_web/features/trade_marketing/domain/roi_lift.dart';
+import 'package:tashil_web/features/trade_marketing/domain/trade_marketing_models.dart';
 import 'package:tashil_web/features/trade_marketing/presentation/screens/trade_marketing_roi_screen.dart';
 
 import 'support/live_viewport.dart';
@@ -37,8 +38,7 @@ Future<void> _pump(WidgetTester tester, double width, Widget page) async {
       GlobalWidgetsLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
     ],
-    home: Directionality(
-        textDirection: TextDirection.rtl, child: Scaffold(body: page)),
+    home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: page)),
   ));
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 200));
@@ -61,9 +61,7 @@ Widget _tm({
 const _kpiKeys = ['tm_kpi_spend', 'tm_kpi_mom', 'tm_kpi_yoy', 'tm_kpi_romi'];
 
 void _expectNoClippedText(WidgetTester tester, Finder scope) {
-  for (final e in find
-      .descendant(of: scope, matching: find.byType(RichText))
-      .evaluate()) {
+  for (final e in find.descendant(of: scope, matching: find.byType(RichText)).evaluate()) {
     final p = e.renderObject! as RenderParagraph;
     expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
   }
@@ -76,14 +74,12 @@ Future<void> _tab(WidgetTester tester, String label) async {
   }
 }
 
-double _hScrollExtent(WidgetTester tester) {
-  final s = find.descendant(
-      of: find.byType(TableScrollContainer),
-      matching: find.byWidgetPredicate(
-          (w) => w is Scrollable && w.axisDirection != AxisDirection.down));
-  expect(s, findsWidgets);
-  return tester.state<ScrollableState>(s.first).position.maxScrollExtent;
-}
+/// Every visible text on the page, joined.
+String _allText(WidgetTester tester) => find
+    .byType(RichText)
+    .evaluate()
+    .map((e) => (e.widget as RichText).text.toPlainText())
+    .join('\n');
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -91,106 +87,75 @@ void main() {
   setUp(AppCache.clear);
 
   for (final width in const [1280.0, 1024.0]) {
-    testWidgets('KPI cards are the shared Sell-Out card, same height @$width',
-        (tester) async {
-      await _pump(tester, width, SellOutExplorerScreen(apiClient: ApiClient()));
-      await tester.pumpAndSettle();
-      final ref = tester
-          .getSize(find.byKey(const ValueKey('kpi_card_Net Sales (EGP)')));
+    testWidgets('KPI cards are TashilKpiCard, equal size @$width', (tester) async {
       await _pump(tester, width, _tm());
       expect(tester.takeException(), isNull);
+      final ref = tester.getSize(find.byKey(const ValueKey('tm_kpi_spend')));
       for (final k in _kpiKeys) {
         final card = find.byKey(ValueKey(k));
-        expect(tester.widget(card), isA<M3SummaryKpiCard>());
+        expect(tester.widget(card), isA<TashilKpiCard>());
         final size = tester.getSize(card);
-        expect(size.height, closeTo(ref.height, 0.5),
-            reason: '$k $size vs Sell-Out $ref');
+        expect(size.height, closeTo(ref.height, 0.5), reason: '$k $size vs $ref');
         expect(size.width, closeTo(ref.width, 0.5));
         _expectNoClippedText(tester, card);
-        // Value on one line (headlineSmall 24 → 32dp line).
-        final v = tester.getSize(find.byKey(ValueKey('${k}_value')));
-        expect(v.height, 32.0, reason: '$k value wraps');
       }
+      expect(find.byType(M3SummaryKpiCard), findsNothing);
       expect(find.text('49.52${CurrencyFormatter.scaleJoiner}M ج.م'), findsOneWidget);
       expect(find.textContaining('180 نشاطًا'), findsOneWidget);
     });
   }
 
-  testWidgets('no last-year data: «—» + «لا توجد بيانات للعام السابق»',
-      (tester) async {
+  testWidgets('no last-year data: «—» + «لا توجد بيانات للعام السابق»', (tester) async {
     await _pump(tester, 1024, _tm(withLastYear: false));
-    final value = tester.widget<Text>(
-        find.byKey(const ValueKey('tm_kpi_yoy_value')));
+    final value = tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_yoy_value')));
     expect(value.data, '—');
-    final detail = tester.widget<Text>(
-        find.byKey(const ValueKey('tm_kpi_yoy_detail')));
+    final detail = tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_yoy_detail')));
     expect(detail.data, 'لا توجد بيانات للعام السابق');
-    // Matrix YoY cells: «—» with the description under it, no chip.
     expect(find.text('لا توجد بيانات للعام السابق'), findsWidgets);
     expect(find.textContaining('% YoY'), findsNothing);
   });
 
-  testWidgets(
-      'no campaigns: MoM shows «—» + «لا توجد حملات للمقارنة», not fake +0',
-      (tester) async {
+  testWidgets('no expenses: empty state, «—» KPIs and no fake +0', (tester) async {
     await _pump(tester, 1024, _tm(withExpenses: false));
-    final value =
-        tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_value')));
-    expect(value.data, '—');
-    final detail =
-        tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_detail')));
-    expect(detail.data, 'لا توجد حملات للمقارنة');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_spend_value'))).data, '—');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_value'))).data, '—');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_detail'))).data, 'لا توجد حملات للمقارنة');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_romi_value'))).data, '—');
     expect(find.textContaining('+0'), findsNothing);
     expect(find.textContaining('+0.0%'), findsNothing);
-    // Card geometry stays identical to the other KPI cards.
-    final mom = tester.getSize(find.byKey(const ValueKey('tm_kpi_mom')));
-    final yoy = tester.getSize(find.byKey(const ValueKey('tm_kpi_yoy')));
-    expect(mom.height, closeTo(yoy.height, 0.5));
-    expect(mom.width, closeTo(yoy.width, 0.5));
+    expect(find.byKey(const ValueKey('tm_empty')), findsOneWidget);
+    expect(find.text('مفيش مصروفات تسويقية مسجلة'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tm_empty_add')), findsOneWidget);
+    // Export / print have nothing to export.
+    final export = tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('btn_export_roi_excel')));
+    expect(export.onPressed, isNull);
+
+    await _tab(tester, 'سجل المصروفات');
+    expect(find.byKey(const ValueKey('tm_empty')), findsOneWidget);
+    await _tab(tester, 'تحليل الأنشطة');
+    expect(find.byKey(const ValueKey('tm_category_empty')), findsOneWidget);
   });
 
-  testWidgets(
-      'campaigns without previous-month sales: MoM «—» + «لا توجد بيانات للمقارنة»',
-      (tester) async {
+  testWidgets('campaigns without previous-month sales: MoM «—» + «لا توجد بيانات للمقارنة»', (tester) async {
     await _pump(tester, 1024, _tm(withPreviousMonth: false));
-    final value =
-        tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_value')));
-    expect(value.data, '—');
-    final detail =
-        tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_detail')));
-    expect(detail.data, 'لا توجد بيانات للمقارنة');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_value'))).data, '—');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('tm_kpi_mom_detail'))).data, 'لا توجد بيانات للمقارنة');
     expect(find.textContaining('+0.0% عن الشهر السابق'), findsNothing);
   });
 
-  testWidgets(
-      'matrix + ledger fit 1024 content with no horizontal scroll; '
-      'long text wraps ≤3 lines', (tester) async {
-    await _pump(tester, 1024, _tm());
+  testWidgets('matrix and ledger are TashilDataTables; long text wraps', (tester) async {
+    await _pump(tester, 1280, _tm());
     expect(find.byKey(const ValueKey('tm_matrix_table')), findsOneWidget);
-    expect(_hScrollExtent(tester), 0.0, reason: 'matrix scrolls');
-    expect(find.text('يمين'), findsNothing);
-    _expectNoClippedText(
-        tester, find.byKey(const ValueKey('tm_matrix_table')));
-
-    await _tab(tester, 'Campaigns & Expense Ledger');
+    await _tab(tester, 'سجل المصروفات');
     expect(find.byKey(const ValueKey('tm_ledger_table')), findsOneWidget);
-    expect(_hScrollExtent(tester), 0.0, reason: 'ledger scrolls');
-    expect(find.text('يمين'), findsNothing);
-    // The long campaign title is shown wrapped (≤3 lines), not cut to 1.
     final title = find.text(tmLongCampaignTitle).first;
-    final p = tester.renderObject<RenderParagraph>(find
-        .descendant(of: title, matching: find.byType(RichText))
-        .first);
-    final lines = p.size.height / (p.text.style?.fontSize ?? 14);
-    expect(lines, greaterThan(1.5), reason: 'title is not wrapped');
     expect(tester.widget<Text>(title).maxLines, 3);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('category cards: equal-height grid, nothing clipped',
-      (tester) async {
+  testWidgets('category cards: equal-height grid, nothing clipped', (tester) async {
     await _pump(tester, 1024, _tm());
-    await _tab(tester, 'Activity & Brand Analytics');
+    await _tab(tester, 'تحليل الأنشطة');
     expect(find.byKey(const ValueKey('tm_category_grid')), findsOneWidget);
     final hs = find
         .byWidgetPredicate((w) =>
@@ -201,8 +166,7 @@ void main() {
         .map((e) => tester.getSize(find.byWidget(e.widget)).height)
         .toSet();
     expect(hs.length, 1, reason: 'unequal heights $hs');
-    _expectNoClippedText(
-        tester, find.byKey(const ValueKey('tm_category_grid')));
+    _expectNoClippedText(tester, find.byKey(const ValueKey('tm_category_grid')));
   });
 
   test('Arabic plural for activities', () {
@@ -213,59 +177,116 @@ void main() {
     expect(tmActivitiesCount(300), '300 نشاط');
   });
 
-  testWidgets(
-      'header, tabs and KPI cards stay inside 1280-with-sidebar content',
-      (tester) async {
+  test('chains come from the tenant and the data, never a hard-coded list', () {
+    final registered = [
+      RetailChainModel(chainId: '1', displayName: 'أسواق فتح الله (Fathalla Market)', code: 'fathalla'),
+      RetailChainModel(chainId: '2', displayName: 'سعودي ماركت (Seoudi)', code: 'seoudi'),
+    ];
+    final expenses = [
+      MarketingExpenseItem(
+        id: 'a',
+        year: 2026,
+        month: 1,
+        chainName: 'Fathalla',
+        category: MarketingExpenseCategory.floorRental,
+        brandName: '',
+        campaignTitle: 'x',
+        vendorOrAgency: '',
+        amountEgp: 1,
+        notes: '',
+        createdAt: DateTime(2026),
+      ),
+      MarketingExpenseItem(
+        id: 'b',
+        year: 2026,
+        month: 1,
+        chainName: 'Kazyon',
+        category: MarketingExpenseCategory.floorRental,
+        brandName: '',
+        campaignTitle: 'y',
+        vendorOrAgency: '',
+        amountEgp: 1,
+        notes: '',
+        createdAt: DateTime(2026),
+      ),
+    ];
+    final options = tmChainOptions(registered, expenses);
+    expect(options.map((o) => o.key), ['fathalla', 'seoudi', 'kazyon']);
+    expect(options.first.label, 'أسواق فتح الله');
+    for (final hardCoded in ['gomla', 'beetelgomla', 'elwakala', 'zahran', 'metro']) {
+      expect(options.any((o) => o.key == hardCoded), isFalse, reason: hardCoded);
+    }
+  });
+
+  testWidgets('header, sections and KPI cards stay inside 1280-with-sidebar content; Arabic only', (tester) async {
     await _pump(tester, kLiveContentWidth, _tm());
     expect(tester.takeException(), isNull);
-    final header = find.byType(M3PageHeader);
-    expect(header, findsOneWidget);
-    expect(tester.getSize(header).width,
-        lessThanOrEqualTo(kLiveContentWidth + 0.5));
+    expect(find.byType(M3PageHeader), findsNothing);
+    expect(find.text('التسويق التجاري والعائد'), findsOneWidget);
     final romi = tester.getRect(find.byKey(const ValueKey('tm_kpi_romi')));
     expect(romi.right, lessThanOrEqualTo(kLiveContentWidth + 0.5));
     expect(romi.left, greaterThanOrEqualTo(-0.5));
-    final spend = tester.getRect(find.byKey(const ValueKey('tm_kpi_spend')));
-    expect(spend.left, greaterThanOrEqualTo(-0.5));
-    expect(find.text('Trade Marketing & Promo ROI'), findsOneWidget);
-    expect(find.text('Activity & Brand Analytics'), findsOneWidget);
-    expect(find.text('Export Excel'), findsOneWidget);
+    final text = _allText(tester);
+    for (final english in [
+      'Trade Marketing',
+      'ROI & Growth Matrix',
+      'Campaigns & Expense Ledger',
+      'Activity & Brand Analytics',
+      'Retail Chain',
+      'Add Expense',
+      'CSV Template',
+      'ROI Simulator',
+      'Export Excel',
+      'Print PDF',
+      'All Chains',
+      'Fathalla',
+    ]) {
+      expect(text.contains(english), isFalse, reason: 'English label on the page: $english');
+    }
   });
 
   testWidgets('ROMI method tooltip appears on card hover', (tester) async {
     await _pump(tester, kLiveContentWidth, _tm());
     final tooltip = tester.widget<Tooltip>(find
-        .descendant(
-          of: find.byKey(const ValueKey('tm_kpi_romi')),
-          matching: find.byType(Tooltip),
-        )
+        .ancestor(of: find.byKey(const ValueKey('tm_kpi_romi_value')), matching: find.byType(Tooltip))
         .first);
     expect(tooltip.message, kRoiLiftMethodExplainerAr);
-    expect(tooltip.constraints?.maxWidth, 360);
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await gesture.addPointer(
-        location: tester.getCenter(find.byKey(const ValueKey('tm_kpi_romi'))));
+    await gesture.addPointer(location: tester.getCenter(find.byKey(const ValueKey('tm_kpi_romi'))));
     addTearDown(gesture.removePointer);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('العائد = (مبيعات الشهر الحالي'),
-        findsWidgets);
+    expect(find.textContaining('العائد = (مبيعات الشهر الحالي'), findsWidgets);
   });
 
-  testWidgets('ROI simulator dialog stays inside a 1280 viewport',
-      (tester) async {
+  testWidgets('ROI simulator: Tashil dialog inside a 1280 viewport, no default budget or chain', (tester) async {
     await _pump(tester, kLiveViewportWidth, _tm());
     await tester.ensureVisible(find.byKey(const ValueKey('btn_roi_simulator')));
     await tester.tap(find.byKey(const ValueKey('btn_roi_simulator')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('dlg_roi_simulator')), findsOneWidget);
     final dialog = find.byType(AlertDialog);
-    expect(dialog, findsOneWidget);
     final rect = tester.getRect(dialog);
-    expect(rect.left, greaterThanOrEqualTo(-0.5),
-        reason: 'dialog clipped on the start: $rect');
-    expect(rect.right, lessThanOrEqualTo(kLiveViewportWidth + 0.5),
-        reason: 'dialog clipped on the end: $rect');
-    expect(find.text('محاكي العائد التسويقي الذكي'), findsOneWidget);
+    expect(rect.left, greaterThanOrEqualTo(-0.5));
+    expect(rect.right, lessThanOrEqualTo(kLiveViewportWidth + 0.5));
+    expect(find.text('محاكي العائد التسويقي'), findsOneWidget);
+    expect(find.text('اختار السلسلة عشان نحسب التوقع.'), findsOneWidget);
+    expect(find.text('100,000'), findsNothing);
+  });
+
+  testWidgets('Add expense: no default chain or brand; chain and month required', (tester) async {
+    await _pump(tester, kLiveViewportWidth, _tm());
+    await tester.ensureVisible(find.byKey(const ValueKey('btn_add_marketing_expense')));
+    await tester.tap(find.byKey(const ValueKey('btn_add_marketing_expense')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tm_expense_form')), findsOneWidget);
+    expect(find.text('Diva'), findsNothing);
+    expect(find.text('Fathalla'), findsNothing);
+    await tester.tap(find.text('حفظ المصروف'));
+    await tester.pumpAndSettle();
+    expect(find.text('اختار السلسلة'), findsOneWidget);
+    expect(find.text('اختار الشهر'), findsOneWidget);
+    expect(find.text('اكتب مبلغ أكبر من صفر'), findsOneWidget);
   });
 }

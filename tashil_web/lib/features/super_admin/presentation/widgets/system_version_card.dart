@@ -56,13 +56,13 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     String b(String k) =>
-        _backend?[k]?.toString() ?? (_failed ? 'unavailable' : '…');
+        _backend?[k]?.toString() ?? (_failed ? 'غير متاح' : '…');
     final rows = <MapEntry<String, String>>[
       MapEntry('Release', _backend?['release']?.toString() ?? kReleaseName),
-      MapEntry('Web version', AppVersion.label),
-      MapEntry('Backend version', b('backend_version')),
-      MapEntry('Backend revision', b('revision')),
-      MapEntry('Backend commit', b('git_commit')),
+      MapEntry('إصدار الواجهة', AppVersion.label),
+      MapEntry('إصدار الخادم', b('backend_version')),
+      MapEntry('مراجعة الخادم', b('revision')),
+      MapEntry('نسخة كود الخادم', b('git_commit')),
     ];
     return M3Card.outlined(
       key: const ValueKey('system-version-card'),
@@ -73,7 +73,7 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
           Row(children: [
             Icon(AppIcons.info, color: cs.primary),
             const SizedBox(width: TashilSpacing.sm),
-            Text('System version',
+            Text('إصدار النظام',
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold)),
           ]),

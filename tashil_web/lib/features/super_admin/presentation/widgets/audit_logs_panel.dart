@@ -17,7 +17,7 @@ class AuditLogsPanel extends StatefulWidget {
   const AuditLogsPanel({
     super.key,
     required this.apiClient,
-    this.title = 'Enterprise Security Audit Logs',
+    this.title = 'سجل التدقيق الأمني',
     this.subtitle =
         'سجل التدقيق الأمني الشامل — تسجيل غير قابل للتعديل لعمليات الدخول ورفع الملفات والتصدير',
   });
@@ -48,7 +48,7 @@ class AuditLogsPanel extends StatefulWidget {
                     compact: true,
                     actions: [
                       M3ActionItem(
-                        label: 'Close',
+                        label: 'إغلاق',
                         icon: Icons.close_rounded,
                         isPrimary: true,
                         onPressed: () => Navigator.of(ctx).pop(),
@@ -79,12 +79,12 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
   final TextEditingController _searchCtrl = TextEditingController();
 
   static const List<(String, String)> _filterOptions = [
-    ('all', 'All Events'),
-    ('AUTH_LOGIN', 'Logins'),
-    ('INGEST_UPLOAD', 'Uploads'),
-    ('EXPORT', 'Exports'),
-    ('TENANT', 'Companies'),
-    ('CHAIN', 'Chains'),
+    ('all', 'كل العمليات'),
+    ('AUTH_LOGIN', 'تسجيل الدخول'),
+    ('INGEST_UPLOAD', 'رفع الملفات'),
+    ('EXPORT', 'التصدير'),
+    ('TENANT', 'الشركات'),
+    ('CHAIN', 'السلاسل'),
   ];
 
   @override
@@ -231,7 +231,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                       borderRadius: M3Shape.radiusSm,
                     ),
                     child: Text(
-                      '${filtered.length} Records • 25 / Page',
+                      '${filtered.length} سجل • 25 في الصفحة',
                       style: tt.labelMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: cs.onSecondaryContainer,
@@ -243,7 +243,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                     compact: true,
                     actions: [
                       M3ActionItem(
-                        label: 'Refresh',
+                        label: 'تحديث',
                         icon: Icons.refresh_rounded,
                         onPressed: _isLoading ? null : _loadAuditLogs,
                       ),
@@ -393,7 +393,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                           Expanded(
                             flex: 4,
                             child: Text(
-                              'التفاصيل والمورد (Resource)',
+                              'التفاصيل والمورد',
                               style: tt.labelMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: cs.onSurfaceVariant,
@@ -511,7 +511,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                           compact: true,
                           actions: [
                             M3ActionItem(
-                              label: 'Prev',
+                              label: 'السابق',
                               icon: Icons.chevron_left_rounded,
                               onPressed: safePage > 1
                                   ? () => setState(() => _currentPage = safePage - 1)
@@ -519,13 +519,13 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
                             ),
                             for (int p = 1; p <= totalPages; p++)
                               M3ActionItem(
-                                label: 'Page $p',
+                                label: 'صفحة $p',
                                 isPrimary: p == safePage,
                                 onPressed: () =>
                                     setState(() => _currentPage = p),
                               ),
                             M3ActionItem(
-                              label: 'Next',
+                              label: 'التالي',
                               icon: Icons.chevron_right_rounded,
                               onPressed: safePage < totalPages
                                   ? () => setState(() => _currentPage = safePage + 1)
@@ -955,7 +955,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     final upper = action.toUpperCase();
     if (upper.contains('LOGIN')) {
       return (
-        'AUTH LOGIN',
+        'تسجيل دخول',
         Icons.login_rounded,
         cs.primaryContainer,
         cs.onPrimaryContainer,
@@ -963,7 +963,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     }
     if (upper.contains('UPLOAD') || upper.contains('INGEST')) {
       return (
-        'FILE UPLOAD',
+        'رفع ملف',
         Icons.cloud_upload_rounded,
         cs.secondaryContainer,
         cs.onSecondaryContainer,
@@ -971,7 +971,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     }
     if (upper.contains('EXPORT')) {
       return (
-        'DATA EXPORT',
+        'تصدير بيانات',
         Icons.download_rounded,
         cs.tertiaryContainer,
         cs.onTertiaryContainer,
@@ -979,7 +979,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     }
     if (upper.contains('DELETE')) {
       return (
-        'DELETE',
+        'حذف',
         Icons.delete_outline_rounded,
         cs.errorContainer,
         cs.onErrorContainer,
@@ -987,7 +987,7 @@ class _AuditLogsPanelState extends State<AuditLogsPanel> {
     }
     if (upper.contains('PROVISION') || upper.contains('CREATE')) {
       return (
-        'PROVISION',
+        'إنشاء',
         Icons.domain_add_rounded,
         cs.tertiaryContainer,
         cs.onTertiaryContainer,

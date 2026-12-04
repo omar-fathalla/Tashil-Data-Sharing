@@ -50,23 +50,23 @@ void main() {
     );
     expect(
       sections[0].items.map((item) => item.sidebarLabel),
-      ['Dashboard', 'اسأل بياناتك', 'Store Matrix'],
+      ['لوحة القيادة', 'اسأل بياناتك', 'مصفوفة الفروع'],
     );
     expect(
       sections[1].items.map((item) => item.sidebarLabel),
       [
-        'Sell-Out',
-        'Sell-In',
-        'Returns',
-        'Product Master',
-        'CPFR Replenishment'
+        'مبيعات السلاسل',
+        'التوريد للسلاسل',
+        'المرتجعات',
+        'كارتة الأصناف',
+        'التجديد وأوامر الشراء'
       ],
     );
     expect(
       sections[2].items.map((item) => item.sidebarLabel),
-      ['Pricing & Promos', 'Compare', 'Trade Marketing & ROI'],
+      ['الأسعار والعروض', 'مقارنة المنافسين', 'التسويق والعائد'],
     );
-    expect(sections[3].items.single.sidebarLabel, 'Errors');
+    expect(sections[3].items.single.sidebarLabel, 'الأخطاء');
 
     final routes = AppNavCatalog.items.map((item) => item.routeIndex).toSet();
     expect(routes, {for (var i = 0; i < AppPageRoute.pageSlugs.length; i++) i});
@@ -77,7 +77,7 @@ void main() {
       (tester) async {
     await _pumpWide(tester);
 
-    expect(find.text('Upload'), findsNothing);
+    expect(find.text('رفع البيانات'), findsNothing);
     expect(find.text('الرئيسية'), findsOneWidget);
     expect(find.text('الإدخالات'), findsOneWidget);
     expect(find.text('التسويق'), findsOneWidget);
@@ -89,14 +89,14 @@ void main() {
     expect(header.style?.fontSize, 11.0);
 
     double top(String label) => tester.getTopLeft(find.text(label)).dy;
-    expect(top('الرئيسية'), lessThan(top('Dashboard')));
-    expect(top('Store Matrix'), lessThan(top('الإدخالات')));
-    expect(top('الإدخالات'), lessThan(top('Sell-Out')));
-    expect(top('CPFR Replenishment'), lessThan(top('التسويق')));
-    expect(top('التسويق'), lessThan(top('Pricing & Promos')));
-    expect(top('Compare'), lessThan(top('Trade Marketing & ROI')));
-    expect(top('Trade Marketing & ROI'), lessThan(top('النظام')));
-    expect(top('النظام'), lessThan(top('Errors')));
+    expect(top('الرئيسية'), lessThan(top('لوحة القيادة')));
+    expect(top('مصفوفة الفروع'), lessThan(top('الإدخالات')));
+    expect(top('الإدخالات'), lessThan(top('مبيعات السلاسل')));
+    expect(top('التجديد وأوامر الشراء'), lessThan(top('التسويق')));
+    expect(top('التسويق'), lessThan(top('الأسعار والعروض')));
+    expect(top('مقارنة المنافسين'), lessThan(top('التسويق والعائد')));
+    expect(top('التسويق والعائد'), lessThan(top('النظام')));
+    expect(top('النظام'), lessThan(top('الأخطاء')));
 
     for (final id in ['home', 'inputs', 'marketing']) {
       expect(
@@ -114,7 +114,7 @@ void main() {
 
     final homeDivider =
         tester.getRect(find.byKey(const ValueKey('nav_section_divider_home')));
-    expect(homeDivider.top, greaterThan(top('Store Matrix')));
+    expect(homeDivider.top, greaterThan(top('مصفوفة الفروع')));
     expect(homeDivider.bottom, lessThanOrEqualTo(top('الإدخالات')));
 
     final sidebar = tester.getRect(find.byType(DesktopSidebar));
@@ -129,7 +129,7 @@ void main() {
     ));
     expect(scrollable.position.maxScrollExtent, 0.0,
         reason: 'Every destination stays on screen at 1280x800');
-    expect(tester.getRect(find.text('Errors')).bottom,
+    expect(tester.getRect(find.text('الأخطاء')).bottom,
         lessThanOrEqualTo(sidebar.bottom));
 
     expect(find.byKey(const ValueKey('sidebar-app-version')), findsOneWidget);
@@ -175,13 +175,13 @@ void main() {
     final rail = find.byType(NarrowSidebar);
     expect(rail, findsOneWidget);
     expect(
-        find.descendant(of: rail, matching: find.text('Upload')), findsNothing);
+        find.descendant(of: rail, matching: find.text('رفع البيانات')), findsNothing);
     expect(find.descendant(of: rail, matching: find.text('الإدخالات')),
         findsNothing);
     expect(find.descendant(of: rail, matching: find.text('التسويق')),
         findsNothing);
-    expect(find.text('Master'), findsOneWidget);
-    expect(find.text('Promo ROI'), findsOneWidget);
+    expect(find.text('الأصناف'), findsOneWidget);
+    expect(find.text('الترويج'), findsOneWidget);
 
     for (final id in ['home', 'inputs', 'marketing']) {
       expect(
@@ -199,16 +199,16 @@ void main() {
 
     final homeDivider =
         tester.getRect(find.byKey(const ValueKey('nav_section_divider_home')));
-    final sellOut = tester.getRect(find.text('Sell-Out'));
+    final sellOut = tester.getRect(find.text('المبيعات'));
     expect(homeDivider.bottom, lessThanOrEqualTo(sellOut.top));
     expect(
       tester
           .getRect(find.byKey(const ValueKey('nav_section_divider_inputs')))
           .top,
-      greaterThan(tester.getRect(find.text('CPFR')).bottom - 1),
+      greaterThan(tester.getRect(find.text('التجديد')).bottom - 1),
     );
     expect(
-        tester.getRect(find.text('Pricing')).top, greaterThan(sellOut.bottom));
+        tester.getRect(find.text('الأسعار')).top, greaterThan(sellOut.bottom));
 
     await _saveBoundary(
         tester, 'sidebar_shot', 'sidebar-sections-collapsed.png');
@@ -236,7 +236,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(DesktopSidebar),
-        matching: find.text('Upload'),
+        matching: find.text('رفع البيانات'),
       ),
       findsNothing,
     );
@@ -265,15 +265,15 @@ void main() {
     expect(find.byType(NavigationDrawer), findsNothing);
     expect(find.byIcon(Icons.menu_rounded), findsNothing);
 
-    await tester.tap(find.text('More'));
+    await tester.tap(find.text('المزيد'));
     await tester.pumpAndSettle();
     expect(find.text('الرئيسية'), findsOneWidget);
     expect(find.text('الإدخالات'), findsOneWidget);
     expect(find.text('النظام'), findsOneWidget);
-    expect(find.text('Smart Upload'), findsNothing);
+    expect(find.text('رفع البيانات الذكي'), findsNothing);
     expect(
         find.byKey(const ValueKey('nav_section_divider_home')), findsOneWidget);
-    expect(find.text('Sell-In & Targets'), findsOneWidget);
+    expect(find.text('التوريد للسلاسل والمستهدفات'), findsOneWidget);
   });
 }
 

@@ -16,6 +16,7 @@ Future<T?> showTashilBottomSheet<T>({
   String? title,
   bool isDismissible = true,
 }) {
+  final direction = Directionality.maybeOf(context) ?? TextDirection.rtl;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -23,8 +24,10 @@ Future<T?> showTashilBottomSheet<T>({
     showDragHandle: true,
     isDismissible: isDismissible,
     constraints: const BoxConstraints(maxWidth: kTashilSheetMaxWidth),
-    builder: (ctx) =>
-        _SheetBody(title: title, child: Builder(builder: builder)),
+    builder: (ctx) => Directionality(
+      textDirection: direction,
+      child: _SheetBody(title: title, child: Builder(builder: builder)),
+    ),
   );
 }
 
@@ -76,6 +79,8 @@ Future<T?> showTashilSideSheet<T>({
     );
   }
   final scheme = Theme.of(context).colorScheme;
+  // The root navigator sits above the shell's RTL Directionality.
+  final direction = Directionality.maybeOf(context) ?? TextDirection.rtl;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
@@ -89,15 +94,18 @@ Future<T?> showTashilSideSheet<T>({
         reverseCurve: TashilEasing.emphasizedAccelerate.curve,
       );
       final reduced = TashilMotion.reduced(ctx);
-      final dir = Directionality.of(ctx);
-      final from = dir == TextDirection.rtl ? -1.0 : 1.0;
-      return reduced
-          ? FadeTransition(opacity: animation, child: child)
-          : SlideTransition(
-              position: Tween<Offset>(begin: Offset(from, 0), end: Offset.zero)
-                  .animate(curved),
-              child: child,
-            );
+      final from = direction == TextDirection.rtl ? -1.0 : 1.0;
+      return Directionality(
+        textDirection: direction,
+        child: reduced
+            ? FadeTransition(opacity: animation, child: child)
+            : SlideTransition(
+                position:
+                    Tween<Offset>(begin: Offset(from, 0), end: Offset.zero)
+                        .animate(curved),
+                child: child,
+              ),
+      );
     },
     pageBuilder: (ctx, _, __) {
       final theme = Theme.of(ctx);

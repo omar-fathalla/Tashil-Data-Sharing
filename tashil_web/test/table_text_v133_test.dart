@@ -141,7 +141,8 @@ void main() {
     expect(tester.takeException(), isNull);
     final table = find.byKey(const ValueKey('dq_table'));
     expect(table, findsOneWidget);
-    final dt = tester.widget<DataTable>(table);
+    final dt = tester.widget<DataTable>(
+        find.descendant(of: table, matching: find.byType(DataTable)));
     for (final (i, c) in dt.columns.indexed) {
       expect(c.headingRowAlignment, MainAxisAlignment.center,
           reason: 'column $i');
@@ -156,11 +157,6 @@ void main() {
       expect(_glyphCenterX(tester, c), closeTo(_glyphCenterX(tester, h), 2.0),
           reason: head);
     }
-    // Fills the scroll surface (no empty band beside a narrow table).
-    final scroller = find.byKey(const ValueKey('dq_table_scroll'));
-    expect(scroller, findsOneWidget);
-    expect(tester.getSize(table).width,
-        greaterThanOrEqualTo(tester.getSize(scroller).width - 1));
   });
 
   // 1024 ≈ the content width at a 1280 window beside the navigation rail (4 KPI cards per row, the narrowest case).

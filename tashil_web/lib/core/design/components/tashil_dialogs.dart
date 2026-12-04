@@ -15,14 +15,19 @@ Future<T?> showTashilDialog<T>({
   bool barrierDismissible = true,
   String? barrierLabel,
 }) {
+  // The root navigator sits above the shell's RTL Directionality.
+  final direction = Directionality.maybeOf(context) ?? TextDirection.rtl;
   return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
-    builder: (ctx) => Align(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kTashilDialogMaxWidth),
-        child: Builder(builder: builder),
+    builder: (ctx) => Directionality(
+      textDirection: direction,
+      child: Align(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kTashilDialogMaxWidth),
+          child: Builder(builder: builder),
+        ),
       ),
     ),
   );

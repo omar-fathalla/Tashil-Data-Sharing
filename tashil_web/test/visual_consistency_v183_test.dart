@@ -7,9 +7,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/widgets/m3_equal_height_grid.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/widgets/m3_table_text.dart';
 import 'package:tashil_web/core/widgets/m3_wrap_text.dart';
 import 'package:tashil_web/features/data_quality/data/data_quality_repository.dart';
@@ -76,7 +76,7 @@ void main() {
       PricingComplianceScreen(apiClient: pricing_support.PricingShotApiClient()),
       width: 1280,
     );
-    expect(find.text('Pricing & Promos'), findsOneWidget);
+    expect(find.text('الأسعار والعروض'), findsOneWidget);
     expect(find.textContaining('Pricing & Promo Compliance'), findsNothing);
   });
 
@@ -92,7 +92,7 @@ void main() {
 
     // Type chip («عادي» / «عرض») and the «مسحوب» caption under it stay one line.
     final chip = find.byKey(const ValueKey('pm_row_type_chip_FGCL-0550-0001'));
-    expect(tester.widget(chip), isA<M3ChipSurface>());
+    expect(tester.widget(chip), isA<TashilStatusTag>());
     for (final f in [
       find.descendant(of: chip, matching: find.text('عادي')),
       find.byKey(const ValueKey('pm_row_pull_FGCL-0550-0001')),
@@ -134,10 +134,10 @@ void main() {
     expect(find.text('96.2%'), findsOneWidget);
     expect(find.text('100.0%'), findsNothing);
     expect(find.text('75 صف بأخطاء مفتوحة'), findsOneWidget);
-    final card = tester.widget<M3SummaryKpiCard>(
+    final card = tester.widget<TashilKpiCard>(
       find.byKey(const ValueKey('dq_cleanliness_card')),
     );
-    expect(card.subtitleTooltip, contains('كل الأخطاء المفتوحة'));
+    expect(card.tooltip, contains('كل الأخطاء المفتوحة'));
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('dq_value_open'))).data,
       '75',
@@ -192,15 +192,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Product Master'));
-    await tester.tap(find.text('Product Master'));
+    await tester.ensureVisible(find.text('كارتة الأصناف'));
+    await tester.tap(find.text('كارتة الأصناف'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductMasterScreen), findsOneWidget);
 
     // Direct jump to Store Matrix (the failure path: previously needed
     // visiting another page first when PM overflow stole sidebar hits).
-    await tester.ensureVisible(find.text('Store Matrix'));
-    await tester.tap(find.text('Store Matrix'));
+    await tester.ensureVisible(find.text('مصفوفة الفروع'));
+    await tester.tap(find.text('مصفوفة الفروع'));
     await tester.pumpAndSettle();
     expect(find.byType(StoreMatrixScreen), findsOneWidget);
     expect(

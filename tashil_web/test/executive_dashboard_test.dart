@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 
 import 'helpers/m3_dropdown_tester.dart';
@@ -14,6 +16,16 @@ import 'package:tashil_web/features/executive_dashboard/presentation/widgets/cha
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/pareto_category_section.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/sellout_trend_chart.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
+
+Finder _monthChip(String label) => find.descendant(
+    of: find.byKey(const ValueKey('executive_month_dropdown')),
+    matching: find.text(label));
+
+int _selectedMonth(WidgetTester tester) => tester
+    .widget<TashilFilterChipGroup<int>>(
+        find.byKey(const ValueKey('executive_month_dropdown')))
+    .selected
+    .single;
 
 void main() {
   final sampleKpis = ExecutiveKPIsModel(
@@ -180,30 +192,29 @@ void main() {
     expect(find.text('Monthly (MTD)'), findsNothing);
     expect(find.text('Yearly (YTD)'), findsNothing);
 
-    // Verify 3 dropdowns exist
+    // Chain chips, year buttons and month chips (no dropdown menus).
     expect(
         find.byKey(const ValueKey('executive_chain_dropdown')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('executive_year_dropdown')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('executive_month_dropdown')), findsOneWidget);
+    expect(find.byType(MenuAnchor), findsNothing);
 
-    // Open Month dropdown and choose 'كل الشهور'
-    await tester.tap(find.byKey(const ValueKey('executive_month_dropdown')));
+    await tester.tap(_monthChip('كل الشهور'));
     await tester.pumpAndSettle();
+    expect(_selectedMonth(tester), 0);
 
-    expect(find.text('كل الشهور'), findsOneWidget);
-    await tester.tap(find.text('كل الشهور'));
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('executive_year_dropdown')),
+        matching: find.text('2025')));
     await tester.pumpAndSettle();
-
-    expect(find.text('الشهر: الكل'), findsOneWidget);
-
-    // Select 2025 in the year menu filter
-    await tester.tap(find.byKey(const ValueKey('executive_year_dropdown')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('2025').last);
-    await tester.pumpAndSettle();
-    expect(find.text('السنة: 2025'), findsOneWidget);
+    expect(
+        tester
+            .widget<TashilConnectedButtonGroup<int>>(
+                find.byKey(const ValueKey('executive_year_dropdown')))
+            .selected,
+        2025);
   });
 
   testWidgets('ExecutiveScreen Month dropdown displays Arabic month names',
@@ -224,33 +235,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Month dropdown
-    final monthDropdown =
-        find.byKey(const ValueKey('executive_month_dropdown'));
-    expect(monthDropdown, findsOneWidget);
-    await tester.tap(monthDropdown);
-    await tester.pumpAndSettle();
-
-    // Arabic month names in the menu (no English / mixed parentheticals)
-    expect(find.text('يناير'), findsOneWidget);
-    expect(find.text('فبراير'), findsOneWidget);
-    expect(find.text('مارس'), findsOneWidget);
-    expect(find.text('أبريل'), findsOneWidget);
-    expect(
-        find.descendant(
-            of: find.byType(MenuItemButton),
-            matching: find.textContaining('January')),
+    // Arabic month names on the chips (no English / mixed parentheticals).
+    for (final m in ['يناير', 'فبراير', 'مارس', 'أبريل']) {
+      expect(_monthChip(m), findsOneWidget);
+    }
+    final month = find.byKey(const ValueKey('executive_month_dropdown'));
+    expect(find.descendant(of: month, matching: find.textContaining('January')),
         findsNothing);
-    expect(
-        find.descendant(
-            of: find.byType(MenuItemButton),
-            matching: find.textContaining('(')),
+    expect(find.descendant(of: month, matching: find.textContaining('(')),
         findsNothing);
 
-    // Select February and verify the trigger updates to 'الشهر: فبراير'
-    await tester.tap(find.text('فبراير'));
+    await tester.tap(_monthChip('فبراير'));
     await tester.pumpAndSettle();
-    expect(find.text('الشهر: فبراير'), findsOneWidget);
+    expect(_selectedMonth(tester), 2);
   });
 
   testWidgets(
@@ -465,33 +462,25 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Ensure Month dropdown is visible on narrow < 360px viewport and opens cleanly with Arabic months
-    final monthDropdown =
-        find.byKey(const ValueKey('executive_month_dropdown'));
-    expect(monthDropdown, findsOneWidget);
-    await tester.ensureVisible(monthDropdown);
-    await tester.tap(monthDropdown);
-    await tester.pumpAndSettle();
-
-    expect(find.text('يناير'), findsOneWidget);
-    expect(find.text('ديسمبر'), findsOneWidget);
-    expect(
-        find.descendant(
-            of: find.byType(MenuItemButton),
-            matching: find.textContaining('January')),
+    // Month chips wrap inside a narrow < 360px viewport.
+    expect(tester.takeException(), isNull);
+    expect(_monthChip('يناير'), findsOneWidget);
+    expect(_monthChip('ديسمبر'), findsOneWidget);
+    final month = find.byKey(const ValueKey('executive_month_dropdown'));
+    expect(tester.getRect(month).right, lessThanOrEqualTo(340.5));
+    expect(find.descendant(of: month, matching: find.textContaining('January')),
         findsNothing);
 
-    await tester.tap(find.text('مارس'));
+    await tester.ensureVisible(_monthChip('مارس'));
+    await tester.tap(_monthChip('مارس'));
     await tester.pumpAndSettle();
-    expect(find.text('الشهر: مارس'), findsOneWidget);
+    expect(_selectedMonth(tester), 3);
 
-    // Switch Month to All Months
-    await tester.ensureVisible(monthDropdown);
-    await tester.tap(monthDropdown);
+    await tester.ensureVisible(_monthChip('كل الشهور'));
+    await tester.tap(_monthChip('كل الشهور'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('كل الشهور'));
-    await tester.pumpAndSettle();
-    expect(find.text('الشهر: الكل'), findsOneWidget);
+    expect(_selectedMonth(tester), 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -676,23 +665,21 @@ void main() {
     final chainDropdown =
         find.byKey(const ValueKey('executive_chain_dropdown'));
     expect(chainDropdown, findsOneWidget);
-    expect(find.text('السلسلة: الكل'), findsOneWidget);
+    String selectedChain() => tester
+        .widget<TashilFilterChipGroup<String>>(chainDropdown)
+        .selected
+        .single;
+    expect(selectedChain(), 'all');
+    Finder chainChip(String label) =>
+        find.descendant(of: chainDropdown, matching: find.text(label));
+    expect(chainChip('فتح الله'), findsOneWidget);
+    expect(chainChip('جملة ماركت'), findsOneWidget);
 
-    await tester.tap(chainDropdown);
+    await tester.ensureVisible(chainChip('جملة ماركت'));
+    await tester.tap(chainChip('جملة ماركت'));
     await tester.pumpAndSettle();
 
-    expect(find.text('فتح الله'), findsWidgets);
-    expect(find.text('Fathalla'), findsWidgets);
-    expect(find.text('جملة ماركت'), findsWidgets);
-    expect(find.text('Gomla'), findsWidgets);
-
-    await tester.tap(find.descendant(
-      of: find.byType(MenuItemButton),
-      matching: find.text('جملة ماركت'),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('السلسلة: جملة ماركت'), findsOneWidget);
+    expect(selectedChain(), isNot('all'));
     expect(find.text('100.0%'), findsOneWidget);
 
     // ParetoCategorySection cards are Arabic-only (mockup); brand names

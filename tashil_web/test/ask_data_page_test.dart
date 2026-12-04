@@ -185,7 +185,6 @@ void main() {
     test('nav item is renamed and uses an AI icon without a count badge', () {
       final item = AppNavCatalog.byRoute(AppPageRoute.askDataIndex);
       expect(item.sidebarLabel, _title);
-      expect(item.labelEn, _title);
       expect(item.labelAr, _title);
       expect(item.shortLabel, _title);
       expect(item.icon, Icons.auto_awesome_rounded);
@@ -194,7 +193,6 @@ void main() {
       for (final i in AppNavCatalog.items) {
         for (final text in [
           i.sidebarLabel,
-          i.labelEn,
           i.labelAr,
           i.shortLabel
         ]) {

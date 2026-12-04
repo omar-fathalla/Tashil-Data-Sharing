@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/features/product_master/data/chain_discount_repository.dart';
 import 'package:tashil_web/features/product_master/presentation/widgets/chain_discount_profiles_card.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
 
 const _fathalla = KnownChain(
   key: 'fathalla',
@@ -15,6 +15,16 @@ const _gomla = KnownChain(
   key: 'gomla',
   displayName: 'جملة ماركت (Gomla Market)',
 );
+
+Finder _inner(String key) => find.descendant(
+    of: find.byKey(ValueKey(key)), matching: find.byType(TextField));
+
+Future<void> _pickChain(WidgetTester tester, String label) async {
+  await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
+      matching: find.textContaining(label)));
+  await tester.pumpAndSettle();
+}
 
 Widget _host(Widget child) => MaterialApp(
       home: Directionality(
@@ -72,37 +82,21 @@ void main() {
       knownChains: const [_fathalla],
       onSave: onSave,
     )));
-    expect(find.textContaining('لا توجد سلاسل مضافة'), findsOneWidget);
+    expect(find.textContaining('مفيش سلاسل مضافة'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('chain_discount_add_btn')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chain_discount_chain_field')), findsNothing);
-    expect(find.byType(DropdownMenu<String>), findsOneWidget);
-    final menu = tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>));
-    expect(menu.enableSearch, isFalse);
-    expect(menu.enableFilter, isFalse);
-    expect(menu.requestFocusOnTap, isFalse);
-    final chainField = tester.widget<TextField>(find.descendant(
-      of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      matching: find.byType(TextField),
-    ));
-    expect(chainField.readOnly, isTrue, reason: 'the chain control accepts no typing');
-    await tester.enterText(
-      find.descendant(
-        of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-        matching: find.byType(TextField),
-      ),
-      'typed-chain',
-    );
+    expect(find.byKey(const ValueKey('chain_discount_chain_dropdown')), findsOneWidget);
+    expect(find.byType(TashilFilterChipGroup<String>), findsOneWidget,
+        reason: 'the chain is picked from chips, never typed');
+    expect(find.text('أسواق فتح الله'), findsOneWidget,
+        reason: 'the Latin part of the display name is not shown');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     await tester.pumpAndSettle();
     expect(find.text(kKnownChainsPickMessage), findsOneWidget);
     expect(saved, isEmpty);
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      'فتح الله',
-    );
+    await _pickChain(tester, 'فتح الله');
     await tester.enterText(find.byKey(const ValueKey('chain_discount_vat_field')), '5');
     await tester.enterText(find.byKey(const ValueKey('chain_discount_invoice_field')), '12');
     await tester.enterText(find.byKey(const ValueKey('chain_discount_additional_field')), '20');
@@ -127,19 +121,19 @@ void main() {
     // Row tap opens the form with the saved values; the chain name is locked.
     await tester.tap(find.byKey(const ValueKey('chain_terms_row_fathalla')));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('chain_discount_vat_field'))).controller!.text, '5');
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('chain_discount_chain_field'))).enabled, isFalse);
+    expect(tester.widget<TextField>(_inner('chain_discount_vat_field')).controller!.text, '5');
+    expect(tester.widget<TextField>(_inner('chain_discount_chain_field')).enabled, isFalse);
 
     // Out-of-range values are rejected in the dialog.
     await tester.enterText(find.byKey(const ValueKey('chain_discount_vat_field')), '120');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('الضريبة يجب'), findsOneWidget);
+    expect(find.textContaining('الضريبة لازم'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('chain_discount_vat_field')), '22.5');
     await tester.enterText(find.byKey(const ValueKey('chain_discount_invoice_field')), '100');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('الخصومات يجب'), findsOneWidget);
+    expect(find.textContaining('الخصومات لازم'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('chain_discount_invoice_field')), '15');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     await tester.pumpAndSettle();
@@ -168,28 +162,15 @@ void main() {
     )));
     await tester.tap(find.byKey(const ValueKey('chain_discount_add_btn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('chain_discount_chain_dropdown')));
-    await tester.pumpAndSettle();
     expect(find.textContaining(kKnownChainsAlreadyAdded), findsWidgets);
-    final disabled = tester
-        .widgetList<MenuItemButton>(find.byType(MenuItemButton))
-        .where((b) => b.onPressed == null);
-    expect(disabled, isNotEmpty, reason: 'the saved chain cannot be chosen again');
-    expect(
-      tester.widgetList<MenuItemButton>(find.byType(MenuItemButton)).where((b) => b.onPressed != null),
-      isNotEmpty,
-      reason: 'a chain without saved terms stays selectable',
-    );
-    await tester.tap(find.descendant(
-      of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      matching: find.byType(TextField),
-    ));
-    await tester.pumpAndSettle();
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      'جملة',
-    );
+    final chips = tester.widgetList<FilterChip>(find.descendant(
+        of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
+        matching: find.byType(FilterChip)));
+    expect(chips.where((c) => c.onSelected == null), isNotEmpty,
+        reason: 'the saved chain cannot be chosen again');
+    expect(chips.where((c) => c.onSelected != null), isNotEmpty,
+        reason: 'a chain without saved terms stays selectable');
+    await _pickChain(tester, 'جملة');
     await tester.enterText(find.byKey(const ValueKey('chain_discount_vat_field')), '14');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     await tester.pumpAndSettle();
@@ -213,7 +194,7 @@ void main() {
     expect(find.byKey(const ValueKey('chain_discount_chains_empty')), findsOneWidget);
     expect(find.text(kKnownChainsEmptyMessage), findsOneWidget);
     expect(find.byKey(const ValueKey('chain_discount_chain_field')), findsNothing);
-    expect(find.byType(DropdownMenu<String>), findsNothing);
+    expect(find.byType(TashilFilterChipGroup<String>), findsNothing);
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('chain_discount_save_btn'))).onPressed, isNull);
     await tester.tap(find.byKey(const ValueKey('chain_discount_chains_retry')));
     await tester.pumpAndSettle();
@@ -241,7 +222,7 @@ void main() {
     expect(find.text(kKnownChainsTimeoutMessage), findsOneWidget);
     expect(find.textContaining('TimeoutException'), findsNothing);
     expect(find.textContaining('Future not completed'), findsNothing);
-    expect(find.byType(DropdownMenu<String>), findsNothing);
+    expect(find.byType(TashilFilterChipGroup<String>), findsNothing);
     expect(find.byKey(const ValueKey('chain_discount_chain_field')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('chain_discount_chains_retry')));
     await tester.pumpAndSettle();
@@ -264,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chain_discount_save_btn')), findsNothing);
     expect(find.byKey(const ValueKey('chain_discount_delete_btn')), findsNothing);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('chain_discount_vat_field'))).enabled, isFalse);
+    expect(tester.widget<TextField>(_inner('chain_discount_vat_field')).enabled, isFalse);
   });
 
   test('آخر تحديث is date only — never email or clock time', () {

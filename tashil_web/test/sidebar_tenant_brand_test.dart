@@ -122,7 +122,7 @@ void main() {
     expect(find.byType(TenantLogoSlot), findsOneWidget);
     expect(find.text('Adeco'), findsOneWidget);
     expect(find.text('A'), findsOneWidget);
-    expect(find.text('Smart Ingestion Active'), findsOneWidget);
+    expect(find.text('الرفع الذكي شغّال'), findsOneWidget);
     expect(find.byIcon(Icons.bolt_rounded), findsOneWidget);
     expect(
       find.text('Tashil • Data Sharing Platform • v212'),
@@ -220,7 +220,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(UserProfileDialog), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('تسجيل الخروج'), findsOneWidget);
   });
 
   testWidgets('narrow rail keeps the tenant mark and account actions',
@@ -264,14 +264,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(UserProfileDialog), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('تسجيل الخروج'), findsOneWidget);
 
     Navigator.of(tester.element(find.byType(UserProfileDialog))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(UserProfileDialog), findsNothing);
 
-    await tester.tap(find.byTooltip('Log Out'));
+    await tester.tap(find.byTooltip('تسجيل الخروج'));
     await tester.pump();
     expect(loggedOut, isTrue);
 

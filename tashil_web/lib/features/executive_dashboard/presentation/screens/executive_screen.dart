@@ -4,10 +4,7 @@ import '../../../../core/layout/m3_content_boundary.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/executive_dashboard_repository.dart';
 import '../../../../core/theme/m3_motion.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_divided_controls.dart';
 import '../../../../core/widgets/m3_feedback.dart';
-import '../../../../core/widgets/m3_menu_filter.dart';
 import '../widgets/bento_kpi_grid.dart';
 import '../widgets/chain_share_pie.dart';
 import '../widgets/monthly_summary_card.dart';
@@ -19,6 +16,9 @@ import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 
 /// ExecutiveScreen is the primary executive management overview.
 class ExecutiveScreen extends StatefulWidget {
@@ -74,22 +74,20 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
   /// paint so the summary grid is interactive sooner on cold loads.
   bool _belowFoldReady = false;
 
-  static const List<
-          ({int number, String shortName, String fullName, String nameAr})>
-      _months = [
-    (number: 0, shortName: 'All', fullName: 'كل الشهور', nameAr: 'الكل'),
-    (number: 1, shortName: 'Jan', fullName: 'January', nameAr: 'يناير'),
-    (number: 2, shortName: 'Feb', fullName: 'February', nameAr: 'فبراير'),
-    (number: 3, shortName: 'Mar', fullName: 'March', nameAr: 'مارس'),
-    (number: 4, shortName: 'Apr', fullName: 'April', nameAr: 'أبريل'),
-    (number: 5, shortName: 'May', fullName: 'May', nameAr: 'مايو'),
-    (number: 6, shortName: 'Jun', fullName: 'June', nameAr: 'يونيو'),
-    (number: 7, shortName: 'Jul', fullName: 'July', nameAr: 'يوليو'),
-    (number: 8, shortName: 'Aug', fullName: 'August', nameAr: 'أغسطس'),
-    (number: 9, shortName: 'Sep', fullName: 'September', nameAr: 'سبتمبر'),
-    (number: 10, shortName: 'Oct', fullName: 'October', nameAr: 'أكتوبر'),
-    (number: 11, shortName: 'Nov', fullName: 'November', nameAr: 'نوفمبر'),
-    (number: 12, shortName: 'Dec', fullName: 'December', nameAr: 'ديسمبر'),
+  static const List<({int number, String nameAr})> _months = [
+    (number: 0, nameAr: 'الكل'),
+    (number: 1, nameAr: 'يناير'),
+    (number: 2, nameAr: 'فبراير'),
+    (number: 3, nameAr: 'مارس'),
+    (number: 4, nameAr: 'أبريل'),
+    (number: 5, nameAr: 'مايو'),
+    (number: 6, nameAr: 'يونيو'),
+    (number: 7, nameAr: 'يوليو'),
+    (number: 8, nameAr: 'أغسطس'),
+    (number: 9, nameAr: 'سبتمبر'),
+    (number: 10, nameAr: 'أكتوبر'),
+    (number: 11, nameAr: 'نوفمبر'),
+    (number: 12, nameAr: 'ديسمبر'),
   ];
 
   List<int> get _years => AvailableYears.current.including(selectedYear);
@@ -410,78 +408,46 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
     );
   }
 
-  Widget _buildChainDropdown(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final chains = _availableChains;
-    final activeChain = chains.firstWhere(
-      (c) => c.code.toLowerCase() == selectedChain.toLowerCase(),
-      orElse: () => chains.first,
-    );
+  /// Arabic chain label for a chip («أسواق فتح الله (Fathalla Market)» →
+  /// «أسواق فتح الله»).
+  static String _chainChipLabel(({String code, String shortName, String fullName}) c) =>
+      c.code == 'all'
+          ? 'كل السلاسل'
+          : ChainSharePie.splitBilingualLabel(c.fullName).ar;
 
-    return _menuFilter<String>(
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
+  Widget _buildChainFilter() {
+    final chains = _availableChains;
+    return TashilFilterChipGroup<String>(
       key: const ValueKey('executive_chain_dropdown'),
-      tooltip: 'تصفية حسب السلسلة',
-      icon: AppIcons.storeMatrix,
-      label:
-          'السلسلة: ${selectedChain == 'all' ? 'الكل' : ChainSharePie.splitBilingualLabel(activeChain.fullName).ar}',
-      active: selectedChain != 'all',
-      onSelected: (chainCode) {
+      singleSelect: true,
+      options: [
+        for (final c in chains)
+          TashilChipOption(
+            c.code,
+            _chainChipLabel(c),
+            semanticsIdentifier: 'executive-chain-${c.code}',
+          ),
+      ],
+      selected: {
+        chains.any((c) => c.code.toLowerCase() == selectedChain.toLowerCase())
+            ? selectedChain.toLowerCase()
+            : 'all',
+      },
+      onChanged: (s) {
+        final chainCode = s.first;
+        if (chainCode == selectedChain) return;
         setState(() => selectedChain = chainCode);
         _loadData();
       },
-      items: chains.map((c) {
-        final isSelected = c.code == selectedChain;
-        final chainColor = c.code == 'all'
-            ? colorScheme.primary
-            : ChainSharePie.colorForChain(c.code);
-        final parts = ChainSharePie.splitBilingualLabel(c.fullName);
-        return (
-          c.code,
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isSelected)
-                Icon(
-                  AppIcons.check,
-                  size: 18.0,
-                  color: chainColor,
-                )
-              else
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: TashilSpacing.xs),
-                  child: CircleAvatar(radius: 5.0, backgroundColor: chainColor),
-                ),
-              const SizedBox(width: TashilSpacing.md),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      parts.ar,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: isSelected ? FontWeight.w500 : null,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    if (parts.en != null)
-                      Text(
-                        parts.en!,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
     );
   }
 
@@ -490,126 +456,80 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
           ApiClient.getDisplayNameForTenant(widget.apiClient.tenantId))
       .ar;
 
-  /// Menu item label: leading check (primary) on the selected value.
-  Widget _menuItemText(BuildContext context, String text, bool selected) =>
-      M3MenuFilter.itemText(context, text, selected);
-
-  /// Year menu filter: outlined at the default year, tonal once changed
-  /// (same rule as the other filters).
-  Widget _buildYearFilter(BuildContext context) => _menuFilter<int>(
+  Widget _buildYearFilter() => TashilConnectedButtonGroup<int>(
         key: const ValueKey('executive_year_dropdown'),
-        tooltip: 'اختر السنة',
-        icon: AppIcons.event,
-        label: 'السنة: $selectedYear',
-        active: selectedYear != AvailableYears.current.defaultYear,
-        onSelected: (y) {
+        shape: TashilConnectedShape.pill,
+        segments: [
+          for (final y in _years) TashilSegment(value: y, label: '$y'),
+        ],
+        selected: selectedYear,
+        onChanged: (y) {
+          if (y == selectedYear) return;
           setState(() {
             selectedYear = y;
             _yearTouched = true;
           });
           _loadData();
         },
-        items: [
-          for (final y in _years)
-            (y, _menuItemText(context, '$y', y == selectedYear)),
+      );
+
+  Widget _buildMonthFilter() => TashilFilterChipGroup<int>(
+        key: const ValueKey('executive_month_dropdown'),
+        singleSelect: true,
+        options: [
+          for (final m in _months)
+            TashilChipOption(m.number, m.number == 0 ? 'كل الشهور' : m.nameAr),
+        ],
+        selected: {_periodMode == 'quarterly' ? -1 : selectedMonth},
+        onChanged: (s) {
+          final month = s.first;
+          if (month == selectedMonth && _periodMode != 'quarterly') return;
+          setState(() {
+            selectedMonth = month;
+            _periodMode = month == 0 ? 'yearly' : 'monthly';
+          });
+          _loadData();
+        },
+      );
+
+  Widget _header(ThemeData theme) => Column(
+        key: const ValueKey('executive_page_header'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('أداء المبيعات في سلاسل التجزئة',
+              style: theme.textTheme.headlineSmall),
+          TashilGap.xs,
+          Text(
+            'لوحة الأداء التنفيذية · ${_tenantNameAr()}',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
         ],
       );
 
-  Widget _buildMonthFilter(BuildContext context) {
-    final activeMonth = _months.firstWhere(
-      (m) => m.number == selectedMonth,
-      orElse: () => _months.first,
-    );
-    return _menuFilter<int>(
-      key: const ValueKey('executive_month_dropdown'),
-      tooltip: 'اختر الشهر',
-      icon: AppIcons.calendar,
-      label: 'الشهر: ${activeMonth.nameAr}',
-      active: selectedMonth != 0,
-      minWidth: 220.0,
-      onSelected: (month) {
-        setState(() {
-          selectedMonth = month;
-          _periodMode = month == 0 ? 'yearly' : 'monthly';
-        });
-        _loadData();
-      },
-      items: [
-        for (final m in _months)
-          (
-            m.number,
-            _menuItemText(context, m.number == 0 ? 'كل الشهور' : m.nameAr,
-                m.number == selectedMonth),
-          ),
-      ],
-    );
-  }
-
-  /// Header controls (RTL from the start): period segmented | divider |
-  /// month, year, chain. Compact: one horizontally scrollable row.
-  Widget _buildHeaderControls(BuildContext context, bool isCompact) {
-    final children = <Widget>[
-      _buildPeriodControls(context),
-      const SizedBox(
-        height: 24.0,
-        child: VerticalDivider(width: TashilSpacing.sm * 2),
-      ),
-      _buildMonthFilter(context),
-      _buildYearFilter(context),
-      _buildChainDropdown(context),
-    ];
-    if (isCompact) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+  /// Filters card: period, year, month and chain, one labelled row each.
+  Widget _buildFilters(ThemeData theme) => TashilCard(
+        key: const ValueKey('executive_header_controls'),
+        padding: TashilInsets.allLg,
+        child: Column(
+          key: const ValueKey('executive_filter_group'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, w) in children.indexed) ...[
-              if (i > 0) const SizedBox(width: TashilSpacing.sm),
-              w,
-            ],
+            _filterRow(theme, 'الفترة', _buildPeriodControls(context)),
+            TashilGap.lg,
+            _filterRow(theme, 'السنة', _buildYearFilter()),
+            TashilGap.lg,
+            _filterRow(theme, 'الشهر', _buildMonthFilter()),
+            TashilGap.lg,
+            _filterRow(theme, 'السلسلة', _buildChainFilter()),
           ],
         ),
       );
-    }
-    // Wide: period | divider | filters on one line when everything fits;
-    // otherwise the filter group drops under the period control as a unit
-    // and the divider is hidden (no dangling divider, no lone chain filter).
-    return M3DividedControls(
-      key: const ValueKey('executive_header_controls'),
-      leading: children[0],
-      trailing: Wrap(
-        key: const ValueKey('executive_filter_group'),
-        spacing: TashilSpacing.sm,
-        runSpacing: TashilSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: children.sublist(2),
-      ),
-    );
-  }
 
-  /// Shared M3 menu filter (outlined at default, tonal when active).
-  Widget _menuFilter<T>({
-    required Key key,
-    required String tooltip,
-    required IconData icon,
-    required String label,
-    required bool active,
-    required List<(T, Widget)> items,
-    required ValueChanged<T> onSelected,
-    double? minWidth,
-  }) =>
-      M3MenuFilter<T>(
-        buttonKey: key,
-        tooltip: tooltip,
-        icon: icon,
-        label: label,
-        active: active,
-        items: items,
-        onSelected: onSelected,
-        minWidth: minWidth,
-      );
+  void _retry() {
+    setState(() => isLoading = true);
+    _loadData();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -623,32 +543,18 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Bar: Unified M3 Left English Title + Right Arabic Subtitle + Filter Controls
-            M3PageHeader(
-              title: 'أداء المبيعات في سلاسل التجزئة',
-              subtitle: 'لوحة الأداء التنفيذية · ${_tenantNameAr()}',
-              // Mockup: up to 1440 (sidebar + content ≈ 1140dp) the
-              // controls sit under the title as one full row.
-              // Controls always get their own row under the title (mockup
-              // after-1440); beside the title they only had ~50% width.
-              stackActionsBelow: double.infinity,
-              actions: _buildHeaderControls(context, isCompact),
-            ),
-
+            _header(Theme.of(context)),
+            TashilGap.xl,
+            _buildFilters(Theme.of(context)),
             TashilGap.xl,
 
             M3FadeThroughSwitcher(
               duration: M3Motion.medium2,
               child: isLoading
-                  ? const Align(
-                      alignment: Alignment.topCenter,
+                  ? const Padding(
                       key: ValueKey('exec_loading_state'),
-                      child: Padding(
-                        padding: EdgeInsets.all(64.0),
-                        child: SizedBox(
-                            width: 240.0,
-                            child: LinearProgressIndicator(year2023: false)),
-                      ),
+                      padding: EdgeInsets.symmetric(vertical: TashilSpacing.xxl),
+                      child: TashilLoadingState(message: 'جارٍ تحميل المؤشرات'),
                     )
                   : kpis != null
                       ? Column(
@@ -707,45 +613,32 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                             ] else
                               const Padding(
                                 key: ValueKey('exec_below_fold_placeholder'),
-                                padding: EdgeInsets.symmetric(vertical: 48.0),
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 240.0,
-                                    child: LinearProgressIndicator(
-                                        year2023: false),
-                                  ),
-                                ),
+                                padding: EdgeInsets.symmetric(
+                                    vertical: TashilSpacing.xxl),
+                                child: TashilLoadingState(linear: true),
                               ),
                           ],
                         )
-                      : Padding(
+                      : TashilCard(
                           key: const ValueKey('exec_error_state'),
-                          padding: const EdgeInsets.all(48.0),
-                          child: Column(
-                            children: [
-                              Icon(AppIcons.error,
-                                  size: 40.0,
-                                  color: Theme.of(context).colorScheme.error),
-                              TashilGap.lg,
-                              Text(
-                                loadError == null
-                                    ? 'لا توجد بيانات لهذه الفترة'
-                                    : 'تعذّر تحميل البيانات',
-                                style: Theme.of(context).textTheme.titleMedium,
-                                textAlign: TextAlign.center,
-                              ),
-                              TashilGap.lg,
-                              FilledButton.tonalIcon(
-                                key: const ValueKey('exec_retry_button'),
-                                onPressed: () {
-                                  setState(() => isLoading = true);
-                                  _loadData();
-                                },
-                                icon: const Icon(AppIcons.refresh),
-                                label: const Text('إعادة المحاولة'),
-                              ),
-                            ],
-                          ),
+                          child: loadError == null
+                              ? TashilEmptyState(
+                                  icon: AppIcons.insights,
+                                  title: 'مفيش بيانات للفترة دي',
+                                  message: 'جرّب سنة أو شهر أو سلسلة تانية.',
+                                  action: FilledButton.tonalIcon(
+                                    key: const ValueKey('exec_retry_button'),
+                                    onPressed: _retry,
+                                    icon: const Icon(AppIcons.refresh),
+                                    label: const Text('تحديث'),
+                                  ),
+                                )
+                              : TashilErrorState(
+                                  key: const ValueKey('exec_retry_button'),
+                                  title: 'تعذر تحميل المؤشرات',
+                                  message: 'اتأكد من الاتصال وجرّب تاني.',
+                                  onRetry: _retry,
+                                ),
                         ),
             ),
           ],

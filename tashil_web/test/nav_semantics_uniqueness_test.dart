@@ -124,7 +124,7 @@ void main() {
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
       expect(countInteractiveTargets(tester, TestIds.navSellIn), 1);
 
-      await tester.tap(find.text('Sell-Out'));
+      await tester.tap(find.text('مبيعات السلاسل'));
       await tester.pumpAndSettle();
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
       expect(countInteractiveTargets(tester, TestIds.navSellIn), 1);
@@ -151,7 +151,7 @@ void main() {
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
       expect(countInteractiveTargets(tester, TestIds.navSellIn), 1);
 
-      await tester.tap(find.text('Sell-Out'));
+      await tester.tap(find.text('المبيعات'));
       await tester.pumpAndSettle();
 
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
@@ -178,7 +178,7 @@ void main() {
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
 
-      await tester.tap(find.text('Sell-Out'));
+      await tester.tap(find.text('المبيعات'));
       await tester.pumpAndSettle();
 
       // selectedIcon is also tagged — id must remain exactly once when selected.
@@ -203,10 +203,10 @@ void main() {
 
       expect(countInteractiveTargets(tester, TestIds.navSellOut), 1);
 
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('المزيد'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sell-In & Targets'), findsOneWidget);
+      expect(find.text('التوريد للسلاسل والمستهدفات'), findsOneWidget);
       expect(countInteractiveTargets(tester, TestIds.navSellIn), 1);
     } finally {
       handle.dispose();

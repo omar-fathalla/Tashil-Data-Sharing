@@ -126,7 +126,7 @@ void main() {
     });
 
     testWidgets(
-      'Renders 4 symmetrical KPI cards, English SegmentedButton tabs, MoM/YoY growth matrix, and supports adding expenses',
+      'Renders 4 KPI cards, Arabic sections, MoM/YoY growth matrix, and deletes expenses',
       (WidgetTester tester) async {
         final fakeRepo = FakeTradeMarketingRepository();
         final initialCount = fakeRepo.items.length;
@@ -165,56 +165,59 @@ void main() {
             findsOneWidget);
         expect(find.text('العائد على الإنفاق'), findsOneWidget);
 
-        // Verify 3 English SegmentedButton tabs
-        expect(find.text('ROI & Growth Matrix'), findsOneWidget);
-        expect(find.text('Campaigns & Expense Ledger'), findsOneWidget);
-        expect(find.text('Activity & Brand Analytics'), findsOneWidget);
+        // Three Arabic sections in a connected button group.
+        for (final label in TradeMarketingRoiScreen.sectionLabels) {
+          expect(find.text(label), findsOneWidget);
+        }
+        expect(find.text('ROI & Growth Matrix'), findsNothing);
+        expect(find.text('Add Expense'), findsNothing);
+        expect(find.text('Export Excel'), findsNothing);
 
-        // Verify 4 English MD3 Action Buttons
+        // Action buttons (Arabic labels, keys kept).
         expect(find.byKey(const ValueKey('btn_add_marketing_expense')),
             findsOneWidget);
         expect(find.byKey(const ValueKey('btn_roi_simulator')), findsOneWidget);
         expect(
             find.byKey(const ValueKey('btn_export_roi_excel')), findsOneWidget);
+        expect(find.text('تصدير CSV'), findsOneWidget);
         expect(find.byKey(const ValueKey('btn_print_roi_pdf')), findsOneWidget);
 
-        // Verify January 2026 Fathalla MoM and YoY growth badges in the matrix
+        // January 2026 Fathalla MoM and YoY growth in the matrix.
         expect(
             find.textContaining(CurrencyFormatter.formatSignedPct(32.4)),
             findsWidgets);
         expect(
             find.textContaining(CurrencyFormatter.formatSignedPct(41.2)),
             findsWidgets);
+        // Chain names are Arabic.
+        expect(find.text('Fathalla'), findsNothing);
 
-        // Switch to Tab 1: Campaigns & Expense Ledger
-        await tester.tap(find.text('Campaigns & Expense Ledger'));
+        await tester.tap(find.text('سجل المصروفات'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Campaigns & Expense Ledger'));
-        await tester.pumpAndSettle();
-
         expect(
           find.textContaining('سجل المصروفات الترويجية والحملات التفصيلي'),
           findsOneWidget,
         );
 
-        // Switch to Tab 2: Activity & Brand Analytics
-        await tester.tap(find.text('Activity & Brand Analytics'));
+        await tester.tap(find.text('تحليل الأنشطة'));
         await tester.pumpAndSettle();
-
         expect(
           find.textContaining(
               'توزيع الميزانية التسويقية حسب نوع النشاط الترويجي'),
           findsOneWidget,
         );
 
-        // Deleting a ledger row goes through the repository.
-        await tester.tap(find.text('Campaigns & Expense Ledger'));
+        // Deleting a ledger row asks first, then goes through the repository.
+        await tester.tap(find.text('سجل المصروفات'));
         await tester.pumpAndSettle();
-        final deleteButtons = find.byTooltip('Delete / حذف');
+        final deleteButtons = find.byTooltip('حذف');
         expect(deleteButtons, findsWidgets);
         await tester.ensureVisible(deleteButtons.first);
         await tester.pumpAndSettle();
         await tester.tap(deleteButtons.first);
+        await tester.pumpAndSettle();
+        expect(fakeRepo.items.length, initialCount);
+        await tester.tap(find.byKey(const ValueKey('tm_confirm_delete')));
         await tester.pumpAndSettle();
         expect(fakeRepo.items.length, initialCount - 1);
       },

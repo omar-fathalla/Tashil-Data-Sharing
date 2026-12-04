@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/core/widgets/m3_status_tag.dart';
@@ -44,7 +45,7 @@ void main() {
     testWidgets('all KPI cards share one height @${width.toInt()}',
         (tester) async {
       await _pump(tester, width);
-      final cards = find.byType(M3SummaryKpiCard);
+      final cards = find.byType(TashilKpiCard);
       expect(cards, findsNWidgets(4));
       final heights = cards
           .evaluate()
@@ -159,24 +160,18 @@ void main() {
           reason:
               'ad-hoc chip: ${find.descendant(of: f, matching: find.byType(Text)).evaluate().map((t) => (t.widget as Text).data).join(' | ')}');
     }
-    // Header filters are 40dp full-round controls (F1), not 8dp chips.
-    var checked = 0;
-    for (final k in [
-      'executive_month_dropdown',
-      'executive_year_dropdown',
-      'executive_chain_dropdown',
-    ]) {
-      final key = find.byKey(ValueKey(k));
-      if (key.evaluate().isEmpty) continue;
-      final btn = find.descendant(
-          of: key,
-          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-          matchRoot: true);
-      final style = tester.widget<ButtonStyleButton>(btn.first).style!;
-      final shape = style.shape!.resolve(<WidgetState>{});
-      expect(shape, isA<StadiumBorder>(), reason: k);
-      checked++;
+    // Header filters are playground filter chips and connected buttons on
+    // the page, not menus.
+    expect(find.byType(MenuAnchor), findsNothing);
+    for (final k in ['executive_month_dropdown', 'executive_chain_dropdown']) {
+      expect(
+          find.descendant(
+              of: find.byKey(ValueKey(k)), matching: find.byType(FilterChip)),
+          findsWidgets,
+          reason: k);
     }
-    expect(checked, greaterThanOrEqualTo(2));
+    expect(
+        tester.widget(find.byKey(const ValueKey('executive_year_dropdown'))),
+        isA<TashilConnectedButtonGroup<int>>());
   });
 }

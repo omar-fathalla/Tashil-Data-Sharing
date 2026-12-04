@@ -17,7 +17,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('System version'), findsOneWidget);
+    expect(find.text('إصدار النظام'), findsOneWidget);
     expect(find.text('ميكول'), findsOneWidget);
     expect(find.text('rev-1'), findsOneWidget);
     expect(find.text('abc123'), findsOneWidget);

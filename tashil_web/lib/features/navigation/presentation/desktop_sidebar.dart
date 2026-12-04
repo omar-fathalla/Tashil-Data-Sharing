@@ -117,7 +117,7 @@ class DesktopSidebar extends StatelessWidget {
                     color: colorScheme.primary,
                   ),
                   label: Text(
-                    'Back to Super Admin',
+                    'رجوع لمدير النظام',
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.primary,
@@ -151,7 +151,7 @@ class DesktopSidebar extends StatelessWidget {
                       const SizedBox(width: 6.0),
                       Expanded(
                         child: Text(
-                          'Smart Ingestion Active',
+                          'الرفع الذكي شغّال',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -210,7 +210,7 @@ class _SidebarDestination extends StatelessWidget {
     // mis-sized content semantics cannot swallow sidebar clicks
     // (live: Pricing → Compare stayed put while OOS still worked).
     Widget tile = Material(
-      key: ValueKey('sidebar_nav_${item.sidebarLabel}'),
+      key: ValueKey('sidebar_nav_${item.keyId}'),
       color: selected ? colorScheme.secondaryContainer : Colors.transparent,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,

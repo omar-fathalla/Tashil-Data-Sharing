@@ -48,18 +48,18 @@ CPFRDashboardScreen _cpfrScreen() =>
 
 /// Sidebar English labels (desktop_sidebar.dart) → expected screen type.
 final _sidebarDestinations = <({String label, Type screen})>[
-  (label: 'Dashboard', screen: ExecutiveScreen),
-  (label: 'Sell-Out', screen: SellOutExplorerScreen),
-  (label: 'Sell-In', screen: SellInExplorerScreen),
-  (label: 'Returns', screen: SellInReturnsScreen),
+  (label: 'لوحة القيادة', screen: ExecutiveScreen),
+  (label: 'مبيعات السلاسل', screen: SellOutExplorerScreen),
+  (label: 'التوريد للسلاسل', screen: SellInExplorerScreen),
+  (label: 'المرتجعات', screen: SellInReturnsScreen),
   (label: 'اسأل بياناتك', screen: OOSDashboardScreen),
-  (label: 'Store Matrix', screen: StoreMatrixScreen),
-  (label: 'Pricing & Promos', screen: PricingComplianceScreen),
-  (label: 'Compare', screen: CompetitorComparisonScreen),
-  (label: 'Trade Marketing & ROI', screen: TradeMarketingRoiScreen),
-  (label: 'CPFR Replenishment', screen: CPFRDashboardScreen),
-  (label: 'Product Master', screen: ProductMasterScreen),
-  (label: 'Errors', screen: DataQualityScreen),
+  (label: 'مصفوفة الفروع', screen: StoreMatrixScreen),
+  (label: 'الأسعار والعروض', screen: PricingComplianceScreen),
+  (label: 'مقارنة المنافسين', screen: CompetitorComparisonScreen),
+  (label: 'التسويق والعائد', screen: TradeMarketingRoiScreen),
+  (label: 'التجديد وأوامر الشراء', screen: CPFRDashboardScreen),
+  (label: 'كارتة الأصناف', screen: ProductMasterScreen),
+  (label: 'الأخطاء', screen: DataQualityScreen),
 ];
 
 Future<void> _pumpPage(
@@ -159,7 +159,7 @@ void main() {
       width: _kContent880,
     );
     expect(_titleOneLine(tester, 'الأسعار والعروض'), isTrue);
-    expect(find.text('Pricing & Promos'), findsOneWidget);
+    expect(find.text('الأسعار والعروض'), findsOneWidget);
     expect(
       find.textContaining('كشف الفروق السعرية عن السعر الاسترشادي'),
       findsOneWidget,

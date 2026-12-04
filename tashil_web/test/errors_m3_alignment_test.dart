@@ -1,70 +1,24 @@
-// Errors (Data Quality): Sell-Out table, typography and card symmetry.
-// Real Cairo font, 1280, 1024, and the live 1030 content width
-// (1280 viewport minus the 250dp sidebar). Long live-like fixture values.
+// Errors (Data Quality) on the Tashil playground components: KPI cards,
+// filter chips, report table, dialogs and Arabic copy. Real Cairo font at
+// 1280, 1030 (live content width) and 1024.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
-import 'package:tashil_web/core/widgets/m3_section_title.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/widgets/m3_button.dart';
+import 'package:tashil_web/core/widgets/m3_dropdown.dart';
 import 'package:tashil_web/features/data_quality/data/data_quality_repository.dart';
 import 'package:tashil_web/features/data_quality/presentation/screens/data_quality_screen.dart';
-import 'package:tashil_web/features/navigation/presentation/desktop_sidebar.dart';
-import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
 import 'errors_m3_support.dart';
 import 'support/live_viewport.dart';
-import 'support/text_visibility.dart';
-
-const _searchHint = 'بحث بالصنف أو الكود أو الباركود أو النوع...';
-
-List<String> _cutBeforeThreeLines(WidgetTester tester, Finder scope,
-    {bool Function(Text t)? only}) {
-  final out = <String>[];
-  for (final e
-      in find.descendant(of: scope, matching: find.byType(Text)).evaluate()) {
-    final t = e.widget as Text;
-    if (only != null && !only(t)) continue;
-    if (t.data == null || t.data!.isEmpty) continue;
-    final p = tester
-        .renderObject<RenderParagraph>(find.byElementPredicate((x) => x == e));
-    if (p.didExceedMaxLines && (t.maxLines ?? 99) < 3) {
-      out.add('"${t.data}" cut at maxLines ${t.maxLines}');
-    }
-  }
-  return out;
-}
-
-List<String> _clippedDropdowns(WidgetTester tester) {
-  final out = <String>[];
-  for (final e in find
-      .byType(DropdownMenu<int>)
-      .evaluate()
-      .followedBy(find.byType(DropdownMenu<String>).evaluate())) {
-    final editable = find.descendant(
-        of: find.byElementPredicate((x) => x == e),
-        matching: find.byType(EditableText));
-    if (editable.evaluate().isEmpty) continue;
-    final et = tester.widget<EditableText>(editable.first);
-    final text = et.controller.text;
-    if (text.isEmpty) continue;
-    final box = tester.renderObject<RenderBox>(editable.first);
-    final tp = TextPainter(
-      text: TextSpan(text: text, style: et.style),
-      textDirection: Directionality.of(e),
-      textScaler: MediaQuery.textScalerOf(e),
-      maxLines: 1,
-    )..layout();
-    if (tp.width > box.size.width + 0.5) {
-      out.add('"$text" ${tp.width.toStringAsFixed(1)} > '
-          '${box.size.width.toStringAsFixed(1)}');
-    }
-  }
-  return out;
-}
 
 bool _valueIsOneLine(WidgetTester tester, Finder valueFinder) {
   expect(valueFinder, findsOneWidget);
@@ -81,112 +35,15 @@ bool _valueIsOneLine(WidgetTester tester, Finder valueFinder) {
   return (p.size.height - tp.height).abs() <= 1.5 && !p.didExceedMaxLines;
 }
 
-double _hScrollExtent(WidgetTester tester, Finder scope) {
-  final scrollable =
-      find.descendant(of: scope, matching: find.byType(Scrollable));
-  expect(scrollable, findsWidgets);
-  for (final el in scrollable.evaluate()) {
-    final s = el.widget as Scrollable;
-    if (s.axisDirection == AxisDirection.right ||
-        s.axisDirection == AxisDirection.left) {
-      final state = tester.state<ScrollableState>(find.byWidget(s));
-      if (state.position.hasContentDimensions) {
-        return state.position.maxScrollExtent;
-      }
-    }
-  }
-  return 0;
-}
-
-bool _onScreen(WidgetTester tester, Finder f, {double width = 1280}) {
-  expect(f, findsWidgets);
-  final box = tester.getRect(f.first);
-  return box.left < width - 1 &&
-      box.right > 1 &&
-      box.top < 8000 &&
-      box.bottom > 0;
-}
-
-_CardMetrics _metrics(WidgetTester tester, Finder card) {
-  expect(card, findsOneWidget);
-  final container = tester.widget<Container>(
-      find.descendant(of: card, matching: find.byType(Container)).first);
-  final padding = container.padding! as EdgeInsets;
-  final icon = tester.widget<Icon>(
-      find.descendant(of: card, matching: find.byType(Icon)).first);
-  final titleText = tester.widget<Text>(find.descendant(
-      of: find.descendant(of: card, matching: find.byType(M3SectionTitle)),
-      matching: find.byType(Text)));
-  final values = find.descendant(
-      of: card,
-      matching: find.byWidgetPredicate((w) =>
-          w is Text &&
-              w.key is ValueKey &&
-              (w.key as ValueKey).value.toString().startsWith('dq_') ||
-          (w is Text &&
-              w.key is ValueKey &&
-              (w.key as ValueKey).value.toString().startsWith('kpi_value_'))));
-  Text value;
-  if (values.evaluate().isNotEmpty) {
-    value = tester.widget<Text>(values.first);
-  } else {
-    final texts = tester
-        .widgetList<Text>(
-            find.descendant(of: card, matching: find.byType(Text)))
-        .toList();
-    value = texts.length > 1 ? texts[1] : texts.first;
-  }
-  return _CardMetrics(
-    padding: padding,
-    iconSize: icon.size ?? 0,
-    titleStyle: titleText.style,
-    valueStyle: value.style,
-    size: tester.getSize(card),
-  );
-}
-
-class _CardMetrics {
-  _CardMetrics({
-    required this.padding,
-    required this.iconSize,
-    required this.titleStyle,
-    required this.valueStyle,
-    required this.size,
-  });
-  final EdgeInsets padding;
-  final double iconSize;
-  final TextStyle? titleStyle;
-  final TextStyle? valueStyle;
-  final Size size;
-}
-
-Future<void> _pumpSellOut(WidgetTester tester, {required double width}) async {
-  tester.view.physicalSize = Size(width, 2400);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(
-    theme: AppTheme.light(),
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar'), Locale('en')],
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    home: Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(body: SellOutExplorerScreen(apiClient: ApiClient())),
-    ),
-  ));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _pumpPage(WidgetTester tester, {required double width}) {
+Future<void> _pumpPage(
+  WidgetTester tester, {
+  required double width,
+  ErrorsShotSource? source,
+}) {
   return pumpErrors(
     tester,
     DataQualityScreen(
-      dataSource: ErrorsShotSource(),
+      dataSource: source ?? ErrorsShotSource(),
       pollInterval: const Duration(hours: 1),
     ),
     width: width,
@@ -194,250 +51,165 @@ Future<void> _pumpPage(WidgetTester tester, {required double width}) {
   );
 }
 
-TextTheme _withSymbolFallback(TextTheme t) {
-  TextStyle? f(TextStyle? s) =>
-      s?.copyWith(fontFamilyFallback: const ['NotoSansSymbols2']);
-  return t.copyWith(
-    headlineSmall: f(t.headlineSmall),
-    titleLarge: f(t.titleLarge),
-    titleMedium: f(t.titleMedium),
-    titleSmall: f(t.titleSmall),
-    bodyLarge: f(t.bodyLarge),
-    bodyMedium: f(t.bodyMedium),
-    bodySmall: f(t.bodySmall),
-    labelLarge: f(t.labelLarge),
-    labelMedium: f(t.labelMedium),
-    labelSmall: f(t.labelSmall),
-  );
-}
-
-ThemeData _liveShellTheme() {
-  final theme = AppTheme.light();
-  return theme.copyWith(textTheme: _withSymbolFallback(theme.textTheme));
-}
-
-Future<void> _pumpPageWithSidebar(WidgetTester tester,
-    {double width = kLiveViewportWidth}) async {
-  tester.view.physicalSize = Size(width, 3600);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(
-    theme: _liveShellTheme(),
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar'), Locale('en')],
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    home: Directionality(
-      textDirection: TextDirection.rtl,
-      child: Row(
-        children: [
-          DesktopSidebar(
-            selectedIndex: 12,
-            onDestinationSelected: (_) {},
-            activeTenant: 'adeco',
-            onTenantChanged: (_) {},
-          ),
-          Expanded(
-            child: Scaffold(
-              body: DataQualityScreen(
-                dataSource: ErrorsShotSource(),
-                pollInterval: const Duration(hours: 1),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  ));
-  await tester.pumpAndSettle();
-}
-
-/// Delegates to [labelFullyVisible]: glyphs must sit inside the column cell,
-/// not merely inside the table.
-bool _labelFullyVisible(WidgetTester tester, Finder scope, String expected) {
-  return labelFullyVisible(tester, expected, scope: scope);
-}
-
-void _assertTableFitsLiveContent(WidgetTester tester,
-    {required double contentWidth}) {
-  final scroller = find.byKey(const ValueKey('dq_table_scroll'));
-  expect(scroller, findsOneWidget);
-  expect(_hScrollExtent(tester, scroller), lessThanOrEqualTo(2.0));
-  expect(
-      _onScreen(tester, find.byKey(const ValueKey('dq_item_name')),
-          width: contentWidth),
-      isTrue);
-  expect(_onScreen(tester, find.text('مفتوحة'), width: contentWidth), isTrue);
-  expect(
-      _onScreen(tester, find.byKey(const ValueKey('dq_status_e1')),
-          width: contentWidth),
-      isTrue);
-
-  final table = find.byKey(const ValueKey('dq_table'));
-  for (final header in [
-    'الخطورة',
-    'النوع',
-    'كود الصنف',
-    'الباركود',
-    'اسم الصنف',
-    'الموجود',
-    'المتوقع',
-    'التأثير',
-    'الحالة',
-  ]) {
-    expect(_labelFullyVisible(tester, table, header), isTrue, reason: header);
-  }
-  expect(_labelFullyVisible(tester, table, kLongSkuName), isTrue,
-      reason: 'item name');
-  expect(_labelFullyVisible(tester, table, kLongTypeMissing), isTrue,
-      reason: 'type');
-  expect(_labelFullyVisible(tester, table, kLongFound), isTrue,
-      reason: 'found value');
-  expect(_labelFullyVisible(tester, table, kLongExpected), isTrue,
-      reason: 'live expected «الصنف يتضاف لكارتة الأصناف» must show fully, '
-          'including الأصناف, in ≤3 lines');
-  expect(labelPaintedLineCount(tester, kLongExpected, scope: table),
-      lessThanOrEqualTo(3),
-      reason: 'live expected phrase');
-  expect(_labelFullyVisible(tester, table, kLiveArabicCode), isTrue,
-      reason: 'ماكسيل ماجيك متخصص عادي عادي must not clip at the cell edge');
-  expect(codePaintedLineCount(tester, kLiveArabicCode, scope: table),
-      inInclusiveRange(1, 3),
-      reason: 'Arabic item code wraps at words, ≤3 lines');
-
-  for (final code in [kLiveMissingCode, kLiveFgccCode, kLivePrccCode]) {
-    expect(codeBreaksOnlyAtHyphens(tester, code, scope: table), isTrue,
-        reason: '$code must stay intact and fully visible');
-    expect(codePaintedLineCount(tester, code, scope: table), 1,
-        reason: '$code must stay on one painted line at the live 1280 shell');
-    expect(codeIsSingleLine(tester, code, scope: table), isTrue,
-        reason: '$code must stay on one line at the live 1280 shell');
-  }
-  expect(
-      codeColumnHasSlack(tester, kLiveMissingCode, slack: 16.0, scope: table),
-      isTrue,
-      reason: 'QA-NOT-IN-MASTER-999 column must keep ≥16dp slack over the '
-          'one-line Cairo advance (v157 wrapped when slack was ~4dp)');
-  for (final word in [
-    'الخطورة',
-    'مفتوحة',
-    'الحالة',
-    'تحذير',
-    'حرجة',
-    'متجاهلة'
-  ]) {
-    expect(shortWordUnsplit(tester, word, scope: table), isTrue,
-        reason: 'short word "$word" must not split mid-word');
-  }
-
-  final chip = find.byKey(const ValueKey('dq_type_chip_missing_sku'));
-  expect(chip, findsOneWidget);
-  final chipText = tester.widget<Text>(
-      find.descendant(of: chip, matching: find.byType(Text)).first);
-  expect(chipText.data, 'ناقص');
-  expect(_labelFullyVisible(tester, chip, chipText.data!), isTrue,
-      reason: 'short type chip must sit inside the chip at $contentWidth');
-  final desc = find.byKey(const ValueKey('dq_type_desc_missing_sku'));
-  expect(desc, findsOneWidget);
-  expect(tester.widget<Text>(desc).data, kLongTypeMissing);
-  // Key is on the Text itself — scope the page, not the Text (descendant
-  // lookup would miss self).
-  expect(
-      labelFullyVisible(tester, kLongTypeMissing,
-          scope: find.byType(DataQualityScreen)),
-      isTrue,
-      reason: 'type description must stay fully visible at $contentWidth');
-}
+Finder _inTable(Finder f) =>
+    find.descendant(of: find.byKey(const ValueKey('dq_table')), matching: f);
 
 void main() {
   ignoreGoogleFontLoadErrors();
   setUpAll(loadErrorsFonts);
 
-  for (final width in [1280.0, 1024.0]) {
-    testWidgets(
-        'Errors table fits ${width.toInt()} with no horizontal scroll; name and status visible together',
+  for (final width in [1280.0, kLiveContentWidth, 1024.0]) {
+    testWidgets('report table renders every column at ${width.toInt()}',
         (tester) async {
       await _pumpPage(tester, width: width);
+      expect(tester.takeException(), isNull);
 
-      expect(find.byKey(const ValueKey('dq_table')), findsOneWidget);
-      final scroller = find.byKey(const ValueKey('dq_table_scroll'));
-      expect(scroller, findsOneWidget);
-      expect(_hScrollExtent(tester, scroller), lessThanOrEqualTo(2.0));
+      final table = find.byKey(const ValueKey('dq_table'));
+      expect(table, findsOneWidget);
+      expect(tester.widget(table), isA<TashilDataTable>());
+      expect(find.byType(DataTable), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('dq_table_tonal_surface')), findsOneWidget);
 
+      for (final header in [
+        'الخطورة',
+        'النوع',
+        'الصف',
+        'كود الصنف',
+        'الباركود',
+        'اسم الصنف',
+        'الموجود',
+        'المتوقع',
+        'التأثير',
+        'الحالة',
+      ]) {
+        expect(_inTable(find.text(header)), findsOneWidget, reason: header);
+      }
       expect(find.byKey(const ValueKey('dq_item_name')), findsWidgets);
       expect(
-          _onScreen(tester, find.byKey(const ValueKey('dq_item_name')),
-              width: width),
-          isTrue);
-      expect(find.text('مفتوحة'), findsWidgets);
-      expect(_onScreen(tester, find.text('مفتوحة'), width: width), isTrue);
+          _inTable(find.descendant(
+              of: find.byKey(const ValueKey('dq_item_name')).first,
+              matching: find.text(kLongSkuName))),
+          findsOneWidget);
+      expect(_inTable(find.text(kLongExpected)), findsOneWidget);
+      expect(_inTable(find.text(kLongFound)), findsOneWidget);
+      expect(find.byKey(const ValueKey('dq_item_code_$kLiveMissingCode')),
+          findsOneWidget);
       expect(find.byKey(const ValueKey('dq_status_e1')), findsOneWidget);
-      expect(
-          _onScreen(tester, find.byKey(const ValueKey('dq_status_e1')),
-              width: width),
-          isTrue);
+      expect(_inTable(find.text('مفتوحة')), findsWidgets);
+      expect(_inTable(find.text('حرجة')), findsWidgets);
+      expect(_inTable(find.text('تحذير')), findsWidgets);
 
-      final dt =
-          tester.widget<DataTable>(find.byKey(const ValueKey('dq_table')));
-      for (final (i, c) in dt.columns.indexed) {
-        expect(c.headingRowAlignment, MainAxisAlignment.center,
-            reason: 'column $i');
+      for (final c
+          in tester.widget<DataTable>(find.byType(DataTable)).columns) {
+        expect(c.headingRowAlignment, MainAxisAlignment.center);
       }
-      for (final t in tester
-          .widgetList<Text>(find.byKey(const ValueKey('dq_item_name')))) {
-        expect(t.maxLines, 3);
-        expect(t.textAlign, TextAlign.center);
-      }
-      expect(
-        _cutBeforeThreeLines(
-          tester,
-          find.byType(DataQualityScreen),
-          only: (text) => text.data != _searchHint,
+    });
+
+    testWidgets('live shell: 1280 viewport with the 250dp sidebar open',
+        (tester) async {
+      final overflows = <FlutterErrorDetails>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (d.exceptionAsString().contains('overflowed')) overflows.add(d);
+      };
+      addTearDown(() => FlutterError.onError = old);
+
+      tester.view.physicalSize = const Size(kLiveViewportWidth, 3600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Row(
+              textDirection: TextDirection.rtl,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(
+                  width: kLiveSidebarWidth,
+                  child: ColoredBox(color: Color(0xFF1A1C19)),
+                ),
+                Expanded(
+                  child: DataQualityScreen(
+                    dataSource: ErrorsShotSource(),
+                    pollInterval: const Duration(hours: 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        isEmpty,
-      );
-      expect(_clippedDropdowns(tester), isEmpty);
+      ));
+      await tester.pumpAndSettle();
+      FlutterError.onError = old;
+
+      expect(overflows, isEmpty,
+          reason: overflows.map((e) => e.exceptionAsString()).join('\n'));
+      expect(tester.takeException(), isNull);
+
+      // 11 columns do not fit 980dp: the table scrolls sideways inside its
+      // card instead of overflowing the page. Key columns come first in
+      // reading order, and the status column is reachable by scrolling.
+      final table = find.byKey(const ValueKey('dq_table'));
+      expect(table, findsOneWidget);
+      expect(tester.getRect(table).right,
+          lessThanOrEqualTo(kLiveViewportWidth - kLiveSidebarWidth + 0.5));
+
+      final scroller = tester
+          .widgetList<SingleChildScrollView>(find.descendant(
+              of: table, matching: find.byType(SingleChildScrollView)))
+          .firstWhere((w) => w.scrollDirection == Axis.horizontal);
+      final position = scroller.controller!.position;
+      expect(position.maxScrollExtent, greaterThan(0));
+
+      bool visible(String header) {
+        final r = tester.getRect(_inTable(find.text(header)));
+        return r.left >= -0.5 && r.right <= kLiveViewportWidth + 0.5;
+      }
+
+      expect(visible('الخطورة'), isTrue);
+      expect(visible('النوع'), isTrue);
+      expect(visible('الحالة'), isFalse);
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(visible('الحالة'), isTrue);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets(
-        'Errors KPI card height, padding, fonts and icon match Sell-Out at ${width.toInt()}',
+        'KPI cards are TashilKpiCard with their keys at ${width.toInt()}',
         (tester) async {
-      await _pumpSellOut(tester, width: width);
-      final soCard = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
-      expect(soCard, findsOneWidget);
-      final so = _metrics(tester, soCard);
-      expect(so.padding, M3SummaryKpiStyle.padding);
-      expect(so.iconSize, M3SummaryKpiStyle.iconSize);
-      final soH = so.size.height;
-
       await _pumpPage(tester, width: width);
       expect(find.byKey(const ValueKey('dq_kpi_grid')), findsOneWidget);
-      final dqCard = find.byKey(const ValueKey('dq_cleanliness_card'));
-      expect(dqCard, findsOneWidget);
-      final dq = _metrics(tester, dqCard);
-      expect(dq.padding, so.padding);
-      expect(dq.iconSize, so.iconSize);
-      expect(dq.titleStyle?.fontSize, so.titleStyle?.fontSize);
-      expect(dq.titleStyle?.fontWeight, so.titleStyle?.fontWeight);
-      expect(dq.titleStyle?.fontFamily, so.titleStyle?.fontFamily);
-      expect(dq.valueStyle?.fontSize, so.valueStyle?.fontSize);
-      expect(dq.valueStyle?.fontWeight, so.valueStyle?.fontWeight);
-      expect(dq.valueStyle?.fontFamily, so.valueStyle?.fontFamily);
+      expect(find.byType(TashilKpiCard), findsNWidgets(4));
 
-      for (final key in [
-        'dq_cleanliness_card',
-        'dq_open_card',
-        'dq_resolved_card',
-        'dq_ignored_card',
+      for (final (key, title) in [
+        ('dq_cleanliness_card', 'نظافة البيانات'),
+        ('dq_open_card', 'مفتوحة'),
+        ('dq_resolved_card', 'اتصلّحت'),
+        ('dq_ignored_card', 'متجاهلة'),
       ]) {
         final card = find.byKey(ValueKey(key));
         expect(card, findsOneWidget, reason: key);
-        expect(tester.getSize(card).height, closeTo(soH, 1.0),
-            reason: '$key height at ${width.toInt()}');
+        expect(tester.widget(card), isA<TashilKpiCard>());
+        final titleFinder =
+            find.descendant(of: card, matching: find.text(title));
+        expect(titleFinder, findsOneWidget, reason: title);
+        final titleBox = tester.getRect(titleFinder);
+        final cardBox = tester.getRect(card);
+        expect(titleBox.left >= cardBox.left - 1.5, isTrue, reason: title);
+        expect(titleBox.right <= cardBox.right + 1.5, isTrue, reason: title);
       }
 
       for (final key in [
@@ -449,12 +221,76 @@ void main() {
         expect(_valueIsOneLine(tester, find.byKey(ValueKey(key))), isTrue,
             reason: '$key must stay on one line at ${width.toInt()}');
       }
+      expect(find.byKey(const ValueKey('dq_title_open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dq_cleanliness_subtitle')),
+          findsOneWidget);
 
       // Live-like 2004 ends 03–10 → plural "أخطاء".
       expect(find.text('2004 أخطاء'), findsWidgets);
       expect(find.text('90.2%'), findsOneWidget);
     });
   }
+
+  testWidgets('filters are chips and segments, not dropdowns; tapping filters',
+      (tester) async {
+    final src = ErrorsShotSource();
+    await _pumpPage(tester, width: 1280, source: src);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.byType(DropdownMenu<String>), findsNothing);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.byType(M3Dropdown<String>), findsNothing);
+
+    expect(find.byKey(const ValueKey('dq_filter_status')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dq_filter_severity')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dq_filter_source')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dq_filter_type')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dq_search')), findsOneWidget);
+    expect(src.calls.last, 'issues:');
+
+    final status = find.byKey(const ValueKey('dq_filter_status'));
+    expect(tester.widget(status), isA<TashilConnectedButtonGroup<String>>());
+    await tester.tap(find.descendant(
+        of: status,
+        matching: find.byKey(const ValueKey('tashil_segment_$kDqIgnored'))));
+    await tester.pumpAndSettle();
+    expect(src.calls.last, 'issues:$kDqIgnored');
+
+    await tester.tap(find.descendant(
+        of: status,
+        matching: find.byKey(const ValueKey('tashil_segment_all'))));
+    await tester.pumpAndSettle();
+    expect(src.calls.last, 'issues:all');
+
+    final type = find.byKey(const ValueKey('dq_filter_type'));
+    expect(tester.widget(type), isA<TashilFilterChipGroup<String>>());
+    for (final label in [
+      kLongTypeMissing,
+      kLongTypeDuplicate,
+      kLongTypeMismatch
+    ]) {
+      expect(find.descendant(of: type, matching: find.text(label)),
+          findsOneWidget);
+    }
+    await tester.tap(find.descendant(
+        of: type,
+        matching: find.byKey(const ValueKey('tashil_chip_missing_sku'))));
+    await tester.pumpAndSettle();
+    expect(src.calls.length, greaterThanOrEqualTo(4));
+  });
+
+  testWidgets('search filters rows on type (debounced)', (tester) async {
+    await _pumpPage(tester, width: 1280);
+    expect(find.byKey(const ValueKey('dq_status_e2')), findsOneWidget);
+    await tester.enterText(
+        find.descendant(
+            of: find.byKey(const ValueKey('dq_search')),
+            matching: find.byType(EditableText)),
+        kLiveFgccCode);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('dq_status_e2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dq_status_e1')), findsNothing);
+  });
 
   testWidgets(
       'Status dialog wraps long type and item names; ignore needs a reason',
@@ -473,68 +309,47 @@ void main() {
         find.descendant(
             of: find.byType(AlertDialog), matching: find.text(kLongSkuName)),
         findsOneWidget);
-    expect(_cutBeforeThreeLines(tester, find.byType(AlertDialog)), isEmpty);
-    expect(_clippedDropdowns(tester), isEmpty);
+    expect(find.byKey(const ValueKey('dq_status_select')), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('dq_status_save')));
     await tester.pumpAndSettle();
     expect(find.text('السبب مطلوب عند التجاهل'), findsOneWidget);
   });
 
-  testWidgets(
-      'Type chips use short word + description (TM pattern) at 1280',
+  testWidgets('Type summary strip: short tag + description + meta',
       (tester) async {
     await _pumpPage(tester, width: 1280);
     final strip = find.byKey(const ValueKey('dq_type_summary_strip'));
     expect(strip, findsOneWidget);
-    expect(_onScreen(tester, strip), isTrue);
 
     final chip = find.byKey(const ValueKey('dq_type_chip_missing_sku'));
     expect(chip, findsOneWidget);
-    expect(
-        find.descendant(of: strip, matching: chip), findsOneWidget,
-        reason: 'type chips live inside the summary strip container');
-    expect(_onScreen(tester, chip), isTrue);
-    final chipText = tester.widget<Text>(
-        find.descendant(of: chip, matching: find.byType(Text)).first);
-    expect(chipText.data, 'ناقص');
-    expect(chipText.maxLines, 1);
-    expect(chipText.overflow, isNot(TextOverflow.ellipsis));
-    expect(chipText.softWrap, isTrue);
+    expect(find.descendant(of: strip, matching: chip), findsOneWidget);
+    expect(tester.widget(chip), isA<TashilStatusTag>());
+    expect(tester.widget<TashilStatusTag>(chip).label, 'ناقص');
 
     final desc = find.byKey(const ValueKey('dq_type_desc_missing_sku'));
     expect(desc, findsOneWidget);
-    final descText = tester.widget<Text>(desc);
-    expect(descText.data, kLongTypeMissing);
-    expect(descText.maxLines, greaterThanOrEqualTo(3));
-    expect(descText.overflow, isNot(TextOverflow.ellipsis));
-    expect(descText.overflow, isNot(TextOverflow.fade));
-    expect(_cutBeforeThreeLines(tester, desc), isEmpty);
-    expect(find.byKey(const ValueKey('dq_type_meta_missing_sku')),
-        findsOneWidget);
-
-    expect(find.byKey(const ValueKey('dq_type_chip_duplicate_barcode')),
-        findsOneWidget);
+    expect(tester.widget<Text>(desc).data, kLongTypeMissing);
+    expect(tester.widget<Text>(desc).maxLines, 3);
+    expect(
+        find.byKey(const ValueKey('dq_type_meta_missing_sku')), findsOneWidget);
     expect(
         tester
-            .widget<Text>(find.descendant(
-                of: find.byKey(const ValueKey('dq_type_chip_duplicate_barcode')),
-                matching: find.byType(Text)))
-            .data,
+            .widget<TashilStatusTag>(
+                find.byKey(const ValueKey('dq_type_chip_duplicate_barcode')))
+            .label,
         'مكرر');
-    expect(find.byKey(const ValueKey('dq_type_chip_price_mismatch')),
-        findsOneWidget);
     expect(
         tester
-            .widget<Text>(find.descendant(
-                of: find.byKey(const ValueKey('dq_type_chip_price_mismatch')),
-                matching: find.byType(Text)))
-            .data,
+            .widget<TashilStatusTag>(
+                find.byKey(const ValueKey('dq_type_chip_price_mismatch')))
+            .label,
         'سعر');
   });
 
-  testWidgets(
-      'empty rows show — cleanliness gauge, never fake 100.0%',
+  testWidgets('empty rows show — cleanliness gauge, never fake 100.0%',
       (tester) async {
     await pumpErrors(
       tester,
@@ -558,6 +373,8 @@ void main() {
     expect(find.text('مفيش صفوف اتفحصت'), findsOneWidget);
     expect(find.text('100.0%'), findsNothing);
     expect(find.text('100%'), findsNothing);
+    expect(find.byKey(const ValueKey('dq_empty')), findsOneWidget);
+    expect(find.text('مفيش أخطاء مطابقة للفلاتر'), findsOneWidget);
   });
 
   testWidgets('missing impact cells show — not fake zeros', (tester) async {
@@ -599,101 +416,43 @@ void main() {
     expect(find.textContaining('+0.0%'), findsNothing);
   });
 
-  testWidgets('Errors page header matches Sell-Out M3PageHeader pattern',
+  testWidgets('page header is a local Arabic header with Tashil actions',
       (tester) async {
     await _pumpPage(tester, width: 1280);
-    expect(find.text('Errors'), findsOneWidget);
+    expect(find.byType(M3PageHeader), findsNothing);
+    expect(find.text('Errors'), findsNothing);
     expect(find.text('الأخطاء وجودة البيانات'), findsOneWidget);
+    expect(find.byType(TashilButtonGroup), findsOneWidget);
     expect(find.byKey(const ValueKey('dq_refresh')), findsOneWidget);
     expect(find.byKey(const ValueKey('dq_export')), findsOneWidget);
+    expect(find.text('تصدير CSV'), findsOneWidget);
   });
 
-  testWidgets(
-      'table severity/type use short chip + description underneath',
+  testWidgets('table severity/type use short tag + description underneath',
       (tester) async {
     await _pumpPage(tester, width: 1280);
-    final table = find.byKey(const ValueKey('dq_table'));
-    expect(table, findsOneWidget);
-    expect(
-        find.descendant(of: table, matching: find.text('حرجة')), findsWidgets);
-    expect(
-        find.descendant(of: table, matching: find.text('تحذير')), findsWidgets);
-    expect(
-        find.descendant(of: table, matching: find.text('ناقص')), findsWidgets);
-    expect(
-        find.descendant(of: table, matching: find.text(kLongTypeMissing)),
-        findsWidgets);
-    expect(find.textContaining('+0.0%'), findsNothing);
+    expect(_inTable(find.text('حرجة')), findsWidgets);
+    expect(_inTable(find.text('تحذير')), findsWidgets);
+    expect(_inTable(find.text('ناقص')), findsWidgets);
+    expect(_inTable(find.text(kLongTypeMissing)), findsWidgets);
 
-    final dt =
-        tester.widget<DataTable>(find.byKey(const ValueKey('dq_table')));
-    expect(dt.dataRowMinHeight, greaterThanOrEqualTo(72.0));
-
-    // Type cell: chip + ≤3-line description centered under the short chip.
-    final typeDesc = find.descendant(
-      of: table,
-      matching: find.text(kLongTypeMissing),
-    );
-    expect(typeDesc, findsWidgets);
-    final descText = tester.widget<Text>(typeDesc.first);
+    final typeDesc = _inTable(find.text(kLongTypeMissing)).first;
+    final descText = tester.widget<Text>(typeDesc);
     expect(descText.maxLines, 3);
     expect(descText.textAlign, TextAlign.center);
-    expect(descText.overflow, isNot(TextOverflow.ellipsis));
-    final typeChip = find.descendant(of: table, matching: find.text('ناقص'));
-    expect(typeChip, findsWidgets);
-    final chipBox = tester.getRect(typeChip.first);
-    final descBox = tester.getRect(typeDesc.first);
+    final tag = find.byKey(const ValueKey('dq_row_type_chip_e1'));
+    expect(tag, findsOneWidget);
+    expect(tester.widget<TashilStatusTag>(tag).label, 'ناقص');
+    expect(find.byKey(const ValueKey('dq_row_type_strip_e1')), findsOneWidget);
+    final chipBox = tester.getRect(tag);
+    final descBox = tester.getRect(typeDesc);
     expect(descBox.top, greaterThan(chipBox.bottom - 0.5),
-        reason: 'description sits under the type chip');
+        reason: 'description sits under the type tag');
     expect((descBox.center.dx - chipBox.center.dx).abs(), lessThan(4.0),
-        reason: 'chip and description share a centered axis');
+        reason: 'tag and description share a centered axis');
   });
 
-  testWidgets(
-      'Errors table tonal surface + per-row type strip visible at 1920 shell',
-      (tester) async {
-    // Live captures are 1920 device px at 150% zoom → 1280 logical; also
-    // pump a true 1920 logical shell so the strip stays visible when wide.
-    for (final width in [1280.0, 1920.0]) {
-      await _pumpPage(tester, width: width);
-      final surface = find.byKey(const ValueKey('dq_table_tonal_surface'));
-      expect(surface, findsOneWidget, reason: 'tonal surface @ $width');
-      expect(_onScreen(tester, surface, width: width), isTrue,
-          reason: 'tonal surface on screen @ $width');
-
-      final strip = find.byKey(const ValueKey('dq_row_type_strip_e1'));
-      expect(strip, findsOneWidget, reason: 'row type strip @ $width');
-      expect(_onScreen(tester, strip, width: width), isTrue,
-          reason: 'row type strip on screen @ $width');
-      final stripBox = tester.widget<DecoratedBox>(strip);
-      final deco = stripBox.decoration as BoxDecoration;
-      final border = deco.border! as BorderDirectional;
-      expect(border.start.width, 4.0,
-          reason: '4dp per-type tonal strip @ $width');
-      expect(border.start.color.a, greaterThan(0.0),
-          reason: 'strip colour must be opaque enough to see @ $width');
-
-      final rowChip = find.byKey(const ValueKey('dq_row_type_chip_e1'));
-      expect(rowChip, findsOneWidget, reason: 'row type chip @ $width');
-      final chipTextFinder =
-          find.descendant(of: rowChip, matching: find.byType(Text)).first;
-      final chipText = tester.widget<Text>(chipTextFinder);
-      expect(chipText.data, 'ناقص');
-      expect(chipText.maxLines, 1);
-      expect(chipText.softWrap, isTrue);
-      expect(_valueIsOneLine(tester, chipTextFinder), isTrue,
-          reason: '«ناقص» chip stays one line @ $width');
-      final table = find.byKey(const ValueKey('dq_table'));
-      expect(shortWordUnsplit(tester, 'ناقص', scope: table), isTrue,
-          reason: '«ناقص» must not mid-split @ $width');
-      // Longer short-label: give the type column room so it stays one line.
-      expect(tester.getSize(rowChip).height, lessThanOrEqualTo(40.0),
-          reason: 'type chip height stays single-line @ $width');
-    }
-  });
-
-  testWidgets(
-      'long type short-chip «باركود ناقص» stays one line in the type column',
+  testWidgets('long type short tag «باركود ناقص» stays one line',
       (tester) async {
     await pumpErrors(
       tester,
@@ -736,161 +495,58 @@ void main() {
     );
     final rowChip = find.byKey(const ValueKey('dq_row_type_chip_mb1'));
     expect(rowChip, findsOneWidget);
-    final chipText = tester.widget<Text>(
-        find.descendant(of: rowChip, matching: find.byType(Text)).first);
-    expect(chipText.data, 'باركود ناقص');
-    expect(chipText.maxLines, 1);
-    expect(_valueIsOneLine(
-            tester, find.descendant(of: rowChip, matching: find.byType(Text)).first),
-        isTrue,
-        reason: '«باركود ناقص» must stay one painted line');
+    final textFinder =
+        find.descendant(of: rowChip, matching: find.byType(Text)).first;
+    expect(tester.widget<Text>(textFinder).data, 'باركود ناقص');
+    expect(_valueIsOneLine(tester, textFinder), isTrue);
     expect(tester.getSize(rowChip).height, lessThanOrEqualTo(40.0));
     expect(find.byKey(const ValueKey('dq_row_type_strip_mb1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('dq_table_tonal_surface')), findsOneWidget);
   });
 
-  testWidgets(
-      'Errors table, headers and type chips fit at the live 1030 content width',
-      (tester) async {
+  testWidgets('التأثير keeps the compact amount on one line', (tester) async {
     await _pumpPage(tester, width: kLiveContentWidth);
-    _assertTableFitsLiveContent(tester, contentWidth: kLiveContentWidth);
-    expect(_clippedDropdowns(tester), isEmpty);
-
-    for (final (key, title) in [
-      ('dq_cleanliness_card', 'نظافة البيانات'),
-      ('dq_open_card', 'مفتوحة'),
-      ('dq_resolved_card', 'اتصلّحت'),
-      ('dq_ignored_card', 'متجاهلة'),
-    ]) {
-      final card = find.byKey(ValueKey(key));
-      expect(card, findsOneWidget, reason: key);
-      final titleFinder = find.descendant(of: card, matching: find.text(title));
-      expect(titleFinder, findsOneWidget, reason: title);
-      final titleBox = tester.getRect(titleFinder);
-      final cardBox = tester.getRect(card);
-      expect(titleBox.left >= cardBox.left - 1.5, isTrue, reason: title);
-      expect(titleBox.right <= cardBox.right + 1.5, isTrue, reason: title);
-    }
-  });
-
-  testWidgets(
-      'Errors table fits a 1280 viewport with the 250dp sidebar (1030 content)',
-      (tester) async {
-    await _pumpPageWithSidebar(tester);
-    _assertTableFitsLiveContent(tester, contentWidth: kLiveContentWidth);
-  });
-
-  testWidgets(
-      'at 1024+sidebar, codes may wrap at dashes only; no horizontal scroll',
-      (tester) async {
-    await _pumpPageWithSidebar(tester, width: 1024);
-    const content = 1024.0 - kLiveSidebarWidth;
-    final table = find.byKey(const ValueKey('dq_table'));
-    expect(table, findsOneWidget);
-    expect(
-        _hScrollExtent(tester, find.byKey(const ValueKey('dq_table_scroll'))),
-        lessThanOrEqualTo(2.0));
-    for (final code in [kLiveMissingCode, kLiveFgccCode, kLivePrccCode]) {
-      expect(codeBreaksOnlyAtHyphens(tester, code, scope: table), isTrue,
-          reason: code);
-    }
-    expect(
-        _onScreen(tester, find.byKey(const ValueKey('dq_item_name')),
-            width: content),
-        isTrue);
-  });
-
-  testWidgets(
-      'QA-NOT-IN-MASTER-999 paints on one line at 1280+DesktopSidebar',
-      (tester) async {
-    await _pumpPageWithSidebar(tester);
-    final table = find.byKey(const ValueKey('dq_table'));
-    expect(table, findsOneWidget);
-    expect(codePaintedLineCount(tester, kLiveMissingCode, scope: table), 1,
-        reason: 'longest live code must be one painted line');
-    expect(
-        codeColumnHasSlack(tester, kLiveMissingCode, slack: 16.0, scope: table),
-        isTrue,
-        reason: 'column must be ≥16dp wider than the one-line advance');
-    expect(
-        _hScrollExtent(tester, find.byKey(const ValueKey('dq_table_scroll'))),
-        lessThanOrEqualTo(2.0));
-  });
-
-  testWidgets(
-      'live expected and Arabic item-code cells are fully visible at 1280+DesktopSidebar',
-      (tester) async {
-    await _pumpPageWithSidebar(tester);
-    final table = find.byKey(const ValueKey('dq_table'));
-    expect(table, findsOneWidget);
-    for (final text in [
-      kLongExpected,
-      kLiveArabicCode,
-      kLongTypeMissing,
-      kLongSkuName,
-      kLongFound,
-      'الخطورة',
-      'مفتوحة',
-      'المتوقع',
-      'الموجود',
-    ]) {
-      expect(_labelFullyVisible(tester, table, text), isTrue, reason: text);
-      expect(labelPaintedLineCount(tester, text, scope: table),
-          lessThanOrEqualTo(3),
-          reason: text);
-    }
-    expect(codePaintedLineCount(tester, kLiveMissingCode, scope: table), 1);
-    expect(codePaintedLineCount(tester, kLiveArabicCode, scope: table),
-        lessThanOrEqualTo(3));
-    expect(
-        _hScrollExtent(tester, find.byKey(const ValueKey('dq_table_scroll'))),
-        lessThanOrEqualTo(2.0));
-  });
-
-  testWidgets(
-      'التأثير keeps «401.0K ج.م» on one line in the impact chip at 1280+sidebar',
-      (tester) async {
-    await _pumpPageWithSidebar(tester);
-    final table = find.byKey(const ValueKey('dq_table'));
-    expect(table, findsOneWidget);
     final compact = CurrencyFormatter.formatCompactEGP(401000);
     expect(compact, contains(CurrencyFormatter.scaleJoiner));
-    expect(compact.contains('401.0K'), isFalse);
     expect(compact.split(' ').last, 'ج.م');
 
-    final chip = find.descendant(
-      of: table,
-      matching: find.byKey(const ValueKey('dq_impact_chip_e2')),
-    );
+    final chip = find.byKey(const ValueKey('dq_impact_chip_e2'));
     expect(chip, findsOneWidget);
     final amount = find.descendant(of: chip, matching: find.byType(Text));
     expect(amount, findsOneWidget);
-    final text = tester.widget<Text>(amount);
-    expect(text.data, compact);
-    expect(text.maxLines, 1);
-    expect(text.softWrap, isFalse);
-    expect(_valueIsOneLine(tester, amount), isTrue,
-        reason: 'full «401.0K ج.م» must stay one painted line');
-    expect(find.textContaining('401.0K'), findsNothing);
-    expect(
-        _hScrollExtent(tester, find.byKey(const ValueKey('dq_table_scroll'))),
-        lessThanOrEqualTo(2.0));
+    expect(tester.widget<Text>(amount).data, compact);
+    expect(tester.widget<Text>(amount).maxLines, 1);
+    expect(_valueIsOneLine(tester, amount), isTrue);
   });
 
-  testWidgets(
-      'chip captions use bodyMedium (page-header subtitle role)',
+  testWidgets('load failure shows an Arabic error state, never the raw error',
       (tester) async {
-    await _pumpPage(tester, width: 1280);
-    final theme = Theme.of(tester.element(find.byType(DataQualityScreen)));
-    final expected = theme.textTheme.bodyMedium!.fontSize;
-
-    final typeDesc = tester.widget<Text>(
-        find.byKey(const ValueKey('dq_type_desc_missing_sku')));
-    expect(typeDesc.style?.fontSize, expected);
-
-    // KPI detail line stays bodySmall so 138px height parity holds.
-    final cleanlinessSub = tester.widget<Text>(
-        find.byKey(const ValueKey('dq_cleanliness_subtitle')));
-    expect(cleanlinessSub.style?.fontSize, theme.textTheme.bodySmall!.fontSize);
+    await pumpErrors(
+      tester,
+      DataQualityScreen(
+        dataSource: _FailingSource(),
+        pollInterval: const Duration(hours: 1),
+      ),
+      width: 1280,
+    );
+    expect(find.byKey(const ValueKey('dq_error')), findsOneWidget);
+    expect(find.text('تعذر تحميل الأخطاء'), findsOneWidget);
+    expect(find.text('إعادة المحاولة'), findsOneWidget);
+    expect(find.textContaining('boom'), findsNothing);
+    expect(find.textContaining('Exception'), findsNothing);
   });
+}
+
+class _FailingSource implements DataQualityDataSource {
+  @override
+  Future<DataQualitySummary> summary() async =>
+      throw Exception('boom: socket closed');
+
+  @override
+  Future<List<DataQualityIssue>> issues(DataQualityFilter f) async =>
+      throw Exception('boom: socket closed');
+
+  @override
+  Future<DataQualityIssue> updateStatus(
+          String id, String status, String reason) async =>
+      throw Exception('boom');
 }

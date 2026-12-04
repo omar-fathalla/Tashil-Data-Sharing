@@ -416,7 +416,7 @@ void main() {
     // Title only: no header actions, no KPI cards, no summary chips.
     final header = find.byKey(const ValueKey('product_master_page_header'));
     expect(header, findsOneWidget);
-    expect(find.text('Product Master & Price List'), findsOneWidget);
+    expect(find.text('Product Master & Price List'), findsNothing);
     expect(find.text('كارتة الأصناف والأسعار'), findsOneWidget);
     expect(find.descendant(of: header, matching: find.byType(ButtonStyleButton)),
         findsNothing);
@@ -443,6 +443,7 @@ void main() {
     final searchInput = find.byKey(const ValueKey('product_master_search_input'));
     expect(searchInput, findsOneWidget);
     await tester.enterText(searchInput, 'PRCL-0102-0015');
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
     expect(itemCode('PRCL-0102-0015'), findsWidgets);
@@ -450,6 +451,7 @@ void main() {
 
     // Search by FGSL phonetic alias
     await tester.enterText(searchInput, 'FGSL-0550');
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
     expect(itemCode('FGCL-0550-0001'), findsWidgets);
@@ -498,11 +500,12 @@ void main() {
       findsOneWidget,
     );
 
-    // 2. Price-change filter chip menu (زاد السعر / انخفض السعر / أصناف جديدة)
+    // 2. Price-change connected button group (زاد السعر / انخفض السعر / أصناف جديدة)
     Future<void> pickPriceFilter(String key) async {
-      await tester.tap(find.byKey(const ValueKey('pm_filter_price_change')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.tap(find.descendant(
+          of: find.byKey(const ValueKey('pm_filter_price_change')),
+          matching:
+              find.byKey(ValueKey('tashil_segment_${key.split('_').last}'))));
       await tester.pumpAndSettle();
     }
 
@@ -524,9 +527,7 @@ void main() {
     expect(itemCode('FGCL-0550-0001'), findsWidgets);
     expect(itemCode('PRCL-0102-0015'), findsWidgets);
 
-    // 3. Open Diff Summary Modal (toolbar overflow menu) and click "عرض الأصناف المتغيرة فقط في الجدول"
-    await tester.tap(find.byKey(const ValueKey('pm_catalog_more_btn')));
-    await tester.pumpAndSettle();
+    // 3. Open Diff Summary Modal (toolbar button) and click "اعرض الأصناف اللي اتغيرت بس"
     final diffBtn = find.byKey(const ValueKey('product_master_open_diff_summary_btn'));
     expect(diffBtn, findsOneWidget);
     await tester.tap(diffBtn);
@@ -548,7 +549,7 @@ void main() {
 
     // Confirm deletion in confirmation dialog
     expect(find.textContaining('حذف شيت الأسعار وإلغاء تأثيراته'), findsOneWidget);
-    await tester.tap(find.text('تأكيد الحذف واسترجاع الأسعار'));
+    await tester.tap(find.text('احذف وأرجّع الأسعار'));
     await tester.pumpAndSettle();
 
     // Rollback: sheet2Deleted is true, the 09-01 sheet is gone and new SKU FGDW-0200-0099 is gone

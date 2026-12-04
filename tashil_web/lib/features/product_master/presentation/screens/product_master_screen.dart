@@ -1,11 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:tashil_web/core/theme/m3_palette.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
-import '../../../../core/widgets/m3_states.dart';
-import '../../../../core/theme/m3_shape.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../../../core/network/api_client.dart';
@@ -21,15 +16,18 @@ import '../../../../core/utils/arabic_plural.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/m3_button.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_feedback.dart';
-import '../../../../core/widgets/m3_search_field.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
-import '../../../../core/widgets/m3_toolbar_button.dart';
-import '../../../../core/widgets/m3_wrap_text.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
+import 'package:tashil_web/core/design/layout.dart';
+import 'package:tashil_web/core/design/semantic_colors.dart';
+import 'package:tashil_web/core/design/tokens.dart';
 
 /// Adeco Canonical Product Master & Official Price List Screen (`كارتة الأصناف والأسعار`).
 /// Provides:
@@ -68,15 +66,18 @@ class ProductMasterScreen extends StatefulWidget {
     ValueChanged<ProductMasterSummaryModel>? onUpdated,
     String? fileItemName,
   }) {
-    return showDialog<ProductMasterItemModel>(
+    ProductMasterItemModel? saved;
+    return showTashilDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => _ProductIdCardDialog(
         apiClient: apiClient,
         item: item,
         onUpdated: onUpdated,
         fileItemName: fileItemName,
+        onSaved: (updated) => saved = updated,
       ),
-    );
+    ).then((_) => saved);
   }
 
   @override
@@ -99,7 +100,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
   late final ProductMasterRepository _repo =
       widget.repository ?? ProductMasterRepository(widget.apiClient);
   bool _isUploading = false;
-  String? _errorMessage;
+  bool _loadFailed = false;
 
   ProductMasterSummaryModel? _summary;
   List<ArchivedExcelFileModel> _archivedMasterFiles = const [];
@@ -228,7 +229,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
   Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
-      _errorMessage = null;
+      _loadFailed = false;
     });
 
     try {
@@ -238,7 +239,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
       final summary = loaded.valueOrNull!;
       final archiveFiles = (await _repo.loadArchive()).valueOrNull ??
           const <ArchivedExcelFileModel>[];
-      List<ArchivedExcelFileModel> pmArchives = archiveFiles
+      final pmArchives = archiveFiles
           .where((f) =>
               f.fileType == 'product_master' ||
               f.retailChain == 'product-master' ||
@@ -247,30 +248,6 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
               f.fileName.contains('أصناف'))
           .toList();
 
-      if (pmArchives.isEmpty &&
-          summary.sourceFilename.isNotEmpty &&
-          summary.totalSkus > 0) {
-        pmArchives = [
-          ArchivedExcelFileModel(
-            id: 'pm_default_seed',
-            tenantId: summary.tenantId,
-            fileType: 'product_master',
-            fileName: summary.sourceFilename,
-            contentType:
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            fileSizeBytes: 51200,
-            retailChain: 'product-master',
-            chainNameAr: 'كارتة الأصناف والأسعار (Product Master)',
-            chainNameEn: 'Product Master',
-            targetYear: '2026',
-            rowsIngested: summary.totalSkus,
-            branchesCount: 0,
-            totalRevenue: 0.0,
-            uploadedAt: summary.sheetDateLabel,
-          ),
-        ];
-      }
-
       if (!mounted) return;
       setState(() {
         _summary = summary;
@@ -278,9 +255,10 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
         _isLoading = false;
       });
     } catch (e) {
+      debugPrint('ProductMaster load failed: $e');
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _loadFailed = true;
         _isLoading = false;
       });
     }
@@ -376,9 +354,11 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
         uploadedFilename: picked.name,
       );
     } catch (e) {
+      debugPrint('ProductMaster upload failed: $e');
       if (!mounted) return;
       setState(() => _isUploading = false);
-      M3Feedback.showError(context, 'تعذر رفع شيت كارتة الأصناف: $e');
+      M3Feedback.showError(
+          context, 'تعذر رفع شيت كارتة الأصناف. جرّب تاني بعد شوية.');
     }
   }
 
@@ -388,8 +368,8 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
       context,
       title: 'حذف شيت الأسعار وإلغاء تأثيراته',
       message:
-          'هل أنت متأكد من حذف الملف ${quotedLtr(file.fileName)}؟\nسيتم إزالة جميع تحديثات الأسعار والأصناف التي تمت من خلال هذا الشيت والرجوع تلقائياً إلى النسخة السابقة.',
-      confirmLabel: 'تأكيد الحذف واسترجاع الأسعار',
+          'متأكد إنك عايز تحذف الملف ${quotedLtr(file.fileName)}؟\nهيتشال كل تحديثات الأسعار والأصناف اللي جت من الشيت ده، وهترجع النسخة اللي قبله تلقائيًا.',
+      confirmLabel: 'احذف وأرجّع الأسعار',
       danger: true,
     );
     if (confirmed != true || !mounted) return;
@@ -408,7 +388,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     } catch (e) {
       if (!mounted) return;
       final msg =
-          e is ArchiveDeleteException ? e.message : 'تعذّر حذف ملف الماستر.';
+          e is ArchiveDeleteException ? e.message : 'تعذّر حذف الملف.';
       M3Feedback.showError(context, msg);
       await _loadData();
       return;
@@ -423,7 +403,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     if (!mounted) return;
     M3Feedback.showSuccess(
       context,
-      'تم حذف الشيت "${file.fileName}" وإلغاء تأثيراته واسترجاع الأسعار السابقة بنجاح.',
+      'اتحذف الشيت "${file.fileName}" وانلغت تأثيراته ورجعت الأسعار اللي قبله.',
     );
   }
 
@@ -439,265 +419,195 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     final fileName =
         uploadedFilename ?? diff?.newFileName ?? summary.sourceFilename;
 
-    await showDialog<void>(
+    await showTashilDialog<void>(
       context: context,
       builder: (ctx) {
         final theme = Theme.of(ctx);
         final cs = theme.colorScheme;
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            key: const ValueKey('product_master_diff_summary_dialog'),
-            title: Row(
+        final tones = TashilSemanticColors.of(ctx);
+        Color tone(TashilTone t) => tones.rolesFor(t, cs).color;
+        return TashilDialog(
+          key: const ValueKey('product_master_diff_summary_dialog'),
+          title: 'ملخص مقارنة الشيت الجديد',
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(TashilSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: M3Palette.teal.withValues(alpha: 0.14),
-                    borderRadius: M3Shape.radiusSm,
-                  ),
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: M3Palette.teal,
-                    size: 22.0,
-                  ),
+                Text(
+                  'قارنّا أسعار "$fileName" بالنسخة اللي قبلها تلقائيًا',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
-                const SizedBox(width: 10.0),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'ملخص مقارنة الشيت الجديد (AI Price Diff Summary)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: M3FontSize.bodyMediumLargePlus,
-                        ),
-                      ),
-                      Text(
-                        'تم فحص ومطابقة أسعار "$fileName" تلقائياً مع النسخة السابقة',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: 560,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 10.0,
-                    runSpacing: 10.0,
-                    children: [
-                      _buildDiffStatCard(
-                        cs: cs,
-                        icon: Icons.trending_up_rounded,
-                        labelAr: 'أصناف زاد سعرها',
-                        count: upCount,
-                        color: M3Palette.danger,
-                      ),
-                      _buildDiffStatCard(
-                        cs: cs,
-                        icon: Icons.trending_down_rounded,
-                        labelAr: 'أصناف انخفض سعرها',
-                        count: downCount,
-                        color: M3Palette.teal,
-                      ),
-                      _buildDiffStatCard(
-                        cs: cs,
-                        icon: Icons.fiber_new_rounded,
-                        labelAr: 'أصناف جديدة مضافة',
-                        count: newCount,
-                        color: M3Palette.info,
-                      ),
-                      _buildDiffStatCard(
-                        cs: cs,
-                        icon: Icons.horizontal_rule_rounded,
-                        labelAr: 'أصناف لم يتغير سعرها',
-                        count: sameCount,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                  if (diff != null && diff.topChangedItems.isNotEmpty) ...[
-                    const SizedBox(height: TashilSpacing.lg),
-                    Text(
-                      'أبرز التغيرات السعرية المكتشفة:',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                const SizedBox(height: TashilSpacing.lg),
+                Wrap(
+                  spacing: TashilSpacing.md,
+                  runSpacing: TashilSpacing.md,
+                  children: [
+                    _buildDiffStatCard(
+                      icon: Icons.trending_up_rounded,
+                      label: 'أصناف زاد سعرها',
+                      count: upCount,
+                      color: tone(TashilTone.error),
                     ),
-                    const SizedBox(height: TashilSpacing.sm),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 210),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: diff.topChangedItems.take(8).map((item) {
-                            final isUp = item.direction == 'up';
-                            final isDown = item.direction == 'down';
-                            final badgeColor = isUp
-                                ? M3Palette.danger
-                                : isDown
-                                    ? M3Palette.teal
-                                    : M3Palette.info;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 6.0),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10.0,
-                                  vertical: TashilSpacing.sm,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainerLow,
-                                  borderRadius: M3Shape.radiusSm,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      isUp
-                                          ? Icons.arrow_upward_rounded
-                                          : isDown
-                                              ? Icons.arrow_downward_rounded
-                                              : Icons.fiber_new_rounded,
-                                      size: 16,
-                                      color: badgeColor,
-                                    ),
-                                    const SizedBox(width: TashilSpacing.sm),
-                                    Expanded(
-                                      child: M3WrapText(
-                                        '[${item.itemCode}] ${item.officialName}',
-                                        maxLines: 3,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: M3FontSize.bodySmall,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: TashilSpacing.sm),
-                                    if (item.direction == 'new')
-                                      Text(
-                                        'صنف جديد (${_currFmt.format(item.newUnitPriceIncl)} ج.م)',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: M3FontSize.labelSmallPlus,
-                                          color: badgeColor,
-                                        ),
-                                      )
-                                    else
-                                      Text(
-                                        '${_currFmt.format(item.oldUnitPriceIncl)} ← ${_currFmt.format(item.newUnitPriceIncl)} ج.م (${CurrencyFormatter.formatSignedPct(item.diffPct)})',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: M3FontSize.labelSmallPlus,
-                                          color: badgeColor,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
+                    _buildDiffStatCard(
+                      icon: Icons.trending_down_rounded,
+                      label: 'أصناف انخفض سعرها',
+                      count: downCount,
+                      color: tone(TashilTone.success),
+                    ),
+                    _buildDiffStatCard(
+                      icon: Icons.fiber_new_rounded,
+                      label: 'أصناف جديدة مضافة',
+                      count: newCount,
+                      color: tone(TashilTone.info),
+                    ),
+                    _buildDiffStatCard(
+                      icon: Icons.horizontal_rule_rounded,
+                      label: 'أصناف سعرها ما اتغيرش',
+                      count: sameCount,
+                      color: cs.onSurfaceVariant,
                     ),
                   ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إغلاق'),
-              ),
-              if (upCount + downCount + newCount > 0)
-                FilledButton.icon(
-                  key: const ValueKey('diff_dialog_filter_changed_btn'),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    setState(() {
-                      _selectedPriceChange = 'changed';
-                      _currentPage = 0;
-                      _tabController.animateTo(0);
-                    });
-                  },
-                  icon: const Icon(Icons.filter_alt_rounded, size: 18),
-                  label: const Text('عرض الأصناف المتغيرة فقط في الجدول'),
                 ),
-            ],
+                if (diff != null && diff.topChangedItems.isNotEmpty) ...[
+                  const SizedBox(height: TashilSpacing.lg),
+                  Text(
+                    'أبرز التغيرات في الأسعار:',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: TashilSpacing.sm),
+                  for (final item in diff.topChangedItems.take(8))
+                    _buildDiffItemRow(ctx, item, tone),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إغلاق'),
+            ),
+            if (upCount + downCount + newCount > 0)
+              FilledButton.icon(
+                key: const ValueKey('diff_dialog_filter_changed_btn'),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _selectedPriceChange = 'changed';
+                    _currentPage = 0;
+                    _tabController.animateTo(0);
+                  });
+                },
+                icon: const Icon(Icons.filter_alt_rounded),
+                label: const Text('اعرض الأصناف اللي اتغيرت بس'),
+              ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildDiffStatCard({
-    required ColorScheme cs,
-    required IconData icon,
-    required String labelAr,
-    required int count,
-    required Color color,
-  }) {
-    return Container(
-      width: 125,
-      padding: const EdgeInsets.all(TashilSpacing.md),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: M3Shape.radiusMd,
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 20.0),
-          const SizedBox(height: 6.0),
-          Text(
-            _intFmt.format(count),
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: M3FontSize.titleMediumPlus,
-              color: color,
-            ),
+  Widget _buildDiffItemRow(
+    BuildContext ctx,
+    ProductMasterDiffItemModel item,
+    Color Function(TashilTone) tone,
+  ) {
+    final theme = Theme.of(ctx);
+    final cs = theme.colorScheme;
+    final isUp = item.direction == 'up';
+    final isDown = item.direction == 'down';
+    final badgeColor = tone(isUp
+        ? TashilTone.error
+        : isDown
+            ? TashilTone.success
+            : TashilTone.info);
+    final detail = item.direction == 'new'
+        ? 'صنف جديد (${_currFmt.format(item.newUnitPriceIncl)} ج.م)'
+        : '${_currFmt.format(item.oldUnitPriceIncl)} ← ${_currFmt.format(item.newUnitPriceIncl)} ج.م (${CurrencyFormatter.formatSignedPct(item.diffPct)})';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          borderRadius: TashilRadius.smallBorder,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: TashilSpacing.md,
+            vertical: TashilSpacing.sm,
           ),
-          Text(
-            labelAr,
-            style: TextStyle(
-              fontSize: M3FontSize.labelSmall,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
+          child: Row(
+            children: [
+              Icon(
+                isUp
+                    ? Icons.arrow_upward_rounded
+                    : isDown
+                        ? Icons.arrow_downward_rounded
+                        : Icons.fiber_new_rounded,
+                size: 16,
+                color: badgeColor,
+              ),
+              const SizedBox(width: TashilSpacing.sm),
+              Expanded(
+                child: Text(
+                  '[${item.itemCode}] ${item.officialName}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(width: TashilSpacing.sm),
+              Text(
+                detail,
+                style:
+                    theme.textTheme.labelMedium?.copyWith(color: badgeColor),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
+  Widget _buildDiffStatCard({
+    required IconData icon,
+    required String label,
+    required int count,
+    required Color color,
+  }) {
+    return SizedBox(
+      width: 232,
+      child: TashilKpiCard(
+        title: label,
+        value: _intFmt.format(count),
+        icon: icon,
+        iconColor: color,
+      ),
+    );
+  }
 
   void _exportFilteredCatalogToCsv() {
     final items = _filteredItems;
     final csv = ExcelExportService.generateCsv(
       headers: const [
-        'م (Serial)',
-        'كود الصنف (Item Code)',
-        'الاسم الرسمي للصنف (Official Name)',
-        'الباركود (Barcode)',
-        'العلامة التجارية (Brand)',
-        'الفئة (Category)',
-        'التعبئة (Packaging)',
-        'الشدة بالكرتونة (Units/Carton)',
-        'سعر الوحدة ق.ض (Unit Excl VAT)',
-        'ضريبة القيمة المضافة (VAT %)',
-        'سعر الوحدة ش.ض (Unit Incl VAT)',
-        'سعر الكرتونة ش.ض (Carton Incl VAT)',
-        'خصم الفاتورة % (Invoice Discount %)',
-        'صافي تكلفة الوحدة (Net Unit Cost)',
-        'صافي تكلفة الكرتونة (Net Carton Cost)',
-        'نوع الصنف (Item Type)',
+        'م',
+        'كود الصنف',
+        'الاسم الرسمي للصنف',
+        'الباركود',
+        'العلامة التجارية',
+        'الفئة',
+        'التعبئة',
+        'الشدة بالكرتونة',
+        'سعر الوحدة قبل الضريبة',
+        'ضريبة القيمة المضافة %',
+        'سعر الوحدة بعد الضريبة',
+        'سعر الكرتونة بعد الضريبة',
+        'خصم الفاتورة %',
+        'صافي تكلفة الوحدة',
+        'صافي تكلفة الكرتونة',
+        'نوع الصنف',
       ],
       rows: items
           .map((e) => [
@@ -733,12 +643,10 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     final cs = theme.colorScheme;
 
     if (_isLoading) {
-      return const M3LoadingState();
+      return const TashilLoadingState();
     }
 
-    if (_errorMessage != null && _summary == null) {
-      // Keep page chrome (title + upload) visible; body uses shared M3 error state.
-      // Backend hang root-cause is tracked in PR #86 / TDS-76 — this is UI only.
+    if (_loadFailed && _summary == null) {
       return Scaffold(
         backgroundColor: cs.surface,
         body: Padding(
@@ -746,22 +654,15 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildPageHeader(),
+              _header(theme),
               const SizedBox(height: TashilSpacing.lg),
-              M3ErrorBanner(
-                title: 'تعذّر تحميل كارتة الأصناف والأسعار',
-                message: 'حاول مرة أخرى بعد قليل، أو ارفع شيت أسعار محدّث.',
-                technicalDetails: _errorMessage,
-                onRetry: _loadData,
-                retryLabel: 'إعادة المحاولة',
-              ),
               Expanded(
-                child: M3ErrorState(
+                child: TashilErrorState(
                   key: const ValueKey('product_master_error_state'),
                   title: 'تعذّر تحميل كارتة الأصناف والأسعار',
-                  message: 'تعذّر الاتصال بالخادم أو انتهت مهلة الطلب.',
+                  message:
+                      'اتأكد إن النت شغال وجرّب تاني بعد شوية، أو ارفع شيت أسعار محدّث.',
                   onRetry: _loadData,
-                  retryLabel: 'إعادة المحاولة',
                 ),
               ),
             ],
@@ -775,32 +676,30 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: M3ToolbarButtonTheme(
-        child: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                    24.0, 20.0, 24.0, 0.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildPageHeader(),
-                    const SizedBox(height: TashilSpacing.lg),
-                    _buildTabBar(theme, cs, filtered.length),
-                  ],
-                ),
+      body: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding:
+                  const EdgeInsetsDirectional.fromSTEB(24.0, 20.0, 24.0, 0.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(theme),
+                  const SizedBox(height: TashilSpacing.lg),
+                  _buildTabBar(theme, cs, filtered.length),
+                ],
               ),
             ),
-          ],
-          body: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildCatalogTab(theme, cs, summary, filtered),
-              _buildUploadAndArchiveTab(theme, cs, summary),
-              _buildCalculatorTab(theme, cs, summary),
-            ],
           ),
+        ],
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildCatalogTab(theme, cs, summary, filtered),
+            _buildUploadAndArchiveTab(theme, cs, summary),
+            _buildCalculatorTab(theme, cs, summary),
+          ],
         ),
       ),
     );
@@ -841,11 +740,19 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
   }
 
   /// Title only: page actions live in each tab's toolbar.
-  Widget _buildPageHeader() {
-    return const M3PageHeader(
-      key: ValueKey('product_master_page_header'),
-      titleEn: 'Product Master & Price List',
-      subtitleAr: 'كارتة الأصناف والأسعار',
+  Widget _header(ThemeData theme) {
+    return Column(
+      key: const ValueKey('product_master_page_header'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('كارتة الأصناف والأسعار', style: theme.textTheme.headlineSmall),
+        TashilGap.xs,
+        Text(
+          'الأسعار الرسمية للأصناف وشروط كل سلسلة اللي بيتحسب منها الـ Sell-In',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 
@@ -948,7 +855,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
       final tableWidth = constraints.maxWidth - 48.0;
       final visible =
           PmCatalogTableStyle.visibleColumns(tableWidth, _columnOverrides);
-      const radius = M3Shape.radiusLg;
+      const radius = TashilRadius.largeBorder;
       return CustomScrollView(
         key: const PageStorageKey('pm_catalog_scroll'),
         slivers: [
@@ -965,7 +872,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
                 DecoratedSliver(
                   key: const ValueKey('pm_catalog_tonal_surface'),
                   decoration: BoxDecoration(
-                    color: M3TableSurface.color(cs),
+                    color: cs.surfaceContainerLow,
                     borderRadius: radius,
                   ),
                   sliver: DecoratedSliver(
@@ -1002,7 +909,7 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
 
   static const String _searchHint = 'بحث بالكود أو الباركود أو الاسم';
 
-  /// One 40dp row: search (start) · filter chips · actions (end).
+  /// Search (start) and the page actions (end); filters sit under them.
   Widget _buildCatalogToolbar(
     ThemeData theme,
     ColorScheme cs,
@@ -1011,85 +918,100 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     double tableWidth,
     List<PmCatalogColumn> visible,
   ) {
-    final chips = _buildFilterChips(summary);
-    return SizedBox(
+    final search = TashilSearchField(
+      key: const ValueKey('product_master_search_input'),
+      controller: _searchController,
+      hintText: _searchHint,
+      onDebouncedChanged: (_) => setState(() => _currentPage = 0),
+    );
+    final actions = TashilButtonGroup(
+      items: [
+        TashilButtonItem(
+          key: const ValueKey('pm_columns_menu_btn'),
+          label: 'الأعمدة',
+          icon: Icons.view_column_rounded,
+          kind: TashilButtonKind.outlined,
+          onPressed: () => _openColumnsDialog(tableWidth),
+        ),
+        TashilButtonItem(
+          key: const ValueKey('product_master_export_csv_btn'),
+          label: 'تصدير CSV',
+          icon: Icons.download_rounded,
+          kind: TashilButtonKind.outlined,
+          onPressed: filtered.isEmpty ? null : _exportFilteredCatalogToCsv,
+        ),
+        if (summary.diffSummary != null)
+          TashilButtonItem(
+            key: const ValueKey('product_master_open_diff_summary_btn'),
+            label: 'تقرير مقارنة الشيت',
+            icon: Icons.summarize_rounded,
+            kind: TashilButtonKind.outlined,
+            onPressed: () => _showUploadDiffSummaryDialog(
+              summary,
+              uploadedFilename: summary.sourceFilename,
+            ),
+          ),
+        TashilButtonItem(
+          key: const ValueKey('product_master_reset_filters_btn'),
+          label: 'مسح الفلاتر',
+          icon: Icons.filter_alt_off_rounded,
+          kind: TashilButtonKind.text,
+          onPressed: _hasActiveFilters ? _resetFilters : null,
+        ),
+        TashilButtonItem(
+          key: const ValueKey('product_master_add_sku_btn'),
+          label: 'إضافة صنف',
+          icon: Icons.add_rounded,
+          kind: TashilButtonKind.filled,
+          onPressed: () => _openNewSkuCard(summary),
+        ),
+      ],
+    );
+    return Column(
       key: const ValueKey('pm_catalog_toolbar'),
-      height: 40.0,
-      child: Row(
-        children: [
-          M3SearchFieldWidth(
-            hintText: _searchHint,
-            width: 240.0,
-            chrome: 48.0 + 16.0 + 16.0,
-            child: TextField(
-              key: const ValueKey('product_master_search_input'),
-              controller: _searchController,
-              onChanged: (_) => setState(() => _currentPage = 0),
-              textAlignVertical: TextAlignVertical.center,
-              decoration: InputDecoration(
-                constraints: const BoxConstraints.tightFor(height: 40.0),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16.0),
-                prefixIcon: const Icon(Icons.search_rounded, size: 20.0),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18.0),
-                        tooltip: 'مسح البحث',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _currentPage = 0);
-                        },
-                      )
-                    : null,
-                hintText: _searchHint,
-                filled: true,
-                fillColor: cs.surfaceContainerHighest,
-                border: const OutlineInputBorder(
-                  borderRadius: M3Shape.radiusFull,
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: TashilSpacing.sm),
-          Expanded(
-            child: SingleChildScrollView(
-              key: const ValueKey('pm_catalog_filter_chips'),
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (var i = 0; i < chips.length; i++) ...[
-                    if (i > 0) const SizedBox(width: TashilSpacing.sm),
-                    chips[i],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, c) => c.maxWidth < TashilBreakpoint.expanded.minWidth
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [search, TashilGap.md, actions],
+                )
+              : Row(
+                  children: [
+                    SizedBox(width: 320.0, child: search),
+                    TashilGap.hLg,
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: actions,
+                      ),
+                    ),
                   ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: TashilSpacing.sm),
-          _buildColumnsMenu(tableWidth, visible),
-          const SizedBox(width: TashilSpacing.sm),
-          IconButton(
-            key: const ValueKey('product_master_export_csv_btn'),
-            icon: const Icon(Icons.download_rounded),
-            tooltip: 'تصدير CSV',
-            onPressed: filtered.isEmpty ? null : _exportFilteredCatalogToCsv,
-          ),
-          const SizedBox(width: TashilSpacing.sm),
-          _buildCatalogOverflowMenu(summary),
-          const SizedBox(width: TashilSpacing.sm),
-          FilledButton.icon(
-            key: const ValueKey('product_master_add_sku_btn'),
-            onPressed: () => _openNewSkuCard(summary),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('إضافة صنف'),
-          ),
-        ],
-      ),
+                ),
+        ),
+        TashilGap.lg,
+        _buildFilters(theme, summary),
+      ],
     );
   }
 
-  List<Widget> _buildFilterChips(ProductMasterSummaryModel summary) {
+  Widget _filterRow(ThemeData theme, String label, Widget control) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          TashilGap.sm,
+          control,
+        ],
+      );
+
+  void _setFilter(VoidCallback change) => setState(() {
+        change();
+        _currentPage = 0;
+      });
+
+  Widget _buildFilters(ThemeData theme, ProductMasterSummaryModel summary) {
     final allItems = summary.items;
     final upCount = summary.priceIncreasedCount > 0
         ? summary.priceIncreasedCount
@@ -1102,168 +1024,205 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
         : allItems.where((e) => e.priceChangeDirection == 'new').length;
     final changedCount = upCount + downCount + newCount;
 
-    return [
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_price_change'),
-        label: 'تغير السعر',
-        value: _selectedPriceChange,
-        selectedLabel: const {
-          'changed': 'تغير',
-          'up': 'زاد ↑',
-          'down': 'انخفض ↓',
-          'new': 'جديد',
-        }[_selectedPriceChange],
-        itemKeyPrefix: 'price_filter',
-        options: {
-          'all': 'الكل (${summary.totalSkus})',
-          'changed': 'تغير السعر ($changedCount)',
-          'up': 'زاد ↑ ($upCount)',
-          'down': 'انخفض ↓ ($downCount)',
-          'new': 'جديد ($newCount)',
-        },
-        onSelected: (v) => setState(() {
-          _selectedPriceChange = v;
-          _currentPage = 0;
-        }),
-      ),
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_brand'),
-        label: 'العلامة',
-        value: _selectedBrand,
-        itemKeyPrefix: 'pm_filter_brand',
-        options: {
-          'all': 'كل العلامات (${summary.availableBrands.length})',
-          for (final b in summary.availableBrands) b: b,
-        },
-        onSelected: (v) => setState(() {
-          _selectedBrand = v;
-          _currentPage = 0;
-        }),
-      ),
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_item_type'),
-        label: 'النوع',
-        value: _selectedItemType,
-        itemKeyPrefix: 'pm_filter_item_type',
-        options: {
-          'all': 'الكل (عادي + عرض)',
-          'عادي': 'عادي (${summary.regularSkusCount})',
-          'عرض': 'عرض ترويجي (${summary.promoSkusCount})',
-        },
-        onSelected: (v) => setState(() {
-          _selectedItemType = v;
-          _currentPage = 0;
-        }),
-      ),
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_pull_status'),
-        label: 'السحب',
-        value: _selectedPullStatus,
-        selectedLabel: const {
-          'active': 'مسحوب',
-          'unpulled': 'غير مسحوب',
-        }[_selectedPullStatus],
-        itemKeyPrefix: 'pm_filter_pull_status',
-        options: {
-          'all': 'الكل (${summary.totalSkus})',
-          'active': 'مسحوب ونشط بالسلاسل (${summary.activeInChainsCount})',
-          'unpulled': 'غير مسحوب - فرصة توزيع (${summary.unpulledSkusCount})',
-        },
-        onSelected: (v) => setState(() {
-          _selectedPullStatus = v;
-          _currentPage = 0;
-        }),
-      ),
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_prefix'),
-        label: 'البادئة',
-        value: _selectedPrefix,
-        itemKeyPrefix: 'pm_filter_prefix',
-        options: {
-          'all': 'الكل',
-          for (final pfx in _buildEffectivePrefixChips(summary))
-            pfx: '$pfx (${_prefixDescriptionAr(pfx)})',
-        },
-        onSelected: (v) => setState(() {
-          _selectedPrefix = v;
-          _currentPage = 0;
-        }),
-      ),
-      _PmFilterMenuChip(
-        key: const ValueKey('pm_filter_packaging'),
-        label: 'التعبئة',
-        value: _selectedPackaging,
-        itemKeyPrefix: 'pm_filter_packaging',
-        options: {
-          'all': 'كل أنواع التعبئة',
-          for (final p in summary.availablePackaging) p: p,
-        },
-        onSelected: (v) => setState(() {
-          _selectedPackaging = v;
-          _currentPage = 0;
-        }),
-      ),
+    final priceSegments = <TashilSegment<String>>[
+      TashilSegment(value: 'all', label: 'الكل (${summary.totalSkus})'),
+      TashilSegment(value: 'changed', label: 'تغير السعر ($changedCount)'),
+      TashilSegment(value: 'up', label: 'زاد ↑ ($upCount)'),
+      TashilSegment(value: 'down', label: 'انخفض ↓ ($downCount)'),
+      TashilSegment(value: 'new', label: 'جديد ($newCount)'),
     ];
-  }
+    final typeSegments = <TashilSegment<String>>[
+      const TashilSegment(value: 'all', label: 'الكل'),
+      TashilSegment(
+          value: 'عادي', label: 'عادي (${summary.regularSkusCount})'),
+      TashilSegment(
+          value: 'عرض', label: 'عرض ترويجي (${summary.promoSkusCount})'),
+    ];
+    final pullSegments = <TashilSegment<String>>[
+      TashilSegment(value: 'all', label: 'الكل (${summary.totalSkus})'),
+      TashilSegment(
+          value: 'active',
+          label: 'مسحوب ونشط بالسلاسل (${summary.activeInChainsCount})'),
+      TashilSegment(
+          value: 'unpulled',
+          label: 'غير مسحوب - فرصة توزيع (${summary.unpulledSkusCount})'),
+    ];
+    final brandOptions = <TashilChipOption<String>>[
+      TashilChipOption('all', 'كل العلامات (${summary.availableBrands.length})'),
+      for (final b in summary.availableBrands) TashilChipOption(b, b),
+    ];
+    final prefixOptions = <TashilChipOption<String>>[
+      const TashilChipOption('all', 'الكل'),
+      for (final pfx in _buildEffectivePrefixChips(summary))
+        TashilChipOption(pfx, '$pfx (${_prefixDescriptionAr(pfx)})'),
+    ];
+    final packagingOptions = <TashilChipOption<String>>[
+      const TashilChipOption('all', 'كل أنواع التعبئة'),
+      for (final p in summary.availablePackaging) TashilChipOption(p, p),
+    ];
 
-  /// Column visibility: columns that don't fit are hidden instead of cut off.
-  Widget _buildColumnsMenu(double tableWidth, List<PmCatalogColumn> visible) {
-    return MenuAnchor(
-      menuChildren: [
-        for (final c in PmCatalogTableStyle.columns.where((c) => c.hideable))
-          CheckboxMenuButton(
-            key: ValueKey('pm_column_toggle_${c.id.name}'),
-            value: visible.contains(c.id),
-            closeOnActivate: false,
-            onChanged: (v) =>
-                setState(() => _columnOverrides[c.id] = v ?? false),
-            child: Text(c.label),
+    return TashilCard(
+      key: const ValueKey('pm_catalog_filter_chips'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: TashilSpacing.xl,
+            runSpacing: TashilSpacing.lg,
+            children: [
+              _filterRow(
+                theme,
+                'تغير السعر',
+                KeyedSubtree(
+                  key: const ValueKey('pm_filter_price_change'),
+                  child: TashilConnectedButtonGroup<String>(
+                    shape: TashilConnectedShape.pill,
+                    segments: priceSegments,
+                    selected: _selectedPriceChange,
+                    onChanged: (v) =>
+                        _setFilter(() => _selectedPriceChange = v),
+                  ),
+                ),
+              ),
+              _filterRow(
+                theme,
+                'النوع',
+                KeyedSubtree(
+                  key: const ValueKey('pm_filter_item_type'),
+                  child: TashilConnectedButtonGroup<String>(
+                    shape: TashilConnectedShape.pill,
+                    segments: typeSegments,
+                    selected: _selectedItemType,
+                    onChanged: (v) => _setFilter(() => _selectedItemType = v),
+                  ),
+                ),
+              ),
+              _filterRow(
+                theme,
+                'السحب',
+                KeyedSubtree(
+                  key: const ValueKey('pm_filter_pull_status'),
+                  child: TashilConnectedButtonGroup<String>(
+                    shape: TashilConnectedShape.pill,
+                    segments: pullSegments,
+                    selected: _selectedPullStatus,
+                    onChanged: (v) =>
+                        _setFilter(() => _selectedPullStatus = v),
+                  ),
+                ),
+              ),
+            ],
           ),
-        const Divider(height: 1.0),
-        MenuItemButton(
-          key: const ValueKey('pm_column_reset'),
-          onPressed: _columnOverrides.isEmpty
-              ? null
-              : () => setState(_columnOverrides.clear),
-          child: const Text('الأعمدة الافتراضية'),
-        ),
-      ],
-      builder: (context, controller, _) => IconButton(
-        key: const ValueKey('pm_columns_menu_btn'),
-        icon: const Icon(Icons.view_column_rounded),
-        tooltip: 'الأعمدة',
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'العلامة',
+            KeyedSubtree(
+              key: const ValueKey('pm_filter_brand'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: brandOptions,
+                selected: {_selectedBrand},
+                onChanged: (s) => _setFilter(() => _selectedBrand = s.first),
+              ),
+            ),
+          ),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'البادئة',
+            KeyedSubtree(
+              key: const ValueKey('pm_filter_prefix'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: prefixOptions,
+                selected: {_selectedPrefix},
+                onChanged: (s) => _setFilter(() => _selectedPrefix = s.first),
+              ),
+            ),
+          ),
+          TashilGap.lg,
+          _filterRow(
+            theme,
+            'التعبئة',
+            KeyedSubtree(
+              key: const ValueKey('pm_filter_packaging'),
+              child: TashilFilterChipGroup<String>(
+                singleSelect: true,
+                options: packagingOptions,
+                selected: {_selectedPackaging},
+                onChanged: (s) =>
+                    _setFilter(() => _selectedPackaging = s.first),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCatalogOverflowMenu(ProductMasterSummaryModel summary) {
-    return MenuAnchor(
-      menuChildren: [
-        MenuItemButton(
-          key: const ValueKey('product_master_reset_filters_btn'),
-          leadingIcon: const Icon(Icons.filter_alt_off_rounded),
-          onPressed: _hasActiveFilters ? _resetFilters : null,
-          child: const Text('إعادة ضبط الفلاتر'),
-        ),
-        if (summary.diffSummary != null)
-          MenuItemButton(
-            key: const ValueKey('product_master_open_diff_summary_btn'),
-            leadingIcon: const Icon(Icons.summarize_rounded),
-            onPressed: () => _showUploadDiffSummaryDialog(
-              summary,
-              uploadedFilename: summary.sourceFilename,
+  /// Column visibility: columns that don't fit are hidden instead of cut off.
+  Future<void> _openColumnsDialog(double tableWidth) {
+    return showTashilDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final visible =
+              PmCatalogTableStyle.visibleColumns(tableWidth, _columnOverrides);
+          return TashilDialog(
+            title: 'الأعمدة',
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'اختار الأعمدة اللي عايز تشوفها في الجدول.',
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                  ),
+                  TashilGap.lg,
+                  TashilButtonGroup(
+                    items: [
+                      for (final c in PmCatalogTableStyle.columns
+                          .where((c) => c.hideable))
+                        TashilButtonItem(
+                          key: ValueKey('pm_column_toggle_${c.id.name}'),
+                          label: c.label,
+                          icon: visible.contains(c.id)
+                              ? Icons.check_rounded
+                              : null,
+                          selected: visible.contains(c.id),
+                          onPressed: () {
+                            final on = visible.contains(c.id);
+                            setState(() => _columnOverrides[c.id] = !on);
+                            setDialogState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            child: const Text('تقرير مقارنة الشيت الجديد'),
-          ),
-      ],
-      builder: (context, controller, _) => IconButton(
-        key: const ValueKey('pm_catalog_more_btn'),
-        icon: const Icon(Icons.more_vert_rounded),
-        tooltip: 'المزيد',
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
+            actions: [
+              TextButton(
+                key: const ValueKey('pm_column_reset'),
+                onPressed: _columnOverrides.isEmpty
+                    ? null
+                    : () {
+                        setState(_columnOverrides.clear);
+                        setDialogState(() {});
+                      },
+                child: const Text('الأعمدة الافتراضية'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('تم'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1339,96 +1298,83 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(24.0, 16.0, 24.0, 32.0),
       children: [
-        SizedBox(
+        Row(
           key: const ValueKey('pm_sheets_toolbar'),
-          height: 40.0,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'أرشيف شيتات كارتة الأصناف والأسعار (${_archivedMasterFiles.length})',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
+          children: [
+            Expanded(
+              child: Text(
+                'أرشيف شيتات كارتة الأصناف والأسعار (${_archivedMasterFiles.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: TashilSpacing.sm),
+            TashilButtonGroup(
+              items: [
+                TashilButtonItem(
+                  key: const ValueKey('product_master_upload_btn'),
+                  label:
+                      _isUploading ? 'بنحدّث الكارتة...' : 'رفع شيت أسعار',
+                  icon: Icons.upload_file_rounded,
+                  kind: TashilButtonKind.filled,
+                  isLoading: _isUploading,
+                  onPressed: _handleUploadMasterWorkbook,
                 ),
-              ),
-              const SizedBox(width: TashilSpacing.sm),
-              FilledButton.icon(
-                key: const ValueKey('product_master_upload_btn'),
-                onPressed: _isUploading ? null : _handleUploadMasterWorkbook,
-                icon: _isUploading
-                    ? const SizedBox.square(
-                        dimension: 18.0,
-                        child: CircularProgressIndicator(strokeWidth: 2.0),
-                      )
-                    : const Icon(Icons.upload_file_rounded),
-                label: Text(
-                    _isUploading ? 'جاري تحديث الكارتة...' : 'رفع شيت أسعار'),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
         const SizedBox(height: TashilSpacing.sm),
         Text(
-          'ارفع شيت Excel (.xlsx / .csv): يقرأ النظام أكواد الأصناف والباركودات وسعة الكرتونة والأسعار ويحدّث كل الشاشات فوراً. حذف شيت يلغي تحديثاته ويسترجع الأسعار السابقة.',
+          'ارفع شيت Excel (.xlsx / .csv): السيستم بيقرأ أكواد الأصناف والباركودات وعدد الكرتونة والأسعار ويحدّث كل الشاشات فورًا. حذف شيت بيلغي تحديثاته ويرجّع الأسعار اللي قبله.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: TashilSpacing.lg),
         if (_archivedMasterFiles.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(TashilSpacing.xl),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              borderRadius: M3Shape.radiusMd,
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: cs.primary),
-                const SizedBox(width: TashilSpacing.md),
-                Expanded(
-                  child: Text(
-                    'النسخة المعتمدة الحالية: ${summary.sourceFilename} (${summary.sheetDateLabel}) • إجمالي ${summary.totalSkus} صنف مفعل بالنظام.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+          const TashilCard(
+            key: ValueKey('pm_sheets_empty'),
+            child: TashilEmptyState(
+              icon: Icons.table_view_rounded,
+              title: 'مفيش ملفات أصناف مرفوعة لسه',
+              message: 'ارفع شيت أسعار عشان يظهر هنا ويتحدّث بيه الكارتة.',
             ),
           )
         else
           ..._archivedMasterFiles.map(
-            (file) => Card(
-              margin: const EdgeInsets.only(bottom: 10.0),
+            (file) => TashilCard(
+              padding: EdgeInsets.zero,
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: cs.primaryContainer,
                   child: Icon(Icons.table_view_rounded, color: cs.primary),
                 ),
-                title: M3WrapText(
+                title: Text(
                   file.fileName,
                   maxLines: 3,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
                 ),
-                subtitle: M3WrapText(
+                subtitle: Text(
                   '${countSku(file.rowsIngested)} • تاريخ الرفع: ${AppDateFormat.tryFormat(file.uploadedAt)}',
                   maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${(file.fileSizeBytes / 1024).toStringAsFixed(1)} KB',
+                      '${(file.fileSizeBytes / 1024).toStringAsFixed(1)} ك.ب',
                       style: theme.textTheme.labelMedium,
                     ),
                     const SizedBox(width: TashilSpacing.sm),
                     IconButton(
                       key: ValueKey('archive_tab_delete_sheet_${file.id}'),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.delete_outline_rounded,
-                        color: M3Palette.danger,
+                        color: cs.error,
                       ),
                       tooltip: 'حذف الشيت والتراجع عن تحديثاته',
                       onPressed: () => _handleDeleteProductMasterSheet(file),
@@ -1448,12 +1394,16 @@ class _ProductIdCardDialog extends StatefulWidget {
   final ProductMasterItemModel item;
   final ValueChanged<ProductMasterSummaryModel>? onUpdated;
 
+  /// Called with the saved item right before the dialog closes.
+  final ValueChanged<ProductMasterItemModel> onSaved;
+
   /// The name the Sell-In file used for this item, when it differs from the official name.
   final String? fileItemName;
 
   const _ProductIdCardDialog({
     required this.apiClient,
     required this.item,
+    required this.onSaved,
     this.onUpdated,
     this.fileItemName,
   });
@@ -1463,6 +1413,7 @@ class _ProductIdCardDialog extends StatefulWidget {
 }
 
 class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _itemCodeCtrl;
   late final TextEditingController _nameCtrl;
   late final TextEditingController _barcodeCtrl;
@@ -1473,7 +1424,6 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
   late final TextEditingController _unitPriceInclVatCtrl;
   late final TextEditingController _discountPctCtrl;
   late String _itemType;
-  bool _isSaving = false;
 
   @override
   void initState() {
@@ -1508,11 +1458,14 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
     super.dispose();
   }
 
-  Future<void> _saveChanges() async {
+  String? _required(String? v) =>
+      (v == null || v.trim().isEmpty) ? 'مطلوب' : null;
+
+  Future<bool> _saveChanges() async {
     final code = _itemCodeCtrl.text.trim().toUpperCase();
     final name = _nameCtrl.text.trim();
     final barcode = _barcodeCtrl.text.trim();
-    if (code.isEmpty || name.isEmpty) return;
+    if (code.isEmpty || name.isEmpty) return false;
 
     final units = int.tryParse(_unitsPerCartonCtrl.text.trim()) ?? 12;
     final unitIncl = double.tryParse(_unitPriceInclVatCtrl.text.trim()) ?? 0.0;
@@ -1543,18 +1496,58 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
       itemType: _itemType,
     );
 
-    setState(() => _isSaving = true);
     try {
       final summary =
           await widget.apiClient.updateProductMasterItem(updatedItem);
       widget.onUpdated?.call(summary);
-      if (!mounted) return;
-      Navigator.of(context).pop(updatedItem);
+      widget.onSaved(updatedItem);
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      M3Feedback.showError(context, 'تعذر حفظ تعديلات الصنف: $e');
+      debugPrint('ProductMaster item save failed: $e');
+      if (mounted) {
+        M3Feedback.showError(
+            context, 'تعذر حفظ تعديلات الصنف. جرّب تاني بعد شوية.');
+      }
+      return false;
     }
+  }
+
+  Widget _statusSummary(ThemeData theme, ProductMasterItemModel i) {
+    final cs = theme.colorScheme;
+    final tones = TashilSemanticColors.of(context);
+    Color tone(TashilTone t) => tones.rolesFor(t, cs).color;
+    return TashilCard.filled(
+      padding: TashilInsets.allMd,
+      child: Wrap(
+        spacing: TashilSpacing.md,
+        runSpacing: TashilSpacing.sm,
+        children: [
+          Text(
+            'القسم: ${i.departmentAr.isNotEmpty ? i.departmentAr : i.itemCodePrefix}',
+            style: theme.textTheme.labelMedium?.copyWith(color: cs.primary),
+          ),
+          Text(
+            '• صافي تكلفة الوحدة: ${i.netUnitInvoiceCost.toStringAsFixed(2)} ج.م',
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: tone(TashilTone.success)),
+          ),
+          Text(
+            '• صافي تكلفة الكرتونة: ${i.netCartonInvoiceCost.toStringAsFixed(2)} ج.م',
+            style: theme.textTheme.labelMedium,
+          ),
+          Text(
+            i.isActiveInChains
+                ? '• حالة السحب: نشط بالسلاسل (${i.totalPosUnitsSold} وحدة / ${i.totalPosCartonsSold.toStringAsFixed(1)} كرتونة)'
+                : '• حالة السحب: غير مسحوب بالسلاسل (فرصة توزيع)',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: i.isActiveInChains
+                  ? tone(TashilTone.info)
+                  : tone(TashilTone.warning),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1562,297 +1555,133 @@ class _ProductIdCardDialogState extends State<_ProductIdCardDialog> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final i = widget.item;
+    final fileName = widget.fileItemName?.trim() ?? '';
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.badge_rounded, color: cs.primary),
-            const SizedBox(width: 10.0),
-            Expanded(
-              child: Column(
+    return TashilFormDialog(
+      title: 'بطاقة تعريف الصنف الرسمية',
+      submitLabel: 'حفظ وتحديث الكارتة',
+      cancelLabel: 'إغلاق',
+      formKey: _formKey,
+      onSubmit: _saveChanges,
+      form: SizedBox(
+        width: double.maxFinite,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'كود الصنف: ${ltrIsolate(i.itemCode)} • الباركود: ${ltrIsolate(i.barcode)}',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              TashilGap.md,
+              _statusSummary(theme, i),
+              TashilGap.lg,
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'بطاقة تعريف الصنف الرسمية',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: M3FontSize.bodyLarge),
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _itemCodeCtrl,
+                      label: 'كود الصنف',
+                      validator: _required,
+                    ),
                   ),
-                  Text(
-                    'كود الصنف: ${ltrIsolate(i.itemCode)} • الباركود: ${ltrIsolate(i.barcode)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
+                  TashilGap.hMd,
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _barcodeCtrl,
+                      label: 'الباركود',
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 600,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Official Factory Pricing & Chain Pull Status Summary Card
-                Container(
-                  padding: const EdgeInsets.all(TashilSpacing.md),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                    borderRadius: M3Shape.radiusMd,
-                    border: Border.all(
-                      color: cs.outlineVariant.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: TashilSpacing.md,
-                        runSpacing: 6.0,
-                        children: [
-                          Text(
-                            'القسم: ${i.departmentAr.isNotEmpty ? i.departmentAr : i.itemCodePrefix}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
-                          ),
-                          Text(
-                            '• صافي تكلفة الوحدة: ${i.netUnitInvoiceCost.toStringAsFixed(2)} ج.م',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: M3Palette.teal,
-                            ),
-                          ),
-                          Text(
-                            '• صافي تكلفة الكرتونة: ${i.netCartonInvoiceCost.toStringAsFixed(2)} ج.م',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            i.isActiveInChains
-                                ? '• حالة السحب: نشط بالسلاسل (${i.totalPosUnitsSold} وحدة / ${i.totalPosCartonsSold.toStringAsFixed(1)} كرتونة)'
-                                : '• حالة السحب: غير مسحوب بالسلاسل (فرصة توزيع)',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: i.isActiveInChains
-                                  ? M3Palette.info
-                                  : M3Palette.warning,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14.0),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _itemCodeCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'كود الصنف',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: TashilSpacing.md),
-                    Expanded(
-                      child: TextField(
-                        controller: _barcodeCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'الباركود',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: TashilSpacing.md),
-                TextField(
-                  controller: _nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'الاسم الرسمي للصنف',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (widget.fileItemName != null &&
-                    widget.fileItemName!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 6.0),
-                  Text(
-                    'الاسم في ملف الـ Sell-In: ${widget.fileItemName!.trim()}',
-                    key: const ValueKey('product_id_card_file_name'),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: TashilSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _brandCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'العلامة التجارية',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: TashilSpacing.md),
-                    Expanded(
-                      child: TextField(
-                        controller: _packagingCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'نوع التعبئة',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: TashilSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _unitsPerCartonCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'الوحدات / كرتونة',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: TashilSpacing.md),
-                    Expanded(
-                      child: TextField(
-                        controller: _unitPriceInclVatCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'سعر الوحدة شامل الضريبة',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: TashilSpacing.md),
-                    Expanded(
-                      child: TextField(
-                        controller: _discountPctCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'خصم الفاتورة %',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: TashilSpacing.md),
-                M3Dropdown<String>(
-                  value: _itemType,
-                  label: 'نوع الصنف',
-                  options: m3OptionsFromMenuItems<String>([
-                    const DropdownMenuItem(
-                      value: 'عادي',
-                      child: Text('عادي (Regular SKU)'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'عرض',
-                      child: Text('عرض ترويجي (Promotional Bundle)'),
-                    ),
-                  ]),
-                  onChanged: m3Legacy<String>((v) {
-                    if (v != null) setState(() => _itemType = v);
-                  }),
+              TashilGap.lg,
+              TashilTextField(
+                controller: _nameCtrl,
+                label: 'الاسم الرسمي للصنف',
+                validator: _required,
+              ),
+              if (fileName.isNotEmpty) ...[
+                TashilGap.sm,
+                Text(
+                  'الاسم في ملف الـ Sell-In: $fileName',
+                  key: const ValueKey('product_id_card_file_name'),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-            child: const Text('إغلاق'),
-          ),
-          FilledButton.icon(
-            onPressed: _isSaving ? null : _saveChanges,
-            icon: const Icon(Icons.save_rounded, size: 18),
-            label: Text(_isSaving ? 'جاري الحفظ...' : 'حفظ وتحديث الكارتة'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// M3 filter chip (8dp corners) that opens a menu of [options]. Selected
-/// (tonal) whenever [value] is not `all`.
-class _PmFilterMenuChip extends StatelessWidget {
-  const _PmFilterMenuChip({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onSelected,
-    required this.itemKeyPrefix,
-    this.selectedLabel,
-  });
-
-  final String label;
-  final String value;
-  final Map<String, String> options;
-  final ValueChanged<String> onSelected;
-  final String itemKeyPrefix;
-
-  /// Short text shown after «label:» when filtered (defaults to [value]).
-  final String? selectedLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = value != 'all' && options.containsKey(value);
-    return MenuAnchor(
-      menuChildren: [
-        for (final e in options.entries)
-          MenuItemButton(
-            key: ValueKey('${itemKeyPrefix}_${e.key}'),
-            leadingIcon: Icon(
-              Icons.check_rounded,
-              color: e.key == value ? null : Colors.transparent,
-            ),
-            onPressed: () => onSelected(e.key),
-            child: Text(e.value),
-          ),
-      ],
-      builder: (context, controller, _) => FilterChip(
-        selected: active,
-        showCheckmark: false,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const RoundedRectangleBorder(borderRadius: M3ChipStyle.radius),
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160.0),
-              child: Text(
-                active ? '$label: ${selectedLabel ?? value}' : label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              TashilGap.lg,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _brandCtrl,
+                      label: 'العلامة التجارية',
+                    ),
+                  ),
+                  TashilGap.hMd,
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _packagingCtrl,
+                      label: 'نوع التعبئة',
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: TashilSpacing.xs),
-            const Icon(Icons.arrow_drop_down_rounded, size: 18.0),
-          ],
+              TashilGap.lg,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _unitsPerCartonCtrl,
+                      label: 'الوحدات / كرتونة',
+                      keyboardType: TextInputType.number,
+                      normalizeDigits: true,
+                    ),
+                  ),
+                  TashilGap.hMd,
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _unitPriceInclVatCtrl,
+                      label: 'سعر الوحدة شامل الضريبة',
+                      keyboardType: TextInputType.number,
+                      normalizeDigits: true,
+                    ),
+                  ),
+                  TashilGap.hMd,
+                  Expanded(
+                    child: TashilTextField(
+                      controller: _discountPctCtrl,
+                      label: 'خصم الفاتورة %',
+                      keyboardType: TextInputType.number,
+                      normalizeDigits: true,
+                    ),
+                  ),
+                ],
+              ),
+              TashilGap.lg,
+              Text('نوع الصنف', style: theme.textTheme.labelLarge),
+              TashilGap.sm,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TashilConnectedButtonGroup<String>(
+                  shape: TashilConnectedShape.pill,
+                  segments: const [
+                    TashilSegment(value: 'عادي', label: 'عادي'),
+                    TashilSegment(value: 'عرض', label: 'عرض ترويجي'),
+                  ],
+                  selected: _itemType,
+                  onChanged: (v) => setState(() => _itemType = v),
+                ),
+              ),
+            ],
+          ),
         ),
-        onSelected: (_) =>
-            controller.isOpen ? controller.close() : controller.open(),
       ),
     );
   }
