@@ -7,7 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/widgets/m3_equal_height_grid.dart';
 import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/core/widgets/m3_table_text.dart';
@@ -92,7 +92,7 @@ void main() {
 
     // Type chip («عادي» / «عرض») and the «مسحوب» caption under it stay one line.
     final chip = find.byKey(const ValueKey('pm_row_type_chip_FGCL-0550-0001'));
-    expect(tester.widget(chip), isA<M3ChipSurface>());
+    expect(tester.widget(chip), isA<TashilStatusTag>());
     for (final f in [
       find.descendant(of: chip, matching: find.text('عادي')),
       find.byKey(const ValueKey('pm_row_pull_FGCL-0550-0001')),

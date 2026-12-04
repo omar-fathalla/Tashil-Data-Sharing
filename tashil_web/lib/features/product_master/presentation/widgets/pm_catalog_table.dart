@@ -5,11 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../../../core/network/api_client.dart';
-import '../../../../core/theme/m3_palette.dart';
-import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
+import 'package:tashil_web/core/design/semantic_colors.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// Catalog columns in reading order (RTL: first = rightmost).
@@ -69,29 +68,29 @@ abstract final class PmCatalogTableStyle {
 
   static const List<PmColumnSpec> columns = [
     PmColumnSpec(PmCatalogColumn.barcode, 'الباركود / الكود',
-        'Barcode / Item code', 156.0),
+        'الباركود / كود الصنف', 156.0),
     PmColumnSpec(
-        PmCatalogColumn.name, 'اسم الصنف', 'Official SKU name', nameMinWidth),
+        PmCatalogColumn.name, 'اسم الصنف', 'الاسم الرسمي للصنف', nameMinWidth),
     PmColumnSpec(
-        PmCatalogColumn.brand, 'العلامة / الفئة', 'Brand / Category', 140.0,
+        PmCatalogColumn.brand, 'العلامة / الفئة', 'العلامة التجارية / الفئة', 140.0,
         priority: 60),
     PmColumnSpec(
-        PmCatalogColumn.pack, 'التعبئة', 'Units per carton / Pack', 104.0,
+        PmCatalogColumn.pack, 'التعبئة', 'الوحدات في الكرتونة / نوع التعبئة', 104.0,
         numeric: true, priority: 10),
     PmColumnSpec(
-        PmCatalogColumn.priceExcl, 'سعر الوحدة', 'Unit price excl. VAT', 104.0,
+        PmCatalogColumn.priceExcl, 'سعر الوحدة', 'سعر الوحدة قبل الضريبة', 104.0,
         numeric: true, priority: 20),
     PmColumnSpec(
-        PmCatalogColumn.priceIncl, 'السعر ش.ض', 'Unit price incl. VAT', 112.0,
+        PmCatalogColumn.priceIncl, 'السعر ش.ض', 'سعر الوحدة بعد الضريبة', 112.0,
         numeric: true),
     PmColumnSpec(
-        PmCatalogColumn.carton, 'سعر الكرتونة', 'Carton price incl. VAT', 104.0,
+        PmCatalogColumn.carton, 'سعر الكرتونة', 'سعر الكرتونة بعد الضريبة', 104.0,
         numeric: true, priority: 40),
-    PmColumnSpec(PmCatalogColumn.net, 'الصافي', 'Net invoice cost', 104.0,
+    PmColumnSpec(PmCatalogColumn.net, 'الصافي', 'صافي تكلفة الفاتورة', 104.0,
         numeric: true, priority: 70),
     PmColumnSpec(PmCatalogColumn.type, 'النوع / السحب',
-        'Item type / Chain pull status', 120.0),
-    PmColumnSpec(PmCatalogColumn.actions, '', 'Actions', 56.0),
+        'نوع الصنف / حالة السحب بالسلاسل', 120.0),
+    PmColumnSpec(PmCatalogColumn.actions, '', 'إجراءات', 56.0),
   ];
 
   static PmColumnSpec spec(PmCatalogColumn id) =>
@@ -222,7 +221,7 @@ class PmBarcodeCodeCell extends StatelessWidget {
         message: 'نسخ الباركود',
         child: InkWell(
           onTap: onCopy,
-          borderRadius: M3Shape.radiusSm,
+          borderRadius: TashilRadius.smallBorder,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: lines,
@@ -258,7 +257,7 @@ class PmCatalogTable {
   }) {
     final cs = Theme.of(context).colorScheme;
     final widths = PmCatalogTableStyle.widths(tableWidth, visible);
-    final surface = M3TableSurface.color(cs);
+    final surface = cs.surfaceContainerLow;
     return [
       SliverPersistentHeader(
         pinned: true,
@@ -270,18 +269,11 @@ class PmCatalogTable {
         ),
       ),
       if (pageItems.isEmpty)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(40.0),
-            child: Column(
-              children: [
-                Icon(Icons.search_off_rounded,
-                    size: 48, color: cs.onSurfaceVariant),
-                const SizedBox(height: TashilSpacing.md),
-                Text('لا توجد أصناف مطابقة لمعايير البحث الحالية',
-                    style: Theme.of(context).textTheme.titleMedium),
-              ],
-            ),
+        const SliverToBoxAdapter(
+          child: TashilEmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'مفيش أصناف مطابقة للبحث أو الفلاتر',
+            message: 'جرّب تغيّر كلمة البحث أو تمسح الفلاتر.',
           ),
         )
       else
@@ -458,6 +450,11 @@ class _Row extends StatelessWidget {
     );
   }
 
+  static Color _tone(BuildContext context, TashilTone tone) =>
+      TashilSemanticColors.of(context)
+          .rolesFor(tone, Theme.of(context).colorScheme)
+          .color;
+
   Widget _cell(BuildContext context, PmCatalogColumn id) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -534,7 +531,8 @@ class _Row extends StatelessWidget {
           money.format(item.netUnitInvoiceCost),
           'كرتونة: ${money.format(item.netCartonInvoiceCost)}',
           topStyle: primary?.copyWith(
-              color: M3Palette.teal, fontWeight: FontWeight.w700),
+              color: _tone(context, TashilTone.success),
+              fontWeight: FontWeight.w700),
           numeric: true,
         );
       case PmCatalogColumn.type:
@@ -562,11 +560,13 @@ class _Row extends StatelessWidget {
       ),
     );
     if (!isUp && !isDown && !isNew) return price;
-    final color = isUp
-        ? M3Palette.danger
-        : isDown
-            ? M3Palette.teal
-            : M3Palette.info;
+    final color = _tone(
+        context,
+        isUp
+            ? TashilTone.error
+            : isDown
+                ? TashilTone.success
+                : TashilTone.info);
     final label = isNew
         ? 'جديد'
         : (!hasPrev || item.priceChangePct == 0)
@@ -611,7 +611,8 @@ class _Row extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isPromo = item.itemType == 'عرض';
-    final typeColor = isPromo ? M3Palette.amberDeep : M3Palette.teal;
+    final typeColor =
+        _tone(context, isPromo ? TashilTone.warning : TashilTone.success);
     final caption = theme.textTheme.bodySmall?.copyWith(
       color: cs.onSurfaceVariant,
     );
@@ -634,15 +635,10 @@ class _Row extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            M3ChipSurface(
+            TashilStatusTag(
               key: ValueKey('pm_row_type_chip_${item.itemCode}'),
-              color: typeColor.withValues(alpha: 0.14),
-              child: Text(
-                isPromo ? 'عرض' : 'عادي',
-                maxLines: 1,
-                softWrap: false,
-                style: M3ChipStyle.labelStyle(context, color: typeColor),
-              ),
+              label: isPromo ? 'عرض' : 'عادي',
+              tone: isPromo ? TashilStatusTone.warning : TashilStatusTone.success,
             ),
             const SizedBox(height: 2.0),
             Tooltip(

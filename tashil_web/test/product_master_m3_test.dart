@@ -3,18 +3,22 @@
 // table that fits without horizontal scroll (merged barcode/code cell,
 // sticky header, column-visibility menu).
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/storage/session_storage.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
 import 'package:tashil_web/features/product_master/data/chain_discount_repository.dart';
 import 'package:tashil_web/features/product_master/presentation/screens/product_master_screen.dart';
 import 'package:tashil_web/features/product_master/presentation/widgets/pm_catalog_table.dart';
 
-import 'helpers/m3_dropdown_tester.dart';
 import 'support/live_viewport.dart';
 import 'support/product_master_m3_support.dart';
 
@@ -123,12 +127,41 @@ class _SlowSuccessfulSaveChainRepository extends ChainDiscountRepository {
       ];
 }
 
+/// A tenant that never uploaded a product-master sheet.
+class _NoArchiveClient extends FakeProductMasterApiClient {
+  @override
+  Future<UploadedFilesArchiveResponse> getUploadedFilesArchive({
+    String? chain,
+    String? year,
+    String? searchQuery,
+    String? targetTenant,
+    String? fileType,
+    bool forceRefresh = false,
+  }) async =>
+      const UploadedFilesArchiveResponse(
+        tenantId: 'tenant-adeco',
+        totalCount: 0,
+        chainCounts: {},
+        files: [],
+      );
+}
+
 /// Pumps a fixed number of frames. Unlike [WidgetTester.pumpAndSettle], this
 /// returns while an indeterminate [LinearProgressIndicator] is animating.
 Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+Finder _inner(String key) => find.descendant(
+    of: find.byKey(ValueKey(key)), matching: find.byType(TextField));
+
+Future<void> _pickChain(WidgetTester tester, String label) async {
+  await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('chain_discount_chain_dropdown')),
+      matching: find.text(label)));
+  await tester.pumpAndSettle();
 }
 
 Finder _header(String label) => find.descendant(
@@ -158,7 +191,7 @@ void main() {
         find.descendant(of: header, matching: find.byType(ButtonStyleButton)),
         findsNothing,
         reason: 'nothing remains in the page header');
-    expect(find.byWidgetPredicate((w) => w is M3SummaryKpiCard), findsNothing);
+    expect(find.byType(TashilKpiCard), findsNothing);
     for (final gone in [
       'إجمالي الأصناف',
       'أصناف البيع العادي',
@@ -208,7 +241,7 @@ void main() {
   });
 
   testWidgets(
-      'catalog toolbar: one 40dp row — search at start, chips, actions at end (filled «إضافة صنف»)',
+      'catalog toolbar: search at start, actions at end (one filled «إضافة صنف»), filter groups below',
       (tester) async {
     final errors = await pumpProductMaster(
       tester,
@@ -219,22 +252,30 @@ void main() {
     expect(errors, isEmpty, reason: errors.map((e) => e.exception).join('\n'));
 
     final toolbar = find.byKey(const ValueKey('pm_catalog_toolbar'));
-    expect(tester.getSize(toolbar).height, 40.0);
     final search = find.byKey(const ValueKey('product_master_search_input'));
-    final chips = find.byKey(const ValueKey('pm_catalog_filter_chips'));
+    final filters = find.byKey(const ValueKey('pm_catalog_filter_chips'));
     final add = find.byKey(const ValueKey('product_master_add_sku_btn'));
     final csv = find.byKey(const ValueKey('product_master_export_csv_btn'));
+    expect(find.descendant(of: toolbar, matching: find.byType(TashilSearchField)),
+        findsOneWidget);
     expect(tester.widget(add), isA<ButtonStyleButton>());
-    expect(find.descendant(of: toolbar, matching: find.byType(FilledButton)),
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('pm_catalog_toolbar')),
+            matching: find.byType(TashilButtonGroup)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(TashilButtonGroup), matching: find.byType(FilledButton)),
         findsOneWidget,
         reason: 'one filled button per tab');
-    expect(tester.widget<IconButton>(csv).tooltip, 'تصدير CSV');
-    // RTL order: search (right) → chips → actions (left).
-    expect(tester.getRect(search).left,
-        greaterThanOrEqualTo(tester.getRect(chips).right - 1));
-    expect(tester.getRect(chips).left,
-        greaterThanOrEqualTo(tester.getRect(csv).right - 1));
-    expect(tester.getRect(csv).left, greaterThan(tester.getRect(add).right));
+    expect(find.text('تصدير CSV'), findsOneWidget);
+    // RTL order: search (right) → actions (left); the add button is the leftmost action.
+    expect(tester.getRect(search).left, greaterThan(tester.getRect(csv).right));
+    expect(tester.getRect(csv).left, greaterThan(tester.getRect(add).left));
+    // Filters sit under the search/actions row.
+    expect(tester.getTopLeft(filters).dy,
+        greaterThan(tester.getBottomLeft(search).dy));
     // Toolbar sits 16dp below the tab divider.
     final tabsBottom = tester
         .getBottomLeft(find.byKey(const ValueKey('product_master_tabs')))
@@ -249,25 +290,28 @@ void main() {
       'السحب',
       'تغير السعر'
     ]) {
-      expect(find.descendant(of: chips, matching: find.text(label)),
+      expect(find.descendant(of: filters, matching: find.text(label)),
           findsOneWidget,
           reason: label);
     }
 
-    // Filter via chip menu.
-    await tester.tap(find.byKey(const ValueKey('pm_filter_item_type')));
+    // Filter via the connected button group (item type).
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('pm_filter_item_type')),
+        matching: find.byKey(const ValueKey('tashil_segment_عرض'))));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('pm_filter_item_type_عرض')));
-    await tester.pumpAndSettle();
-    expect(find.text('النوع: عرض'), findsOneWidget);
     expect(find.byKey(const ValueKey('pm_catalog_row_PRCL-0102-0015')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('pm_catalog_row_FGCL-0550-0001')),
         findsNothing);
 
-    // Rare actions live in the overflow menu.
-    await tester.tap(find.byKey(const ValueKey('pm_catalog_more_btn')));
+    // Filter via a chip group (brand).
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('pm_filter_brand')),
+        matching: find.byKey(const ValueKey('tashil_chip_all'))));
     await tester.pumpAndSettle();
+
+    // «مسح الفلاتر» resets every filter.
     await tester
         .tap(find.byKey(const ValueKey('product_master_reset_filters_btn')));
     await tester.pumpAndSettle();
@@ -432,7 +476,7 @@ void main() {
     await tester
         .tap(find.byKey(const ValueKey('pm_column_toggle_carton')).first);
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(5, 5));
+    await tester.tap(find.text('تم'));
     await tester.pumpAndSettle();
     expect(_header('سعر الكرتونة'), findsOneWidget);
     final hr = tester.getRect(find.byKey(const ValueKey('pm_catalog_header')));
@@ -508,18 +552,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chain_discount_add_btn')));
     await tester.pumpAndSettle();
     expect(
-        tester
-            .widget<TextField>(
-                find.byKey(const ValueKey('chain_discount_vat_field')))
-            .controller!
-            .text,
+        tester.widget<TextField>(_inner('chain_discount_vat_field')).controller!.text,
         '14');
     expect(find.byKey(const ValueKey('chain_discount_chain_field')), findsNothing);
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      'm3-chain',
-    );
+    await _pickChain(tester, 'm3-chain');
     await tester.enterText(
         find.byKey(const ValueKey('chain_discount_vat_field')), '5');
     await tester.enterText(
@@ -566,7 +602,7 @@ void main() {
     expect(find.text(kChainDiscountTimeoutMessage), findsOneWidget);
     expect(find.textContaining('TimeoutException'), findsNothing);
     expect(find.textContaining('Future not completed'), findsNothing);
-    expect(find.textContaining('لا توجد سلاسل مضافة'), findsNothing);
+    expect(find.textContaining('مفيش سلاسل مضافة'), findsNothing);
 
     await tester.tap(find.text('إعادة المحاولة'));
     await tester.pumpAndSettle();
@@ -628,11 +664,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('chain_discount_add_btn')));
     await tester.pumpAndSettle();
-    await selectM3Option(
-      tester,
-      find.byKey(const ValueKey('chain_discount_chain_dropdown')),
-      'm3-chain',
-    );
+    await _pickChain(tester, 'm3-chain');
     await tester.tap(find.byKey(const ValueKey('chain_discount_save_btn')));
     // Bounded pumps: the saving state shows an indeterminate progress bar, and
     // pumpAndSettle never returns while that animation is scheduled.
@@ -694,13 +726,38 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('pm_tab_sheets')));
     await tester.pumpAndSettle();
     final toolbar = find.byKey(const ValueKey('pm_sheets_toolbar'));
-    expect(tester.getSize(toolbar).height, 40.0);
+    expect(tester.getSize(toolbar).height, lessThanOrEqualTo(48.0),
+        reason: 'one row');
     expect(find.descendant(of: toolbar, matching: find.byType(FilledButton)),
         findsOneWidget);
     expect(find.text('رفع شيت أسعار'), findsOneWidget);
     expect(
         find.textContaining(
             'adeco_product_master_2026_09_01_canonical_official_price_list'),
+        findsOneWidget);
+  });
+
+  testWidgets(
+      'uploaded-sheets tab with no archive: Arabic empty state, no invented file row',
+      (tester) async {
+    final errors = await pumpProductMaster(
+      tester,
+      width: kLiveViewportWidth,
+      height: 1600,
+      withSidebar: true,
+      apiClient: _NoArchiveClient(),
+    );
+    expect(errors, isEmpty, reason: errors.map((e) => e.exception).join('\n'));
+    expect(find.text('الشيتات المرفوعة (0)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pm_tab_sheets')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TashilEmptyState), findsOneWidget);
+    expect(find.text('مفيش ملفات أصناف مرفوعة لسه'), findsOneWidget);
+    expect(find.textContaining('adeco_product_master_2026_09_01'), findsNothing,
+        reason: 'the summary file name must not be shown as an uploaded file');
+    expect(find.byKey(const ValueKey('archive_tab_delete_sheet_pm_default_seed')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('product_master_upload_btn')),
         findsOneWidget);
   });
 
@@ -714,10 +771,37 @@ void main() {
       apiClient: liveScaleProductMasterClient(emptyCatalog: true),
     );
     expect(errors, isEmpty, reason: errors.map((e) => e.exception).join('\n'));
-    expect(find.text('لا توجد أصناف مطابقة لمعايير البحث الحالية'),
-        findsOneWidget);
+    expect(find.text('مفيش أصناف مطابقة للبحث أو الفلاتر'), findsOneWidget);
     expect(find.text('0 صنف'), findsOneWidget);
     expect(find.textContaining('0.0%'), findsNothing);
-    expect(find.byWidgetPredicate((w) => w is M3SummaryKpiCard), findsNothing);
+    expect(find.byType(TashilKpiCard), findsNothing);
+  });
+
+  test('Product Master files use design-system components only', () {
+    final files = Directory('lib/features/product_master/presentation')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
+    final rules = <String, RegExp>{
+      'legacy M3 widget': RegExp(
+          r'\b(M3PageHeader|M3SummaryKpiCard|M3MenuFilter|M3Dropdown|M3SearchField|M3ChipSurface|M3ErrorBanner|M3ErrorState|M3LoadingState|M3ToolbarButton)\b'),
+      'raw Card / DataTable': RegExp(r'(?<![A-Za-z])(Card|DataTable)\('),
+      'raw dialog': RegExp(r'\b(showDialog|AlertDialog)\b'),
+      'menu / dropdown': RegExp(r'MenuAnchor|PopupMenuButton|DropdownButton|DropdownMenu'),
+      'withOpacity': RegExp(r'\.withOpacity\('),
+      'numeric fontSize': RegExp(r'fontSize:\s*[0-9]'),
+      'raw error text': RegExp(r"errorMessage = e\.toString|\$e'\)"),
+    };
+    final violations = <String>[];
+    for (final f in files) {
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].contains('debugPrint')) continue;
+        rules.forEach((name, re) {
+          if (re.hasMatch(lines[i])) violations.add('${f.path}:${i + 1} $name');
+        });
+      }
+    }
+    expect(violations, isEmpty, reason: violations.join('\n'));
   });
 }

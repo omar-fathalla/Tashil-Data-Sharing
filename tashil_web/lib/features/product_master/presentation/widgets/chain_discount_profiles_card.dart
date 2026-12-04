@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/m3_shape.dart';
+import '../../../../core/design/components/tashil_banner.dart';
+import '../../../../core/design/components/tashil_button_group.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_data_table.dart';
+import '../../../../core/design/components/tashil_dialogs.dart';
+import '../../../../core/design/components/tashil_filter_chip_group.dart';
+import '../../../../core/design/components/tashil_states.dart';
+import '../../../../core/design/components/tashil_status_tag.dart';
+import '../../../../core/design/components/tashil_text_field.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/utils/app_date_format.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
-import '../../../../core/widgets/m3_states.dart';
 import '../../data/chain_discount_repository.dart';
-import '../../../../core/widgets/m3_table_surface.dart';
-import '../../../../core/widgets/m3_wrap_text.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
-import 'package:tashil_web/core/design/tokens.dart';
-import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 
 /// «آخر تحديث» cell: calendar date only (`yyyy-MM-dd`), never email or time.
 String formatChainDiscountUpdatedAt(DateTime? at) {
@@ -26,6 +28,7 @@ class ChainDiscountProfilesCard extends StatelessWidget {
   final List<ChainDiscountProfileModel> profiles;
   final bool loading;
   final bool saving;
+
   /// Friendly Arabic message (never a raw exception string).
   final String? error;
   final String errorTitle;
@@ -63,7 +66,7 @@ class ChainDiscountProfilesCard extends StatelessWidget {
   Future<void> _edit(BuildContext context,
       {ChainDiscountProfileModel? existing}) async {
     if (saving) return;
-    final result = await showDialog<_DialogResult>(
+    final result = await showTashilDialog<_DialogResult>(
       context: context,
       builder: (_) => _ChainTermsDialog(
           existing: existing,
@@ -85,18 +88,64 @@ class ChainDiscountProfilesCard extends StatelessWidget {
     await onSave(next);
   }
 
+  Widget _table(BuildContext context, ThemeData theme) {
+    return AbsorbPointer(
+      key: const ValueKey('pm_chain_discount_absorb'),
+      absorbing: saving,
+      child: Opacity(
+        opacity: saving ? 0.6 : 1.0,
+        child: KeyedSubtree(
+          key: const ValueKey('pm_chain_discount_tonal_surface'),
+          child: TashilDataTable(
+            key: const ValueKey('pm_chain_discount_table'),
+            isLoading: loading && profiles.isEmpty,
+            emptyState: const TashilEmptyState(
+              icon: Icons.percent_rounded,
+              title: 'مفيش سلاسل مضافة',
+              message:
+                  'كل السلاسل على الافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).',
+            ),
+            columns: [
+              TashilTableCells.column('المؤسسة / السلسلة'),
+              TashilTableCells.column('الضريبة', numeric: true),
+              TashilTableCells.column('خصم الفاتورة', numeric: true),
+              TashilTableCells.column('الخصم الإضافي', numeric: true),
+              TashilTableCells.column('آخر تحديث'),
+            ],
+            rows: [
+              for (final p in profiles)
+                DataRow(
+                  onSelectChanged:
+                      saving ? null : (_) => _edit(context, existing: p),
+                  cells: [
+                    DataCell(KeyedSubtree(
+                      key: ValueKey(
+                          'chain_terms_row_${ChainDiscountProfileModel.key(p.chain)}'),
+                      child: TashilTableCells.text(p.chain).child,
+                    )),
+                    TashilTableCells.number(pct(p.effectiveVatRatePct)),
+                    TashilTableCells.number(pct(p.invoiceDiscountPct)),
+                    TashilTableCells.number(pct(p.additionalDiscountPct)),
+                    TashilTableCells.text(
+                      formatChainDiscountUpdatedAt(p.updatedAt),
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Container(
+    final showTable = profiles.isNotEmpty || (!loading && error == null);
+    return TashilCard(
       key: const ValueKey('chain_discount_profiles_card'),
-      padding: const EdgeInsets.all(20.0),
-      decoration: BoxDecoration(
-        color: M3TableSurface.color(cs),
-        borderRadius: M3Shape.radiusLg,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -108,132 +157,57 @@ class ChainDiscountProfilesCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('المؤسسات / السلاسل — الضريبة والخصومات',
-                        style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    Text('السلاسل — الضريبة والخصومات',
+                        style: theme.textTheme.titleMedium),
                     Text(
-                      'القيم المحفوظة لكل سلسلة تُطبَّق على كل بيانات Sell-In الخاصة بها (التكلفة، الهامش، الضريبة، الفواتير والإجماليات). '
-                      'السلاسل غير المضافة: ضريبة 14% • خصم فاتورة 10% • خصم إضافي 0%.',
-                      style: theme.textTheme.labelSmall
+                      'القيم المحفوظة لكل سلسلة بتتطبّق على كل بيانات Sell-In بتاعتها (التكلفة، الهامش، الضريبة، الفواتير والإجماليات). '
+                      'السلاسل اللي مش مضافة: ضريبة 14% • خصم فاتورة 10% • خصم إضافي 0%.',
+                      style: theme.textTheme.bodySmall
                           ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
-              if (canEdit)
-                FilledButton.tonalIcon(
-                  key: const ValueKey('chain_discount_add_btn'),
-                  onPressed: loading || saving ? null : () => _edit(context),
-                  icon: const Icon(AppIcons.add, size: 18.0),
-                  label: const Text('إضافة سلسلة'),
+              if (canEdit) ...[
+                const SizedBox(width: TashilSpacing.md),
+                TashilButtonGroup(
+                  items: [
+                    TashilButtonItem(
+                      key: const ValueKey('chain_discount_add_btn'),
+                      label: 'إضافة سلسلة',
+                      icon: AppIcons.add,
+                      kind: TashilButtonKind.tonal,
+                      onPressed:
+                          loading || saving ? null : () => _edit(context),
+                    ),
+                  ],
                 ),
+              ],
             ],
           ),
           if (!canEdit)
             Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Text('التعديل متاح للمدير فقط.',
+              padding: const EdgeInsets.only(top: TashilSpacing.sm),
+              child: Text('التعديل للمدير بس.',
                   key: const ValueKey('chain_terms_read_only_hint'),
                   style: theme.textTheme.labelMedium
                       ?.copyWith(color: cs.onSurfaceVariant)),
             ),
           const SizedBox(height: TashilSpacing.md),
-          if (loading || saving) const LinearProgressIndicator(),
+          if (loading || saving) const TashilLoadingState(linear: true),
           if (error != null && !loading)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: M3ErrorBanner(
+              padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+              child: TashilBanner(
                 key: const ValueKey('chain_discount_error_banner'),
+                tone: TashilStatusTone.error,
                 title: errorTitle,
-                message: error,
-                onRetry: onRetry,
+                message: error!,
+                actionLabel: onRetry == null ? null : 'إعادة المحاولة',
+                onAction: onRetry,
               ),
             ),
-          if (!loading && profiles.isEmpty && error == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: Text(
-                  'لا توجد سلاسل مضافة — كل السلاسل على الافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: cs.onSurfaceVariant)),
-            ),
-          if (profiles.isNotEmpty)
-            AbsorbPointer(
-              key: const ValueKey('pm_chain_discount_absorb'),
-              absorbing: saving,
-              child: Opacity(
-                opacity: saving ? 0.6 : 1.0,
-                child: Container(
-              key: const ValueKey('pm_chain_discount_tonal_surface'),
-              decoration: BoxDecoration(
-                color: M3TableSurface.color(cs),
-                borderRadius: M3Shape.radiusMd,
-                border: Border.all(
-                    color: cs.outlineVariant.withValues(alpha: 0.4)),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: TableScrollContainer(
-                showSwipeHint: false,
-                showControls: false,
-                child: DataTable(
-                  key: const ValueKey('pm_chain_discount_table'),
-                  showCheckboxColumn: false,
-                  headingRowHeight: 48.0,
-                  dataRowMinHeight: 56.0,
-                  dataRowMaxHeight: 88.0,
-                  horizontalMargin: 12.0,
-                  columnSpacing: 24.0,
-                  columns: const [
-                    DataColumn(
-                        label: Text('المؤسسة / السلسلة'),
-                        headingRowAlignment: MainAxisAlignment.center),
-                    DataColumn(
-                        label: Text('الضريبة'),
-                        numeric: true,
-                        headingRowAlignment: MainAxisAlignment.center),
-                    DataColumn(
-                        label: Text('خصم الفاتورة'),
-                        numeric: true,
-                        headingRowAlignment: MainAxisAlignment.center),
-                    DataColumn(
-                        label: Text('الخصم الإضافي'),
-                        numeric: true,
-                        headingRowAlignment: MainAxisAlignment.center),
-                    DataColumn(
-                        label: Text('آخر تحديث'),
-                        headingRowAlignment: MainAxisAlignment.center),
-                  ],
-                  rows: [
-                    for (final p in profiles)
-                      DataRow(
-                        onSelectChanged: saving
-                            ? null
-                            : (_) => _edit(context, existing: p),
-                        cells: [
-                          DataCell(M3WrapText(p.chain,
-                              key: ValueKey(
-                                  'chain_terms_row_${ChainDiscountProfileModel.key(p.chain)}'),
-                              maxLines: 3,
-                              textAlign: TextAlign.center)),
-                          DataCell(Text(pct(p.effectiveVatRatePct),
-                              textAlign: TextAlign.center)),
-                          DataCell(Text(pct(p.invoiceDiscountPct),
-                              textAlign: TextAlign.center)),
-                          DataCell(Text(pct(p.additionalDiscountPct),
-                              textAlign: TextAlign.center)),
-                          DataCell(Text(
-                            formatChainDiscountUpdatedAt(p.updatedAt),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall,
-                          )),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
-              ),
-            ),
+          if (showTable) _table(context, theme),
         ],
       ),
     );
@@ -349,9 +323,15 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
     super.dispose();
   }
 
+  static final RegExp _latinParen = RegExp(r'\s*\([^)]*[A-Za-z][^)]*\)');
+  static final RegExp _arabicLetter = RegExp(r'[\u0600-\u06FF]');
+
   String _optionLabel(KnownChain chain) {
-    final base = chain.displayName.trim().isEmpty ? chain.key : chain.displayName;
-    final shown = base.toLowerCase().contains(chain.key.toLowerCase())
+    final raw = chain.displayName.trim().isEmpty ? chain.key : chain.displayName;
+    final arabic = raw.replaceAll(_latinParen, '').trim();
+    final base = _arabicLetter.hasMatch(arabic) ? arabic : raw;
+    final shown = _arabicLetter.hasMatch(arabic) ||
+            base.toLowerCase().contains(chain.key.toLowerCase())
         ? base
         : '$base (${chain.key})';
     return _takenKey(chain.key) ? '$shown — $kKnownChainsAlreadyAdded' : shown;
@@ -370,16 +350,16 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
     if (chain.isEmpty) {
       err = _adding ? kKnownChainsPickMessage : 'اسم السلسلة مطلوب';
     } else if (isRename && widget.taken.contains(key)) {
-      err = 'هذه السلسلة مضافة بالفعل';
+      err = 'السلسلة دي مضافة بالفعل';
     } else if (vat == null || vat < 0 || vat > 100) {
-      err = 'الضريبة يجب أن تكون من 0 إلى 100';
+      err = 'الضريبة لازم تكون من 0 لـ 100';
     } else if (inv == null ||
         inv < 0 ||
         inv >= 100 ||
         add == null ||
         add < 0 ||
         add >= 100) {
-      err = 'الخصومات يجب أن تكون من 0 إلى أقل من 100';
+      err = 'الخصومات لازم تكون من 0 لحد أقل من 100';
     }
     if (err != null) {
       setState(() => _err = err);
@@ -400,7 +380,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
       context,
       title: 'حذف إعدادات السلسلة',
       message:
-          'سيتم حذف إعدادات «${widget.existing!.chain}» والعودة للافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).',
+          'هتتحذف إعدادات «${widget.existing!.chain}» وترجع للافتراضي (ضريبة 14% • فاتورة 10% • إضافي 0%).',
       confirmLabel: 'حذف',
       danger: true,
       confirmKey: const ValueKey('chain_discount_confirm_delete_btn'),
@@ -413,15 +393,11 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
 
   Widget _chainPicker(ThemeData theme) {
     if (!_adding) {
-      return TextField(
+      return TashilTextField(
         key: const ValueKey('chain_discount_chain_field'),
         controller: _chain,
         enabled: false,
-        textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(
-          labelText: 'السلسلة',
-          border: OutlineInputBorder(),
-        ),
+        label: 'السلسلة',
       );
     }
     if (_chainsLoading) {
@@ -429,9 +405,7 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
         key: ValueKey('chain_discount_chains_loading'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LinearProgressIndicator(),
-          SizedBox(height: TashilSpacing.sm),
-          Text('جاري تحميل السلاسل…'),
+          TashilLoadingState(linear: true, message: 'بنحمّل السلاسل…'),
         ],
       );
     }
@@ -455,40 +429,40 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
         if (!_hasSelectable)
           Padding(
             key: const ValueKey('chain_discount_chains_all_added'),
-            padding: const EdgeInsets.only(bottom: 8.0),
+            padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
             child: Text(
               kKnownChainsAllAddedMessage,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
-        M3Dropdown<String>(
+        Text('السلسلة', style: theme.textTheme.labelLarge),
+        const SizedBox(height: TashilSpacing.sm),
+        KeyedSubtree(
           key: const ValueKey('chain_discount_chain_dropdown'),
-          width: 440,
-          fitOptions: true,
-          dense: true,
-          label: 'السلسلة',
-          hint: 'اختر سلسلة',
-          value: _selectedKey ?? '',
-          options: [
-            for (final c in _chains)
-              if (c.key.isNotEmpty)
-                M3DropdownOption<String>(
-                  c.key,
-                  _optionLabel(c),
-                  enabled: !_takenKey(c.key),
-                ),
-          ],
-          onChanged: (v) => setState(() {
-            _selectedKey = v;
-            _err = null;
-          }),
+          child: TashilFilterChipGroup<String>(
+            singleSelect: true,
+            options: [
+              for (final c in _chains)
+                if (c.key.isNotEmpty)
+                  TashilChipOption<String>(
+                    c.key,
+                    _optionLabel(c),
+                    enabled: !_takenKey(c.key),
+                  ),
+            ],
+            selected: {if (_selectedKey != null) _selectedKey!},
+            onChanged: (s) => setState(() {
+              _selectedKey = s.isEmpty ? null : s.first;
+              _err = null;
+            }),
+          ),
         ),
         if (_chains.any((c) => _takenKey(c.key)))
           Padding(
-            padding: const EdgeInsets.only(top: 8.0),
+            padding: const EdgeInsets.only(top: TashilSpacing.sm),
             child: Text(
-              'السلاسل المضافة بالفعل تُعدَّل من الجدول.',
+              'السلاسل المضافة بالفعل بتتعدّل من الجدول.',
               style: theme.textTheme.labelSmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -530,78 +504,76 @@ class _ChainTermsDialogState extends State<_ChainTermsDialog> {
             _chainsError != null ||
             _chains.isEmpty ||
             !_hasSelectable);
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        title: Text(existing == null
-            ? 'إضافة سلسلة'
-            : (ro ? 'إعدادات السلسلة' : 'تعديل إعدادات السلسلة')),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _chainPicker(theme),
-              const SizedBox(height: TashilSpacing.md),
-              TextField(
-                key: const ValueKey('chain_discount_vat_field'),
-                controller: _vat,
-                enabled: !ro,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'الضريبة %', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: TashilSpacing.md),
-              TextField(
-                key: const ValueKey('chain_discount_invoice_field'),
-                controller: _inv,
-                enabled: !ro,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'خصم الفاتورة %', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: TashilSpacing.md),
-              TextField(
-                key: const ValueKey('chain_discount_additional_field'),
-                controller: _add,
-                enabled: !ro,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'الخصم الإضافي %',
-                    border: OutlineInputBorder()),
-              ),
-              if (_err != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8.0),
-                  child: Text(_err!,
-                      key: const ValueKey('chain_discount_error'),
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: theme.colorScheme.error)),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          if (existing != null && !ro)
-            TextButton(
-                key: const ValueKey('chain_discount_delete_btn'),
-                onPressed: _confirmDelete,
-                child: Text('حذف',
-                    style: TextStyle(color: theme.colorScheme.error))),
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(ro ? 'إغلاق' : 'إلغاء')),
-          if (!ro)
-            FilledButton(
-              key: const ValueKey('chain_discount_save_btn'),
-              onPressed: addBlocked ? null : _submit,
-              child: const Text('حفظ'),
+    return TashilDialog(
+      title: existing == null
+          ? 'إضافة سلسلة'
+          : (ro ? 'إعدادات السلسلة' : 'تعديل إعدادات السلسلة'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _chainPicker(theme),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const ValueKey('chain_discount_vat_field'),
+              controller: _vat,
+              enabled: !ro,
+              label: 'الضريبة %',
+              normalizeDigits: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
             ),
-        ],
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const ValueKey('chain_discount_invoice_field'),
+              controller: _inv,
+              enabled: !ro,
+              label: 'خصم الفاتورة %',
+              normalizeDigits: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+            ),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const ValueKey('chain_discount_additional_field'),
+              controller: _add,
+              enabled: !ro,
+              label: 'الخصم الإضافي %',
+              normalizeDigits: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+            ),
+            if (_err != null)
+              Padding(
+                padding: const EdgeInsets.only(top: TashilSpacing.sm),
+                child: Text(_err!,
+                    key: const ValueKey('chain_discount_error'),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.error)),
+              ),
+          ],
+        ),
       ),
+      actions: [
+        if (existing != null && !ro)
+          TextButton(
+              key: const ValueKey('chain_discount_delete_btn'),
+              onPressed: _confirmDelete,
+              style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error),
+              child: const Text('حذف')),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(ro ? 'إغلاق' : 'إلغاء')),
+        if (!ro)
+          FilledButton(
+            key: const ValueKey('chain_discount_save_btn'),
+            onPressed: addBlocked ? null : _submit,
+            child: const Text('حفظ'),
+          ),
+      ],
     );
   }
 }
