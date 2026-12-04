@@ -21,10 +21,12 @@ func TestChainListsHideQATestChainsForAdeco(t *testing.T) {
 		{TenantID: "tenant-pepsi", Code: "qatest", DisplayName: "QA Test"},
 	} {
 		c := c
-		// The mock client persists chains under /tmp, so a previous run may have created them.
+		// The mock client persists chains under /tmp: tolerate a leftover and remove ours so later
+		// tests in the package do not see them.
 		if err := fs.CreateRetailChain(ctx, &c); err != nil && !errors.Is(err, firestore.ErrRetailChainExists) {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { _ = fs.DeleteRetailChainByTenant(ctx, c.TenantID, c.Code) })
 	}
 	h := NewAdminHandler(fs).WithReferencedChains(func(string) []string { return []string{"qa_test", "zahran_qa_list"} })
 	for _, path := range []string{"/admin/chains", "/admin/chains?include_referenced=1"} {
