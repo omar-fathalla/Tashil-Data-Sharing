@@ -1,20 +1,21 @@
 // مقارنة المنافسين behaviour: server-resolved defaults (chain, latest complete month), every
 // filter reaching the query, «سعر السلسلة» fallback and «الفرع فقط», KPIs, per-category
-// tables, SKU sheet pin/exclude, offers, data quality overrides, error state, stale
+// tables, the inline SKU panel (pin/exclude, chart, lifetime), the chain → branch cascade, offers, data quality overrides, error state, stale
 // responses, Arabic-only copy and the compare-* semantics ids.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
+import 'package:tashil_web/core/design/components/tashil_line_chart.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/network/backend_http.dart';
 import 'package:tashil_web/core/testing/test_semantics.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
+import 'package:tashil_web/features/competitor_comparison/domain/compare_panel_logic.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/widgets/competitor_suggestions_review.dart';
 
@@ -192,15 +193,17 @@ void main() {
     expect(find.byKey(const ValueKey('compare_branch_only')), findsNothing);
   });
 
-  testWidgets('SKU sheet lists candidates and saves pin / exclude for the scope chain', (tester) async {
+  testWidgets('SKU panel opens under its row, lists candidates and saves pin / exclude for the scope chain', (tester) async {
     final repo = await _pump(tester);
     await _tap(tester, find.text('فيبا جل 4 كجم').first);
     expect(repo.skuCalls, ['111']);
-    expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget);
+    expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget);
     expect(find.text('بريل جل 4 كجم'), findsOneWidget);
-    expect(find.text('الحجم خارج النطاق'), findsOneWidget);
     expect(find.text('المنافس الأول (بريل)'), findsOneWidget);
     expect(find.text('سبتمبر 2026'), findsOneWidget);
+
+    await _tap(tester, find.byKey(const ValueKey('compare_brand_وفير')));
+    expect(find.text('الحجم خارج النطاق'), findsOneWidget);
 
     await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_901')));
     expect(repo.choices, isEmpty, reason: 'nothing is written before the owner confirms');
@@ -231,8 +234,10 @@ void main() {
       );
     await _pump(tester, api: viewer);
     await _tap(tester, find.text('فيبا جل 4 كجم').first);
+    expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget);
     expect(find.byKey(const ValueKey('compare_peer_exclude_901')), findsNothing);
-    expect(find.byKey(const ValueKey('compare_peer_pin_902')), findsNothing);
+    expect(find.byKey(const ValueKey('compare_peer_pin_901')), findsNothing);
+    expect(find.byKey(const ValueKey('compare_peer_chart_901')), findsNothing, reason: 'the chart picker belongs to the editing roles');
   });
 
   testWidgets('offers tab: shrink packs in the index, mixed bundles shown only here', (tester) async {
@@ -353,41 +358,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('SKU sheet competitors', () {
+  group('SKU panel competitors', () {
     Future<FakeUnitIndexRepository> open(WidgetTester tester) async {
       final repo = FakeUnitIndexRepository()..detailBuild = (bc) => compareManyBrandsDetailJson(barcode: bc);
       await _pump(tester, repo: repo);
       await _tap(tester, find.text('فيبا جل 4 كجم').first);
-      expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget);
       return repo;
     }
 
     double top(WidgetTester tester, String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
 
-    testWidgets('groups by brand: leader brand first, then by volume, cheapest SKU first inside', (tester) async {
+    testWidgets('groups by brand: leader first, cheapest brand second, then by volume; cheapest SKU first inside', (tester) async {
       await open(tester);
-      final order = ['ريفولي', 'دوش', 'بريل', 'فيري', 'لوكس'];
+      final order = ['ريفولي', 'سانيتا', 'دوش', 'بريل', 'فيري'];
       for (var i = 1; i < order.length; i++) {
         expect(top(tester, 'compare_brand_${order[i]}'), greaterThan(top(tester, 'compare_brand_${order[i - 1]}')),
             reason: '${order[i]} comes after ${order[i - 1]}');
       }
-      expect(find.byKey(const ValueKey('compare_peer_r1')), findsOneWidget, reason: 'the leader\'s SKUs are in the list');
+      expect(find.byKey(const ValueKey('compare_peer_r1')), findsOneWidget, reason: 'the leader brand opens by default');
+      expect(find.byKey(const ValueKey('compare_peer_d1')), findsNothing, reason: 'other brands start collapsed');
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_دوش')));
       expect(top(tester, 'compare_peer_d2'), lessThan(top(tester, 'compare_peer_d1')), reason: '20 EGP/L before 30 EGP/L');
-      final header = find.byKey(const ValueKey('compare_brand_دوش'));
-      expect(find.descendant(of: header, matching: find.text('2 منتج · متوسط 26.67 ج.م/لتر')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('compare_brand_ريفولي')), matching: find.text('المنافس الأول')),
-          findsOneWidget);
+      expect(find.text('26.67 ج.م/لتر'), findsOneWidget, reason: 'volume-weighted price of the brand roll-up');
+      expect(find.text('2 منتج'), findsNWidgets(2), reason: 'ريفولي and دوش have two SKUs each');
+      expect(find.text('أرخص عبوة 20.00 ج.م'), findsOneWidget);
+      final leader = find.byKey(const ValueKey('compare_brand_ريفولي'));
+      expect(find.descendant(of: leader, matching: find.text('المنافس الأول')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('compare_brand_سانيتا')), matching: find.text('الأرخص')), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_دوش')));
+      expect(find.byKey(const ValueKey('compare_peer_d1')), findsNothing, reason: 'tapping a brand again collapses it');
     });
 
     testWidgets('only the top 5 brands show until «عرض الكل»', (tester) async {
       await open(tester);
       expect(find.byKey(const ValueKey('compare_brand_ديتول')), findsNothing);
-      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsNothing);
+      expect(find.byKey(const ValueKey('compare_brand_لوكس')), findsNothing);
       await _tap(tester, find.byKey(const ValueKey('compare_brands_show_all')));
       expect(find.byKey(const ValueKey('compare_brand_ديتول')), findsOneWidget);
-      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_brand_لوكس')), findsOneWidget);
       await _tap(tester, find.byKey(const ValueKey('compare_brands_show_less')));
-      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsNothing);
+      expect(find.byKey(const ValueKey('compare_brand_لوكس')), findsNothing);
     });
 
     testWidgets('search filters by name or brand across hidden brands', (tester) async {
@@ -400,7 +411,7 @@ void main() {
 
       await tester.enterText(field, 'استحمام');
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('compare_peer_d1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_peer_d1')), findsOneWidget, reason: 'matches are expanded');
       expect(find.byKey(const ValueKey('compare_peer_b1')), findsNothing);
 
       await tester.enterText(field, 'مفيش حاجة كده');
@@ -419,27 +430,135 @@ void main() {
 
     testWidgets('pin and exclude ask first, say it applies to everyone, and cancel writes nothing', (tester) async {
       final repo = await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_دوش')));
       await _tap(tester, find.byKey(const ValueKey('compare_peer_pin_d1')));
       expect(find.textContaining('لكل اللي بيستخدموا الصفحة دي'), findsOneWidget);
       await tester.tap(find.text('إلغاء').last);
       await tester.pumpAndSettle();
       expect(repo.choices, isEmpty);
-      expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget, reason: 'cancel leaves the sheet open');
+      expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget, reason: 'cancel leaves the panel open');
 
       await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_d1')));
       await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
       expect(repo.choices.single.kind, 'exclude');
       expect(repo.choices.single.competitorBarcode, 'd1');
     });
+
+    testWidgets('head-to-head strip: Adeco against the leading and the cheapest brand, with the ±1.5% gap chip', (tester) async {
+      await open(tester);
+      final leader = find.byKey(const ValueKey('compare_h2h_leader'));
+      final cheapest = find.byKey(const ValueKey('compare_h2h_cheapest'));
+      expect(find.descendant(of: leader, matching: find.textContaining('ريفولي')), findsWidgets);
+      expect(find.descendant(of: leader, matching: find.textContaining('أرخص 39.9%')), findsOneWidget, reason: '49.18 vs 81.86');
+      expect(find.descendant(of: cheapest, matching: find.textContaining('سانيتا')), findsWidgets);
+      expect(find.descendant(of: cheapest, matching: find.textContaining('أغلى 123.5%')), findsOneWidget, reason: '49.18 vs 22');
+    });
+
+    testWidgets('coverage strip counts peers, brands, offers and dropped outliers, and flags the chain fallback', (tester) async {
+      await open(tester);
+      final strip = find.byKey(const ValueKey('compare_coverage_strip'));
+      expect(find.descendant(of: strip, matching: find.text('273 منتج منافس')), findsOneWidget);
+      expect(find.descendant(of: strip, matching: find.text('7 ماركة')), findsOneWidget);
+      expect(find.descendant(of: strip, matching: find.textContaining('عرض في التصنيف')), findsOneWidget);
+      expect(find.descendant(of: strip, matching: find.textContaining('سعر شاذ مستبعد')), findsOneWidget);
+      expect(find.descendant(of: strip, matching: find.text('سعر السلسلة')), findsOneWidget);
+    });
+
+    testWidgets('gap chip on every peer row, month-on-month change from the series, and a gap is never a zero', (tester) async {
+      await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_سانيتا')));
+      expect(find.text('أغلى 123.5%'), findsWidgets);
+      // s1: Sep 21.5 -> Oct 22 is +2.3%; r1: Sep 80 -> Oct 81.86 is +2.3%.
+      expect(find.text('+2.3%'), findsWidgets);
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_بريل')));
+      expect(find.text('—'), findsWidgets, reason: 'b1 has no September sale, so no change is shown');
+    });
+
+    testWidgets('chart: Adeco, the average and the default leader + cheapest lines; months without a sale are gaps', (tester) async {
+      await open(tester);
+      final chart = tester.widget<TashilLineChart>(find.byKey(const ValueKey('compare_price_chart')));
+      expect(chart.categories, ['أغسطس', 'سبتمبر', 'أكتوبر']);
+      expect(chart.series.map((x) => x.id), ['own', 'avg', 'peer_r1', 'peer_s1']);
+      final own = chart.series.first;
+      expect(own.emphasized, isTrue);
+      expect(own.points[1].value, isNull, reason: 'no Adeco sale in September: a gap, not zero');
+      expect(chart.series[1].dashed, isTrue);
+      final r1 = chart.series[2];
+      expect(r1.points[0].value, isNull, reason: 'the leader did not sell in August');
+      expect(r1.points[2].details, containsAll(['سعر العبوة 81.86 ج.م', 'الكمية المباعة 50']));
+      expect(chart.series[3].points.map((p) => p.value), [21, 21.5, 22]);
+    });
+
+    testWidgets('ticking a competitor adds its line, the cap is 6, and own volume sits under the chart', (tester) async {
+      await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_brands_show_all')));
+      for (final b in ['دوش', 'بريل', 'فيري', 'لوكس', 'ديتول']) {
+        await _tap(tester, find.byKey(ValueKey('compare_brand_$b')));
+      }
+      Future<void> tick(String bc) => _tap(tester, find.byKey(ValueKey('compare_peer_chart_$bc')));
+      List<String> ids() => tester.widget<TashilLineChart>(find.byKey(const ValueKey('compare_price_chart'))).series.map((x) => x.id).toList();
+
+      await tick('b1');
+      expect(ids(), contains('peer_b1'));
+      await tick('d1');
+      await tick('f1');
+      await tick('l1');
+      expect(ids().where((i) => i.startsWith('peer_')), hasLength(compareMaxChartLines));
+      final blocked = tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('compare_peer_chart_t1')));
+      expect(blocked.onPressed, isNull, reason: 'a seventh line is not allowed');
+      await tick('b1');
+      expect(ids(), isNot(contains('peer_b1')), reason: 'unticking frees a slot');
+
+      final volume = find.byKey(const ValueKey('compare_volume_table'));
+      expect(find.descendant(of: volume, matching: find.text('عبوات')), findsOneWidget);
+      expect(find.descendant(of: volume, matching: find.text('12')), findsNWidgets(2), reason: 'October units, and the same in L (1 L packs)');
+    });
+
+    testWidgets('size-band ladder, monthly trend and branch tables render in the panel', (tester) async {
+      await open(tester);
+      final ladder = find.byKey(const ValueKey('compare_ladder_table'));
+      expect(find.descendant(of: ladder, matching: find.textContaining('شريحة أدكو')), findsOneWidget);
+      final trend = find.byKey(const ValueKey('compare_trend_table'));
+      expect(find.descendant(of: trend, matching: find.text('أكتوبر 2026')), findsOneWidget);
+      final branches = find.byKey(const ValueKey('compare_branch_table'));
+      expect(find.descendant(of: branches, matching: find.text('مدينة الرحاب')), findsOneWidget);
+      expect(find.descendant(of: branches, matching: find.text('سعر السلسلة')), findsOneWidget, reason: 'fallback badge on the branch with 2 peers');
+    });
+
+    testWidgets('promo words in a name show as inferred chips', (tester) async {
+      final repo = FakeUnitIndexRepository()
+        ..detailBuild = (bc) {
+          final j = compareManyBrandsDetailJson(barcode: bc);
+          (j['detail']['competitors'] as Map)['r1']['name'] = 'ريفولي جل 1 لتر شرنك عرض';
+          return j;
+        };
+      await _pump(tester, repo: repo);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.text('شرنك'), findsOneWidget);
+      expect(find.text('عرض'), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_peer_promo_r1')), findsOneWidget);
+      expect(find.text('مستنتج من الاسم'), findsOneWidget, reason: 'labelled as a guess from the name');
+    });
+
+    testWidgets('export downloads the panel as CSV with the Adeco row, the average and every peer', (tester) async {
+      await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_panel_export')));
+      expect(ExcelExportService.lastDownloadedFilename, 'compare_sku_111_2026.csv');
+      final lines = ExcelExportService.lastDownloadedContent!.substring(1).trim().split('\n');
+      expect(lines.first, startsWith('"الماركة","الصنف"'));
+      expect(lines.first, contains('سعر الوحدة أكتوبر 2026'));
+      expect(lines, hasLength(1 + 2 + 9));
+      expect(lines[1], startsWith('"أدكو"'));
+    });
   });
 
-  group('SKU sheet lifetime', () {
-    const sheet = ValueKey('compare_sku_sheet_111');
+  group('SKU panel lifetime', () {
+    const panel = ValueKey('compare_panel_111');
 
     Future<FakeUnitIndexRepository> open(WidgetTester tester) async {
       final repo = await _pump(tester);
       await _tap(tester, find.text('فيبا جل 4 كجم').first);
-      expect(find.byKey(sheet), findsOneWidget);
+      expect(find.byKey(panel), findsOneWidget);
       return repo;
     }
 
@@ -450,40 +569,121 @@ void main() {
       BackendHttp.dataRevision.value++;
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(repo.calls.length, greaterThan(callsBefore), reason: 'the page refreshed silently behind the sheet');
-      expect(find.byKey(sheet), findsOneWidget);
-
-      await tester.pumpWidget(_app(_owner(), repo));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byKey(sheet), findsOneWidget, reason: 'a rebuild of the page must not pop the sheet');
+      expect(repo.calls.length, greaterThan(callsBefore), reason: 'the page refreshed silently around the panel');
+      expect(repo.skuCalls.length, greaterThan(1), reason: 'the open panel re-read its detail with the new report');
+      expect(find.byKey(panel), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 30));
-      expect(find.byKey(sheet), findsOneWidget);
+      expect(find.byKey(panel), findsOneWidget);
+    });
+
+    testWidgets('keeps the open panel and its chart ticks when the page reloads for a filter or a refresh', (tester) async {
+      final repo = await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_brand_وفير')));
+      await _tap(tester, find.byKey(const ValueKey('compare_peer_chart_902')));
+      await _tap(tester, find.byKey(const ValueKey('compare_refresh')));
+      expect(find.byKey(panel), findsOneWidget);
+      expect(find.byType(TashilLineChart), findsOneWidget);
+      expect(
+        tester.widget<TashilLineChart>(find.byKey(const ValueKey('compare_price_chart'))).series.map((x) => x.id),
+        contains('peer_902'),
+        reason: 'ticks survive a refresh',
+      );
+      expect(repo.skuCalls.length, greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('survives the screen being rebuilt with the same repository', (tester) async {
+      final repo = await open(tester);
+      await tester.pumpWidget(_app(_owner(), repo));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(panel), findsOneWidget, reason: 'a rebuild of the page must not close the panel');
     });
 
     testWidgets('ignores a browser history step (back button or trackpad swipe)', (tester) async {
       await open(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byKey(sheet), findsOneWidget);
+      expect(find.byKey(panel), findsOneWidget);
     });
 
-    testWidgets('closes from the close button, the scrim and Escape', (tester) async {
+    testWidgets('clicking the row again, or «إغلاق», collapses it; only one panel is open at a time', (tester) async {
       await open(tester);
-      await tester.tap(find.byTooltip('إغلاق'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(sheet), findsNothing);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(panel), findsNothing);
 
       await _tap(tester, find.text('فيبا جل 4 كجم').first);
-      expect(find.byKey(sheet), findsOneWidget);
-      await tester.tapAt(const Offset(2300, 300));
-      await tester.pumpAndSettle();
-      expect(find.byKey(sheet), findsNothing);
+      expect(find.byKey(panel), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('compare_panel_close')));
+      expect(find.byKey(panel), findsNothing);
 
       await _tap(tester, find.text('فيبا جل 4 كجم').first);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _tap(tester, find.text('فيبا شرنك 6 كجم').first);
+      expect(find.byKey(panel), findsNothing, reason: 'opening another SKU closes the first');
+      expect(find.byKey(const ValueKey('compare_panel_112')), findsOneWidget);
+    });
+
+    testWidgets('the panel goes away when its SKU leaves the data (another chain sells nothing of it)', (tester) async {
+      final repo = FakeUnitIndexRepository(
+        build: (q) => q.chain == 'kazyon'
+            ? compareReportJson(chain: 'kazyon', chainLabel: 'كازيون', categories: const [])
+            : compareReportJson(chain: q.chain ?? 'fathalla'),
+      );
+      await _pump(tester, repo: repo);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(panel), findsOneWidget);
+      await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
+      expect(find.byKey(panel), findsNothing);
+      await _tap(tester, _chip('compare_filter_chain', 'fathalla'));
+      expect(find.byKey(panel), findsOneWidget, reason: 'the choice is remembered while the SKU is out of the data');
+    });
+  });
+
+  group('chain → branch cascade', () {
+    testWidgets('the branch picker is in the filter bar as the chain\'s child and lists only that chain\'s branches', (tester) async {
+      await _pump(tester);
+      expect(find.byKey(const ValueKey('compare_branch_child')), findsOneWidget);
+      expect(find.text('الفرع (من فروع فتح الله)'), findsOneWidget);
+      expect(_chip('compare_filter_branch', '\u0000all'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsOneWidget);
+      expect(find.text('مدينة الرحاب · 900 منافس'), findsOneWidget, reason: 'Arabic name and competitor count');
+      expect(find.text('سموحة · 600 منافس'), findsOneWidget);
+      expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue, reason: '«كل الفروع» by default');
+    });
+
+    testWidgets('picking another chain swaps the list to its branches and resets the branch to «كل الفروع»', (tester) async {
+      final repo = await _pump(tester);
+      await _tap(tester, _chip('compare_filter_branch', 'fat_rehab_city'));
+      expect(repo.calls.last.store, 'fat_rehab_city');
+
+      await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
+      expect(repo.calls.last.chain, 'kazyon');
+      expect(repo.calls.last.store, '');
+      expect(find.text('الفرع (من فروع كازيون)'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'kaz_nasr'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsNothing, reason: 'no branch of another chain');
+      expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
+    });
+
+    testWidgets('search inside the branch list narrows it and says when nothing matches', (tester) async {
+      await _pump(tester);
+      final field = find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField));
+      await tester.enterText(field, 'سموح');
       await tester.pumpAndSettle();
-      expect(find.byKey(sheet), findsNothing);
+      expect(_chip('compare_filter_branch', 'fat_smouha'), findsOneWidget);
+      expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsNothing);
+      expect(_chip('compare_filter_branch', '\u0000all'), findsOneWidget, reason: '«كل الفروع» stays reachable');
+      await tester.enterText(field, 'مفيش');
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش فرع مطابق'), findsOneWidget);
+    });
+
+    testWidgets('a chain without branches says so instead of rendering an empty control', (tester) async {
+      final repo = FakeUnitIndexRepository(
+        build: (q) => compareReportJson(chain: q.chain ?? 'fathalla', stores: const []),
+      );
+      await _pump(tester, repo: repo);
+      expect(find.byKey(const ValueKey('compare_branch_none')), findsOneWidget);
     });
   });
 }

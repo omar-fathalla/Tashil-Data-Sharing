@@ -22,6 +22,7 @@ enum TashilChartTone {
   c,
   d,
   e,
+  f,
 }
 
 /// One value of a series: [value] is null for a category with no data, which
@@ -119,6 +120,7 @@ class _TashilLineChartState extends State<TashilLineChart> {
         TashilChartTone.c => s.secondary,
         TashilChartTone.d => s.onSurface,
         TashilChartTone.e => s.outline,
+        TashilChartTone.f => s.onTertiaryContainer,
       };
 
   bool get _hasData => widget.series.any((s) => s.points.any((p) => p.value != null));

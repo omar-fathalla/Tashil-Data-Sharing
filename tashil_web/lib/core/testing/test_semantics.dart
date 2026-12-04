@@ -91,10 +91,21 @@ class TestIds {
   static const compareAiPageNext = 'compare-ai-page-next';
   static const compareOverrideSave = 'compare-override-save';
 
-  /// Opens the SKU side sheet: `compare-sku-<barcode>`.
+  static const comparePanelExport = 'compare-panel-export';
+  static const comparePanelClose = 'compare-panel-close';
+  static const comparePanelHeadToHead = 'compare-panel-head-to-head';
+  static const comparePanelCoverage = 'compare-panel-coverage';
+
+  /// The inline SKU panel under a table row: `compare-panel-<barcode>`.
+  static String comparePanel(String barcode) => 'compare-panel-${fileToken(barcode)}';
+
+  /// Brand header row in the panel's competitor table: `compare-brand-<brand>`.
+  static String compareBrand(String brand) => 'compare-brand-${fileToken(brand)}';
+
+  /// Expands / collapses the SKU panel: `compare-sku-<barcode>`.
   static String compareSku(String barcode) => 'compare-sku-${fileToken(barcode)}';
 
-  /// Pin / exclude / clear one competitor in the SKU sheet: `compare-peer-<action>-<barcode>`.
+  /// Pin / exclude / clear one competitor in the SKU panel (`chart` adds it to the price chart): `compare-peer-<action>-<barcode>`.
   static String comparePeerAction(String action, String barcode) => 'compare-peer-$action-${fileToken(barcode)}';
 
   /// AI suggestion actions: `compare-ai-<approve|reject|approve-all>-<id or own barcode>`.

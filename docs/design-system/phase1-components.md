@@ -49,3 +49,15 @@ Phase 1 من [`adoption-plan.md`](adoption-plan.md) متقسّم على PRs مت
 - **`TashilMoneyText`**: مبلغ EGP بأرقام جدولية على سطر واحد، العلامة السالبة بتفضل على يسار الأرقام في RTL (نفس `CurrencyFormatter`)، `fromPiastres` للقيم من الـ API، `negativeIsError` بيلوّن الخسارة، و`display: compact` للـ KPI.
 
 **مفيش تغيير مرئي** في الصفحات الحالية. الجداول المباشرة بـ `DataTable` (Sell-Out وPricing وData Quality وغيرها) و`AtomicNumericText` بيتنقلوا في Phase 3 صفحة صفحة. لسه مأجّل: قواعد نص `M3Feedback` (وزن w600 في السناك بار) هتتعالج مع شريط الإشعارات.
+
+## TashilLineChart (رسم خطي)
+
+مكوّن الـ playground الوحيد للرسوم الخطية (`lib/core/design/components/tashil_line_chart.dart`). الريبو مفيهوش `fl_chart` فالرسم `CustomPainter` زي باقي الرسوم، وكل لون من `ColorScheme` (`TashilChartTone`: `emphasis` للموضوع، `reference` للمتوسط، و`a`–`f` للباقي) وكل مسافة وخط من الـ tokens، فتغيير الثيم بيغيّر كل الرسوم. 
+
+- **الاستخدام**: `TashilLineChart(categories, series, semanticsLabel, valueLabel, axisCaption)`. كل `TashilChartSeries` ليه `id` و`label` و`points` بنفس عدد الفئات و`tone` و`emphasized` (خط أتخن) و`dashed` (متقطّع). `TashilChartPoint(value, details: [...])` والقيمة `null` (`TashilChartPoint.gap`) بتقطع الخط: **الفجوة مش صفر أبدًا**. `TashilChartCard(title, subtitle, child)` هو الإطار (`TashilCard`).
+- **RTL**: الفئات (الشهور) بتتقري من اليمين لليسار والمحور الرأسي على اليمين، وبيرجع للعكس في LTR. التسميات والـ legend عربي.
+- **اللون مش لوحده**: كل خط ليه شكل علامة مختلف (دايرة، مربع، معين، مثلث، ×، حلقة، +) وأدكو/المتوسط بالسُمك والتقطيع.
+- **التفاعل**: hover/لمس على فئة بيطلّع tooltip (`tashil_chart_tooltip`) فيه الفئة وقيمة كل خط ومعاها `details` (مثلًا سعر العبوة والكمية والمؤشر).
+- **الوصول**: `Semantics` بملخّص نصي (آخر قيمة لكل خط)، وزر «عرض كجدول» (`showTableToggle`) بيبدّل الرسم بـ `TashilDataTable` فيه نفس الأرقام.
+- **الاختبارات**: `tashil_line_chart_test.dart` (widget: الفجوات، RTL/LTR، الـ tooltip، الجدول البديل، الـ semantics) وgoldens `test/goldens/tashil_line_chart_{rtl,ltr}.png`.
+- **أول استخدام**: لوحة صنف «مقارنة المنافسين» (`compare_sku_panel.dart`): سعر الكيلو/اللتر شهر بشهر.

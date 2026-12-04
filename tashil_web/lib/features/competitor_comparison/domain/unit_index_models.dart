@@ -999,6 +999,18 @@ class UnitIndexBranchPoint {
       );
 }
 
+/// One month a competitor SKU sold (months without sales are absent: a gap on charts).
+class UnitIndexCompetitorMonth {
+  final String month;
+  final double unitPrice;
+  final double units;
+
+  const UnitIndexCompetitorMonth({required this.month, this.unitPrice = 0, this.units = 0});
+
+  factory UnitIndexCompetitorMonth.fromJson(Map<String, dynamic> j) =>
+      UnitIndexCompetitorMonth(month: _s(j['month']), unitPrice: _d0(j['unit_price']), units: _d0(j['units']));
+}
+
 /// `GET .../competitive-unit-index/sku/{barcode}`: one SKU with every candidate peer,
 /// its monthly trend and per-branch breakdown.
 class UnitIndexDetail {
@@ -1010,6 +1022,9 @@ class UnitIndexDetail {
   final List<UnitIndexBranchPoint> branches;
   final Map<String, UnitIndexCompetitor> competitors;
 
+  /// Each candidate's monthly price per kg / L, by barcode.
+  final Map<String, List<UnitIndexCompetitorMonth>> competitorTrend;
+
   const UnitIndexDetail({
     this.scope = const UnitIndexScope(),
     this.rules = const UnitIndexRules(),
@@ -1018,6 +1033,7 @@ class UnitIndexDetail {
     this.trend = const [],
     this.branches = const [],
     this.competitors = const {},
+    this.competitorTrend = const {},
   });
 
   factory UnitIndexDetail.fromJson(Map<String, dynamic> j) {
@@ -1030,6 +1046,10 @@ class UnitIndexDetail {
       trend: [for (final t in _l(d['trend'])) UnitIndexTrendPoint.fromJson(t)],
       branches: [for (final b in _l(d['branches'])) UnitIndexBranchPoint.fromJson(b)],
       competitors: _competitors(d['competitors']),
+      competitorTrend: {
+        for (final e in _m(d['competitor_trend']).entries)
+          e.key: [for (final m in _l(e.value)) UnitIndexCompetitorMonth.fromJson(m)],
+      },
     );
   }
 }

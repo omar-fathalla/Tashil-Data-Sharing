@@ -75,15 +75,19 @@ Compact “More” sheet items for Sell-Out / Sell-In also carry `nav-sell-out` 
 | `snackbar-success` | Success snackbar |
 | `snackbar-message` | Warning / info snackbar |
 | `compare-refresh` / `compare-export` / `compare-clear-filters` | Compare header actions |
-| `compare-filter-chain` / `compare-filter-branch` / `compare-filter-month` / `compare-filter-category` | Compare filter groups (chain chips, branch search, month chips, category chips) |
+| `compare-filter-chain` / `compare-filter-branch` (search of the chain's branches) / `compare-filter-month` / `compare-filter-category` | Compare filter groups (chain chips, branch search, month chips, category chips) |
 | `compare-filter-year-<year>` | Compare year segment |
 | `compare-branch-only` | Compare «الفرع فقط» segment (shown once a branch is picked) |
 | `compare-search` | Compare SKU search field |
 | `compare-scope-banner` | Compare scope banner (chain · branch · month, «شامل الضريبة») |
 | `compare-kpi-index` / `compare-kpi-coverage` / `compare-kpi-position` / `compare-kpi-leader` / `compare-kpi-share` | Compare KPI cards |
 | `compare-tab-index` / `compare-tab-ladder` / `compare-tab-offers` / `compare-tab-quality` / `compare-tab-ai` | Compare sections |
-| `compare-sku-<barcode>` | Opens one Adeco SKU's side sheet |
-| `compare-peer-<pin\|unpin\|exclude\|unexclude>-<barcode>` | Pin / exclude a competitor in the SKU sheet |
+| `compare-sku-<barcode>` | Expands / collapses one Adeco SKU's inline panel under its row |
+| `compare-panel-<barcode>` | The inline SKU panel |
+| `compare-panel-export` / `compare-panel-close` | Panel «تصدير» (CSV) and «إغلاق» |
+| `compare-panel-head-to-head` / `compare-panel-coverage` | Panel head-to-head strip and coverage strip |
+| `compare-brand-<brand>` | A brand roll-up row in the panel's competitor table (toggles its SKUs) |
+| `compare-peer-<chart\|pin\|unpin\|exclude\|unexclude>-<barcode>` | Add to the price chart / pin / exclude a competitor in the SKU panel |
 | `compare-ai-run-batch` / `compare-ai-generate-all` / `compare-ai-stop` / `compare-ai-page-prev` / `compare-ai-page-next` | AI suggestion queue header and pager |
 | `compare-ai-<approve\|reject>-<suggestion id>` / `compare-ai-approve-all-<own barcode>` | Approve / reject suggestions |
 | `compare-override-<barcode>` / `compare-override-save` | Open / save the pack-size form |

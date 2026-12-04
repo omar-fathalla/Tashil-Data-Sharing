@@ -7,7 +7,6 @@ import '../../../../core/design/components/tashil_card.dart';
 import '../../../../core/design/components/tashil_filter_chip_group.dart';
 import '../../../../core/design/components/tashil_kpi_card.dart';
 import '../../../../core/design/components/tashil_search_field.dart';
-import '../../../../core/design/components/tashil_sheets.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/layout.dart';
@@ -17,12 +16,13 @@ import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/excel_export_service.dart';
 import '../../../../core/utils/export_columns.dart';
 import '../../data/unit_index_repository.dart';
+import '../../domain/compare_panel_logic.dart';
 import '../../domain/unit_index_models.dart';
 import '../widgets/compare_index_tables.dart';
 import '../widgets/compare_offers_table.dart';
 import '../widgets/compare_price_ladder.dart';
 import '../widgets/compare_quality_panel.dart';
-import '../widgets/compare_sku_sheet.dart';
+import '../widgets/compare_sku_panel.dart';
 import '../widgets/competitor_suggestions_review.dart';
 
 /// Status tone of a position: cheaper reads as good value, dearer as a warning.
@@ -250,19 +250,46 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     ExcelExportService.downloadCsv('compare_${s.chain}$store${'_${s.year}_$month'}.csv', csv);
   }
 
-  void _openSku(UnitIndexSku sku) {
-    showTashilSideSheet<void>(
-      context: context,
-      title: sku.name.isEmpty ? sku.barcode : sku.name,
-      width: TashilSizes.paneFixedLarge,
-      builder: (ctx) => CompareSkuSheet(
-        repository: _repo,
-        query: _query,
-        scope: _report.scope,
-        rules: _report.rules,
-        initial: sku,
-        canEdit: _canEdit,
-      ),
+  /// Barcode of the SKU whose panel is open. Kept here, not in the table, so a refresh or
+  /// rebuild never closes it; only one SKU is open at a time.
+  String? _expandedSku;
+  final GlobalKey _panelKey = GlobalKey();
+
+  void _toggleSku(UnitIndexSku sku) {
+    final open = _expandedSku != sku.barcode;
+    setState(() => _expandedSku = open ? sku.barcode : null);
+    if (open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _panelKey.currentContext;
+        if (!mounted || ctx == null) return;
+        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic, alignment: 0.04);
+      });
+    }
+  }
+
+  UnitIndexSku? _skuByBarcode(String? barcode) {
+    if (barcode == null) return null;
+    for (final c in _report.result.categories) {
+      for (final s in c.skus) {
+        if (s.barcode == barcode) return s;
+      }
+    }
+    return null;
+  }
+
+  Widget? _panelFor(UnitIndexSku sku) {
+    final category = _report.result.categories.where((c) => c.skus.any((x) => x.barcode == sku.barcode)).firstOrNull?.category ?? '';
+    return CompareSkuPanel(
+      key: _panelKey,
+      repository: _repo,
+      query: _query,
+      scope: _report.scope,
+      rules: _report.rules,
+      initial: sku,
+      canEdit: _canEdit,
+      onClose: () => setState(() => _expandedSku = null),
+      offersCount: _report.result.offers.where((o) => o.category == category).length,
+      outliersCount: _report.result.quality.outliers.where((o) => o.category == category).length,
     );
   }
 
@@ -359,55 +386,75 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         children: [Text(label, style: theme.textTheme.labelLarge), TashilGap.sm, control],
       );
 
+  /// Branches of the selected chain only (the API lists the chain's stores), shown as a
+  /// child of the chain filter: an indented, always-visible block with its own search.
   Widget _branchPicker(ThemeData theme) {
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final chainName = _report.scope.chainLabel.isEmpty ? _report.scope.chain : _report.scope.chainLabel;
+    final stale = _isLoading && _report.scope.chain != (_chain ?? _report.scope.chain);
     final stores = _report.options.stores;
     final q = compareFold(_branchQuery);
-    final matches =
-        q.isEmpty ? const <UnitIndexStoreOption>[] : stores.where((o) => compareFold(o.name).contains(q) || compareFold(o.id).contains(q)).toList();
-    final selected = stores.where((o) => o.id == _store).firstOrNull;
+    final matches = q.isEmpty
+        ? stores
+        : stores.where((o) => compareFold(o.name).contains(q) || compareFold(o.id).contains(q)).toList();
     const all = '\u0000all';
     final options = <TashilChipOption<String>>[
       const TashilChipOption(all, 'كل الفروع'),
-      if (selected != null && !matches.take(8).contains(selected)) TashilChipOption(selected.id, compareShort(selected.name)),
-      for (final o in matches.take(8)) TashilChipOption(o.id, compareShort(o.name)),
+      for (final o in matches)
+        TashilChipOption(
+          o.id,
+          o.competitorSkus > 0 ? '${compareShort(o.name.isEmpty ? o.id : o.name, 28)} · ${o.competitorSkus} منافس' : compareShort(o.name.isEmpty ? o.id : o.name, 28),
+        ),
     ];
-    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    return _filterRow(
-      theme,
-      const ValueKey('compare_filter_branch'),
-      'الفرع',
-      Column(
+    final Widget body;
+    if (stale) {
+      body = const TashilSkeleton(height: TashilSpacing.xxl);
+    } else if (stores.isEmpty) {
+      body = Text('مفيش فروع مسجّلة لسلسلة $chainName', key: const ValueKey('compare_branch_none'), style: muted);
+    } else {
+      body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TashilSearchField(
             key: const ValueKey('compare_filter_branch_search'),
             semanticsIdentifier: TestIds.compareFilterBranch,
             controller: _branchSearch,
-            hintText: 'ابحث باسم الفرع أو كوده',
+            hintText: 'ابحث باسم الفرع أو كوده (${stores.length} فرع)',
             onChanged: (v) => setState(() => _branchQuery = v),
             onCleared: () => setState(() => _branchQuery = ''),
           ),
           TashilGap.sm,
-          TashilFilterChipGroup<String>(
-            singleSelect: true,
-            options: options,
-            selected: {_store.isEmpty ? all : _store},
-            onChanged: (s) {
-              final v = s.first;
-              _branchSearch.clear();
-              _setFilter(() {
-                _branchQuery = '';
-                _store = v == all ? '' : v;
-                if (_store.isEmpty) _branchOnly = false;
-              });
-            },
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 152),
+            child: Scrollbar(
+              child: SingleChildScrollView(
+                key: const ValueKey('compare_branch_list'),
+                child: Semantics(
+                  container: true,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TashilFilterChipGroup<String>(
+                      singleSelect: true,
+                      options: options,
+                      selected: {_store.isEmpty ? all : _store},
+                      onChanged: (s) {
+                        final v = s.first;
+                        _branchSearch.clear();
+                        _setFilter(() {
+                          _branchQuery = '';
+                          _store = v == all ? '' : v;
+                          if (_store.isEmpty) _branchOnly = false;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           if (q.isNotEmpty && matches.isEmpty) ...[
             TashilGap.xs,
             Text('مفيش فرع مطابق', style: muted),
-          ] else if (matches.length > 8) ...[
-            TashilGap.xs,
-            Text('ظاهر 8 من ${matches.length}، كمّل كتابة عشان تضيّق البحث', style: muted),
           ],
           if (_store.isNotEmpty) ...[
             TashilGap.md,
@@ -429,6 +476,22 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             ),
           ],
         ],
+      );
+    }
+    return Padding(
+      key: const ValueKey('compare_branch_child'),
+      padding: const EdgeInsetsDirectional.only(start: TashilSpacing.xl),
+      child: Container(
+        decoration: BoxDecoration(
+          border: BorderDirectional(start: BorderSide(color: theme.colorScheme.outlineVariant, width: 2)),
+        ),
+        padding: const EdgeInsetsDirectional.only(start: TashilSpacing.lg),
+        child: _filterRow(
+          theme,
+          const ValueKey('compare_filter_branch'),
+          'الفرع (من فروع $chainName)',
+          body,
+        ),
       ),
     );
   }
@@ -473,7 +536,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                 ),
               ),
             ),
-            TashilGap.lg,
+            if (!_isKam) TashilGap.md,
           ],
           _branchPicker(theme),
           if (periods.isNotEmpty) ...[
@@ -790,7 +853,9 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             _sortColumn = c;
             _sortAscending = asc;
           }),
-          onOpen: _openSku,
+          expandedBarcode: _skuByBarcode(_expandedSku) == null ? null : _expandedSku,
+          onOpen: _toggleSku,
+          panelBuilder: _panelFor,
         );
       case CompareTab.ladder:
         return ComparePriceLadder(report: r, isLoading: _isLoading, emptyAction: _hasFilters ? _emptyAction() : null);
@@ -824,16 +889,5 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     }
   }
 }
-
-/// Folds Arabic spelling variants for the branch picker.
-String compareFold(String q) => q
-    .replaceAll(RegExp('[\u064B-\u065F\u0670]'), '')
-    .replaceAll('\u0640', '')
-    .replaceAll(RegExp('[أإآٱ]'), 'ا')
-    .replaceAll('ة', 'ه')
-    .replaceAll('ى', 'ي')
-    .toLowerCase()
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .trim();
 
 String compareShort(String s, [int max = 32]) => s.length <= max ? s : '${s.substring(0, max - 1)}…';

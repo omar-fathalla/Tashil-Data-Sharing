@@ -73,6 +73,7 @@ Map<String, dynamic> compareReportJson({
   bool branchOnly = false,
   int chainFallback = 0,
   List<Map<String, dynamic>>? categories,
+  List<Map<String, dynamic>>? stores,
 }) {
   final cats = categories ??
       [
@@ -163,10 +164,11 @@ Map<String, dynamic> compareReportJson({
           'months': [11, 12],
         },
       ],
-      'stores': [
-        {'id': 'fat_rehab_city', 'name': 'مدينة الرحاب', 'own_skus': 209, 'competitor_skus': 900},
-        {'id': 'fat_smouha', 'name': 'سموحة', 'own_skus': 150, 'competitor_skus': 600},
-      ],
+      'stores': stores ??
+          [
+            {'id': 'fat_rehab_city', 'name': 'مدينة الرحاب', 'own_skus': 209, 'competitor_skus': 900},
+            {'id': 'fat_smouha', 'name': 'سموحة', 'own_skus': 150, 'competitor_skus': 600},
+          ],
       'categories': ['صابون سائل اطباق', 'مسحوق غسيل'],
     },
     'rules': {
@@ -335,8 +337,17 @@ Map<String, dynamic> compareDetailJson({String barcode = '111', bool pinned = fa
           },
         ],
         'competitors': {
-          '901': {'barcode': '901', 'name': 'بريل جل 4 كجم', 'brand': 'بريل', 'size': '4 كجم'},
-          '902': {'barcode': '902', 'name': 'منافس 10 كجم', 'brand': 'وفير', 'size': '10 كجم'},
+          '901': {'barcode': '901', 'name': 'بريل جل 4 كجم', 'brand': 'بريل', 'size': '4 كجم', 'qty': 4, 'unit': 'kg'},
+          '902': {'barcode': '902', 'name': 'منافس 10 كجم', 'brand': 'وفير', 'size': '10 كجم', 'qty': 10, 'unit': 'kg'},
+        },
+        'competitor_trend': {
+          '901': [
+            {'month': '2026-09', 'unit_price': 44, 'units': 280},
+            {'month': '2026-10', 'unit_price': 45.1, 'units': 300},
+          ],
+          '902': [
+            {'month': '2026-10', 'unit_price': 20, 'units': 5},
+          ],
         },
       },
     };
@@ -357,7 +368,7 @@ Map<String, dynamic> compareManyBrandsDetailJson({String barcode = '111'}) {
       'leader': leader,
       if (outOfBand) 'out_of_band': true,
     });
-    competitors[bc] = {'barcode': bc, 'name': name, 'brand': brand, 'size': '1 لتر'};
+    competitors[bc] = {'barcode': bc, 'name': name, 'brand': brand, 'size': '1 لتر', 'qty': 1, 'unit': 'L'};
   }
 
   add('r1', 'ريفولي', 'ريفولي جل 1 لتر', 81.86, 50, leader: true);
@@ -379,14 +390,36 @@ Map<String, dynamic> compareManyBrandsDetailJson({String barcode = '111'}) {
         unit: 'L',
         size: '1 لتر',
         qty: 1,
+        unitPrice: 49.18,
         nPeers: 273,
         refSource: 'chain',
         chainFallback: true,
       ),
       'candidates': peers,
-      'trend': [],
-      'branches': [],
+      'trend': [
+        {'month': '2026-08', 'units': 10, 'unit_price': 48, 'ref_wavg': 40, 'index': 120, 'n_peers': 200, 'ref_source': 'chain'},
+        {'month': '2026-09', 'units': 0, 'n_peers': 210, 'ref_source': 'chain'},
+        {'month': '2026-10', 'units': 12, 'unit_price': 49.18, 'ref_wavg': 41, 'index': 120, 'n_peers': 273, 'ref_source': 'chain'},
+      ],
+      'branches': [
+        {'store_id': 'fat_rehab_city', 'store_name': 'مدينة الرحاب', 'units': 8, 'revenue': 400, 'unit_price': 50, 'ref_wavg': 41, 'index': 122, 'n_peers': 2, 'ref_source': 'chain'},
+        {'store_id': 'fat_smouha', 'store_name': 'سموحة', 'units': 4, 'revenue': 190, 'unit_price': 47.5, 'ref_wavg': 41, 'index': 116, 'n_peers': 9, 'ref_source': 'branch'},
+      ],
       'competitors': competitors,
+      'competitor_trend': {
+        'r1': [
+          {'month': '2026-09', 'unit_price': 80, 'units': 40},
+          {'month': '2026-10', 'unit_price': 81.86, 'units': 50},
+        ],
+        's1': [
+          {'month': '2026-08', 'unit_price': 21, 'units': 280},
+          {'month': '2026-09', 'unit_price': 21.5, 'units': 290},
+          {'month': '2026-10', 'unit_price': 22, 'units': 300},
+        ],
+        'b1': [
+          {'month': '2026-10', 'unit_price': 25, 'units': 700},
+        ],
+      },
     },
   };
 }
@@ -408,6 +441,11 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
         chainLabel: q.chain == 'kazyon' ? 'كازيون' : 'فتح الله',
         store: q.store ?? '',
         storeName: q.store == 'fat_rehab_city' ? 'مدينة الرحاب' : '',
+        stores: q.chain == 'kazyon'
+            ? [
+                {'id': 'kaz_nasr', 'name': 'مدينة نصر', 'own_skus': 80, 'competitor_skus': 300},
+              ]
+            : null,
         year: q.year ?? 2026,
         month: q.year == null && q.month == null ? 10 : (q.month ?? 0),
         isDefault: q.year == null && q.month == null,

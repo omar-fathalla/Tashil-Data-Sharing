@@ -13,12 +13,12 @@ const _months = ['أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', '
 String _fmt(double v) => v.toStringAsFixed(2);
 
 List<TashilChartSeries> _series() => [
-      TashilChartSeries(
+      const TashilChartSeries(
         id: 'own',
         label: 'أدكو',
         tone: TashilChartTone.emphasis,
         emphasized: true,
-        points: const [
+        points: [
           TashilChartPoint(42.8, details: ['المؤشر 94.9', 'الكمية 100']),
           TashilChartPoint(43.5, details: ['المؤشر 96.1', 'الكمية 90']),
           TashilChartPoint.gap,
@@ -195,6 +195,25 @@ void main() {
       const TashilChartSeries(id: 'x', label: 'س', points: [TashilChartPoint.gap, TashilChartPoint.gap, TashilChartPoint.gap, TashilChartPoint.gap, TashilChartPoint.gap]),
     ]));
     expect(find.text('مفيش بيانات للرسم'), findsOneWidget);
+  });
+
+  testWidgets('draws Adeco, an average and six competitor lines (every tone) without errors', (tester) async {
+    final many = [
+      ..._series().take(2),
+      for (var i = 0; i < 6; i++)
+        TashilChartSeries(
+          id: 'p$i',
+          label: 'منافس ${i + 1}',
+          tone: TashilChartTone.values[2 + i],
+          points: [for (var m = 0; m < _months.length; m++) m == 2 ? TashilChartPoint.gap : TashilChartPoint(40.0 + i + m)],
+        ),
+    ];
+    await tester.pumpWidget(_host(series: many));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (var i = 1; i <= 6; i++) {
+      expect(find.text('منافس $i'), findsOneWidget, reason: 'legend entry $i');
+    }
   });
 
   for (final (dir, name) in [(TextDirection.rtl, 'rtl'), (TextDirection.ltr, 'ltr')]) {

@@ -184,4 +184,73 @@ void main() {
       }
     });
   }
+
+  testWidgets('1280 viewport + 250dp sidebar: the open SKU panel, its chart and its tables fit 1030dp with every brand expanded',
+      (tester) async {
+    final overflows = <String>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) {
+      if (d.exceptionAsString().contains('overflowed')) overflows.add(d.exceptionAsString());
+    };
+    addTearDown(() => FlutterError.onError = old);
+
+    final repo = FakeUnitIndexRepository(build: _liveReport)
+      ..detailBuild = (bc) {
+        final j = compareManyBrandsDetailJson(barcode: bc);
+        final competitors = (j['detail'] as Map<String, dynamic>)['competitors'] as Map<String, dynamic>;
+        (competitors['r1'] as Map<String, dynamic>)['name'] = _longComp;
+        (competitors['d1'] as Map<String, dynamic>)['name'] = '$_longComp شرنك عرض';
+        return j;
+      };
+    await _pumpLive(tester, repo);
+    await tester.tap(find.text('فيبا جل 4 كجم').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('compare_brands_show_all')));
+    await tester.tap(find.byKey(const ValueKey('compare_brands_show_all')));
+    await tester.pumpAndSettle();
+    for (final b in ['دوش', 'بريل', 'فيري', 'لوكس', 'ديتول', 'سانيتا']) {
+      final f = find.byKey(ValueKey('compare_brand_$b'));
+      await tester.ensureVisible(f);
+      await tester.tap(f, warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+    FlutterError.onError = old;
+
+    expect(overflows, isEmpty, reason: overflows.join('\n'));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('compare_panel_111')), findsOneWidget);
+
+    const contentWidth = kLiveContentWidth;
+    final panelRect = tester.getRect(find.byKey(const ValueKey('compare_panel_111')));
+    expect(panelRect.width, greaterThan(contentWidth - 80), reason: 'the panel spans the page width');
+    expect(panelRect.right, lessThanOrEqualTo(contentWidth + 0.5));
+
+    final tables = find.byType(TashilDataTable);
+    expect(tables, findsWidgets);
+    for (final table in tables.evaluate()) {
+      final f = find.byElementPredicate((e) => e == table);
+      final rect = tester.getRect(f);
+      expect(rect.right, lessThanOrEqualTo(contentWidth + 0.5), reason: 'table wider than the page');
+      final scrollers = tester
+          .widgetList<SingleChildScrollView>(find.descendant(of: f, matching: find.byType(SingleChildScrollView)))
+          .where((w) => w.scrollDirection == Axis.horizontal);
+      for (final sc in scrollers) {
+        expect(sc.controller!.position.maxScrollExtent, lessThan(1.0),
+            reason: '${table.widget.key} in the panel scrolls sideways (table width ${rect.width})');
+      }
+    }
+    final chart = tester.getRect(find.byKey(const ValueKey('compare_price_chart')));
+    expect(chart.right, lessThanOrEqualTo(contentWidth + 0.5));
+
+    // The table is split around the panel; the head and tail keep the same column x.
+    final head = find.byKey(const ValueKey('compare_category_صابون سائل اطباق_head'));
+    final tail = find.byKey(const ValueKey('compare_category_صابون سائل اطباق_tail'));
+    expect(head, findsOneWidget);
+    expect(tail, findsOneWidget);
+    for (final header in ['المباع', 'المؤشر']) {
+      final a = tester.getTopLeft(find.descendant(of: head, matching: find.text(header)));
+      final b = tester.getTopLeft(find.descendant(of: tail, matching: find.text(header)));
+      expect(a.dx, closeTo(b.dx, 0.5), reason: 'column «$header» lines up above and below the panel');
+    }
+  });
 }
