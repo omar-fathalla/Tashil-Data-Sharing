@@ -5,13 +5,13 @@ import '../../../../core/design/components/tashil_banner.dart';
 import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_card.dart';
 import '../../../../core/design/components/tashil_filter_chip_group.dart';
+import '../../../../core/design/components/tashil_kpi_card.dart';
 import '../../../../core/design/components/tashil_search_field.dart';
 import '../../../../core/design/components/tashil_sheets.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/layout.dart';
 import '../../../../core/design/tokens.dart';
-import '../../../../core/design/typography.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/excel_export_service.dart';
@@ -578,7 +578,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           icon: Icons.info_rounded,
           title: [s.chainLabel.isEmpty ? s.chain : s.chainLabel, where, period].where((e) => e.isNotEmpty).join(' · '),
           message: 'الأسعار ${rules.vatLabel} زي ما هي في بيانات البيع. المنافس بيدخل المقارنة لو حجمه من $band حجم عبوة أدكو، '
-              'والكيلو بيساوي اللتر في السوائل والجل بس. المتوسط مرجّح بالكمية المباعة، والأسعار الشاذة (أقل من ربع الوسيط أو أكتر من ${compareQtyText(rules.outlierFactor)} أضعافه) مستبعدة.',
+              'والكيلو بيساوي اللتر في السوائل والجل بس. المتوسط مرجّح بالكمية المباعة، والسعر الشاذ جدًا (أقل من الوسيط ÷ ${compareQtyText(rules.outlierFactor)} أو أكتر من الوسيط × ${compareQtyText(rules.outlierFactor)} ومعزول عن باقي الأسعار) مستبعد.',
         ),
       ),
       if (s.store.isNotEmpty && !s.branchOnly && k.chainFallback > 0) ...[
@@ -601,10 +601,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final r = _report;
     final k = r.result.kpis;
     final s = r.scope;
-    final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final big = TashilType.tabular(TashilType.emphasized(theme.textTheme, TashilTextRole.headlineSmall));
     final none = r.isEmpty;
-    Text value(String v, String key) => Text(none ? compareNoValue : v, key: ValueKey(key), style: big);
+    String value(String v) => none ? compareNoValue : v;
     final position = comparePositionForIndex(k.index, r.rules.equalBand);
     final leaderPosition = comparePositionForIndex(k.indexLeader, r.rules.equalBand);
 
@@ -618,60 +616,72 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     }
     final chainLabel = s.chainLabel.isEmpty ? s.chain : s.chainLabel;
 
+    Widget card({
+      required String id,
+      required String identifier,
+      required String title,
+      required String value,
+      required String detail,
+      Widget? tag,
+      bool hasNote = false,
+    }) =>
+        Semantics(
+          identifier: identifier,
+          container: true,
+          child: TashilKpiCard(
+            key: ValueKey('compare_kpi_$id'),
+            title: title,
+            value: value,
+            tag: tag,
+            detail: detail,
+            detailMaxLines: 3,
+            isLoading: _isLoading,
+            valueKey: ValueKey('compare_kpi_${id}_value'),
+            detailKey: hasNote ? ValueKey('compare_kpi_${id}_note') : null,
+          ),
+        );
     final cards = <Widget>[
-      _KpiCard(
-        key: const ValueKey('compare_kpi_index'),
+      card(
+        id: 'index',
         identifier: TestIds.compareKpiIndex,
-        label: 'مؤشر السعر',
-        isLoading: _isLoading,
+        title: 'مؤشر السعر',
         tag: none || k.index == null
             ? null
             : TashilStatusTag(label: comparePositionLabel(position), tone: comparePositionTone(position)),
-        value: value(compareIndexText(k.index), 'compare_kpi_index_value'),
-        note: Text(
-          none ? 'مفيش بيانات في الفترة دي' : '$deltaNote · الوسيط ${compareIndexText(k.indexMedian)}',
-          key: const ValueKey('compare_kpi_index_note'),
-          style: muted,
-        ),
+        value: value(compareIndexText(k.index)),
+        detail: none ? 'مفيش بيانات في الفترة دي' : '$deltaNote · الوسيط ${compareIndexText(k.indexMedian)}',
+        hasNote: true,
       ),
-      _KpiCard(
-        key: const ValueKey('compare_kpi_coverage'),
+      card(
+        id: 'coverage',
         identifier: TestIds.compareKpiCoverage,
-        label: 'التغطية',
-        isLoading: _isLoading,
-        value: value('${k.matched} من ${k.sold}', 'compare_kpi_coverage_value'),
-        note: Text(
-          none ? 'مفيش أصناف مباعة' : '${comparePctText(k.coverageRevenuePct)} من مبيعات أدكو ليها منافس بحجم قريب',
-          style: muted,
-        ),
+        title: 'التغطية',
+        value: value('${k.matched} من ${k.sold}'),
+        detail: none ? 'مفيش أصناف مباعة' : '${comparePctText(k.coverageRevenuePct)} من مبيعات أدكو ليها منافس بحجم قريب',
       ),
-      _KpiCard(
-        key: const ValueKey('compare_kpi_position'),
+      card(
+        id: 'position',
         identifier: TestIds.compareKpiPosition,
-        label: 'أرخص / مساوي / أغلى',
-        isLoading: _isLoading,
-        value: value('${k.cheaper} · ${k.equal} · ${k.dearer}', 'compare_kpi_position_value'),
-        note: Text('مساوي يعني المؤشر بين ${compareIndexText(100 - r.rules.equalBand)} و${compareIndexText(100 + r.rules.equalBand)}',
-            style: muted),
+        title: 'أرخص / مساوي / أغلى',
+        value: value('${k.cheaper} · ${k.equal} · ${k.dearer}'),
+        detail: 'مساوي يعني المؤشر بين ${compareIndexText(100 - r.rules.equalBand)} و${compareIndexText(100 + r.rules.equalBand)}',
       ),
-      _KpiCard(
-        key: const ValueKey('compare_kpi_leader'),
+      card(
+        id: 'leader',
         identifier: TestIds.compareKpiLeader,
-        label: 'مقابل المنافس الأول',
-        isLoading: _isLoading,
+        title: 'مقابل المنافس الأول',
         tag: none || k.indexLeader == null
             ? null
             : TashilStatusTag(label: comparePositionLabel(leaderPosition), tone: comparePositionTone(leaderPosition)),
-        value: value(compareIndexText(k.indexLeader), 'compare_kpi_leader_value'),
-        note: Text('الماركة الأولى في كل تصنيف · ${k.leaderMatched} صنف', style: muted),
+        value: value(compareIndexText(k.indexLeader)),
+        detail: 'الماركة الأولى في كل تصنيف · ${k.leaderMatched} صنف',
       ),
-      _KpiCard(
-        key: const ValueKey('compare_kpi_share'),
+      card(
+        id: 'share',
         identifier: TestIds.compareKpiShare,
-        label: 'حصة أدكو من الحجم',
-        isLoading: _isLoading,
-        value: value(comparePctText(k.volumeShare), 'compare_kpi_share_value'),
-        note: Text('من مبيعات $chainLabel للتصنيف (كجم / لتر)', style: muted),
+        title: 'حصة أدكو من الحجم',
+        value: value(comparePctText(k.volumeShare)),
+        detail: 'من مبيعات $chainLabel للتصنيف (كجم / لتر)',
       ),
     ];
     return LayoutBuilder(
@@ -818,57 +828,3 @@ String compareFold(String q) => q
     .trim();
 
 String compareShort(String s, [int max = 32]) => s.length <= max ? s : '${s.substring(0, max - 1)}…';
-
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
-    super.key,
-    required this.identifier,
-    required this.label,
-    required this.value,
-    required this.note,
-    required this.isLoading,
-    this.tag,
-  });
-
-  final String identifier;
-  final String label;
-  final Widget value;
-  final Widget note;
-  final Widget? tag;
-  final bool isLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      identifier: identifier,
-      container: true,
-      child: TashilCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: TashilSpacing.sm,
-              runSpacing: TashilSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(label, style: theme.textTheme.titleSmall),
-                if (!isLoading && tag != null) tag!,
-              ],
-            ),
-            TashilGap.md,
-            if (isLoading) ...[
-              const FractionallySizedBox(widthFactor: 0.6, child: TashilSkeleton(height: TashilSpacing.xxl)),
-              TashilGap.sm,
-              const FractionallySizedBox(widthFactor: 0.4, child: TashilSkeleton()),
-            ] else ...[
-              value,
-              TashilGap.xs,
-              note,
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}

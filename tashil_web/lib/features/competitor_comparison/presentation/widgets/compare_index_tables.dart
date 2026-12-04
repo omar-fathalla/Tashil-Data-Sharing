@@ -4,11 +4,20 @@ import '../../../../core/design/components/tashil_data_table.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/tokens.dart';
-import '../../../../core/design/typography.dart';
 import '../../../../core/testing/test_semantics.dart';
-import '../../../../core/widgets/m3_table_text.dart';
 import '../../domain/unit_index_models.dart';
 import '../screens/competitor_comparison_screen.dart';
+
+/// Spacing shared by the Compare tables so each one fits the 1030dp content
+/// width of a 1280dp window without a horizontal scrollbar.
+const double compareTableColumnSpacing = 12;
+const double compareTableMargin = 12;
+
+/// Rows may grow to hold a name over its tags (or a three-line price).
+const double compareRowMaxHeight = 76;
+
+/// Longest a SKU name column grows before the name wraps.
+const double compareNameMaxWidth = 230;
 
 /// Columns of a category table, in order; [sortValue] backs the shared sort.
 enum CompareColumn { name, size, units, unitPrice, refWavg, refMedian, indexValue, peers }
@@ -70,6 +79,10 @@ class CompareIndexTables extends StatelessWidget {
       return TashilDataTable(
         key: const ValueKey('compare_index_empty_table'),
         title: 'أصناف أدكو',
+        density: TashilTableDensity.compact,
+        columnSpacing: compareTableColumnSpacing,
+        horizontalMargin: compareTableMargin,
+      rowMaxHeight: compareRowMaxHeight,
         columns: _columns(),
         rows: const [],
         emptyState: TashilEmptyState(
@@ -96,12 +109,12 @@ class CompareIndexTables extends StatelessWidget {
     return [
       TashilTableCells.column('الصنف', onSort: onSort),
       TashilTableCells.column('الحجم', onSort: onSort),
-      TashilTableCells.column('الكمية المباعة', numeric: true, onSort: onSort),
-      TashilTableCells.column('سعر الوحدة أدكو', numeric: true, onSort: onSort),
-      TashilTableCells.column('متوسط المنافسين', numeric: true, onSort: onSort, tooltip: 'متوسط سعر الوحدة مرجّح بالكمية'),
-      TashilTableCells.column('الوسيط', numeric: true, onSort: onSort),
+      TashilTableCells.column('المباع', numeric: true, onSort: onSort, tooltip: 'الكمية المباعة'),
+      TashilTableCells.column('سعر أدكو', numeric: true, onSort: onSort, tooltip: 'سعر الوحدة (كجم / لتر) عند أدكو'),
+      TashilTableCells.column('المنافسين', numeric: true, onSort: onSort, tooltip: 'متوسط سعر الوحدة عند المنافسين مرجّح بالكمية'),
+      TashilTableCells.column('الوسيط', numeric: true, onSort: onSort, tooltip: 'وسيط سعر الوحدة عند المنافسين'),
       TashilTableCells.column('المؤشر', numeric: true, onSort: onSort, tooltip: '100 = نفس متوسط المنافسين'),
-      TashilTableCells.column('المنافسين', numeric: true, onSort: onSort),
+      TashilTableCells.column('عددهم', numeric: true, onSort: onSort, tooltip: 'عدد المنافسين في المقارنة'),
     ];
   }
 
@@ -126,6 +139,10 @@ class CompareIndexTables extends StatelessWidget {
       trailing: loading || k.index == null
           ? null
           : TashilStatusTag(label: comparePositionLabel(position), tone: comparePositionTone(position)),
+      density: TashilTableDensity.compact,
+      columnSpacing: compareTableColumnSpacing,
+      horizontalMargin: compareTableMargin,
+      rowMaxHeight: compareRowMaxHeight,
       columns: _columns(),
       rows: [for (final s in compareSortSkus(c.skus, sortColumn, sortAscending)) _row(s)],
     );
@@ -133,16 +150,28 @@ class CompareIndexTables extends StatelessWidget {
 
   DataRow _row(UnitIndexSku s) {
     final name = s.name.isEmpty ? s.barcode : s.name;
+    final tags = <Widget>[
+      if (s.chainFallback)
+        const TashilStatusTag(label: 'سعر السلسلة', tone: TashilStatusTone.info, dense: true)
+      else if (s.lowCoverage && s.unitPrice != null)
+        const TashilStatusTag(label: 'تغطية قليلة', tone: TashilStatusTone.warning, dense: true),
+    ];
     return DataRow(
       key: ValueKey('compare_sku_${s.barcode}'),
       cells: [
-        DataCell(
-          Semantics(
-            identifier: TestIds.compareSku(s.barcode),
-            button: true,
-            child: M3TableText(name),
-          ),
+        TashilTableCells.text(
+          name,
+          maxWidth: compareNameMaxWidth,
           onTap: () => onOpen(s),
+          semanticsIdentifier: TestIds.compareSku(s.barcode),
+          below: tags.isEmpty
+              ? null
+              : Wrap(
+                  spacing: TashilSpacing.xs,
+                  runSpacing: TashilSpacing.xs,
+                  alignment: WrapAlignment.center,
+                  children: tags,
+                ),
         ),
         TashilTableCells.text(s.size.isEmpty ? compareNoValue : s.size),
         TashilTableCells.number(compareQtyText(s.units)),
@@ -153,31 +182,7 @@ class CompareIndexTables extends StatelessWidget {
             ? TashilTableCells.status(compareIndexText(s.index), tone: comparePositionTone(s.position))
             : TashilTableCells.status(compareStatusLabel(s.status),
                 tone: s.status == 'bundle' ? TashilStatusTone.neutral : TashilStatusTone.warning),
-        DataCell(Center(child: _PeersCell(sku: s))),
-      ],
-    );
-  }
-}
-
-class _PeersCell extends StatelessWidget {
-  const _PeersCell({required this.sku});
-
-  final UnitIndexSku sku;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TashilType.tabular(DefaultTextStyle.of(context).style);
-    return Wrap(
-      spacing: TashilSpacing.xs,
-      runSpacing: TashilSpacing.xs,
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text('${sku.nPeers}', style: style),
-        if (sku.chainFallback)
-          const TashilStatusTag(label: 'سعر السلسلة', tone: TashilStatusTone.info, dense: true)
-        else if (sku.lowCoverage && sku.unitPrice != null)
-          const TashilStatusTag(label: 'تغطية قليلة', tone: TashilStatusTone.warning, dense: true),
+        TashilTableCells.number('${s.nPeers}'),
       ],
     );
   }

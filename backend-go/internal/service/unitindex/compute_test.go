@@ -664,3 +664,70 @@ func TestOffersTabClassifiesFebaShrinkAsMultipack(t *testing.T) {
 	near(t, "unit price", o.UnitPrice, 49.18)
 	near(t, "single feba 4 kg", findSKU(t, res, "single4").UnitPrice, 42.82)
 }
+
+func TestPriceLadderOrdersByUnitPriceAndFlagsInversions(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{
+		sale("s2", "فيبا 2 كجم", catDish, storeA, d, true, 10, 20),  // 10/kg
+		sale("s4", "فيبا 4 كجم", catDish, storeA, d, true, 10, 48),  // 12/kg: bigger and dearer
+		sale("c3", "بريل 3 كجم", catDish, storeA, d, false, 10, 33), // 11/kg
+		sale("c6", "بريل 6 كجم", catDish, storeA, d, false, 10, 54), // 9/kg: cheaper per kg, no inversion
+		sale("c1", "بريل 1 كجم", catDish, storeA, d, false, 10, 12), // 12/kg: the smallest and dearest, no inversion
+	}
+	res := Prepare(rows).Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	if len(res.Categories) != 1 {
+		t.Fatalf("categories = %d", len(res.Categories))
+	}
+	ladder := res.Categories[0].Ladder
+	var order []string
+	byBC := map[string]LadderRow{}
+	for _, r := range ladder {
+		order = append(order, r.Barcode)
+		byBC[r.Barcode] = r
+	}
+	want := []string{"c6", "s2", "c3", "c1", "s4"}
+	if fmt.Sprint(order) != fmt.Sprint(want) {
+		t.Fatalf("ladder order = %v, want %v (cheapest per kg first)", order, want)
+	}
+	if !byBC["s2"].IsOwn || byBC["c3"].IsOwn {
+		t.Fatalf("own flags wrong: %+v", ladder)
+	}
+	if byBC["s4"].InversionVs != "s2" {
+		t.Fatalf("Adeco 4 kg costs more per kg than 2 kg: %+v", byBC["s4"])
+	}
+	for _, bc := range []string{"c1", "c6", "c3", "s2"} {
+		if byBC[bc].InversionVs != "" {
+			t.Fatalf("%s must not be flagged: %+v", bc, byBC[bc])
+		}
+	}
+	c6 := byBC["c6"].UnitPrice
+	near(t, "c6 unit price", &c6, 9)
+}
+
+func TestPriceLadderFlagsCompetitorInversionAndCapsRows(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{sale("own", "فيبا 4 كجم", catDish, storeA, d, true, 10, 48)}
+	rows = append(rows,
+		sale("b2", "بريل 2 كجم", catDish, storeA, d, false, 10, 20), // 10/kg
+		sale("b5", "بريل 5 كجم", catDish, storeA, d, false, 10, 75), // 15/kg: inversion vs b2
+	)
+	for i := 0; i < 40; i++ {
+		rows = append(rows, sale(fmt.Sprintf("x%02d", i), fmt.Sprintf("منتج %c%c 3 كجم", rune('a'+i/26), rune('a'+i%26)), catDish, storeA, d, false, 1, 30))
+	}
+	res := Prepare(rows).Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	ladder := res.Categories[0].Ladder
+	own, comps := 0, 0
+	for _, r := range ladder {
+		if r.IsOwn {
+			own++
+		} else {
+			comps++
+		}
+		if r.Barcode == "b5" && r.InversionVs != "b2" {
+			t.Fatalf("competitor inversion not flagged: %+v", r)
+		}
+	}
+	if own != 1 || comps != ladderCompetitors {
+		t.Fatalf("own=%d competitors=%d, want 1 and the %d best sellers", own, comps, ladderCompetitors)
+	}
+}

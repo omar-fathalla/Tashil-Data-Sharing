@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/components/tashil_banner.dart';
 import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/components/tashil_dialogs.dart';
+import '../../../../core/design/components/tashil_search_field.dart';
 import '../../../../core/design/components/tashil_states.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/tokens.dart';
@@ -31,6 +33,92 @@ List<UnitIndexPeer> compareOrderCandidates(List<UnitIndexPeer> peers) {
   });
   return out;
 }
+
+/// Competitors of one brand: its SKUs cheapest first, with the brand's volume
+/// and its volume-weighted price per kg / L over every SKU in the list.
+class CompareBrandGroup {
+  final String brand;
+  final List<UnitIndexPeer> peers;
+  final double volume;
+  final double? weightedPrice;
+  final bool leader;
+
+  /// SKU count of the brand before any search narrows [peers].
+  final int skuCount;
+
+  const CompareBrandGroup({
+    required this.brand,
+    required this.peers,
+    required this.volume,
+    required this.weightedPrice,
+    required this.leader,
+    required this.skuCount,
+  });
+}
+
+const String compareNoBrand = 'بدون ماركة';
+
+/// Groups candidates by brand. Groups run biggest competitor volume first, except
+/// the brand behind the «المنافس الأول» line, which is always first; the no-brand
+/// group is last. Inside a group SKUs are cheapest per unit first. A non-empty
+/// [search] keeps only SKUs whose name or brand contains it (Arabic spelling
+/// variants folded); a brand keeps its full-list volume and price.
+List<CompareBrandGroup> compareGroupByBrand(
+  List<UnitIndexPeer> peers,
+  Map<String, UnitIndexCompetitor> competitors, {
+  String search = '',
+}) {
+  String brandOf(UnitIndexPeer p) {
+    final b = (competitors[p.barcode]?.brand ?? '').trim();
+    return b.isEmpty ? compareNoBrand : b;
+  }
+
+  final byBrand = <String, List<UnitIndexPeer>>{};
+  for (final p in peers) {
+    byBrand.putIfAbsent(brandOf(p), () => []).add(p);
+  }
+  final needle = compareFold(search);
+  final groups = <CompareBrandGroup>[];
+  for (final e in byBrand.entries) {
+    var volume = 0.0, weighted = 0.0, priced = 0.0;
+    for (final p in e.value) {
+      volume += p.volume;
+      if (p.unitPrice > 0 && p.volume > 0) {
+        weighted += p.unitPrice * p.volume;
+        priced += p.volume;
+      }
+    }
+    final shown = needle.isEmpty
+        ? [...e.value]
+        : [
+            for (final p in e.value)
+              if (compareFold('${competitors[p.barcode]?.name ?? ''} ${e.key} ${p.barcode}').contains(needle)) p,
+          ];
+    if (shown.isEmpty) continue;
+    shown.sort((a, b) {
+      final r = a.unitPrice.compareTo(b.unitPrice);
+      return r != 0 ? r : a.barcode.compareTo(b.barcode);
+    });
+    groups.add(CompareBrandGroup(
+      brand: e.key,
+      peers: shown,
+      volume: volume,
+      weightedPrice: priced > 0 ? weighted / priced : null,
+      leader: e.value.any((p) => p.leader),
+      skuCount: e.value.length,
+    ));
+  }
+  groups.sort((a, b) {
+    if (a.leader != b.leader) return a.leader ? -1 : 1;
+    if ((a.brand == compareNoBrand) != (b.brand == compareNoBrand)) return a.brand == compareNoBrand ? 1 : -1;
+    final v = b.volume.compareTo(a.volume);
+    return v != 0 ? v : a.brand.compareTo(b.brand);
+  });
+  return groups;
+}
+
+/// Brand groups shown before «عرض الكل».
+const int compareTopBrands = 5;
 
 /// SKU side sheet: how the index was built, every candidate competitor with the owner's
 /// pin / exclude actions, the monthly trend and the per-branch breakdown.
@@ -62,11 +150,19 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
   String? _error;
   String? _actionError;
   String? _busyBarcode;
+  final TextEditingController _search = TextEditingController();
+  bool _showAllBrands = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   /// The sheet's query pins the page's resolved period so a default page and its
@@ -106,6 +202,7 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
 
   Future<void> _choose(UnitIndexPeer p, String? kind) async {
     final c = _detail?.competitors[p.barcode];
+    if (!await _confirm(p, kind, c) || !mounted) return;
     setState(() {
       _busyBarcode = p.barcode;
       _actionError = null;
@@ -124,6 +221,99 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
       failure: (e) async => setState(() => _actionError = e.toString()),
     );
     if (mounted) setState(() => _busyBarcode = null);
+  }
+
+  /// Pin / exclude (and undoing them) change the reference price for everyone who
+  /// uses the page, so each one is confirmed before anything is written.
+  Future<bool> _confirm(UnitIndexPeer p, String? kind, UnitIndexCompetitor? c) async {
+    final name = (c?.name ?? '').isEmpty ? p.barcode : c!.name;
+    final scope = widget.scope.chainLabel.isEmpty ? widget.scope.chain : widget.scope.chainLabel;
+    final undo = kind == null;
+    final pinned = p.pinned;
+    final (title, what, label, danger) = switch (kind) {
+      'pin' => ('تثبيت المنافس', 'هيدخل المقارنة حتى لو حجمه خارج النطاق', 'ثبّت', false),
+      'exclude' => ('استبعاد المنافس', 'هيتشال من المقارنة', 'استبعد', true),
+      _ => pinned
+          ? ('إلغاء التثبيت', 'هيرجع للقاعدة العادية (يدخل المقارنة حسب حجمه)', 'إلغاء التثبيت', false)
+          : ('إلغاء الاستبعاد', 'هيرجع للقاعدة العادية (يدخل المقارنة حسب حجمه)', 'إلغاء الاستبعاد', false),
+    };
+    final ok = await showTashilDialog<bool>(
+      context: context,
+      builder: (ctx) => TashilConfirmDialog(
+        title: title,
+        message: '$name $what في $scope لكل أصناف أدكو. '
+            '${undo ? 'التغيير' : 'الاختيار'} بيتسجّل ويظهر لكل اللي بيستخدموا الصفحة دي، مش ليك لوحدك.',
+        confirmLabel: label,
+        danger: danger,
+        confirmKey: const ValueKey('compare_peer_confirm'),
+      ),
+    );
+    return ok == true;
+  }
+
+  Widget _competitors(BuildContext context, UnitIndexDetail d, UnitIndexSku s) {
+    final groups = compareGroupByBrand(d.candidates, d.competitors, search: _search.text);
+    final searching = _search.text.trim().isNotEmpty;
+    final visible = searching || _showAllBrands ? groups : groups.take(compareTopBrands).toList();
+    final hidden = groups.length - visible.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TashilSearchField(
+          key: const ValueKey('compare_peer_search'),
+          controller: _search,
+          hintText: 'ابحث باسم المنافس أو الماركة',
+          onChanged: (_) => setState(() {}),
+          onCleared: () => setState(() {}),
+        ),
+        TashilGap.md,
+        if (groups.isEmpty)
+          const TashilEmptyState(
+            key: ValueKey('compare_peer_search_empty'),
+            icon: Icons.search_off_rounded,
+            title: 'مفيش نتيجة',
+            message: 'جرّب اسم تاني أو ماركة تانية',
+          )
+        else ...[
+          for (final g in visible) ...[
+            _BrandHeader(group: g, unit: s.unit),
+            TashilGap.sm,
+            for (final p in g.peers) ...[
+              _PeerCard(
+                peer: p,
+                info: d.competitors[p.barcode],
+                unit: s.unit,
+                canEdit: widget.canEdit,
+                busy: _busyBarcode == p.barcode,
+                onChoose: (kind) => _choose(p, kind),
+              ),
+              TashilGap.sm,
+            ],
+            TashilGap.sm,
+          ],
+          if (hidden > 0)
+            TashilButtonGroup(items: [
+              TashilButtonItem(
+                key: const ValueKey('compare_brands_show_all'),
+                label: 'عرض الكل ($hidden ماركة تانية)',
+                icon: Icons.expand_more_rounded,
+                kind: TashilButtonKind.tonal,
+                onPressed: () => setState(() => _showAllBrands = true),
+              ),
+            ])
+          else if (_showAllBrands && !searching && groups.length > compareTopBrands)
+            TashilButtonGroup(items: [
+              TashilButtonItem(
+                key: const ValueKey('compare_brands_show_less'),
+                label: 'عرض أكبر $compareTopBrands بس',
+                icon: Icons.expand_less_rounded,
+                kind: TashilButtonKind.text,
+                onPressed: () => setState(() => _showAllBrands = false),
+              ),
+            ]),
+        ],
+      ],
+    );
   }
 
   @override
@@ -161,7 +351,11 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
         );
     Widget text(String v) => Flexible(child: Text(v, style: value, textAlign: TextAlign.end));
     final leaderBrand = d.candidates.where((p) => p.leader).map((p) => d.competitors[p.barcode]?.brand ?? '').firstOrNull ?? '';
-    final source = s.refSource == 'chain' ? (widget.scope.store.isEmpty ? 'السلسلة' : 'سعر السلسلة') : 'الفرع';
+    final counted = d.candidates.where((p) => p.counted).toList();
+    final countedBrands = {
+      for (final p in counted.isEmpty ? d.candidates : counted) (d.competitors[p.barcode]?.brand ?? '').trim(),
+    }.where((b) => b.isNotEmpty).length;
+    final source = s.refSource == 'chain' ? 'سعر السلسلة' : 'سعر الفرع';
 
     return Column(
       key: ValueKey('compare_sku_sheet_${s.barcode}'),
@@ -192,7 +386,7 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
           line(leaderBrand.isEmpty ? 'المنافس الأول' : 'المنافس الأول ($leaderBrand)', text(compareUnitPriceText(s.refLeader, s.unit))),
         line('المؤشر', text(compareIndexText(s.index))),
         line('المؤشر مقابل الوسيط', text(compareIndexText(s.indexMedian))),
-        line('عدد المنافسين', text('${s.nPeers} · من $source')),
+        line('المنافسين في المقارنة', text('${s.nPeers} منتج من $countedBrands ماركة · $source')),
         line('الأسعار', text(widget.rules.vatLabel)),
         if (_actionError != null) ...[
           TashilBanner(
@@ -204,10 +398,14 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
           TashilGap.md,
         ],
         TashilGap.sm,
-        Text('المنافسين', style: theme.textTheme.titleSmall),
+        Text('المنافسين (${d.candidates.length} منتج)', style: theme.textTheme.titleSmall),
         TashilGap.xs,
         Text(
-          'بحجم من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو. «ثبّت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي.',
+          'دي كل منتجات المنافسين المباعة في نفس التصنيف والفترة، مقسّمة بالماركة والأكبر مبيعًا أولًا. '
+          'اللي حجمه من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو بيدخل المقارنة. '
+          '«ثبّت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي. '
+          'أي تغيير بيتسجّل ويسري على كل اللي بيستخدموا الصفحة.',
+          key: const ValueKey('compare_peer_help'),
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         TashilGap.md,
@@ -218,17 +416,7 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
             message: 'مفيش منافس متباع في نفس التصنيف والفترة',
           )
         else
-          for (final p in compareOrderCandidates(d.candidates)) ...[
-            _PeerCard(
-              peer: p,
-              info: d.competitors[p.barcode],
-              unit: s.unit,
-              canEdit: widget.canEdit,
-              busy: _busyBarcode == p.barcode,
-              onChoose: (kind) => _choose(p, kind),
-            ),
-            TashilGap.sm,
-          ],
+          _competitors(context, d, s),
         if (d.trend.isNotEmpty) ...[
           TashilGap.lg,
           Text('شهر بشهر', style: theme.textTheme.titleSmall),
@@ -254,6 +442,47 @@ class _CompareSkuSheetState extends State<CompareSkuSheet> {
             ),
         ],
       ],
+    );
+  }
+}
+
+class _BrandHeader extends StatelessWidget {
+  const _BrandHeader({required this.group, required this.unit});
+
+  final CompareBrandGroup group;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final stats = [
+      '${group.skuCount} منتج',
+      if (group.weightedPrice != null) 'متوسط ${compareUnitPriceText(group.weightedPrice, unit)}',
+    ].join(' · ');
+    return Semantics(
+      header: true,
+      child: Padding(
+        key: ValueKey('compare_brand_${group.brand}'),
+        padding: const EdgeInsets.only(top: TashilSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: TashilSpacing.sm,
+              runSpacing: TashilSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(group.brand, style: TashilType.emphasized(theme.textTheme, TashilTextRole.titleSmall)),
+                if (group.leader) const TashilStatusTag(label: 'المنافس الأول', tone: TashilStatusTone.info, dense: true),
+              ],
+            ),
+            TashilGap.xs,
+            Text(stats, style: TashilType.tabular(muted ?? const TextStyle())),
+            const Divider(),
+          ],
+        ),
+      ),
     );
   }
 }

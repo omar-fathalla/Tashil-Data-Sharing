@@ -168,7 +168,7 @@ Map<String, dynamic> compareReportJson({
       'band_max': 2,
       'equal_band': 1.5,
       'low_coverage_n': 3,
-      'outlier_factor': 4,
+      'outlier_factor': 6,
       'vat_label': 'شامل الضريبة',
     },
     'result': {
@@ -322,6 +322,56 @@ Map<String, dynamic> compareDetailJson({String barcode = '111', bool pinned = fa
       },
     };
 
+/// A sheet payload with several brands: Rivoly leads the category but sells the
+/// least here, so only the leader rule (not volume) puts it first.
+Map<String, dynamic> compareManyBrandsDetailJson({String barcode = '111'}) {
+  final peers = <Map<String, dynamic>>[];
+  final competitors = <String, dynamic>{};
+  void add(String bc, String brand, String name, double price, double volume, {bool leader = false, bool outOfBand = false}) {
+    peers.add({
+      'barcode': bc,
+      'unit_price': price,
+      'pack_price': price,
+      'units': volume,
+      'revenue': price * volume,
+      'volume': volume,
+      'leader': leader,
+      if (outOfBand) 'out_of_band': true,
+    });
+    competitors[bc] = {'barcode': bc, 'name': name, 'brand': brand, 'size': '1 لتر'};
+  }
+
+  add('r1', 'ريفولي', 'ريفولي جل 1 لتر', 81.86, 50, leader: true);
+  add('r2', 'ريفولي', 'ريفولي جل 750 مل', 90, 20, leader: true, outOfBand: true);
+  add('d1', 'دوش', 'دوش جل استحمام 1 لتر', 30, 600);
+  add('d2', 'دوش', 'دوش جل استحمام اقتصادي', 20, 300);
+  add('b1', 'بريل', 'بريل سائل 1 لتر', 25, 700);
+  add('f1', 'فيري', 'فيري سائل 1 لتر', 28, 600);
+  add('l1', 'لوكس', 'لوكس جل 1 لتر', 40, 500);
+  add('t1', 'ديتول', 'ديتول جل 1 لتر', 45, 400);
+  add('s1', 'سانيتا', 'سانيتا جل 1 لتر', 22, 300);
+  return {
+    'scope': compareReportJson()['scope'],
+    'rules': compareReportJson()['rules'],
+    'detail': {
+      'sku': compareSkuJson(
+        barcode: barcode,
+        name: 'ديفا سائل الاستحمام 1 لتر عطر الاسترخاء',
+        unit: 'L',
+        size: '1 لتر',
+        qty: 1,
+        nPeers: 273,
+        refSource: 'chain',
+        chainFallback: true,
+      ),
+      'candidates': peers,
+      'trend': [],
+      'branches': [],
+      'competitors': competitors,
+    },
+  };
+}
+
 class CompareChoiceCall {
   final String chain;
   final String ownBarcode;
@@ -349,6 +399,9 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
       );
 
   Map<String, dynamic> Function(UnitIndexQuery q) build;
+
+  /// Overrides the sheet payload for a barcode (default: [compareDetailJson]).
+  Map<String, dynamic> Function(String barcode)? detailBuild;
   final List<UnitIndexQuery> calls = [];
   final List<String> skuCalls = [];
   final List<CompareChoiceCall> choices = [];
@@ -373,11 +426,14 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
   Future<Result<UnitIndexDetail>> loadSku(UnitIndexQuery q, String barcode, {bool forceRefresh = false}) async {
     skuCalls.add(barcode);
     final last = choices.isEmpty ? null : choices.last;
-    return Success(UnitIndexDetail.fromJson(compareDetailJson(
-      barcode: barcode,
-      pinned: last?.kind == 'pin',
-      excluded: last?.kind == 'exclude',
-    )));
+    final custom = detailBuild;
+    return Success(UnitIndexDetail.fromJson(custom != null
+        ? custom(barcode)
+        : compareDetailJson(
+            barcode: barcode,
+            pinned: last?.kind == 'pin',
+            excluded: last?.kind == 'exclude',
+          )));
   }
 
   @override

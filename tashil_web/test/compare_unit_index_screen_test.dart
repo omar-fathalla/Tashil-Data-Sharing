@@ -203,15 +203,19 @@ void main() {
     expect(find.text('سبتمبر 2026'), findsOneWidget);
 
     await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_901')));
+    expect(repo.choices, isEmpty, reason: 'nothing is written before the owner confirms');
+    await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.single.kind, 'exclude');
     expect(repo.choices.single.chain, 'fathalla');
     expect(repo.choices.single.ownBarcode, '111');
     expect(find.text('مستبعد'), findsOneWidget);
 
     await _tap(tester, find.byKey(const ValueKey('compare_peer_unexclude_901')));
+    await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.last.kind, isNull);
 
     await _tap(tester, find.byKey(const ValueKey('compare_peer_pin_902')));
+    await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
     expect(repo.choices.last.kind, 'pin');
     expect(repo.choices.last.competitorBarcode, '902');
   });
@@ -238,7 +242,7 @@ void main() {
     expect(table, findsOneWidget);
     expect(find.descendant(of: table, matching: find.text('في المؤشر 101.0')), findsOneWidget);
     expect(find.descendant(of: table, matching: find.text('في العروض بس')), findsOneWidget);
-    expect(find.descendant(of: table, matching: find.text('12.7%')), findsOneWidget);
+    expect(find.descendant(of: table, matching: find.text('خصم 12.7%')), findsOneWidget);
   });
 
   testWidgets('data quality: exclusions, own sizes to fix and the override form', (tester) async {
@@ -347,6 +351,86 @@ void main() {
     await _pump(tester, size: const Size(420, 5000));
     expect(find.byType(TashilDataTable), findsNWidgets(2));
     expect(tester.takeException(), isNull);
+  });
+
+  group('SKU sheet competitors', () {
+    Future<FakeUnitIndexRepository> open(WidgetTester tester) async {
+      final repo = FakeUnitIndexRepository()..detailBuild = (bc) => compareManyBrandsDetailJson(barcode: bc);
+      await _pump(tester, repo: repo);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget);
+      return repo;
+    }
+
+    double top(WidgetTester tester, String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+
+    testWidgets('groups by brand: leader brand first, then by volume, cheapest SKU first inside', (tester) async {
+      await open(tester);
+      final order = ['ريفولي', 'دوش', 'بريل', 'فيري', 'لوكس'];
+      for (var i = 1; i < order.length; i++) {
+        expect(top(tester, 'compare_brand_${order[i]}'), greaterThan(top(tester, 'compare_brand_${order[i - 1]}')),
+            reason: '${order[i]} comes after ${order[i - 1]}');
+      }
+      expect(find.byKey(const ValueKey('compare_peer_r1')), findsOneWidget, reason: 'the leader\'s SKUs are in the list');
+      expect(top(tester, 'compare_peer_d2'), lessThan(top(tester, 'compare_peer_d1')), reason: '20 EGP/L before 30 EGP/L');
+      final header = find.byKey(const ValueKey('compare_brand_دوش'));
+      expect(find.descendant(of: header, matching: find.text('2 منتج · متوسط 26.67 ج.م/لتر')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('compare_brand_ريفولي')), matching: find.text('المنافس الأول')),
+          findsOneWidget);
+    });
+
+    testWidgets('only the top 5 brands show until «عرض الكل»', (tester) async {
+      await open(tester);
+      expect(find.byKey(const ValueKey('compare_brand_ديتول')), findsNothing);
+      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsNothing);
+      await _tap(tester, find.byKey(const ValueKey('compare_brands_show_all')));
+      expect(find.byKey(const ValueKey('compare_brand_ديتول')), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('compare_brands_show_less')));
+      expect(find.byKey(const ValueKey('compare_brand_سانيتا')), findsNothing);
+    });
+
+    testWidgets('search filters by name or brand across hidden brands', (tester) async {
+      await open(tester);
+      final field = find.descendant(of: find.byKey(const ValueKey('compare_peer_search')), matching: find.byType(TextField));
+      await tester.enterText(field, 'ديتول');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('compare_brand_ديتول')), findsOneWidget, reason: 'a hidden brand shows when searched');
+      expect(find.byKey(const ValueKey('compare_brand_دوش')), findsNothing);
+
+      await tester.enterText(field, 'استحمام');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('compare_peer_d1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('compare_peer_b1')), findsNothing);
+
+      await tester.enterText(field, 'مفيش حاجة كده');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('compare_peer_search_empty')), findsOneWidget);
+    });
+
+    testWidgets('summary says SKUs and brands; help line explains pin and exclude', (tester) async {
+      await open(tester);
+      expect(find.text('273 منتج من 7 ماركة · سعر السلسلة'), findsOneWidget);
+      final help = tester.widget<Text>(find.byKey(const ValueKey('compare_peer_help'))).data!;
+      expect(help, contains('«ثبّت»'));
+      expect(help, contains('«استبعد»'));
+      expect(help, contains('كل اللي بيستخدموا الصفحة'));
+    });
+
+    testWidgets('pin and exclude ask first, say it applies to everyone, and cancel writes nothing', (tester) async {
+      final repo = await open(tester);
+      await _tap(tester, find.byKey(const ValueKey('compare_peer_pin_d1')));
+      expect(find.textContaining('لكل اللي بيستخدموا الصفحة دي'), findsOneWidget);
+      await tester.tap(find.text('إلغاء').last);
+      await tester.pumpAndSettle();
+      expect(repo.choices, isEmpty);
+      expect(find.byKey(const ValueKey('compare_sku_sheet_111')), findsOneWidget, reason: 'cancel leaves the sheet open');
+
+      await _tap(tester, find.byKey(const ValueKey('compare_peer_exclude_d1')));
+      await _tap(tester, find.byKey(const ValueKey('compare_peer_confirm')));
+      expect(repo.choices.single.kind, 'exclude');
+      expect(repo.choices.single.competitorBarcode, 'd1');
+    });
   });
 
   group('SKU sheet lifetime', () {

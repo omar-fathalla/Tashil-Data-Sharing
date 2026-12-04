@@ -129,11 +129,32 @@ type KPIs struct {
 
 // CategoryResult groups SKUs of one category with its own roll-up.
 type CategoryResult struct {
-	Category string   `json:"category"`
-	Leader   string   `json:"leader_brand"`
-	KPIs     KPIs     `json:"kpis"`
-	SKUs     []SKURow `json:"skus"`
+	Category string      `json:"category"`
+	Leader   string      `json:"leader_brand"`
+	KPIs     KPIs        `json:"kpis"`
+	SKUs     []SKURow    `json:"skus"`
+	Ladder   []LadderRow `json:"ladder"`
 }
+
+// LadderRow is one SKU on a category's price ladder (EGP per kg / L, cheapest
+// first): every Adeco SKU with a unit price plus the best-selling competitors.
+type LadderRow struct {
+	Barcode     string   `json:"barcode"`
+	Name        string   `json:"name"`
+	Line        string   `json:"line"`
+	IsOwn       bool     `json:"is_own"`
+	Size        string   `json:"size"`
+	Qty         float64  `json:"qty"`
+	Unit        Unit     `json:"unit"`
+	Kind        PackKind `json:"kind"`
+	UnitPrice   float64  `json:"unit_price"`
+	Revenue     float64  `json:"revenue"`
+	InversionVs string   `json:"inversion_vs,omitempty"`
+	form        Form
+}
+
+// ladderCompetitors caps the competitor rows per category ladder.
+const ladderCompetitors = 25
 
 // CompetitorInfo describes a competitor barcode referenced by peers.
 type CompetitorInfo struct {
@@ -815,7 +836,7 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 			}
 			return list[i].Barcode < list[j].Barcode
 		})
-		cr := CategoryResult{Category: cat, Leader: e.leaders[cat], KPIs: rollup(list), SKUs: list}
+		cr := CategoryResult{Category: cat, Leader: e.leaders[cat], KPIs: rollup(list), SKUs: list, Ladder: e.ladder(cat, list)}
 		cr.KPIs.VolumeShare, cr.KPIs.OwnVolume, cr.KPIs.CompetitorVolume = e.volumeShare(list)
 		res.Categories = append(res.Categories, cr)
 		for _, r := range list {
@@ -833,6 +854,88 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 	res.Offers = e.offers(rows)
 	res.Quality = e.quality(rows)
 	return res
+}
+
+// ladder orders a category's Adeco SKUs and top competitors by price per kg / L
+// and flags inversions: within one line (brand, same unit and form) a bigger
+// single pack that costs more per unit than a smaller one.
+func (e *evaluator) ladder(cat string, rows []SKURow) []LadderRow {
+	out := []LadderRow{}
+	for _, r := range rows {
+		if r.UnitPrice == nil || r.Kind == KindBundle || (r.Unit != UnitKg && r.Unit != UnitL) {
+			continue
+		}
+		out = append(out, LadderRow{Barcode: r.Barcode, Name: r.Name, Line: r.Brand, IsOwn: true, Size: r.Size, Qty: r.Qty,
+			Unit: r.Unit, Kind: r.Kind, UnitPrice: *r.UnitPrice, Revenue: r.Revenue, form: r.Form})
+	}
+	src := e.ownScope()
+	var comps []LadderRow
+	for _, bc := range e.compByCat[cat] {
+		a, it := src[bc], e.ds.Items[bc]
+		if a == nil || it == nil || a.units <= 0 || a.revenue <= 0 {
+			continue
+		}
+		p := e.packOf(it)
+		if (p.Unit != UnitKg && p.Unit != UnitL) || p.Qty <= 0 {
+			continue
+		}
+		comps = append(comps, LadderRow{Barcode: bc, Name: firstNonEmpty(it.Name, it.RawName), Line: it.Brand, Size: p.Label(),
+			Qty: p.Qty, Unit: p.Unit, Kind: p.Kind, UnitPrice: a.revenue / (a.units * p.Qty), Revenue: round2(a.revenue), form: it.Form})
+	}
+	sort.Slice(comps, func(i, j int) bool {
+		if comps[i].Revenue != comps[j].Revenue {
+			return comps[i].Revenue > comps[j].Revenue
+		}
+		return comps[i].Barcode < comps[j].Barcode
+	})
+	if len(comps) > ladderCompetitors {
+		comps = comps[:ladderCompetitors]
+	}
+	out = append(out, comps...)
+	markLadderInversions(out)
+	for i := range out {
+		out[i].UnitPrice = round2(out[i].UnitPrice)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].UnitPrice != out[j].UnitPrice {
+			return out[i].UnitPrice < out[j].UnitPrice
+		}
+		return out[i].Barcode < out[j].Barcode
+	})
+	return out
+}
+
+func markLadderInversions(rows []LadderRow) {
+	type grp struct {
+		line string
+		unit Unit
+		form Form
+	}
+	groups := map[grp][]int{}
+	for i, r := range rows {
+		if r.Kind != KindSingle || r.Line == "" {
+			continue
+		}
+		u := r.Unit
+		if u == UnitL && r.form.KgEqualsL() {
+			u = UnitKg
+		}
+		g := grp{r.Line, u, r.form}
+		groups[g] = append(groups[g], i)
+	}
+	for _, idx := range groups {
+		sort.Slice(idx, func(a, b int) bool { return rows[idx[a]].Qty < rows[idx[b]].Qty })
+		for j := 1; j < len(idx); j++ {
+			big := &rows[idx[j]]
+			for k := 0; k < j; k++ {
+				small := rows[idx[k]]
+				if small.Qty < big.Qty && big.UnitPrice > small.UnitPrice*(1+EqualBand/100) {
+					big.InversionVs = small.Barcode
+					break
+				}
+			}
+		}
+	}
 }
 
 func (e *evaluator) competitorInfo(bc string) CompetitorInfo {
