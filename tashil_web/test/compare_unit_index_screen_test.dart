@@ -638,6 +638,60 @@ void main() {
     });
   });
 
+  group('product search', () {
+    Finder field() => find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byType(TextField));
+    String typed(WidgetTester tester) => tester.widget<TextField>(field()).controller!.text;
+
+    FakeUnitIndexRepository emptyOnSearch() => FakeUnitIndexRepository(
+          build: (q) => compareReportJson(
+            chain: q.chain ?? 'fathalla',
+            search: q.search ?? '',
+            categories: (q.search ?? '').isEmpty ? null : const [],
+          ),
+        );
+
+    testWidgets('the clear (X) button empties the typed text and reloads without the search', (tester) async {
+      final repo = await _pump(tester);
+      await tester.enterText(field(), 'فيبا');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(repo.calls.last.search, 'فيبا');
+      expect(typed(tester), 'فيبا');
+
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.last.search, '');
+      expect(find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')), findsNothing);
+      expect(tester.widget<TextField>(field()).focusNode!.hasFocus, isTrue, reason: 'the caret returns to the field so the web input re-syncs');
+    });
+
+    testWidgets('the clear (X) button also works from the «مفيش أصناف أدكو مباعة» empty state', (tester) async {
+      final repo = await _pump(tester, repo: emptyOnSearch());
+      await tester.enterText(field(), 'مفيش حاجة');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('compare_index_empty')), findsOneWidget);
+      expect(typed(tester), 'مفيش حاجة');
+
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.last.search, '');
+      expect(find.byKey(const ValueKey('compare_index_empty')), findsNothing);
+    });
+
+    testWidgets('clearing before the debounce fired still empties the field and drops the pending search', (tester) async {
+      final repo = await _pump(tester);
+      final before = repo.calls.length;
+      await tester.enterText(field(), 'فيبا');
+      await tester.pump(const Duration(milliseconds: 100));
+      await _tap(tester, find.descendant(of: find.byKey(const ValueKey('compare_search')), matching: find.byTooltip('مسح')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(typed(tester), isEmpty);
+      expect(repo.calls.length, before, reason: 'no request for a search that was cleared');
+    });
+  });
+
   group('chain → branch cascade', () {
     testWidgets('the branch picker is in the filter bar as the chain\'s child and lists only that chain\'s branches', (tester) async {
       await _pump(tester);
