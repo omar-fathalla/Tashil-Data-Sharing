@@ -10,7 +10,6 @@ import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/theme/m3_color_roles.dart';
 import 'package:tashil_web/features/auth/presentation/screens/super_admin_login_screen.dart';
 import 'package:tashil_web/features/auth/presentation/screens/tenant_login_screen.dart';
-import 'package:tashil_web/features/auth/presentation/widgets/forgot_password_dialog.dart';
 import 'package:tashil_web/features/auth/presentation/widgets/security_guard.dart';
 import 'package:tashil_web/features/auth/presentation/widgets/user_profile_dialog.dart';
 import 'package:tashil_web/features/navigation/presentation/app_shell.dart';
@@ -169,30 +168,6 @@ void main() {
       expect(find.text('Contact support'), findsOneWidget);
       // The support number now lives in the support dialog.
       expect(find.text('01211857725'), findsNothing);
-    });
-
-    testWidgets('ForgotPasswordDialog shows contact-admin note (no self-serve token)', (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: Scaffold(
-              body: ForgotPasswordDialog(
-                apiClient: apiClient,
-                tenantSlug: 'adeco',
-                initialEmail: 'admin@adeco-retail.com',
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('استعادة كلمة المرور'), findsOneWidget);
-      expect(find.text(ForgotPasswordDialog.contactAdminMessageAr), findsOneWidget);
-      expect(find.text('إرسال الرمز'), findsNothing);
-      expect(find.text('رمز التحقق (Reset Token)'), findsNothing);
     });
 
     testWidgets('UserProfileDialog renders account details and password change form', (WidgetTester tester) async {

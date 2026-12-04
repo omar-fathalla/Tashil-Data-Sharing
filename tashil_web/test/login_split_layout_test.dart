@@ -13,7 +13,7 @@ import 'package:tashil_web/features/auth/presentation/screens/super_admin_login_
 import 'package:tashil_web/features/auth/presentation/screens/tenant_login_screen.dart';
 import 'package:tashil_web/features/auth/presentation/widgets/auth_form_parts.dart';
 import 'package:tashil_web/features/auth/presentation/widgets/auth_split_layout.dart';
-import 'package:tashil_web/features/auth/presentation/widgets/forgot_password_dialog.dart';
+import 'package:tashil_web/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:tashil_web/main.dart';
 
 Widget _tenantLogin({
@@ -201,12 +201,12 @@ void main() {
       expect(appLocaleNotifier.value.languageCode, 'en');
     });
 
-    testWidgets('«نسيت كلمة المرور؟» still opens the forgot-password dialog',
+    testWidgets('«نسيت كلمة المرور؟» opens the forgot-password page',
         (tester) async {
       await _pump(tester, _tenantLogin(), const Size(1280, 800));
       await tester.tap(find.text('نسيت كلمة المرور؟'));
       await tester.pumpAndSettle();
-      expect(find.byType(ForgotPasswordDialog), findsOneWidget);
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
     });
 
     testWidgets('the Super Admin switch stays under the help line',

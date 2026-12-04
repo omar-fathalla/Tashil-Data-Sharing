@@ -15,6 +15,8 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/m3_color_roles.dart';
 import 'core/theme/m3_motion.dart';
 import 'core/utils/web_file_helper.dart';
+import 'features/auth/presentation/screens/forgot_password_screen.dart';
+import 'features/auth/presentation/screens/reset_password_screen.dart';
 import 'features/auth/presentation/screens/super_admin_login_screen.dart';
 import 'features/auth/presentation/screens/tenant_login_screen.dart';
 import 'features/auth/presentation/widgets/security_guard.dart';
@@ -85,6 +87,18 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
   void _restoreOrInitializeSession() {
     final path = kIsWeb ? Uri.base.path.toLowerCase().trim() : '';
     final fragment = kIsWeb ? Uri.base.fragment.toLowerCase().trim() : '';
+    if (path == '/reset-password' || path == '/forgot-password') {
+      // Recovery pages are public: leave the URL (and any saved session) alone. The emailed
+      // link is Arabic, so the page opens in Arabic (the top bar has a language toggle).
+      appLocaleNotifier.value = const Locale('ar');
+      _isAdminMode = false;
+      _isLoginMode = true;
+      _isGenericCompanyPortal = true;
+      _apiClient = ApiClient(tenantId: 'company', authToken: '');
+      _apiClient.currentUser = null;
+      _apiClient.currentTenantProfile = ApiClient.getTenantProfileBySlug('adeco');
+      return;
+    }
     final isAdminRoute = path == '/admin' ||
         path.startsWith('/admin/') ||
         fragment == '/admin' ||
@@ -506,10 +520,63 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
     );
   }
 
+  String _recoveryPortal(Uri uri) {
+    var raw = uri.queryParameters['portal'] ?? '';
+    if (raw.isEmpty && kIsWeb) raw = Uri.base.queryParameters['portal'] ?? '';
+    raw = raw.trim().toLowerCase();
+    if (raw.isEmpty) return '';
+    return raw == 'admin' ? 'admin' : ApiClient.normalizeDataTenantSlug(raw);
+  }
+
+  void _goToLoginForPortal(String portal) {
+    final target = portal == 'admin'
+        ? '/admin'
+        : (portal.isEmpty ? '/' : '/portal/$portal/login');
+    _navigatorKey.currentState?.pushNamedAndRemoveUntil(target, (_) => false);
+  }
+
+  Route<dynamic> _passwordRecoveryRoute(
+    RouteSettings settings,
+    Uri uri,
+    String path,
+  ) {
+    final portal = _recoveryPortal(uri);
+    final seed = portal == 'admin'
+        ? TenantBrandSeeds.adminSeed
+        : (portal.isEmpty
+            ? _currentSeed
+            : TenantBrandSeeds.getSeedForTenant(portal));
+    final Widget screen;
+    if (path == '/reset-password') {
+      var token = uri.queryParameters['token'] ?? '';
+      if (token.isEmpty && kIsWeb) token = Uri.base.queryParameters['token'] ?? '';
+      screen = ResetPasswordScreen(
+        apiClient: _apiClient,
+        token: token,
+        portal: portal,
+        onGoToLogin: _goToLoginForPortal,
+      );
+    } else {
+      screen = ForgotPasswordScreen(
+        apiClient: _apiClient,
+        tenantSlug: portal,
+        onBackToLogin: () => _goToLoginForPortal(portal),
+      );
+    }
+    return MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => Theme(data: AppTheme.light(seedColor: seed), child: screen),
+    );
+  }
+
   Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
     final name = settings.name ?? '/';
     final uri = Uri.parse(name);
     final path = uri.path.isEmpty ? '/' : uri.path;
+
+    if (path == '/reset-password' || path == '/forgot-password') {
+      return _passwordRecoveryRoute(settings, uri, path);
+    }
 
     if (path == '/admin' || path.startsWith('/admin/')) {
       return MaterialPageRoute(
@@ -631,7 +698,10 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
   List<Route<dynamic>> _onGenerateInitialRoutes(String initialRoute) {
     final settings = RouteSettings(name: initialRoute);
     final segments = Uri.tryParse(initialRoute)?.pathSegments ?? const [];
-    if (segments.isNotEmpty && segments.first == 'portal') {
+    if (segments.isNotEmpty &&
+        (segments.first == 'portal' ||
+            segments.first == 'reset-password' ||
+            segments.first == 'forgot-password')) {
       return [_onGenerateRoute(settings) ?? _routeForCurrentAppState(settings)];
     }
     return [_routeForCurrentAppState(settings)];

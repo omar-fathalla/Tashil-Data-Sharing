@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/password_reset.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../super_admin/presentation/widgets/audit_logs_panel.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
@@ -302,9 +303,9 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       M3Feedback.showError(context, 'اكتب كلمة المرور الحالية والجديدة');
       return;
     }
-    if (newPass.length < 8) {
-      M3Feedback.showError(
-          context, 'كلمة المرور الجديدة لازم تكون 8 حروف على الأقل');
+    if (!PasswordPolicy.isValid(newPass)) {
+      M3Feedback.showError(context,
+          'كلمة المرور الجديدة يجب أن تضم 8 أحرف على الأقل وتتضمن حرفاً ورقماً');
       return;
     }
     if (newPass != confirmPass) {

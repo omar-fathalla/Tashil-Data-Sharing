@@ -6621,7 +6621,7 @@ class ApiClient {
     }
     if (resp.statusCode == 200) {
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      return body['message'] as String? ?? PasswordResetCopy.requestSent;
+      return body['message'] as String? ?? 'إذا كان البريد مسجلاً لدينا، فستصلك رسالة تحتوي على رابط الاستعادة.';
     }
     throw Exception(_extractBackendError(resp, 'فشل طلب استعادة كلمة المرور'));
   }
@@ -6690,8 +6690,8 @@ class ApiClient {
 
     if (oldPassword.trim().isEmpty ||
         oldPassword.toLowerCase().contains('wrong') ||
-        newPassword.trim().length < 8) {
-      throw Exception('فشل تعديل كلمة المرور: تحقق من كلمة المرور الحالية وطول الجديدة');
+        !PasswordPolicy.isValid(newPassword)) {
+      throw Exception('فشل تعديل كلمة المرور: تحقق من كلمة المرور الحالية وشروط الجديدة');
     }
     return 'تم تعديل كلمة المرور بنجاح';
   }

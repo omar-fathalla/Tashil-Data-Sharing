@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
-import 'package:tashil_web/core/design/components/tashil_card.dart';
-import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
-import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/network/password_reset.dart';
-import '../widgets/forgot_password_dialog.dart';
+import '../../../../core/theme/m3_shape.dart';
+import '../../../../main.dart' show appLocaleNotifier;
+import '../password_reset_copy.dart';
+import '../widgets/auth_card_page.dart';
+import 'forgot_password_screen.dart';
 
-/// `/reset-password?token=...&portal=...` — set a new password from the emailed link.
-///
-/// Stages: form, success, invalid link, expired link. Structure only (no custom styling) so the
-/// final design can be applied on top; all copy lives in [PasswordResetCopy].
+/// `/reset-password?token=...&portal=...` — stage 4 (new password) and stage 5 (success), plus
+/// the invalid / expired / already-used link state.
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({
     super.key,
@@ -30,14 +29,14 @@ class ResetPasswordScreen extends StatefulWidget {
   /// Portal from the link (`adeco`, `admin`, ...); the server's answer wins after a reset.
   final String portal;
 
-  /// Opens the login page of [portal] (company slug, `admin`, or '' for the generic login).
+  /// Opens the login page of the portal (company slug, `admin`, or '' for the generic login).
   final ValueChanged<String> onGoToLogin;
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
 }
 
-enum _Stage { form, success, invalid, expired }
+enum _Stage { form, success, invalid }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -64,9 +63,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_busy) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+  Future<void> _submit(PasswordResetCopy copy) async {
+    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _busy = true;
       _serverError = null;
@@ -84,9 +82,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     } on PasswordResetException catch (e) {
       if (!mounted) return;
       setState(() {
-        if (e.code == 'token_expired') {
-          _stage = _Stage.expired;
-        } else if (e.code == 'token_invalid') {
+        if (e.isLinkProblem) {
           _stage = _Stage.invalid;
         } else {
           _serverError = e.message;
@@ -98,9 +94,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   void _requestNewLink() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => ForgotPasswordDialog(
+    Navigator.of(context).push(
+      ForgotPasswordScreen.route(
+        context,
         apiClient: widget.apiClient,
         tenantSlug: _portal,
       ),
@@ -109,207 +105,220 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(TashilSpacing.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: TashilCard(
-                  padding: const EdgeInsets.all(TashilSpacing.xl),
-                  child: switch (_stage) {
-                    _Stage.form => _buildForm(context),
-                    _Stage.success => _buildSuccess(),
-                    _Stage.invalid => _buildLinkProblem(
-                        key: const ValueKey('reset_invalid'),
-                        title: PasswordResetCopy.invalidTitle,
-                        message: PasswordResetCopy.invalidBody,
-                      ),
-                    _Stage.expired => _buildLinkProblem(
-                        key: const ValueKey('reset_expired'),
-                        title: PasswordResetCopy.expiredTitle,
-                        message: PasswordResetCopy.expiredBody,
-                      ),
-                  },
-                ),
-              ),
-            ),
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocaleNotifier,
+      builder: (context, locale, _) {
+        final copy = PasswordResetCopy(locale.languageCode == 'ar');
+        return AuthCardPage(
+          copy: copy,
+          children: switch (_stage) {
+            _Stage.form => _form(context, copy),
+            _Stage.success => _success(context, copy),
+            _Stage.invalid => _invalid(copy),
+          },
+        );
+      },
+    );
+  }
+
+  List<Widget> _invalid(PasswordResetCopy copy) {
+    return [
+      AuthStageHeader(
+        copy: copy,
+        icon: Icons.link_off_rounded,
+        title: copy.invalidTitle,
+        body: copy.invalidBody,
+        error: true,
+        showChip: false,
+      ),
+      const SizedBox(height: TashilSpacing.xl),
+      AuthPrimaryButton(
+        key: const ValueKey('reset_request_new_link'),
+        label: copy.requestNewLink,
+        onPressed: _requestNewLink,
+      ),
+      const SizedBox(height: TashilSpacing.lg),
+      AuthTextLink(
+        key: const ValueKey('reset_go_login'),
+        label: copy.backToLogin,
+        onPressed: () => widget.onGoToLogin(_portal),
+      ),
+    ];
+  }
+
+  List<Widget> _success(BuildContext context, PasswordResetCopy copy) {
+    final theme = Theme.of(context);
+    final (pillBg, pillFg) =
+        TashilStatusTag.colorsFor(context, TashilStatusTone.success);
+    return [
+      AuthStageHeader(
+        copy: copy,
+        icon: Icons.check_circle_outline_rounded,
+        title: copy.successTitle,
+        body: copy.successBody,
+      ),
+      const SizedBox(height: TashilSpacing.xl),
+      AuthPrimaryButton(
+        key: const ValueKey('reset_success_login'),
+        label: copy.backToLogin,
+        onPressed: () => widget.onGoToLogin(_portal),
+      ),
+      const SizedBox(height: TashilSpacing.xl),
+      Center(
+        child: Container(
+          key: const ValueKey('reset_success_pill'),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xl),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: M3Shape.radiusFull,
+          ),
+          child: Text(
+            copy.successPill,
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: pillFg, fontWeight: FontWeight.w500),
           ),
         ),
+      ),
+      const SizedBox(height: TashilSpacing.md),
+      Text(
+        copy.signedOutElsewhere,
+        key: const ValueKey('reset_signed_out_note'),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      ),
+    ];
+  }
+
+  Widget _eye(PasswordResetCopy copy, Key key, bool shown, VoidCallback onTap) {
+    return IconButton(
+      key: key,
+      tooltip: shown ? copy.hidePassword : copy.showPassword,
+      onPressed: onTap,
+      icon: Icon(
+        shown ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+        size: 20,
       ),
     );
   }
 
-  Widget _buildLinkProblem({
-    required Key key,
-    required String title,
-    required String message,
-  }) {
-    return Column(
-      key: key,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TashilErrorState(title: title, message: message),
-        const SizedBox(height: TashilSpacing.lg),
-        FilledButton(
-          key: const ValueKey('reset_request_new_link'),
-          onPressed: _requestNewLink,
-          child: const Text(PasswordResetCopy.requestNewLink),
-        ),
-        const SizedBox(height: TashilSpacing.sm),
-        TextButton(
-          key: const ValueKey('reset_go_login'),
-          onPressed: () => widget.onGoToLogin(_portal),
-          child: const Text(PasswordResetCopy.goToLogin),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSuccess() {
-    return Column(
-      key: const ValueKey('reset_success'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const TashilBanner(
-          tone: TashilStatusTone.success,
-          title: PasswordResetCopy.successTitle,
-          message: PasswordResetCopy.successBody,
-        ),
-        const SizedBox(height: TashilSpacing.lg),
-        FilledButton(
-          key: const ValueKey('reset_success_login'),
-          onPressed: () => widget.onGoToLogin(_portal),
-          child: const Text(PasswordResetCopy.goToLogin),
-        ),
-      ],
-    );
-  }
-
-  Widget _eye({
-    required Key key,
-    required bool shown,
-    required VoidCallback onTap,
-  }) {
-    return IconButton(
-      key: key,
-      tooltip: shown ? PasswordResetCopy.hidePassword : PasswordResetCopy.showPassword,
-      onPressed: onTap,
-      icon: Icon(shown ? Icons.visibility_off_rounded : Icons.visibility_rounded),
-    );
-  }
-
-  Widget _buildForm(BuildContext context) {
-    final theme = Theme.of(context);
-    return Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(PasswordResetCopy.resetTitle, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: TashilSpacing.lg),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: TashilTextField(
-              key: const ValueKey('reset_password_field'),
-              label: PasswordResetCopy.newPasswordLabel,
+  List<Widget> _form(BuildContext context, PasswordResetCopy copy) {
+    return [
+      AuthStageHeader(
+        copy: copy,
+        icon: Icons.lock_outline_rounded,
+        title: copy.resetTitle,
+        body: copy.resetBody,
+      ),
+      const SizedBox(height: TashilSpacing.xl),
+      Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AuthField(
+              fieldKey: const ValueKey('reset_password_field'),
+              label: copy.newPasswordLabel,
               controller: _password,
+              hint: copy.newPasswordHint,
+              icon: Icons.lock_outline_rounded,
               enabled: !_busy,
               obscureText: !_showPassword,
-              leadingIcon: Icons.lock_outline_rounded,
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.newPassword],
               onChanged: (_) => setState(() {}),
               trailing: _eye(
-                key: const ValueKey('reset_password_eye'),
-                shown: _showPassword,
-                onTap: () => setState(() => _showPassword = !_showPassword),
+                copy,
+                const ValueKey('reset_password_eye'),
+                _showPassword,
+                () => setState(() => _showPassword = !_showPassword),
               ),
               validator: (v) =>
-                  PasswordPolicy.isValid(v ?? '') ? null : PasswordResetCopy.passwordPolicy,
+                  PasswordPolicy.isValid(v ?? '') ? null : copy.passwordPolicyError,
             ),
-          ),
-          const SizedBox(height: TashilSpacing.md),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: TashilTextField(
-              key: const ValueKey('reset_confirm_field'),
-              label: PasswordResetCopy.confirmPasswordLabel,
+            const SizedBox(height: TashilSpacing.lg),
+            AuthField(
+              fieldKey: const ValueKey('reset_confirm_field'),
+              label: copy.confirmPasswordLabel,
               controller: _confirm,
+              hint: copy.confirmPasswordHint,
+              icon: Icons.lock_outline_rounded,
               enabled: !_busy,
               obscureText: !_showConfirm,
-              leadingIcon: Icons.lock_outline_rounded,
               textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _submit(),
+              autofillHints: const [AutofillHints.newPassword],
+              onSubmitted: (_) => _submit(copy),
               trailing: _eye(
-                key: const ValueKey('reset_confirm_eye'),
-                shown: _showConfirm,
-                onTap: () => setState(() => _showConfirm = !_showConfirm),
+                copy,
+                const ValueKey('reset_confirm_eye'),
+                _showConfirm,
+                () => setState(() => _showConfirm = !_showConfirm),
               ),
-              validator: (v) => v == _password.text ? null : PasswordResetCopy.passwordsMismatch,
-            ),
-          ),
-          const SizedBox(height: TashilSpacing.lg),
-          _buildRules(theme),
-          if (_serverError != null) ...[
-            const SizedBox(height: TashilSpacing.md),
-            TashilBanner(
-              key: const ValueKey('reset_error'),
-              tone: TashilStatusTone.error,
-              message: _serverError!,
+              validator: (v) =>
+                  v == _password.text ? null : copy.passwordsMismatch,
             ),
           ],
-          const SizedBox(height: TashilSpacing.lg),
-          FilledButton(
-            key: const ValueKey('reset_submit'),
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text(PasswordResetCopy.savePassword),
-          ),
-        ],
+        ),
       ),
-    );
+      const SizedBox(height: TashilSpacing.lg),
+      _rules(context, copy),
+      if (_serverError != null) ...[
+        const SizedBox(height: TashilSpacing.md),
+        TashilBanner(
+          key: const ValueKey('reset_error'),
+          tone: TashilStatusTone.error,
+          message: _serverError!,
+        ),
+      ],
+      const SizedBox(height: TashilSpacing.xl),
+      AuthPrimaryButton(
+        key: const ValueKey('reset_submit'),
+        label: copy.savePassword,
+        busy: _busy,
+        onPressed: () => _submit(copy),
+      ),
+    ];
   }
 
-  Widget _buildRules(ThemeData theme) {
+  Widget _rules(BuildContext context, PasswordResetCopy copy) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final p = _password.text;
-    final rules = <(String, bool)>[
-      (PasswordResetCopy.ruleLength, PasswordPolicy.hasMinLength(p)),
-      (PasswordResetCopy.ruleLetter, PasswordPolicy.hasLetter(p)),
-      (PasswordResetCopy.ruleNumber, PasswordPolicy.hasNumber(p)),
-      (PasswordResetCopy.ruleMatch, p.isNotEmpty && p == _confirm.text),
+    final rules = <(String, bool, Key)>[
+      (copy.ruleLength, PasswordPolicy.hasMinLength(p), const ValueKey('rule_length')),
+      (
+        copy.ruleLetterNumber,
+        PasswordPolicy.hasLetter(p) && PasswordPolicy.hasNumber(p),
+        const ValueKey('rule_letter_number'),
+      ),
     ];
-    return Column(
+    return Wrap(
       key: const ValueKey('reset_rules'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      alignment: WrapAlignment.center,
+      spacing: TashilSpacing.xl,
+      runSpacing: TashilSpacing.xs,
       children: [
-        Text(PasswordResetCopy.rulesTitle, style: theme.textTheme.titleSmall),
-        const SizedBox(height: TashilSpacing.xs),
-        for (final (label, ok) in rules)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              children: [
-                Icon(
-                  ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  size: 18,
-                  color: ok ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+        for (final (label, met, key) in rules)
+          Row(
+            key: key,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                met ? Icons.check_circle_rounded : Icons.fiber_manual_record_rounded,
+                size: met ? 16 : 6,
+                color: met ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: TashilSpacing.xs + 2),
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: met ? scheme.primary : scheme.onSurfaceVariant,
+                  fontWeight: met ? FontWeight.w700 : FontWeight.w400,
                 ),
-                const SizedBox(width: TashilSpacing.sm),
-                Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-              ],
-            ),
+              ),
+            ],
           ),
       ],
     );
