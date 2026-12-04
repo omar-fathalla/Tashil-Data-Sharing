@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
 
-/// One column of a [CompareGridTable]: a fixed [width] or a flexible share of what is
-/// left (never narrower than [minWidth]). Cells sit in [align] inside the column.
+/// One column of a [CompareGridTable]: a [width] or a flexible share of what is left.
+/// A [width] column may shrink down to [minWidth] (proportionally with its siblings) before the
+/// grid scrolls; a flexible column is never narrower than [minWidth]. Cells sit in [align].
 class CompareGridColumn {
   const CompareGridColumn(
     this.label, {
@@ -28,7 +29,7 @@ class CompareGridColumn {
 
   bool get isFixed => width != null;
 
-  double get minimum => width ?? minWidth;
+  double get minimum => isFixed ? (minWidth > 0 ? minWidth : width!) : minWidth;
 }
 
 /// One body row of a [CompareGridTable].
@@ -51,8 +52,9 @@ class CompareGridRow {
 /// Report grid with a fixed, aligned column layout (Figma 52:2473 «compare_peer_table» and
 /// the size-band ladder): a bordered 12dp surface, a 40dp `surfaceContainer` header, rows
 /// that are at least 72dp with their content centred vertically, and a 1dp divider under
-/// every row. Rows are 16dp inset with 12dp between columns. When the columns need more
-/// than the available width the grid keeps its widths and scrolls horizontally.
+/// every row. Rows are 16dp inset with 12dp between columns. When the preferred widths do not
+/// fit, shrinkable columns give up space proportionally down to their minimum; only below that
+/// does the grid keep its minimum widths and scroll horizontally.
 class CompareGridTable extends StatelessWidget {
   const CompareGridTable({
     super.key,
@@ -85,14 +87,30 @@ class CompareGridTable extends StatelessWidget {
   double get minContentWidth =>
       2 * rowInset + columnGap * (columns.length - 1) + columns.fold<double>(0, (sum, c) => sum + c.minimum);
 
-  Widget _rowLine(BuildContext context, List<Widget> cells, {required double minHeight, Color? color, VoidCallback? onTap, Key? key, bool header = false}) {
+  /// Column widths for [available] (null for flexible columns). Fixed columns shrink
+  /// proportionally to their headroom when the preferred widths overflow.
+  List<double?> _resolveWidths(double available) {
+    final preferred = columns.fold<double>(0, (sum, c) => sum + (c.width ?? c.minWidth));
+    final chrome = 2 * rowInset + columnGap * (columns.length - 1);
+    final deficit = preferred + chrome - available;
+    var headroom = 0.0;
+    for (final c in columns) {
+      if (c.isFixed) headroom += c.width! - c.minimum;
+    }
+    final ratio = deficit <= 0 || headroom <= 0 ? 0.0 : (deficit / headroom).clamp(0.0, 1.0);
+    return [
+      for (final c in columns) c.isFixed ? c.width! - (c.width! - c.minimum) * ratio : null,
+    ];
+  }
+
+  Widget _rowLine(BuildContext context, List<double?> widths, List<Widget> cells, {required double minHeight, Color? color, VoidCallback? onTap, Key? key, bool header = false}) {
     final scheme = Theme.of(context).colorScheme;
     final line = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         for (var i = 0; i < columns.length; i++) ...[
           if (i > 0) const SizedBox(width: columnGap),
-          _slot(columns[i], cells[i]),
+          _slot(columns[i], widths[i], cells[i]),
         ],
       ],
     );
@@ -119,20 +137,21 @@ class CompareGridTable extends StatelessWidget {
     );
   }
 
-  Widget _slot(CompareGridColumn c, Widget cell) {
+  Widget _slot(CompareGridColumn c, double? width, Widget cell) {
     final padded = Padding(
       padding: EdgeInsets.symmetric(horizontal: c.cellPadding),
       child: Align(alignment: c.align, child: cell),
     );
-    if (c.isFixed) return SizedBox(width: c.width, child: padded);
+    if (width != null) return SizedBox(width: width, child: padded);
     return Expanded(flex: c.flex, child: padded);
   }
 
-  Widget _header(BuildContext context) {
+  Widget _header(BuildContext context, List<double?> widths) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return _rowLine(
       context,
+      widths,
       [
         for (final c in columns)
           Builder(builder: (context) {
@@ -163,6 +182,7 @@ class CompareGridTable extends StatelessWidget {
       builder: (context, box) {
         final width = box.maxWidth.isFinite ? box.maxWidth : minContentWidth;
         final total = width < minContentWidth ? minContentWidth : width;
+        final widths = _resolveWidths(total);
         return TableScrollContainer(
           showControls: false,
           showSwipeHint: false,
@@ -172,9 +192,9 @@ class CompareGridTable extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _header(context),
+                _header(context, widths),
                 for (final r in rows)
-                  _rowLine(context, r.cells, minHeight: r.minHeight, color: r.color, onTap: r.onTap, key: r.rowKey),
+                  _rowLine(context, widths, r.cells, minHeight: r.minHeight, color: r.color, onTap: r.onTap, key: r.rowKey),
               ],
             ),
           ),

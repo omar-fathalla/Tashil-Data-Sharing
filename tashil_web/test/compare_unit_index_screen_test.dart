@@ -431,8 +431,10 @@ void main() {
       await open(tester);
       expect(find.text('273 منتج من 7 ماركة · سعر السلسلة'), findsOneWidget);
       final help = tester.widget<Text>(find.byKey(const ValueKey('compare_peer_help'))).data!;
-      expect(help, contains('«ثبّت»'));
-      expect(help, contains('«استبعد»'));
+      expect(help, contains('«تثبيت»'));
+      expect(help, contains('«استبعاد»'));
+      expect(help, contains('«إضافة للرسم»'));
+      expect(help, contains('قائمة ⋮'));
       expect(help, contains('كل اللي بيستخدموا الصفحة'));
     });
 

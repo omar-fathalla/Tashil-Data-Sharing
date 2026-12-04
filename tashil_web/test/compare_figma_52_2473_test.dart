@@ -10,6 +10,7 @@ import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/features/competitor_comparison/domain/compare_panel_logic.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/widgets/compare_grid_table.dart';
+import 'package:tashil_web/features/navigation/presentation/app_shell.dart';
 
 import 'support/compare_screen_harness.dart';
 import 'support/compare_unit_index_fixture.dart';
@@ -372,9 +373,9 @@ void main() {
         find.descendant(of: table, matching: find.byType(Scrollable)).first,
       );
       expect(scrollable.position.axis, Axis.horizontal);
-      // 16 + 184 + 6 x 128 + 48 + 7 x 12 + 16 = 1116 against a ~300dp viewport.
-      expect(scrollable.position.maxScrollExtent, greaterThan(700));
-      expect(_rect(tester, _key('compare_peer_row_r1')).width, greaterThanOrEqualTo(1116 - 0.5));
+      // 16 + 160 + 6 x 104 + 48 + 7 x 12 + 16 = 948 at the minimum widths, against a ~300dp viewport.
+      expect(scrollable.position.maxScrollExtent, greaterThan(600));
+      expect(_rect(tester, _key('compare_peer_row_r1')).width, closeTo(948, 0.5));
       await _openMenu(tester, 'r1');
       expect(find.text('إزالة من الرسم'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -400,6 +401,59 @@ void main() {
       for (final s in steps) {
         expect(s, closeTo(steps.first, 0.5), reason: 'five equal figure columns');
       }
+    });
+  });
+
+  group('1280 window with the 240dp sidebar (real AppShell)', () {
+    Future<FakeUnitIndexRepository> openInShell(WidgetTester tester, {Size size = const Size(1280, 900), ApiClient? api}) async {
+      final r = FakeUnitIndexRepository()..detailBuild = (bc) => compareManyBrandsDetailJson(barcode: bc);
+      await pumpCompareShell(tester, repo: r, size: size, api: api);
+      await _tap(tester, find.text('فيبا جل 4 كجم').first);
+      expect(_key('compare_panel_111'), findsOneWidget);
+      return r;
+    }
+
+    double scrollExtent(WidgetTester tester, String key) => tester
+        .state<ScrollableState>(find.descendant(of: _key(key), matching: find.byType(Scrollable)).first)
+        .position
+        .maxScrollExtent;
+
+    testWidgets('the competitor grid fits the content width: no horizontal scroll, no overflow', (tester) async {
+      await openInShell(tester);
+      expect(_rect(tester, find.byType(AppShell)).width, 1280);
+      final table = _rect(tester, _key('compare_peer_table'));
+      expect(table.right, lessThanOrEqualTo(1280 - 240), reason: 'inside the content area, left of the sidebar');
+      expect(scrollExtent(tester, 'compare_peer_table'), 0, reason: 'fits without horizontal scroll');
+      final row = _rect(tester, _key('compare_peer_row_r1'));
+      expect(row.width, closeTo(table.width, 1), reason: 'rows are exactly as wide as the card');
+      expect(row.width, greaterThanOrEqualTo(948 - 0.5));
+      expect(scrollExtent(tester, 'compare_ladder_table'), 0);
+      expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+    });
+
+    testWidgets('data columns shrink together (104 to 128) and the action column stays 48', (tester) async {
+      await openInShell(tester);
+      final menu = _rect(tester, _key('compare_peer_menu_r1'));
+      expect(menu.size, const Size(48, 48));
+      final size = _rect(tester, find.descendant(of: _key('compare_peer_row_r1'), matching: find.text('1 لتر')));
+      final sold = _rect(tester, find.descendant(of: _key('compare_peer_row_r1'), matching: find.text('50')));
+      final step = size.left - sold.left;
+      expect(step, inInclusiveRange(104 + 12 - 1, 128 + 12 + 1), reason: 'column width + 12 gap');
+      final name = _rect(tester, find.descendant(of: _key('compare_peer_row_r1'), matching: find.text('ريفولي جل 1 لتر')));
+      expect(name.width, greaterThan(0));
+    });
+
+    testWidgets('a viewer (no action column) fits too', (tester) async {
+      await openInShell(tester, api: compareViewerClient());
+      expect(scrollExtent(tester, 'compare_peer_table'), 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('below 1280 the grid keeps its minimum widths and scrolls', (tester) async {
+      await openInShell(tester, size: const Size(1100, 900));
+      expect(scrollExtent(tester, 'compare_peer_table'), greaterThan(0));
+      expect(_rect(tester, _key('compare_peer_row_r1')).width, closeTo(948, 0.5));
+      expect(tester.takeException(), isNull);
     });
   });
 

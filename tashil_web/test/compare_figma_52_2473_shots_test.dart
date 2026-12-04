@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
+import 'package:tashil_web/core/network/api_client.dart';
 
 import 'pricing_m3_support.dart' show ignoreGoogleFontLoadErrors, loadPricingFonts;
 import 'support/compare_screen_harness.dart';
@@ -56,6 +57,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // 1280 shots are taken inside the real shell (240dp sidebar); 390 shows the bare screen.
+  Future<void> pumpCompare(
+    WidgetTester tester, {
+    FakeUnitIndexRepository? repo,
+    ApiClient? api,
+    required Size size,
+    required double pixelRatio,
+    Key? rootKey,
+  }) async {
+    if (size.width > 1000) {
+      await pumpCompareShell(tester, repo: repo, api: api, size: size, pixelRatio: pixelRatio, rootKey: rootKey);
+    } else {
+      await pumpCompareScreen(tester, repo: repo, api: api, size: size, pixelRatio: pixelRatio, rootKey: rootKey);
+    }
+  }
+
   Map<String, dynamic> detail(String barcode) {
     final j = compareManyBrandsDetailJson(barcode: barcode);
     final d = j['detail'] as Map<String, dynamic>;
@@ -74,7 +91,7 @@ void main() {
   ]) {
     testWidgets('compare shots at ${width.toInt()}', (tester) async {
       final repo = FakeUnitIndexRepository()..detailBuild = detail;
-      await pumpCompareScreen(tester, repo: repo, size: Size(width, height), pixelRatio: ratio, rootKey: root);
+      await pumpCompare(tester, repo: repo, size: Size(width, height), pixelRatio: ratio, rootKey: root);
       final n = width > 1000 ? 0 : 20;
       String nn(int i) => (n + i).toString().padLeft(2, '0');
       final w = width.toInt();
@@ -118,13 +135,13 @@ void main() {
       final w = width.toInt();
       final size = Size(width, height);
 
-      await pumpCompareScreen(tester, api: compareKamClient(), size: size, pixelRatio: ratio, rootKey: root);
+      await pumpCompare(tester, api: compareKamClient(), size: size, pixelRatio: ratio, rootKey: root);
       await reveal(tester, find.byKey(const ValueKey('compare_filters')));
       await shoot(tester, 'compare-${nn(8)}-kam-filters-year-alone-$w');
 
       await tester.pumpWidget(const SizedBox());
       final viewerRepo = FakeUnitIndexRepository()..detailBuild = detail;
-      await pumpCompareScreen(tester, api: compareViewerClient(), repo: viewerRepo, size: size, pixelRatio: ratio, rootKey: root);
+      await pumpCompare(tester, api: compareViewerClient(), repo: viewerRepo, size: size, pixelRatio: ratio, rootKey: root);
       await tapVisible(tester, find.text('فيبا جل 4 كجم').first);
       await tester.pump(const Duration(seconds: 1));
       await reveal(tester, find.byKey(const ValueKey('compare_peer_table')));
@@ -132,7 +149,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       final repo = FakeUnitIndexRepository()..detailBuild = detail;
-      await pumpCompareScreen(tester, repo: repo, size: size, pixelRatio: ratio, rootKey: root);
+      await pumpCompare(tester, repo: repo, size: size, pixelRatio: ratio, rootKey: root);
       await tapVisible(tester, find.text('فيبا جل 4 كجم').first);
       await tester.pump(const Duration(seconds: 1));
       await tapVisible(tester, find.byKey(const ValueKey('compare_brands_show_all')));

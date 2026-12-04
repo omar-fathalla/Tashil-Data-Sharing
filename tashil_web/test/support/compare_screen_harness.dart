@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
+import 'package:tashil_web/features/navigation/presentation/app_shell.dart';
 
 import 'compare_unit_index_fixture.dart';
 
@@ -70,6 +71,48 @@ Future<FakeUnitIndexRepository> pumpCompareScreen(
   addTearDown(tester.view.resetDevicePixelRatio);
   final r = repo ?? FakeUnitIndexRepository();
   await tester.pumpWidget(compareApp(api ?? compareOwnerClient(), r, rootKey: rootKey));
+  await tester.pumpAndSettle();
+  return r;
+}
+
+/// The same screen inside the real [AppShell] (240dp extended sidebar at >= 840dp) on the
+/// competitor comparison route, so the content width matches the product.
+Widget compareShellApp(ApiClient client, FakeUnitIndexRepository repo, {Key? rootKey}) => RepaintBoundary(
+      key: rootKey,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: AppShell(
+          apiClient: client,
+          activeTenant: 'adeco',
+          onTenantChanged: (_) {},
+          initialPageIndex: 7,
+          compareRepository: repo,
+        ),
+      ),
+    );
+
+Future<FakeUnitIndexRepository> pumpCompareShell(
+  WidgetTester tester, {
+  FakeUnitIndexRepository? repo,
+  ApiClient? api,
+  Size size = const Size(1280, 900),
+  double pixelRatio = 1.0,
+  Key? rootKey,
+}) async {
+  tester.view.physicalSize = size * pixelRatio;
+  tester.view.devicePixelRatio = pixelRatio;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final r = repo ?? FakeUnitIndexRepository();
+  await tester.pumpWidget(compareShellApp(api ?? compareOwnerClient(), r, rootKey: rootKey));
   await tester.pumpAndSettle();
   return r;
 }

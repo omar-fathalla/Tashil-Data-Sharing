@@ -24,8 +24,9 @@ const int compareTopBrands = 5;
 
 /// Competitor table grid (Figma 52:2473): the name column flexes (never under 184dp), the
 /// figure and status columns are 128dp each and the actions column is the 48dp ⋮ button.
-const double _wNameMin = 184;
+const double _wNameMin = 160;
 const double _wColumn = 128;
+const double _wColumnMin = 104;
 const double _wActions = 48;
 
 /// Size-band ladder: the band column is 256dp, the five figure columns share the rest equally.
@@ -709,10 +710,14 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
         Text('المنافسين (${d.candidates.length} منتج)', style: theme.textTheme.titleSmall),
         TashilGap.xs,
         Text(
-          'دي كل منتجات المنافسين المباعة في نفس التصنيف والفترة، مقسّمة بالماركة: المنافس الأول ثم الأرخص ثم الأكبر مبيعًا. '
-          'اللي حجمه من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو بيدخل المقارنة. '
-          '«ثبّت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعد» بيطلّعه من المقارنة في السلسلة دي. '
-          'أي تغيير بيتسجّل ويسري على كل اللي بيستخدموا الصفحة.',
+          [
+            'دي كل منتجات المنافسين المباعة في نفس التصنيف والفترة، مقسّمة بالماركة: المنافس الأول ثم الأرخص ثم الأكبر مبيعًا.',
+            'اللي حجمه من ${compareQtyText(widget.rules.bandMin)}× لـ ${compareQtyText(widget.rules.bandMax)}× حجم أدكو بيدخل المقارنة.',
+            if (widget.canEdit) ...[
+              'من قائمة ⋮ على كل منتج: «تثبيت» بيدخّل المنافس حتى لو حجمه خارج النطاق، و«استبعاد» بيطلّعه من المقارنة في السلسلة دي، و«إضافة للرسم» بيضيفه لرسم المقارنة.',
+              'أي تغيير بيتسجّل ويسري على كل اللي بيستخدموا الصفحة.',
+            ],
+          ].join(' '),
           key: const ValueKey('compare_peer_help'),
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -754,20 +759,20 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
               semanticsLabel: 'جدول المنافسين بالماركة',
               columns: [
                 const CompareGridColumn('الاسم', minWidth: _wNameMin),
-                const CompareGridColumn('الحجم', width: _wColumn, align: AlignmentDirectional.centerEnd),
+                const CompareGridColumn('الحجم', width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd),
                 const CompareGridColumn('المباع',
-                    width: _wColumn, align: AlignmentDirectional.centerEnd, tooltip: 'الكمية المباعة'),
+                    width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd, tooltip: 'الكمية المباعة'),
                 const CompareGridColumn('سعر الوحدة',
-                    width: _wColumn, align: AlignmentDirectional.centerEnd, tooltip: 'ج.م لكل كجم أو لتر'),
+                    width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.centerEnd, tooltip: 'ج.م لكل كجم أو لتر'),
                 CompareGridColumn('أدكو مقابله',
-                    width: _wColumn,
+                    width: _wColumn, minWidth: _wColumnMin,
                     align: AlignmentDirectional.center,
                     tooltip: 'موقع أدكو مقارنةً بالمنافس ده، بنفس نطاق ±${compareQtyText(widget.rules.equalBand)}%'),
                 const CompareGridColumn('شهريًا',
-                    width: _wColumn,
+                    width: _wColumn, minWidth: _wColumnMin,
                     align: AlignmentDirectional.centerEnd,
                     tooltip: 'تغيير سعر المنافس عن الشهر اللي قبله'),
-                const CompareGridColumn('الحالة', width: _wColumn, align: AlignmentDirectional.center),
+                const CompareGridColumn('الحالة', width: _wColumn, minWidth: _wColumnMin, align: AlignmentDirectional.center),
                 if (widget.canEdit)
                   const CompareGridColumn('إجراء',
                       width: _wActions, align: AlignmentDirectional.center, cellPadding: 0),
