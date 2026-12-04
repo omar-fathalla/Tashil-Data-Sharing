@@ -80,6 +80,12 @@ Map<String, dynamic> compareReportJson({
           'category': 'صابون سائل اطباق',
           'leader_brand': 'بريل',
           'kpis': {'index': 94.9, 'matched': 2, 'sold': 3},
+          'ladder': [
+            {'barcode': '112', 'name': 'فيبا شرنك 6 كجم', 'line': 'أدكو', 'is_own': true, 'size': '2 × 3 كجم', 'qty': 6, 'unit': 'kg', 'kind': 'multipack', 'unit_price': 37.4, 'revenue': 9000},
+            {'barcode': '111', 'name': 'فيبا جل 4 كجم', 'line': 'أدكو', 'is_own': true, 'size': '4 كجم', 'qty': 4, 'unit': 'kg', 'kind': 'single', 'unit_price': 42.82, 'revenue': 17128},
+            {'barcode': '901', 'name': 'بريل جل 4 كجم', 'line': 'بريل', 'is_own': false, 'size': '4 كجم', 'qty': 4, 'unit': 'kg', 'kind': 'single', 'unit_price': 45.1, 'revenue': 54120},
+            {'barcode': '902', 'name': 'بريل جل 1 كجم', 'line': 'بريل', 'is_own': false, 'size': '1 كجم', 'qty': 1, 'unit': 'kg', 'kind': 'single', 'unit_price': 52, 'revenue': 5200, 'inversion_vs': '901'},
+          ],
           'skus': [
             compareSkuJson(barcode: '111', name: 'فيبا جل 4 كجم', chainFallback: chainFallback > 0, refSource: chainFallback > 0 ? 'chain' : 'branch'),
             compareSkuJson(
@@ -266,6 +272,19 @@ Map<String, dynamic> compareReportJson({
           },
         ],
         'overrides': 0,
+        'outlier_skus': 1,
+        'outliers': [
+          {
+            'barcode': '990',
+            'name': 'منافس شاذ 1 كجم',
+            'category': 'صابون سائل اطباق',
+            'unit': 'kg',
+            'unit_price': 410,
+            'ref_median': 44,
+            'revenue': 4100,
+            'rows': 3,
+          },
+        ],
       },
     },
   };

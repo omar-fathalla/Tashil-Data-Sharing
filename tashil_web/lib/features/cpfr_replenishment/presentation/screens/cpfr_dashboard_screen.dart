@@ -519,7 +519,8 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         ),
         TashilButtonItem(
           key: const ValueKey('cpfr_export'),
-          label: 'تصدير CSV',
+          label: 'تصدير',
+          tooltip: 'تصدير بصيغة CSV',
           icon: Icons.download_rounded,
           kind: TashilButtonKind.outlined,
           onPressed: _canExport ? _export : null,

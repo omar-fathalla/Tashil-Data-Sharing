@@ -253,11 +253,10 @@ void main() {
   });
 
   test('Compare uses only design-system playground components and tokens', () {
-    // The AI suggestion queue predates the design system and is reused as is.
     final files = Directory('lib/features/competitor_comparison/presentation')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('competitor_suggestions_review.dart'))
+        .where((f) => f.path.endsWith('.dart'))
         .toList();
     expect(files, isNotEmpty);
     final rules = <String, RegExp>{

@@ -81,9 +81,11 @@ Compact “More” sheet items for Sell-Out / Sell-In also carry `nav-sell-out` 
 | `compare-search` | Compare SKU search field |
 | `compare-scope-banner` | Compare scope banner (chain · branch · month, «شامل الضريبة») |
 | `compare-kpi-index` / `compare-kpi-coverage` / `compare-kpi-position` / `compare-kpi-leader` / `compare-kpi-share` | Compare KPI cards |
-| `compare-tab-index` / `compare-tab-offers` / `compare-tab-quality` / `compare-tab-ai` | Compare sections |
+| `compare-tab-index` / `compare-tab-ladder` / `compare-tab-offers` / `compare-tab-quality` / `compare-tab-ai` | Compare sections |
 | `compare-sku-<barcode>` | Opens one Adeco SKU's side sheet |
 | `compare-peer-<pin\|unpin\|exclude\|unexclude>-<barcode>` | Pin / exclude a competitor in the SKU sheet |
+| `compare-ai-run-batch` / `compare-ai-generate-all` / `compare-ai-stop` / `compare-ai-page-prev` / `compare-ai-page-next` | AI suggestion queue header and pager |
+| `compare-ai-<approve\|reject>-<suggestion id>` / `compare-ai-approve-all-<own barcode>` | Approve / reject suggestions |
 | `compare-override-<barcode>` / `compare-override-save` | Open / save the pack-size form |
 
 ## Interactive controls (required for Playwright)

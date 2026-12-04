@@ -80,9 +80,15 @@ class TestIds {
   static const compareKpiLeader = 'compare-kpi-leader';
   static const compareKpiShare = 'compare-kpi-share';
   static const compareTabIndex = 'compare-tab-index';
+  static const compareTabLadder = 'compare-tab-ladder';
   static const compareTabOffers = 'compare-tab-offers';
   static const compareTabQuality = 'compare-tab-quality';
   static const compareTabAi = 'compare-tab-ai';
+  static const compareAiRunBatch = 'compare-ai-run-batch';
+  static const compareAiGenerateAll = 'compare-ai-generate-all';
+  static const compareAiStop = 'compare-ai-stop';
+  static const compareAiPagePrev = 'compare-ai-page-prev';
+  static const compareAiPageNext = 'compare-ai-page-next';
   static const compareOverrideSave = 'compare-override-save';
 
   /// Opens the SKU side sheet: `compare-sku-<barcode>`.
@@ -90,6 +96,9 @@ class TestIds {
 
   /// Pin / exclude / clear one competitor in the SKU sheet: `compare-peer-<action>-<barcode>`.
   static String comparePeerAction(String action, String barcode) => 'compare-peer-$action-${fileToken(barcode)}';
+
+  /// AI suggestion actions: `compare-ai-<approve|reject|approve-all>-<id or own barcode>`.
+  static String compareAiAction(String action, String id) => 'compare-ai-$action-${fileToken(id)}';
 
   /// Opens the pack-size form for a barcode: `compare-override-<barcode>`.
   static String compareOverride(String barcode) => 'compare-override-${fileToken(barcode)}';

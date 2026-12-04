@@ -20,6 +20,7 @@ import '../../data/unit_index_repository.dart';
 import '../../domain/unit_index_models.dart';
 import '../widgets/compare_index_tables.dart';
 import '../widgets/compare_offers_table.dart';
+import '../widgets/compare_price_ladder.dart';
 import '../widgets/compare_quality_panel.dart';
 import '../widgets/compare_sku_sheet.dart';
 import '../widgets/competitor_suggestions_review.dart';
@@ -61,7 +62,7 @@ List<List<Object>> buildCompareCsvRows(UnitIndexReport r) {
   ];
 }
 
-enum CompareTab { comparison, offers, quality, ai }
+enum CompareTab { comparison, ladder, offers, quality, ai }
 
 /// مقارنة المنافسين: Adeco's price per kg / L against competitor SKUs of an equivalent
 /// size (0.5×–2× the pack) in the same branch and month, as an index (100 = same price).
@@ -730,6 +731,12 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           segments: [
             const TashilSegment(
                 value: CompareTab.comparison, label: 'المقارنة', icon: Icons.balance_rounded, semanticsIdentifier: TestIds.compareTabIndex),
+            const TashilSegment(
+              value: CompareTab.ladder,
+              label: 'سلّم الأسعار',
+              icon: Icons.stacked_bar_chart_rounded,
+              semanticsIdentifier: TestIds.compareTabLadder,
+            ),
             TashilSegment(
               value: CompareTab.offers,
               label: _isLoading ? 'العروض والشرنك' : 'العروض والشرنك (${res.offers.length})',
@@ -785,6 +792,8 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           }),
           onOpen: _openSku,
         );
+      case CompareTab.ladder:
+        return ComparePriceLadder(report: r, isLoading: _isLoading, emptyAction: _hasFilters ? _emptyAction() : null);
       case CompareTab.offers:
         return CompareOffersTable(report: r, isLoading: _isLoading, emptyAction: _hasFilters ? _emptyAction() : null);
       case CompareTab.quality:
