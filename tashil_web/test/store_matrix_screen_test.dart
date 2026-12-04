@@ -15,11 +15,13 @@ import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/utils/arabic_plural.dart';
+import 'package:tashil_web/core/utils/bidi_text.dart';
 import 'package:tashil_web/core/utils/excel_export_service.dart';
 import 'package:tashil_web/core/utils/export_columns.dart';
 import 'package:tashil_web/features/store_benchmark/presentation/screens/store_matrix_screen.dart';
 
 import 'support/store_matrix_fixtures.dart';
+import 'support/xlsx_reader.dart';
 
 List<StoreBenchmarkItem> _fixture() => [
       smItem('fat_smouha', 'فتح الله - سموحة', revenue: 2400000, units: 2000, months: 3, days: 90, velocity: 22.2),
@@ -162,7 +164,10 @@ void main() {
 
     await tester.enterText(field, 'Beet');
     await tester.pumpAndSettle();
-    expect(_rowOrder(tester), isEmpty, reason: 'Latin parentheses in chain labels are not searchable');
+    expect(_rowOrder(tester), ['bet_kafr', 'bet_october'], reason: 'the chain key and its Latin name are searchable');
+    await tester.enterText(field, 'zzz');
+    await tester.pumpAndSettle();
+    expect(_rowOrder(tester), isEmpty);
     expect(find.byKey(const ValueKey('store_matrix_empty')), findsOneWidget);
     expect([kpi('Tier A'), kpi('Tier B'), kpi('Tier C')], before);
 
@@ -296,8 +301,8 @@ void main() {
 
     // Row: secondary text under the branch name; none for the full-period branch.
     expect(find.byKey(const ValueKey('store_partial_months_fat_smouha')), findsNothing);
-    expect(find.descendant(of: find.byType(DataTable), matching: find.text('4 شهور • من مايو')), findsOneWidget);
-    expect(find.descendant(of: find.byType(DataTable), matching: find.text('شهر واحد • من أغسطس')), findsOneWidget);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text(rtlIsolate('4 شهور • من مايو'))), findsOneWidget);
+    expect(find.descendant(of: find.byType(DataTable), matching: find.text(rtlIsolate('شهر واحد • من أغسطس'))), findsOneWidget);
     expect(find.descendant(of: find.byType(DataTable), matching: find.text('غير محدد')), findsOneWidget);
 
     // Side sheet: a status tag with the same label.
@@ -307,7 +312,7 @@ void main() {
     expect(sheet, findsOneWidget);
     final tag = find.descendant(of: sheet, matching: find.byKey(const ValueKey('store_matrix_partial_tag_fat_badr_city')));
     expect(tag, findsOneWidget);
-    expect(tester.widget<TashilStatusTag>(tag).label, '4 شهور • من مايو');
+    expect(tester.widget<TashilStatusTag>(tag).label, rtlIsolate('4 شهور • من مايو'));
   });
 
   test('partial-months label: only below the period count, plurals, unknown first month', () {
@@ -321,25 +326,66 @@ void main() {
     expect(storeMatrixPartialMonthsLabel(item(3, '2026-01'), 0), isNull, reason: 'unknown period');
   });
 
-  testWidgets('export writes the visible rows with Arabic headers', (tester) async {
+  testWidgets('export is a real .xlsx of the visible rows with Arabic headers and numeric cells', (tester) async {
     await _pump(tester);
+    expect(find.text('تصدير إكسل'), findsOneWidget, reason: 'the label matches the file type');
     final field = find.descendant(
         of: find.byKey(const ValueKey('store_matrix_search')), matching: find.byType(EditableText));
     await tester.enterText(field, 'بيت');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('store_matrix_export')));
     await tester.pumpAndSettle();
-    final csv = ExcelExportService.lastDownloadedContent!;
-    expect(ExcelExportService.lastDownloadedFilename, 'store_matrix_2026_all.csv');
-    expect(ExcelExportService.lastDownloadedMimeType, 'text/csv;charset=utf-8');
-    // Excel only reads Arabic CSV as UTF-8 when the file starts with a BOM.
-    expect(utf8.encode(csv).take(3).toList(), [0xEF, 0xBB, 0xBF]);
-    final lines = csv.substring(1).trim().split('\n');
-    expect(lines.first.trim(), ExportColumns.storeMatrix.map((h) => '"$h"').join(','));
-    expect(lines, hasLength(3));
-    expect(csv, contains('كفر الدوار'));
-    expect(csv, isNot(contains('سموحة')));
-    expect(csv, isNot(contains('Beet')));
+    expect(ExcelExportService.lastDownloadedFilename, 'store_matrix_2026_all.xlsx');
+    expect(ExcelExportService.lastDownloadedMimeType,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(ExcelExportService.lastDownloadedContent, isNull, reason: 'binary download, not CSV text');
+    final bytes = ExcelExportService.lastDownloadedBytes!;
+    expect(bytes.take(4).toList(), [0x50, 0x4B, 0x03, 0x04], reason: 'zip signature');
+
+    final xlsx = XlsxFile.parse(bytes);
+    expect(xlsx.entries.keys, containsAll(['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']));
+    expect(xlsx.text('xl/worksheets/sheet1.xml'), contains('rightToLeft="1"'), reason: 'the sheet reads right-to-left');
+    final rows = xlsx.rows;
+    expect(rows.first, ExportColumns.storeMatrix);
+    expect(rows, hasLength(3));
+    expect(rows[1], [3, 'كفر الدوار', 'بيت الجملة', 'الدلتا والبحيرة', 'فئة ب', 900000.0, 900000.0, 700, 10.0, 1, 31]);
+    expect(rows[1][5], isA<num>(), reason: 'revenue stays a number');
+    expect(rows.map((r) => r.join('|')).join(), isNot(contains('سموحة')));
+    expect(rows.map((r) => r.join('|')).join(), isNot(contains('Beet')));
+  });
+
+  testWidgets('Latin search is case-insensitive and finds chains and branches; Arabic-Indic digits fold', (tester) async {
+    final client = ApiClient();
+    final repo = StoreMatrixFixtureRepo(client, items: [
+      ..._fixture(),
+      smItem('fat_12', 'فتح الله - فرع 12', revenue: 150000),
+      smItem('bet_n3', 'بيت الجملة - فرع ٣', chain: 'beet-elgomla', chainName: 'بيت الجملة', revenue: 140000),
+    ]);
+    await _pump(tester, repo: repo, api: client);
+    final field = find.descendant(
+        of: find.byKey(const ValueKey('store_matrix_search')), matching: find.byType(EditableText));
+    Future<List<String>> search(String q) async {
+      await tester.enterText(field, q);
+      await tester.pumpAndSettle();
+      return _rowOrder(tester);
+    }
+
+    expect(await search('SMOUHA'), ['fat_smouha']);
+    expect(await search('Smouha'), ['fat_smouha']);
+    expect(await search('Tanta'), ['fat_tanta']);
+    expect(await search('MANSHEYA'), ['fat_mansheya']);
+    expect(await search('october'), ['bet_october']);
+    expect(await search('Fathalla'), ['fat_smouha', 'fat_mansheya', 'fat_tanta', 'fat_12']);
+    expect(await search('FATHALLA'), ['fat_smouha', 'fat_mansheya', 'fat_tanta', 'fat_12']);
+    expect(await search('Beet El-Gomla'), ['bet_kafr', 'bet_october', 'bet_n3']);
+    expect(await search('beet_elgomla'), ['bet_kafr', 'bet_october', 'bet_n3']);
+    expect(await search('Kafr El Dawar'), ['bet_kafr']);
+    expect(await search('alex'), ['fat_smouha', 'fat_mansheya', 'fat_12', 'bet_n3'], reason: 'Alexandria regions');
+    expect(await search('فرع ١٢'), ['fat_12'], reason: 'Arabic-Indic query digits match Latin digits in the name');
+    expect(await search('فرع 3'), ['bet_n3'], reason: 'Latin query digit matches an Arabic-Indic digit in the name');
+    expect(await search('فرع ۳'), ['bet_n3'], reason: 'Eastern Arabic-Indic digits too');
+    expect(await search('fat_smouha'), ['fat_smouha'], reason: 'branch id');
+    expect(await search('  SMOUHA  '), ['fat_smouha'], reason: 'surrounding spaces');
   });
 
   testWidgets('KAM and field supervisor do not get filters they cannot use', (tester) async {
@@ -375,5 +421,35 @@ void main() {
     await _pump(tester, size: const Size(360, 3200));
     expect(tester.takeException(), isNull);
     expect(find.text('مصفوفة الفروع'), findsOneWidget);
+  });
+
+  test('digit folding and Latin normalisation helpers', () {
+    expect(foldStoreMatrixDigits('فرع ٠١٢٣٤٥٦٧٨٩ ۰۱۲'), 'فرع 0123456789 012');
+    expect(normalizeStoreMatrixArabicQuery('Fathalla-Market_٣'), 'fathalla market 3');
+    expect(normalizeStoreMatrixLatinQuery('Kafr El-Dawar ٢'), 'kafr el dawar 2');
+    expect(storeMatrixArabicAliases('SMO'), ['سموحة']);
+    expect(storeMatrixArabicAliases('sm'), isEmpty, reason: 'under 3 letters is not an alias');
+    expect(storeMatrixArabicAliases('Kafr'), ['كفر الدوار']);
+    expect(storeMatrixArabicAliases('xyz'), isEmpty);
+  });
+
+  test('the partial-months label keeps the count on the right even when the paragraph resolves LTR', () {
+    const label = '6 شهور • من مايو';
+    double left(String text, String of, TextDirection dir) {
+      final painter = TextPainter(text: TextSpan(text: text), textDirection: dir)..layout();
+      final at = text.indexOf(of);
+      return painter.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + of.length)).first.left;
+    }
+
+    // Bare label in an LTR paragraph: the digit lands at the far left, after the Arabic words.
+    expect(left(label, '6', TextDirection.ltr), lessThan(left(label, 'شهور', TextDirection.ltr)),
+        reason: 'this is the reversed rendering reported on the live page');
+    for (final dir in TextDirection.values) {
+      final shown = rtlIsolate(label);
+      expect(left(shown, '6', dir), greaterThan(left(shown, 'شهور', dir)), reason: 'count right of «شهور» in $dir');
+      expect(left(shown, 'شهور', dir), greaterThan(left(shown, 'مايو', dir)), reason: 'month last, at the left in $dir');
+    }
+    expect(rtlIsolate(rtlIsolate(label)), rtlIsolate(label), reason: 'idempotent');
+    expect(rtlIsolate(''), '');
   });
 }

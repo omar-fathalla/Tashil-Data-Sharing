@@ -16,15 +16,22 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/design/typography.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/arabic_plural.dart';
+import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/excel_export_service.dart';
 import '../../../../core/utils/export_columns.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../data/store_benchmark_repository.dart';
 
+/// Arabic-Indic (٠–٩) and Eastern Arabic-Indic (۰–۹) digits → 0–9.
+String foldStoreMatrixDigits(String q) => q.replaceAllMapped(
+      RegExp('[\u0660-\u0669\u06F0-\u06F9]'),
+      (m) => '${m[0]!.codeUnitAt(0) & 0xF}',
+    );
+
 /// Lowercases Latin search text and collapses hyphens/underscores to spaces.
 String normalizeStoreMatrixLatinQuery(String q) {
-  return q
+  return foldStoreMatrixDigits(q)
       .toLowerCase()
       .replaceAll(RegExp(r'[-_]+'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
@@ -32,15 +39,17 @@ String normalizeStoreMatrixLatinQuery(String q) {
 }
 
 /// Folds Arabic spelling variants so «إسكندرية», «اسكندريه» and «الإسكندرية»
-/// match: أ/إ/آ→ا, ة→ه, ى→ي, no tatweel or diacritics, one space.
+/// match: أ/إ/آ→ا, ة→ه, ى→ي, no tatweel or diacritics, Arabic-Indic digits → 0–9, Latin lowercased,
+/// hyphens/underscores and runs of spaces → one space.
 String normalizeStoreMatrixArabicQuery(String q) {
-  return q
+  return foldStoreMatrixDigits(q)
       .replaceAll(RegExp('[\u064B-\u065F\u0670]'), '')
       .replaceAll('\u0640', '')
       .replaceAll(RegExp('[أإآٱ]'), 'ا')
       .replaceAll('ة', 'ه')
       .replaceAll('ى', 'ي')
       .toLowerCase()
+      .replaceAll(RegExp(r'[-_]+'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
@@ -63,6 +72,46 @@ String? storeMatrixArabicFromEnglishQuery(String qLatin) {
     }
   }
   return null;
+}
+
+/// Latin spellings of chains, regions and common branch names → the Arabic text in store names.
+/// Used on top of [storeMatrixArabicFromEnglishQuery]: a Latin query matches by prefix (3+ letters).
+const _latinAliases = <String, String>{
+  'fathalla': 'فتح الله',
+  'fathallah': 'فتح الله',
+  'fath allah': 'فتح الله',
+  'beet el gomla': 'بيت الجملة',
+  'beet elgomla': 'بيت الجملة',
+  'bet el gomla': 'بيت الجملة',
+  'smouha': 'سموحة',
+  'mansheya': 'المنشية',
+  'mansheyah': 'المنشية',
+  'manshia': 'المنشية',
+  'tanta': 'طنطا',
+  'october': 'اكتوبر',
+  'alexandria': 'الاسكندرية',
+  'cairo': 'القاهرة',
+  'delta': 'الدلتا',
+  'beheira': 'البحيرة',
+  'behira': 'البحيرة',
+  'borg el arab': 'برج العرب',
+  'sidi gaber': 'سيدي جابر',
+  'miami': 'ميامي',
+  'agami': 'العجمي',
+};
+
+/// Every Arabic text a Latin query stands for (empty when it is not an alias).
+List<String> storeMatrixArabicAliases(String rawQuery) {
+  final q = normalizeStoreMatrixLatinQuery(rawQuery);
+  if (q.length < 3) return const [];
+  final out = <String>{};
+  final kafr = storeMatrixArabicFromEnglishQuery(q);
+  if (kafr != null) out.add(kafr);
+  for (final e in _latinAliases.entries) {
+    final en = normalizeStoreMatrixLatinQuery(e.key);
+    if (en == q || en.startsWith(q) || q.startsWith(en)) out.add(e.value);
+  }
+  return [...out];
 }
 
 /// «بيت الجملة (Beet El Gomla)» → «بيت الجملة». Latin-only labels stay.
@@ -302,22 +351,34 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
     return s.retailerChain;
   }
 
+  /// The chain's name as the backend lists it, with its Latin part («Beet El Gomla») kept for search.
+  String _chainLatinName(StoreBenchmarkItem s) {
+    final key = canonicalStoreMatrixChainKey(s.retailerChain);
+    for (final c in _chains) {
+      if (c.key == key) return c.displayName;
+    }
+    return '';
+  }
+
   List<StoreBenchmarkItem> get _visibleStores {
     final raw = _query.trim();
     var rows = _data.stores;
     if (raw.isNotEmpty) {
       final q = normalizeStoreMatrixArabicQuery(raw);
-      final alias = storeMatrixArabicFromEnglishQuery(normalizeStoreMatrixLatinQuery(raw));
-      final aliasKey = alias == null ? null : normalizeStoreMatrixArabicQuery(alias);
+      final aliasKeys = storeMatrixArabicAliases(raw).map(normalizeStoreMatrixArabicQuery).toList();
       bool matches(StoreBenchmarkItem s) {
         final fields = [
           s.storeName,
           _displayName(s),
+          s.storeId,
           s.region,
           _chainLabel(s),
+          s.retailerChain,
+          s.retailerChainName,
+          _chainLatinName(s),
           storeMatrixTierLabel(s.tier),
         ].map(normalizeStoreMatrixArabicQuery);
-        return fields.any((f) => f.contains(q) || (aliasKey != null && f.contains(aliasKey)));
+        return fields.any((f) => f.contains(q) || aliasKeys.any(f.contains));
       }
 
       rows = rows.where(matches).toList();
@@ -353,31 +414,29 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
     return '${_arabicMonths[_month - 1]} $yearText';
   }
 
+  /// A real .xlsx of the rows on screen (filters and search applied), numbers as numbers.
   void _export() {
-    final rows = _visibleStores;
-    final csv = ExcelExportService.generateCsv(
+    final y = _year ?? _data.period.year;
+    ExcelExportService.downloadXlsx(
+      filename: 'store_matrix_${y > 0 ? y : 'all'}_${_month > 0 ? _month.toString().padLeft(2, '0') : 'all'}.xlsx',
+      sheetName: 'مصفوفة الفروع',
       headers: ExportColumns.storeMatrix,
       rows: [
-        for (final s in rows)
+        for (final s in _visibleStores)
           [
             s.rank,
             _displayName(s),
             _chainLabel(s),
             s.region,
             storeMatrixTierLabel(s.tier),
-            s.totalRevenue.toStringAsFixed(2),
-            s.monthlyAvgRevenue.toStringAsFixed(2),
+            double.parse(s.totalRevenue.toStringAsFixed(2)),
+            double.parse(s.monthlyAvgRevenue.toStringAsFixed(2)),
             s.totalUnits,
-            s.velocityUnitsPerDay.toStringAsFixed(1),
+            double.parse(s.velocityUnitsPerDay.toStringAsFixed(1)),
             s.monthsWithData,
             s.daysCovered,
           ],
       ],
-    );
-    final y = _year ?? _data.period.year;
-    ExcelExportService.downloadCsv(
-      'store_matrix_${y > 0 ? y : 'all'}_${_month > 0 ? _month.toString().padLeft(2, '0') : 'all'}.csv',
-      csv,
     );
   }
 
@@ -660,8 +719,9 @@ class _StoreMatrixScreenState extends State<StoreMatrixScreen>
         children: [
           TashilTableCells.text(_displayName(s)).child,
           Text(
-            partial,
+            rtlIsolate(partial),
             key: ValueKey('store_partial_months_${s.storeId}'),
+            textDirection: TextDirection.rtl,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
@@ -834,7 +894,7 @@ class _BranchDetails extends StatelessWidget {
             'تغطية الفترة',
             TashilStatusTag(
               key: ValueKey('store_matrix_partial_tag_${store.storeId}'),
-              label: partial,
+              label: rtlIsolate(partial),
               tone: TashilStatusTone.warning,
             ),
           ),

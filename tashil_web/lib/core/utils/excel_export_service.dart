@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'web_file_helper.dart';
+import 'xlsx_writer.dart';
 
 /// ExcelExportService generates CSV / Excel compatible data files
 /// and formatted printable HTML/PDF reports, facilitating browser downloading on Flutter Web.
@@ -13,6 +14,9 @@ class ExcelExportService {
   /// Tracks the most recently downloaded file content for deterministic verification.
   static String? lastDownloadedContent;
 
+  /// Bytes of the most recent .xlsx download (its [lastDownloadedContent] is null).
+  static Uint8List? lastDownloadedBytes;
+
   /// Tracks the MIME type of the most recently downloaded file.
   static String? lastDownloadedMimeType;
 
@@ -20,6 +24,7 @@ class ExcelExportService {
   static void resetDownloadHistory() {
     lastDownloadedFilename = null;
     lastDownloadedContent = null;
+    lastDownloadedBytes = null;
     lastDownloadedMimeType = null;
   }
 
@@ -68,6 +73,21 @@ class ExcelExportService {
     );
   }
 
+  /// Builds a real .xlsx (numbers stay numbers) and downloads it.
+  static void downloadXlsx({
+    required String filename,
+    required String sheetName,
+    required List<String> headers,
+    required List<List<Object?>> rows,
+  }) {
+    final bytes = XlsxWriter.build(sheetName: sheetName, headers: headers, rows: rows);
+    lastDownloadedFilename = filename;
+    lastDownloadedContent = null;
+    lastDownloadedBytes = bytes;
+    lastDownloadedMimeType = XlsxWriter.mimeType;
+    WebFileHelper.downloadFile(filename: filename, bytes: bytes, mimeType: XlsxWriter.mimeType);
+  }
+
   /// Triggers a browser download of printable HTML report content.
   static void downloadHtml(String filename, String htmlContent) {
     downloadFile(
@@ -85,6 +105,7 @@ class ExcelExportService {
   }) {
     lastDownloadedFilename = filename;
     lastDownloadedContent = content;
+    lastDownloadedBytes = null;
     lastDownloadedMimeType = mimeType;
 
     final bytes = utf8.encode(content);
