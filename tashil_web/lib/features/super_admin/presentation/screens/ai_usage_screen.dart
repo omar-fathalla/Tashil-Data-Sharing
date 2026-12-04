@@ -586,6 +586,7 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
           children: [
             _filterRowInline(
               context,
+              compact,
               'النموذج',
               TashilConnectedButtonGroup<String>(
                 key: const ValueKey('ai_usage_model_filter'),
@@ -602,6 +603,7 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
             ),
             _filterRowInline(
               context,
+              compact,
               'الحالة',
               TashilFilterChipGroup<String>(
                 key: const ValueKey('ai_usage_outcome_filter'),
@@ -666,7 +668,9 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     );
   }
 
-  Widget _filterRowInline(BuildContext context, String label, Widget child) {
+  Widget _filterRowInline(
+      BuildContext context, bool compact, String label, Widget child) {
+    if (compact) return _filterRow(context, true, label, child);
     final style = Theme.of(context)
         .textTheme
         .labelLarge
