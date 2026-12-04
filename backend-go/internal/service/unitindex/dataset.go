@@ -25,6 +25,7 @@ type Row struct {
 	RawName     string
 	Category    string
 	Chain       string
+	ChainLabel  string
 	StoreID     string
 	StoreName   string
 	Date        string
@@ -74,25 +75,26 @@ type cell struct {
 
 // StoreInfo is a branch seen in the data.
 type StoreInfo struct {
-	ID    string
-	Name  string
-	Chain string
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Chain string `json:"chain"`
 }
 
 // Dataset is the prepared, deduplicated and aggregated fact set for one tenant.
 type Dataset struct {
-	cells      []cell
-	byMonth    map[string][2]int
-	Items      map[string]*Item
-	Stores     map[string]*StoreInfo
-	Exclusions ExclusionStats
+	cells       []cell
+	byMonth     map[string][2]int
+	Items       map[string]*Item
+	Stores      map[string]*StoreInfo
+	ChainLabels map[string]string
+	Exclusions  ExclusionStats
 }
 
 // Prepare drops unallocated / non-positive / price-mismatch rows, keeps the
 // latest of duplicate (barcode, branch, date) rows, aggregates per
 // barcode × branch × month and parses every barcode's pack size.
 func Prepare(rows []Row) *Dataset {
-	ds := &Dataset{Items: map[string]*Item{}, Stores: map[string]*StoreInfo{}}
+	ds := &Dataset{Items: map[string]*Item{}, Stores: map[string]*StoreInfo{}, ChainLabels: map[string]string{}}
 	ds.Exclusions.Rows = len(rows)
 
 	type key struct{ barcode, store, date string }
@@ -148,6 +150,9 @@ func Prepare(rows []Row) *Dataset {
 		c.units += r.Units
 		c.revenue += rev
 
+		if _, ok := ds.ChainLabels[r.Chain]; !ok && r.Chain != "" {
+			ds.ChainLabels[r.Chain] = firstNonEmpty(strings.TrimSpace(r.ChainLabel), r.Chain)
+		}
 		if _, ok := ds.Stores[store]; !ok || r.StoreName != "" {
 			ds.Stores[store] = &StoreInfo{ID: store, Name: firstNonEmpty(r.StoreName, store), Chain: r.Chain}
 		}
@@ -374,12 +379,12 @@ func median(vals []float64) float64 {
 
 // Override is an analyst-entered pack size for one barcode.
 type Override struct {
-	Barcode    string
-	Qty        float64
-	Unit       Unit
-	Multiplier int
-	Kind       PackKind
-	Note       string
+	Barcode    string   `json:"barcode"`
+	Qty        float64  `json:"qty"` // per pack
+	Unit       Unit     `json:"unit"`
+	Multiplier int      `json:"multiplier"`
+	Kind       PackKind `json:"kind"`
+	Note       string   `json:"note,omitempty"`
 }
 
 func (o Override) pack() PackSize {
@@ -422,6 +427,39 @@ func (ds *Dataset) Chains() []string {
 	for _, c := range ds.cells {
 		if c.chain != "" {
 			set[c.chain] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// OwnRevenue sums own sales revenue over every month for chain ("" = all).
+func (ds *Dataset) OwnRevenue(chain string) float64 {
+	total := 0.0
+	for _, c := range ds.cells {
+		if chain != "" && c.chain != chain {
+			continue
+		}
+		if it := ds.Items[c.barcode]; it != nil && it.IsOwn {
+			total += c.revenue
+		}
+	}
+	return total
+}
+
+// Categories lists the categories that hold own SKUs in chain ("" = all).
+func (ds *Dataset) Categories(chain string) []string {
+	set := map[string]bool{}
+	for _, c := range ds.cells {
+		if chain != "" && c.chain != chain {
+			continue
+		}
+		if it := ds.Items[c.barcode]; it != nil && it.IsOwn && it.Category != "" {
+			set[it.Category] = true
 		}
 	}
 	out := make([]string, 0, len(set))

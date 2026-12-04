@@ -17,6 +17,9 @@ type Query struct {
 	Category   string
 	Search     string
 	BranchOnly bool
+	// AllowedStores limits every scope (own sales, peers and the chain
+	// reference) to these store IDs; nil means no restriction.
+	AllowedStores map[string]bool
 }
 
 // Options carries the analyst decisions stored in Firestore.
@@ -239,7 +242,8 @@ func (ds *Dataset) ScopeMonths(q Query) []string {
 	return out
 }
 
-func (ds *Dataset) aggregate(chain, store string, months map[string]bool) scopeAgg {
+func (ds *Dataset) aggregate(q Query, months map[string]bool) scopeAgg {
+	chain, store := q.Chain, q.Store
 	sa := scopeAgg{chain: map[string]*agg{}}
 	if store != "" {
 		sa.store = map[string]*agg{}
@@ -261,6 +265,9 @@ func (ds *Dataset) aggregate(chain, store string, months map[string]bool) scopeA
 		}
 		for _, c := range ds.cells[r[0]:r[1]] {
 			if chain != "" && c.chain != chain {
+				continue
+			}
+			if q.AllowedStores != nil && !q.AllowedStores[c.store] {
 				continue
 			}
 			add(sa.chain, c)
@@ -321,7 +328,7 @@ func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluat
 	for _, m := range months {
 		set[m] = true
 	}
-	e := &evaluator{ds: ds, q: q, opts: opts, sa: ds.aggregate(q.Chain, q.Store, set),
+	e := &evaluator{ds: ds, q: q, opts: opts, sa: ds.aggregate(q, set),
 		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{}}
 	brandRev := map[string]map[string]float64{}
 	for bc, a := range e.sa.chain {
@@ -894,7 +901,8 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 	}
 	for _, c := range e.ds.cells {
 		sc := stores[c.store]
-		if sc == nil || (e.q.Chain != "" && c.chain != e.q.Chain) || !e.inMonths(c.month) {
+		if sc == nil || (e.q.Chain != "" && c.chain != e.q.Chain) || !e.inMonths(c.month) ||
+			(e.q.AllowedStores != nil && !e.q.AllowedStores[c.store]) {
 			continue
 		}
 		if it := e.ds.Items[c.barcode]; it != nil && it.IsOwn {

@@ -397,3 +397,20 @@ func TestInversionFlag(t *testing.T) {
 		t.Fatalf("inversion = %q", sku.InversionVs)
 	}
 }
+
+func TestAllowedStoresRestrictsEveryScope(t *testing.T) {
+	ds := Prepare(baseRows())
+	q := Query{Chain: chainFat, Year: 2026, Month: 10, AllowedStores: map[string]bool{storeA: true}}
+	sku := detailSKU(t, ds, q, "own4", Options{})
+	for _, p := range sku.Peers {
+		if p.Barcode == "c8kg" {
+			t.Fatalf("peer from a store outside the allowed set: %+v", p)
+		}
+	}
+	res := ds.Compute(q, Options{})
+	for _, b := range res.Quality.Branches {
+		if b.StoreID != storeA {
+			t.Fatalf("branch outside the allowed set: %+v", b)
+		}
+	}
+}
