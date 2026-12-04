@@ -58,6 +58,7 @@ var resetHTMLTemplate = htmltemplate.Must(htmltemplate.New("reset").Parse(`<!DOC
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light">
 <title>استعادة كلمة المرور | تسهيل</title>
+<style>@media only screen and (max-width:420px){.btn{min-width:0 !important;padding-left:16px !important;padding-right:16px !important;}}</style>
 </head>
 <body style="margin:0;padding:0;background:#e9ede6;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;color:#191d17;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#e9ede6;">
@@ -89,14 +90,15 @@ var resetHTMLTemplate = htmltemplate.Must(htmltemplate.New("reset").Parse(`<!DOC
 <tr><td align="right" dir="rtl" style="padding:20px 36px 4px 36px;">
 <table role="presentation" cellpadding="0" cellspacing="0" dir="rtl"><tr>
 <td align="center" bgcolor="#426834" style="background:#426834;border-radius:9px;">
-<a href="{{.Link}}" style="display:block;min-width:280px;padding:16px 32px;font-size:15px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;text-align:center;">تعيين كلمة مرور جديدة</a>
+<a class="btn" href="{{.Link}}" style="display:block;min-width:240px;padding:16px 32px;font-size:15px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;text-align:center;">تعيين كلمة مرور جديدة</a>
 </td>
 </tr></table>
 </td></tr>
 
 <tr><td align="right" dir="rtl" style="padding:12px 36px 0 36px;">
-<p style="margin:0;font-size:12px;line-height:20px;color:#596054;">إذا لم يعمل الزر، انسخ الرابط التالي والصقه في المتصفح:</p>
-<p dir="ltr" align="left" style="margin:2px 0 0 0;font-size:12px;line-height:20px;word-break:break-all;"><a href="{{.Link}}" style="color:#426834;">{{.Link}}</a></p>
+<p style="margin:0;font-size:12px;line-height:20px;color:#6b7280;">إذا لم يعمل الزر، انسخ الرابط التالي والصقه في المتصفح:</p>
+<p dir="ltr" align="left" style="margin:0;font-size:12px;line-height:20px;color:#6b7280;">If the button doesn't work, copy and paste this link into your browser:</p>
+<p dir="ltr" align="left" style="margin:2px 0 0 0;font-size:12px;line-height:18px;color:#6b7280;word-break:break-all;overflow-wrap:anywhere;"><a href="{{.Link}}" style="color:#6b7280;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere;">{{.Link}}</a></p>
 </td></tr>
 
 <tr><td align="right" dir="rtl" style="padding:20px 36px 0 36px;">

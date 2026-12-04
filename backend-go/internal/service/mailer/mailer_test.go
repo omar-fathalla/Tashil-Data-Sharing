@@ -73,6 +73,50 @@ func TestPasswordResetMessageContent(t *testing.T) {
 	}
 }
 
+func TestPasswordResetFallbackLinkIsSmallMutedAndWraps(t *testing.T) {
+	long := "https://www.data.sw-point.com/reset-password?token=" + strings.Repeat("A1b2C3d4", 8) + "&portal=adeco"
+	m, err := PasswordResetMessage("u@example.test", long, 30*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := m.HTMLBody
+	const intro = "إذا لم يعمل الزر، انسخ الرابط التالي والصقه في المتصفح:"
+	const introEN = "If the button doesn't work, copy and paste this link into your browser:"
+	for _, want := range []string{intro, introEN} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("html missing intro line %q", want)
+		}
+	}
+	// The fallback block sits after the button and before the expiry note.
+	btn := strings.Index(html, "تعيين كلمة مرور جديدة</a>")
+	introAt := strings.Index(html, intro)
+	linkAt := strings.LastIndex(html, ">"+strings.ReplaceAll(long, "&", "&amp;")+"</a>")
+	expiry := strings.Index(html, "هذا الرابط صالح لمدة")
+	if !(btn >= 0 && btn < introAt && introAt < linkAt && linkAt < expiry) {
+		t.Fatalf("fallback order wrong: button=%d intro=%d link=%d expiry=%d", btn, introAt, linkAt, expiry)
+	}
+	block := html[introAt:linkAt]
+	for _, want := range []string{"font-size:12px", "color:#6b7280", "word-break:break-all", "overflow-wrap:anywhere"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("fallback block missing style %q", want)
+		}
+	}
+	// The visible link is grey, not the brand green, and the button keeps the brand colour.
+	if strings.Contains(block, "#426834") {
+		t.Errorf("fallback link must be muted grey, found brand colour in %q", block)
+	}
+	if !strings.Contains(html[:btn], "background:#426834") {
+		t.Errorf("button lost its brand colour")
+	}
+	// The plain-text part is unchanged: the full link on its own line.
+	if !strings.Contains(m.TextBody, "\n"+long+"\n") {
+		t.Errorf("plain-text part must carry the full link on its own line")
+	}
+	if strings.Contains(m.TextBody, "#6b7280") || strings.Contains(m.TextBody, "<") {
+		t.Errorf("plain-text part must stay plain")
+	}
+}
+
 func TestPasswordResetMessageEscapesHTML(t *testing.T) {
 	m, err := PasswordResetMessage("u@x.test", `https://x.test/?a="><script>alert(1)</script>`, time.Minute)
 	if err != nil {
