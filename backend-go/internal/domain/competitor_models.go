@@ -45,9 +45,38 @@ type CompetitorMapping struct {
 	CompetitorBrand      string    `json:"competitor_brand" firestore:"competitor_brand"`
 	CompetitorSupplier   string    `json:"competitor_supplier" firestore:"competitor_supplier"`
 	RetailerChain        string    `json:"retailer_chain" firestore:"retailer_chain"`
-	CreatedBy            string    `json:"created_by" firestore:"created_by"`
-	CreatedAt            time.Time `json:"created_at" firestore:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at" firestore:"updated_at"`
+	// Kind is CompetitorMappingPin (always compare, even outside the size
+	// band) or CompetitorMappingExclude (never compare). Empty reads as pin.
+	Kind      string    `json:"kind" firestore:"kind"`
+	CreatedBy string    `json:"created_by" firestore:"created_by"`
+	CreatedAt time.Time `json:"created_at" firestore:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" firestore:"updated_at"`
+}
+
+// Competitor mapping kinds.
+const (
+	CompetitorMappingPin     = "pin"
+	CompetitorMappingExclude = "exclude"
+)
+
+// IsExclude reports whether the mapping removes the competitor from the set.
+func (m CompetitorMapping) IsExclude() bool { return m.Kind == CompetitorMappingExclude }
+
+// SkuPackOverride is an analyst-confirmed pack size for one barcode. It wins
+// over the size parser everywhere in Compare. Stored in sku_pack_overrides.
+type SkuPackOverride struct {
+	ID         string    `json:"id" firestore:"id"`
+	TenantID   string    `json:"tenant_id" firestore:"tenant_id"`
+	Barcode    string    `json:"barcode" firestore:"barcode"`
+	SkuName    string    `json:"sku_name" firestore:"sku_name"`
+	Qty        float64   `json:"qty" firestore:"qty"`               // per pack, in Unit
+	Unit       string    `json:"unit" firestore:"unit"`             // kg | L | pc | wash
+	Multiplier int       `json:"multiplier" firestore:"multiplier"` // packs per sold unit
+	Kind       string    `json:"kind" firestore:"kind"`             // single | multipack | bundle
+	Note       string    `json:"note" firestore:"note"`
+	CreatedBy  string    `json:"created_by" firestore:"created_by"`
+	CreatedAt  time.Time `json:"created_at" firestore:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at" firestore:"updated_at"`
 }
 
 // CompetitorMappingFilter narrows list results. Empty fields match everything.
