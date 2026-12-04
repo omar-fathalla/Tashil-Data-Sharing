@@ -229,7 +229,8 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     return [
       for (final k in all)
         AiUsageDay(k,
-            costUsd: byKey[k]?.costUsd ?? 0, questions: byKey[k]?.questions ?? 0),
+            costUsd: byKey[k]?.costUsd ?? 0,
+            questions: byKey[k]?.questions ?? 0),
     ];
   }
 
@@ -423,10 +424,12 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     );
   }
 
-  Widget _filterRow(BuildContext context, bool compact, String label,
-      Widget child) {
-    final style = Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant);
+  Widget _filterRow(
+      BuildContext context, bool compact, String label, Widget child) {
+    final style = Theme.of(context)
+        .textTheme
+        .labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     if (compact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -472,8 +475,8 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
                 _month,
                 key: const ValueKey('ai_usage_month_key'),
                 textDirection: TextDirection.ltr,
-                style: TashilType.tabular(theme.textTheme.bodySmall ??
-                        const TextStyle())
+                style: TashilType.tabular(
+                        theme.textTheme.bodySmall ?? const TextStyle())
                     .copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
@@ -664,8 +667,10 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
   }
 
   Widget _filterRowInline(BuildContext context, String label, Widget child) {
-    final style = Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final style = Theme.of(context)
+        .textTheme
+        .labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -847,9 +852,14 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     } else {
       final s = d.spend;
       final credit = s.monthlyCreditUsd;
-      final used = credit <= 0 ? 0.0 : (s.monthSpendUsd / credit).clamp(0.0, 1.0);
+      final used =
+          credit <= 0 ? 0.0 : (s.monthSpendUsd / credit).clamp(0.0, 1.0);
       final pct = credit <= 0 ? 0.0 : s.monthSpendUsd / credit * 100;
-      final (stateLabel, stateTone, stateColor) = s.switchedToGemini || pct >= 90
+      final (
+        stateLabel,
+        stateTone,
+        stateColor
+      ) = s.switchedToGemini || pct >= 90
           ? ('تم التحويل لـ Gemini', TashilStatusTone.error, cs.error)
           : pct >= 75
               ? ('اقترب من الحد', TashilStatusTone.warning, sem.warning.color)
@@ -865,9 +875,12 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
         icon: Icons.payments_rounded,
         iconColor: cs.primary,
         tag: TashilStatusTag(
-            label: 'من أصل ${AiUsageFormat.ltr(AiUsageFormat.usd(credit, digits: 0))}'),
+            label:
+                'من أصل ${AiUsageFormat.ltr(AiUsageFormat.usd(credit, digits: 0))}'),
         detail: [
-          s.ledgerAvailable ? 'من سجل الفوترة الشهري' : 'من مجموع الأسئلة المسجلة',
+          s.ledgerAvailable
+              ? 'من سجل الفوترة الشهري'
+              : 'من مجموع الأسئلة المسجلة',
           'أسئلة الذكاء: ${AiUsageFormat.count(d.questions.aiQuestions)}',
           if (logged)
             'المسجّل بالأسئلة: ${AiUsageFormat.ltr(AiUsageFormat.usd(s.loggedSpendUsd))}',
@@ -939,7 +952,8 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
                     : TashilStatusTone.warning,
               ),
         detail: [
-          if (d.isCurrentMonth) 'اليوم: ${AiUsageFormat.count(d.questions.today)}',
+          if (d.isCurrentMonth)
+            'اليوم: ${AiUsageFormat.count(d.questions.today)}',
           'استدعاءات النماذج: ${AiUsageFormat.count(d.tokens.aiCalls)}',
           'ناجح: ${AiUsageFormat.count(ok)}',
           if ((d.byOutcome['error'] ?? 0) > 0)
@@ -991,8 +1005,7 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
     );
   }
 
-  List<Widget> _tables(
-      AiUsageSummary d, bool compact, Widget filteredEmpty) {
+  List<Widget> _tables(AiUsageSummary d, bool compact, Widget filteredEmpty) {
     final shareBase = d.byTenant.fold<double>(0, (s, b) => s + b.costUsd);
     final tenants = AiUsageTenantTable(
       rows: _tenantRows(d),
@@ -1063,7 +1076,8 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.info_rounded,
-              size: TashilSizes.icon, color: theme.colorScheme.onSurfaceVariant),
+              size: TashilSizes.icon,
+              color: theme.colorScheme.onSurfaceVariant),
           TashilGap.hMd,
           Expanded(
             child: Column(

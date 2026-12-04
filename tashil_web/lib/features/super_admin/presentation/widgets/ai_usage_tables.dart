@@ -243,8 +243,7 @@ class _AiUsageTenantTableState extends State<AiUsageTenantTable> {
                   align: TextAlign.end),
               TashilTableCells.number(AiUsageFormat.usd(r.costUsd),
                   align: TextAlign.end),
-              TashilTableCells.number(
-                  AiUsageFormat.percent(_share(r.costUsd)),
+              TashilTableCells.number(AiUsageFormat.percent(_share(r.costUsd)),
                   align: TextAlign.end),
             ],
           ),
@@ -344,8 +343,8 @@ class _TotalsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final strong = TashilType.emphasized(
-        theme.textTheme, TashilTextRole.titleSmall);
+    final strong =
+        TashilType.emphasized(theme.textTheme, TashilTextRole.titleSmall);
     return TashilCard.filled(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,9 +533,7 @@ class _AiUsageModelTableState extends State<AiUsageModelTable> {
                   align: TextAlign.end),
               _unpriced(r)
                   ? TashilTableCells.text('غير مسعّر',
-                      align: TextAlign.end,
-                      maxLines: 1,
-                      style: _muted(context))
+                      align: TextAlign.end, maxLines: 1, style: _muted(context))
                   : TashilTableCells.number(AiUsageFormat.usd(r.costUsd),
                       align: TextAlign.end),
             ],
@@ -687,8 +684,8 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
         _page = 0;
       });
 
-  void _open(AiUsageRecent r) => showAiUsageQuestionDetails(
-      context, r, widget.nameOf(r.tenantId));
+  void _open(AiUsageRecent r) =>
+      showAiUsageQuestionDetails(context, r, widget.nameOf(r.tenantId));
 
   @override
   Widget build(BuildContext context) {
@@ -718,7 +715,8 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
           minSegmentWidth: 40,
           segments: [
             for (final s in AiUsageRecentTable.pageSizes)
-              TashilSegment(value: s, label: '$s', tooltip: '$s سؤال في الصفحة'),
+              TashilSegment(
+                  value: s, label: '$s', tooltip: '$s سؤال في الصفحة'),
           ],
           selected: _pageSize,
           onChanged: (s) => setState(() {
@@ -820,7 +818,8 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
                   AiUsageFormat.providerTag(r.provider).$2
                 );
                 return DataRow(
-                  key: ValueKey('ai_usage_recent_${r.reportId}_${r.createdAt.millisecondsSinceEpoch}'),
+                  key: ValueKey(
+                      'ai_usage_recent_${r.reportId}_${r.createdAt.millisecondsSinceEpoch}'),
                   onSelectChanged: (_) => _open(r),
                   cells: [
                     TashilTableCells.text(
@@ -830,7 +829,8 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
                           Theme.of(context).textTheme.bodyMedium ??
                               const TextStyle()),
                       below: Text(time,
-                          style: TashilType.tabular(muted ?? const TextStyle())),
+                          style:
+                              TashilType.tabular(muted ?? const TextStyle())),
                     ),
                     TashilTableCells.text(
                       widget.nameOf(r.tenantId),
@@ -852,14 +852,11 @@ class _AiUsageRecentTableState extends State<AiUsageRecentTable> {
                     TashilTableCells.status(pLabel, tone: pTone),
                     TashilTableCells.number(AiUsageFormat.count(r.aiCalls),
                         align: TextAlign.end),
-                    TashilTableCells.number(
-                        AiUsageFormat.count(r.inputTokens),
+                    TashilTableCells.number(AiUsageFormat.count(r.inputTokens),
                         align: TextAlign.end),
-                    TashilTableCells.number(
-                        AiUsageFormat.count(r.outputTokens),
+                    TashilTableCells.number(AiUsageFormat.count(r.outputTokens),
                         align: TextAlign.end),
-                    TashilTableCells.number(
-                        AiUsageFormat.seconds(r.durationMs),
+                    TashilTableCells.number(AiUsageFormat.seconds(r.durationMs),
                         align: TextAlign.end),
                     TashilTableCells.number(
                         AiUsageFormat.usd(r.costUsd, digits: 4),
@@ -1035,7 +1032,8 @@ class AiUsageQuestionDetails extends StatelessWidget {
           ),
         ),
         TashilGap.lg,
-        field('النتيجة',
+        field(
+            'النتيجة',
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TashilStatusTag(label: oLabel, tone: oTone, icon: oIcon),
@@ -1049,7 +1047,8 @@ class AiUsageQuestionDetails extends StatelessWidget {
             'المزوّد والنموذج',
             Text(
                 '${AiUsageFormat.providerName(row.provider)} · ${AiUsageFormat.ltr(AiUsageFormat.modelName(row.provider, row.model))}')),
-        field('الاستدعاءات', Text(AiUsageFormat.count(row.aiCalls), style: tabular)),
+        field('الاستدعاءات',
+            Text(AiUsageFormat.count(row.aiCalls), style: tabular)),
         field('رموز الإدخال',
             Text(AiUsageFormat.count(row.inputTokens), style: tabular)),
         field('رموز الإخراج',

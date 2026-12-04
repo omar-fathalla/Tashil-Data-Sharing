@@ -257,10 +257,13 @@ abstract final class TashilTableCells {
   /// table; [below] adds content (usually status tags) under the text, and
   /// [semanticsIdentifier] exposes the cell to tests (as a button when [onTap]
   /// is set). [strong] sets the text in the heaviest allowed weight (totals).
+  /// [textDirection] sets Latin values (e-mails, timestamps, IPs) left to
+  /// right without moving them out of the column's alignment.
   static DataCell text(
     String value, {
     TextAlign align = TextAlign.center,
     TextStyle? style,
+    TextDirection? textDirection,
     VoidCallback? onTap,
     double? maxWidth,
     Widget? below,
@@ -268,7 +271,7 @@ abstract final class TashilTableCells {
     int maxLines = 3,
     bool strong = false,
   }) {
-    final textWidget = Builder(
+    Widget textWidget = Builder(
       builder: (context) => M3TableText(
         value,
         textAlign: align,
@@ -279,6 +282,9 @@ abstract final class TashilTableCells {
             : style,
       ),
     );
+    if (textDirection != null) {
+      textWidget = Directionality(textDirection: textDirection, child: textWidget);
+    }
     Widget child = below == null
         ? textWidget
         : Column(

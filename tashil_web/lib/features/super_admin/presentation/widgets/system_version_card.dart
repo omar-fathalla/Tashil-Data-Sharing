@@ -1,13 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/m3_card.dart';
-import 'package:tashil_web/core/network/backend_http.dart';
 
 import '../../../../core/config/app_version.dart';
+import '../../../../core/design/components/tashil_card.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/network/api_endpoints.dart';
-import 'package:tashil_web/core/design/tokens.dart';
+import '../../../../core/network/backend_http.dart';
 
 /// Release name of the current web build.
 const String kReleaseName = 'ميكول';
@@ -35,8 +34,8 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
   }
 
   Future<Map<String, dynamic>> _defaultFetch() async {
-    final resp = await BackendHttp
-        .get(Uri.parse('${ApiEndpoints.baseUrl}/api/v1/version'))
+    final resp = await BackendHttp.get(
+            Uri.parse('${ApiEndpoints.baseUrl}/api/v1/version'))
         .timeout(const Duration(seconds: 6));
     if (resp.statusCode != 200) throw Exception('status ${resp.statusCode}');
     return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
@@ -57,40 +56,42 @@ class _SystemVersionCardState extends State<SystemVersionCard> {
     final cs = theme.colorScheme;
     String b(String k) =>
         _backend?[k]?.toString() ?? (_failed ? 'غير متاح' : '…');
-    final rows = <MapEntry<String, String>>[
-      MapEntry('Release', _backend?['release']?.toString() ?? kReleaseName),
-      MapEntry('إصدار الواجهة', AppVersion.label),
-      MapEntry('إصدار الخادم', b('backend_version')),
-      MapEntry('مراجعة الخادم', b('revision')),
-      MapEntry('نسخة كود الخادم', b('git_commit')),
+    // (label, value, technical) — technical values (versions, hashes) are
+    // Latin and read left-to-right inside the Arabic card.
+    final rows = <(String, String, bool)>[
+      ('اسم الإصدار', _backend?['release']?.toString() ?? kReleaseName, false),
+      ('إصدار الواجهة', AppVersion.label, true),
+      ('إصدار الخادم', b('backend_version'), _backend != null),
+      ('مراجعة الخادم', b('revision'), _backend != null),
+      ('نسخة كود الخادم', b('git_commit'), _backend != null),
     ];
-    return M3Card.outlined(
+    return TashilCard(
       key: const ValueKey('system-version-card'),
-      padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Icon(AppIcons.info, color: cs.primary),
-            const SizedBox(width: TashilSpacing.sm),
+            Icon(Icons.info_rounded, color: cs.primary),
+            TashilGap.hSm,
             Text('إصدار النظام',
                 style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold)),
+                    ?.copyWith(fontWeight: FontWeight.w700)),
           ]),
-          const SizedBox(height: TashilSpacing.md),
+          TashilGap.md,
           Wrap(
             spacing: TashilSpacing.xl,
             runSpacing: TashilSpacing.sm,
             children: [
-              for (final r in rows)
+              for (final (label, value, technical) in rows)
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(r.key,
+                    Text(label,
                         style: theme.textTheme.labelSmall
                             ?.copyWith(color: cs.onSurfaceVariant)),
-                    SelectableText(r.value,
+                    SelectableText(value,
+                        textDirection: technical ? TextDirection.ltr : null,
                         style: theme.textTheme.bodyMedium
                             ?.copyWith(fontWeight: FontWeight.w500)),
                   ],

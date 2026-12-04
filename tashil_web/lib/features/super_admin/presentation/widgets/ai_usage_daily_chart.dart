@@ -49,9 +49,8 @@ class _AiUsageDailyChartState extends State<AiUsageDailyChart> {
 
   static const double _axisWidth = 48.0;
 
-  double _value(AiUsageDay d) => _metric == AiUsageChartMetric.cost
-      ? d.costUsd
-      : d.questions.toDouble();
+  double _value(AiUsageDay d) =>
+      _metric == AiUsageChartMetric.cost ? d.costUsd : d.questions.toDouble();
 
   String _label(double v) => _metric == AiUsageChartMetric.cost
       ? AiUsageFormat.usd(v, digits: 2)
@@ -231,9 +230,9 @@ class _AiUsageDailyChartState extends State<AiUsageDailyChart> {
       double avg) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final axisStyle = TashilType.tabular(theme.textTheme.labelSmall ??
-            const TextStyle())
-        .copyWith(color: cs.onSurfaceVariant);
+    final axisStyle =
+        TashilType.tabular(theme.textTheme.labelSmall ?? const TextStyle())
+            .copyWith(color: cs.onSurfaceVariant);
     final max = days.fold<double>(0, (m, d) => math.max(m, _value(d)));
     final (top, step) = _axis(max);
     const h = AiUsageDailyChart.plotHeight;
