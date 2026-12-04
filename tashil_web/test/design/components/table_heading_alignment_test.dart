@@ -13,16 +13,16 @@ void main() {
   Rect rectOf(WidgetTester tester, String text) =>
       tester.getRect(find.text(text));
 
-  Widget legacyTable() => SizedBox(
+  Widget legacyTable() => const SizedBox(
         width: 760,
         child: TashilDataTable(
           title: 'حسب الشركة',
-          columns: const [
+          columns: [
             DataColumn(label: Text('الشركة')),
             DataColumn(label: Text('الأسئلة'), numeric: true),
             DataColumn(label: Text('التكلفة'), numeric: true),
           ],
-          rows: const [
+          rows: [
             DataRow(cells: [
               DataCell(Text('شركة الأفق')),
               DataCell(Text('84')),
