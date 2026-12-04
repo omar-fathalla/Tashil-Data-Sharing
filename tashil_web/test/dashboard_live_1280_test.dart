@@ -19,7 +19,7 @@ import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
-import 'package:tashil_web/core/widgets/m3_summary_kpi_card.dart';
+import 'package:tashil_web/core/design/components/tashil_kpi_card.dart';
 import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_models.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/bento_kpi_grid.dart';
 import 'package:tashil_web/features/executive_dashboard/presentation/widgets/chain_share_pie.dart';
@@ -405,9 +405,14 @@ void main() {
                 '$key width ${size.width} vs Sell-Out ${sellOut.width} at $label');
         expect(size.height, closeTo(kSellOutKpiHeight, 2.0),
             reason: '$key height ${size.height} at $label');
-        final kpi = tester.widget<M3SummaryKpiCard>(card);
-        expect(kpi.titleMaxLines, 1, reason: key);
-        expect(kpi.subtitleMaxLines, 1, reason: key);
+        expect(tester.widget(card), isA<TashilKpiCard>(), reason: key);
+        for (final p in find
+            .descendant(of: card, matching: find.byType(RichText))
+            .evaluate()
+            .map((e) => e.renderObject! as RenderParagraph)) {
+          expect(p.didExceedMaxLines, isFalse,
+              reason: '$key: ${p.text.toPlainText()}');
+        }
       }
     }
 

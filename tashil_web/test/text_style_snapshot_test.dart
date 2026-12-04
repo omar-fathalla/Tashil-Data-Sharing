@@ -120,9 +120,8 @@ void main() {
     await _check(tester, 'sell_in_sheets');
   });
 
-  // Re-recorded with the category panel copy: the header badge counts every
-  // own-brand SKU («5 أصناف»), not the old class-A subset («3 أصناف»).
-  // Category-card product counts stay the number chip plus «أصناف».
+  // Re-recorded for the playground header: filters are chips and connected
+  // buttons on the page (no menus), KPI cards are TashilKpiCard.
   testWidgets('Executive dashboard text/icon styles are unchanged',
       (tester) async {
     await _pump(tester, ExecutiveScreen(apiClient: ApiClient()));
@@ -131,15 +130,6 @@ void main() {
       ValueKey('executive_period_segmented'),
     ];
     await _check(tester, 'executive', exclude: newSections);
-    // Open each header filter menu so menu item styles are covered too.
-    for (final k in ['executive_chain_dropdown', 'executive_month_dropdown']) {
-      await tester.tap(find.byKey(ValueKey(k)));
-      await tester.pumpAndSettle();
-      await _check(tester, 'executive_menu_${k.split('_')[1]}',
-          exclude: newSections);
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pumpAndSettle();
-    }
   });
 }
 

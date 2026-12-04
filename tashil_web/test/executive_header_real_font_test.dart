@@ -112,72 +112,41 @@ void main() {
     });
   }
 
-  testWidgets('@1019 with the sidebar: the three filters stay on one line',
-      (tester) async {
-    await _pump(tester, const Size(1019, 900), sidebar: true);
-    expect(tester.takeException(), isNull);
-    final month =
-        tester.getRect(find.byKey(const ValueKey('executive_month_dropdown')));
-    final year =
-        tester.getRect(find.byKey(const ValueKey('executive_year_dropdown')));
-    final chain =
-        tester.getRect(find.byKey(const ValueKey('executive_chain_dropdown')));
-    expect(year.top, closeTo(month.top, 0.5));
-    expect(chain.top, closeTo(month.top, 0.5));
-    // At most two lines: period control (48dp target) + filter group.
-    final period = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    expect(month.top - period.top, lessThanOrEqualTo(48.0 + 8.0 + 0.5));
-  });
-
-  double dividerWidth(WidgetTester tester) => tester
-      .getSize(find.byKey(const ValueKey('m3_divided_controls_divider')))
-      .width;
-
-  testWidgets('@1920 with the sidebar: controls are one row under the title',
-      (tester) async {
-    await _pump(tester, const Size(1920, 1000), sidebar: true);
-    expect(tester.takeException(), isNull);
-    final title = tester.getRect(find.text('أداء المبيعات في سلاسل التجزئة'));
-    final period = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    final chain =
-        tester.getRect(find.byKey(const ValueKey('executive_chain_dropdown')));
-    final month =
-        tester.getRect(find.byKey(const ValueKey('executive_month_dropdown')));
-    expect(period.top, greaterThan(title.bottom), reason: 'own row');
-    expect(chain.center.dy, closeTo(period.center.dy, 4.0));
-    expect(month.center.dy, closeTo(period.center.dy, 4.0));
-    // Divider shown, between the period control and the filters (RTL).
-    expect(dividerWidth(tester), 16.0);
-    final div = tester
-        .getRect(find.byKey(const ValueKey('m3_divided_controls_divider')));
-    expect(div.right, lessThanOrEqualTo(period.left + 0.5));
-    expect(div.left, greaterThanOrEqualTo(month.right - 0.5));
-  });
-
-  testWidgets('@1440 the controls sit on one line under the title',
-      (tester) async {
-    await _pump(tester, const Size(1440, 900), sidebar: true);
-    final title = tester.getRect(find.text('أداء المبيعات في سلاسل التجزئة'));
-    final period = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    final chain =
-        tester.getRect(find.byKey(const ValueKey('executive_chain_dropdown')));
-    expect(period.top, greaterThan(title.bottom));
-    expect(chain.center.dy, closeTo(period.center.dy, 4.0));
-    expect(dividerWidth(tester), 16.0);
-  });
-
-  testWidgets('@1019 stacked: no dangling divider', (tester) async {
-    await _pump(tester, const Size(1019, 900), sidebar: true);
-    final period = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    final month =
-        tester.getRect(find.byKey(const ValueKey('executive_month_dropdown')));
-    expect(month.top, greaterThan(period.bottom - 0.5));
-    expect(dividerWidth(tester), 0.0);
-  });
+  for (final size in const [Size(1920, 1000), Size(1440, 900), Size(1019, 900)]) {
+    testWidgets(
+        '@${size.width.toInt()} with the sidebar: filters card under the '
+        'title, one labelled row per filter', (tester) async {
+      await _pump(tester, size, sidebar: true);
+      expect(tester.takeException(), isNull);
+      final title = tester.getRect(find.text('أداء المبيعات في سلاسل التجزئة'));
+      final card = tester
+          .getRect(find.byKey(const ValueKey('executive_header_controls')));
+      expect(card.top, greaterThan(title.bottom), reason: 'own row');
+      final rows = [
+        for (final k in const [
+          'executive_period_segmented',
+          'executive_year_dropdown',
+          'executive_month_dropdown',
+          'executive_chain_dropdown',
+        ])
+          tester.getRect(find.byKey(ValueKey(k))),
+      ];
+      for (var i = 1; i < rows.length; i++) {
+        expect(rows[i].top, greaterThanOrEqualTo(rows[i - 1].bottom - 0.5),
+            reason: 'row $i stacks under row ${i - 1}');
+      }
+      for (final r in rows) {
+        expect(r.left, greaterThanOrEqualTo(card.left - 0.5));
+        expect(r.right, lessThanOrEqualTo(card.right + 0.5));
+      }
+      for (final label in const ['الفترة', 'السنة', 'الشهر', 'السلسلة']) {
+        final p = tester.renderObject<RenderParagraph>(find.descendant(
+            of: find.byKey(const ValueKey('executive_header_controls')),
+            matching: find.text(label)));
+        expect(p.didExceedMaxLines, isFalse, reason: label);
+      }
+    });
+  }
 
   testWidgets(
       '@1440 with the sidebar: "نسبة التصريف" heading wraps on whole words',
@@ -208,8 +177,7 @@ void main() {
         findsNothing);
   });
 
-  testWidgets(
-      '@1440 quarterly mode: no overflow, divider shown or cleanly hidden',
+  testWidgets('@1440 quarterly mode: no overflow, no month selected',
       (tester) async {
     await _pump(tester, const Size(1440, 900), sidebar: true);
     await tester.tap(find.text('ربع سنوي'));
@@ -217,22 +185,16 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('executive_quarter_segmented')),
         findsOneWidget);
-    final w = dividerWidth(tester);
-    expect(w == 16.0 || w == 0.0, isTrue, reason: 'divider width $w');
-    final period = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    final month =
-        tester.getRect(find.byKey(const ValueKey('executive_month_dropdown')));
-    if (w == 0.0) {
-      expect(month.top, greaterThan(period.bottom - 0.5));
-    } else {
-      expect(month.center.dy, closeTo(period.center.dy, 4.0));
-    }
+    final month = find.byKey(const ValueKey('executive_month_dropdown'));
+    final selected = find.descendant(
+        of: month,
+        matching: find.byWidgetPredicate((w) => w is FilterChip && w.selected));
+    expect(selected, findsNothing);
   });
 
   for (final size in const [Size(1440, 900), Size(1019, 900)]) {
     testWidgets(
-        'focus order @${size.width.toInt()}: period → month → year → chain',
+        'focus order @${size.width.toInt()}: period → year → month → chain',
         (tester) async {
       await _pump(tester, size, sidebar: true);
       const names = {
@@ -261,7 +223,7 @@ void main() {
       Focus.of(tester.element(find.text('شهري'))).requestFocus();
       await tester.pump();
       final order = <String>[];
-      for (var i = 0; i < 10 && !order.contains('chain'); i++) {
+      for (var i = 0; i < 40 && !order.contains('chain'); i++) {
         final f = focused();
         if (f != null && (order.isEmpty || order.last != f)) order.add(f);
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -269,7 +231,7 @@ void main() {
       }
       final f = focused();
       if (f != null && order.last != f) order.add(f);
-      expect(order.take(4).toList(), ['period', 'month', 'year', 'chain']);
+      expect(order.take(4).toList(), ['period', 'year', 'month', 'chain']);
     });
   }
 }

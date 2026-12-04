@@ -114,8 +114,8 @@ void main() {
       expect(find.text('YoY'), findsNothing);
       expect(find.textContaining('+9.2%'), findsWidgets);
       expect(find.textContaining('+16.4%'), findsWidgets);
-      expect(find.textContaining('OSA 96.8%'), findsOneWidget);
-      expect(find.textContaining('OSA'), findsWidgets);
+      expect(find.textContaining('التوفر على الرف 96.8%'), findsOneWidget);
+      expect(find.textContaining('OSA'), findsNothing);
       expect(find.textContaining('نفاد المخزون 3.2%'), findsOneWidget);
       expect(find.textContaining('OOS rate •'), findsNothing);
     });

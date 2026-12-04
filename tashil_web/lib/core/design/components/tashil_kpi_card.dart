@@ -44,67 +44,78 @@ class TashilKpiCard extends StatelessWidget {
   final Key? valueKey;
   final Key? detailKey;
 
+  /// Every KPI card is at least this tall, so KPI rows line up across pages
+  /// whether a card has one detail line, two, or none.
+  static const double minHeight = 138.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final muted = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final card = TashilCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20.0, color: iconColor ?? scheme.onSurfaceVariant),
-                TashilGap.hSm,
+    final muted =
+        theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final card = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minHeight),
+      child: TashilCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon,
+                      size: 20.0, color: iconColor ?? scheme.onSurfaceVariant),
+                  TashilGap.hSm,
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    key: titleKey,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
               ],
-              Expanded(
+            ),
+            TashilGap.md,
+            if (isLoading) ...[
+              const FractionallySizedBox(
+                widthFactor: 0.6,
+                child: TashilSkeleton(height: TashilSpacing.xxl),
+              ),
+              TashilGap.sm,
+              const FractionallySizedBox(
+                  widthFactor: 0.4, child: TashilSkeleton()),
+            ] else ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  title,
-                  key: titleKey,
-                  maxLines: 2,
+                  value,
+                  key: valueKey,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TashilType.tabular(
+                    TashilType.emphasized(
+                        theme.textTheme, TashilTextRole.headlineSmall),
+                  ),
+                ),
+              ),
+              if (detail != null && detail!.isNotEmpty) ...[
+                TashilGap.xs,
+                Text(
+                  detail!,
+                  key: detailKey,
+                  maxLines: detailMaxLines,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                  style: muted,
                 ),
-              ),
-            ],
-          ),
-          TashilGap.md,
-          if (isLoading) ...[
-            const FractionallySizedBox(
-              widthFactor: 0.6,
-              child: TashilSkeleton(height: TashilSpacing.xxl),
-            ),
-            TashilGap.sm,
-            const FractionallySizedBox(widthFactor: 0.4, child: TashilSkeleton()),
-          ] else ...[
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                value,
-                key: valueKey,
-                maxLines: 1,
-                softWrap: false,
-                style: TashilType.tabular(
-                  TashilType.emphasized(theme.textTheme, TashilTextRole.headlineSmall),
-                ),
-              ),
-            ),
-            if (detail != null && detail!.isNotEmpty) ...[
-              TashilGap.xs,
-              Text(
-                detail!,
-                key: detailKey,
-                maxLines: detailMaxLines,
-                overflow: TextOverflow.ellipsis,
-                style: muted,
-              ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
     if (tooltip == null || tooltip!.isEmpty) return card;

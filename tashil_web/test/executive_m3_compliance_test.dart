@@ -105,16 +105,19 @@ void main() {
       ]) {
         final finder = find.byKey(ValueKey(k));
         expect(finder, findsOneWidget, reason: k);
-        expect(tester.getSize(finder).height, greaterThanOrEqualTo(40.0),
+        expect(tester.getSize(finder).height, greaterThanOrEqualTo(32.0),
             reason: k);
       }
-      // Chain/Month triggers are real M3 buttons (focusable, state layers).
+      // Chain/Month are filter chips on the page (focusable, state layers).
       for (final k in const [
         'executive_chain_dropdown',
         'executive_month_dropdown'
       ]) {
-        final w = tester.widget(find.byKey(ValueKey(k)));
-        expect(w is OutlinedButton || w is FilledButton, isTrue, reason: k);
+        expect(
+            find.descendant(
+                of: find.byKey(ValueKey(k)), matching: find.byType(FilterChip)),
+            findsWidgets,
+            reason: k);
       }
       if (size.width >= 600) {
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -132,20 +135,17 @@ void main() {
     expect(tester.getSize(q).height, greaterThanOrEqualTo(40.0));
   });
 
-  testWidgets('Active chain/month filter turns the trigger tonal',
-      (tester) async {
+  testWidgets('Choosing a month marks its chip selected', (tester) async {
     await _pump(tester, const Size(1440, 900));
-    expect(
-        tester.widget(find.byKey(const ValueKey('executive_month_dropdown'))),
-        isA<OutlinedButton>());
-    await tester.tap(find.byKey(const ValueKey('executive_month_dropdown')));
+    final month = find.byKey(const ValueKey('executive_month_dropdown'));
+    FilterChip chip(String label) => tester.widget<FilterChip>(find.ancestor(
+        of: find.descendant(of: month, matching: find.text(label)),
+        matching: find.byType(FilterChip)));
+    expect(chip('كل الشهور').selected, isTrue);
+    await tester.tap(find.descendant(of: month, matching: find.text('فبراير')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('فبراير').last);
-    await tester.pumpAndSettle();
-    expect(find.text('الشهر: فبراير'), findsOneWidget);
-    expect(
-        tester.widget(find.byKey(const ValueKey('executive_month_dropdown'))),
-        isA<FilledButton>());
+    expect(chip('فبراير').selected, isTrue);
+    expect(chip('كل الشهور').selected, isFalse);
   });
 
   test(
@@ -294,46 +294,36 @@ void main() {
     });
   }
 
-  testWidgets('v2 header: Arabic labels, one button family, 8dp gaps',
+  testWidgets('v2 header: Arabic labels, filters in a card under the title',
       (tester) async {
     await _pump(tester, const Size(1440, 900), rtl: true);
-    expect(find.text('الشهر: الكل'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^السنة: \d{4}$')), findsOneWidget);
-    expect(find.text('السلسلة: الكل'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^(Chain|Month): ')), findsNothing);
-    expect(find.byKey(const ValueKey('executive_year_segmented')), findsNothing);
-    // Year at its default → outlined, like the other filters.
-    expect(tester.widget(find.byKey(const ValueKey('executive_year_dropdown'))),
-        isA<OutlinedButton>());
-    final month =
-        tester.getRect(find.byKey(const ValueKey('executive_month_dropdown')));
-    final year =
-        tester.getRect(find.byKey(const ValueKey('executive_year_dropdown')));
-    final chain =
-        tester.getRect(find.byKey(const ValueKey('executive_chain_dropdown')));
-    // RTL: month is right of year, year right of chain; 8dp apart.
-    expect(month.left - year.right, closeTo(8.0, 0.5));
-    expect(year.left - chain.right, closeTo(8.0, 0.5));
-    // 1440: title on top, the controls one full row below it.
-    expect(month.top, closeTo(chain.top, 0.5));
-    final seg = tester
-        .getRect(find.byKey(const ValueKey('executive_period_segmented')));
-    expect(seg.center.dy, closeTo(month.center.dy, 1.0));
-    expect(seg.top,
+    final card = find.byKey(const ValueKey('executive_header_controls'));
+    for (final label in const ['الفترة', 'السنة', 'الشهر', 'السلسلة']) {
+      expect(find.descendant(of: card, matching: find.text(label)),
+          findsOneWidget, reason: label);
+    }
+    expect(find.text('كل الشهور'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^(Chain|Month|Year): ')), findsNothing);
+    expect(find.byType(MenuAnchor), findsNothing);
+    expect(tester.getRect(card).top,
         greaterThan(tester.getRect(find.text('أداء المبيعات في سلاسل التجزئة')).bottom));
-    final ctx =
-        tester.element(find.byKey(const ValueKey('executive_chain_dropdown')));
+    // RTL: each filter starts at the card's start (right) edge.
+    final rights = [
+      for (final k in const [
+        'executive_year_dropdown',
+        'executive_month_dropdown',
+        'executive_chain_dropdown',
+      ])
+        tester.getRect(find.byKey(ValueKey(k))).right,
+    ];
+    for (final r in rights) {
+      expect(r, closeTo(rights.first, 0.5));
+    }
+    final ctx = tester.element(card);
     final cs = Theme.of(ctx).colorScheme;
-    final theme = Theme.of(ctx);
-    // Outlined border = outline (≥ 3:1); focus ring = 3dp secondary.
-    final side = theme.outlinedButtonTheme.style!.side!;
-    expect(side.resolve(<WidgetState>{})!.color, cs.outline);
-    final ring = side.resolve({WidgetState.focused})!;
-    expect(ring.width, 3.0);
-    expect(ring.color, cs.secondary);
     expect(_contrast(cs.secondary, cs.surface), greaterThanOrEqualTo(3.0));
     expect(_contrast(cs.outline, cs.surface), greaterThanOrEqualTo(3.0));
-    final segRing = theme.segmentedButtonTheme.style!.side!
+    final segRing = Theme.of(ctx).segmentedButtonTheme.style!.side!
         .resolve({WidgetState.focused})!;
     expect(segRing.width, 3.0);
   });
