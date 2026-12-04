@@ -98,7 +98,7 @@ void main() {
       expect(find.text(label), findsWidgets, reason: label);
     }
     expect(find.byType(TashilDataTable), findsNWidgets(3));
-    expect(find.text('تصدير CSV'), findsOneWidget);
+    expect(find.text('تصدير'), findsOneWidget);
     expect(find.textContaining('Excel'), findsNothing);
     expect(find.textContaining('إكسل'), findsNothing);
     // Arabic-only UI: no Latin letters except the CSV label the owner asked for.

@@ -494,7 +494,7 @@ void main() {
           findsOneWidget);
 
       // Tapping export is blocked and does not download a CSV
-      await tester.tap(find.text('تصدير CSV').first);
+      await tester.tap(find.text('تصدير').first);
       await tester.pumpAndSettle();
       expect(ExcelExportService.lastDownloadedFilename, isNull);
 

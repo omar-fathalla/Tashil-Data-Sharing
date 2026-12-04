@@ -394,9 +394,11 @@ class _AppShellState extends State<AppShell> {
       ),
     ];
 
+    // The outgoing page leaves at once and the new one fades in alone: a
+    // cross-fade would keep the old page header visible over the new page.
     final currentScreen = M3FadeThroughSwitcher(
       duration: M3Motion.medium2,
-      reverseDuration: M3Motion.short4,
+      reverseDuration: Duration.zero,
       alignment: Alignment.topCenter,
       fit: StackFit.expand,
       child: KeyedSubtree(

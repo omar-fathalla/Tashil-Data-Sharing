@@ -935,7 +935,8 @@ class _ProductMasterScreenState extends State<ProductMasterScreen>
         ),
         TashilButtonItem(
           key: const ValueKey('product_master_export_csv_btn'),
-          label: 'تصدير CSV',
+          label: 'تصدير',
+          tooltip: 'تصدير بصيغة CSV',
           icon: Icons.download_rounded,
           kind: TashilButtonKind.outlined,
           onPressed: filtered.isEmpty ? null : _exportFilteredCatalogToCsv,

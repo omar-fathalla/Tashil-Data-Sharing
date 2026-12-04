@@ -1111,13 +1111,10 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'مبيعات السلاسل للمستهلك وأداء الفروع والمستهدفات',
-          style: theme.textTheme.headlineSmall,
-        ),
+        Text('مبيعات السلاسل', style: theme.textTheme.headlineSmall),
         TashilGap.xs,
         Text(
-          'Sell-Out',
+          'مبيعات السلاسل للمستهلك وأداء الفروع والمستهدفات',
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -2781,7 +2778,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                   TashilButtonGroup(
                     items: [
                       TashilButtonItem(
-                        label: 'تصدير CSV',
+                        label: 'تصدير',
+                        tooltip: 'تصدير بصيغة CSV',
                         icon: Icons.download_rounded,
                         kind: TashilButtonKind.outlined,
                         onPressed: () {

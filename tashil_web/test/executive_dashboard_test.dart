@@ -324,9 +324,9 @@ void main() {
     expect(find.text('الفترة'), findsOneWidget);
 
     // Trigger Excel export (the toolbar sits below the fold after the redesign).
-    await tester.ensureVisible(find.text('تصدير CSV').first);
+    await tester.ensureVisible(find.text('تصدير').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تصدير CSV').first);
+    await tester.tap(find.text('تصدير').first);
     await tester.pumpAndSettle();
 
     expect(ExcelExportService.lastDownloadedFilename, endsWith('.csv'));

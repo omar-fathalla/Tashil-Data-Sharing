@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/widgets/app_icons.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 
-/// Label of the Sell-Out / Sell-In export button. The button downloads a CSV
-/// file, so the label says CSV.
-const String kSellExportLabel = 'تصدير CSV';
+/// Label of the Sell-Out / Sell-In export button. The file format is in the
+/// tooltip so the label stays Arabic.
+const String kSellExportLabel = 'تصدير';
 
 /// Arabic display name of a retailer chain code or raw name coming from the
 /// API (`fathalla`, `Fathalla`, `chain-1080314`...). A value that is already

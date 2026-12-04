@@ -269,7 +269,7 @@ void main() {
             of: find.byType(TashilButtonGroup), matching: find.byType(FilledButton)),
         findsOneWidget,
         reason: 'one filled button per tab');
-    expect(find.text('تصدير CSV'), findsOneWidget);
+    expect(find.text('تصدير'), findsOneWidget);
     // RTL order: search (right) → actions (left); the add button is the leftmost action.
     expect(tester.getRect(search).left, greaterThan(tester.getRect(csv).right));
     expect(tester.getRect(csv).left, greaterThan(tester.getRect(add).left));

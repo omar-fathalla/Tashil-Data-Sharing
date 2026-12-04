@@ -473,7 +473,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
               items: [
                 TashilButtonItem(
                   key: const ValueKey('sellin_export_button'),
-                  label: 'تصدير CSV',
+                  label: 'تصدير',
+                  tooltip: 'تصدير بصيغة CSV',
                   icon: Icons.download_rounded,
                   kind: TashilButtonKind.outlined,
                   onPressed: _loading || _failed ? null : _export,
@@ -932,8 +933,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                   items: [
                     TashilButtonItem(
                       key: const ValueKey('sellin_branches_export_all'),
-                      label: 'تصدير CSV',
-                      tooltip: 'تصدير أصناف كل الفروع',
+                      label: 'تصدير',
+                      tooltip: 'تصدير أصناف كل الفروع (CSV)',
                       icon: Icons.download_rounded,
                       kind: TashilButtonKind.outlined,
                       onPressed: () => _exportBranches(t),
@@ -1264,8 +1265,8 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
                 items: [
                   TashilButtonItem(
                     key: ValueKey('sellin_branch_export_${b.branchCode}'),
-                    label: 'تصدير CSV',
-                    tooltip: 'تصدير أصناف ${b.branchName}',
+                    label: 'تصدير',
+                    tooltip: 'تصدير أصناف ${b.branchName} (CSV)',
                     icon: Icons.download_rounded,
                     kind: TashilButtonKind.outlined,
                     onPressed: skus.isEmpty

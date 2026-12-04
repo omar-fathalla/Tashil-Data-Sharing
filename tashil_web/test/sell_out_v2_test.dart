@@ -191,8 +191,13 @@ void main() {
         .map((e) => tester.getSize(find.byWidget(e.widget)).height)
         .toSet();
     expect(hs.length, 1, reason: '$hs');
-    expect(find.text('تصدير CSV'), findsOneWidget);
-    expect(find.text('تصدير'), findsNothing);
+    expect(find.text('تصدير'), findsOneWidget);
+    expect(find.text('تصدير CSV'), findsNothing);
+    expect(find.byTooltip('تصدير بصيغة CSV'), findsOneWidget,
+        reason: 'the CSV format is in the tooltip, the label stays Arabic');
+    expect(find.text('Sell-Out'), findsNothing,
+        reason: 'the page header has no English subtitle');
+    expect(find.text('مبيعات السلاسل'), findsWidgets);
     expect(find.byKey(const ValueKey('perf_search_field')), findsOneWidget);
     expect(find.text('ابحث بالفرع أو المنطقة أو الصنف'), findsWidgets);
   });

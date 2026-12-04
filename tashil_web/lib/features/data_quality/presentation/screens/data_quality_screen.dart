@@ -327,7 +327,8 @@ class _DataQualityScreenState extends State<DataQualityScreen>
           ),
         TashilButtonItem(
           key: const ValueKey('dq_export'),
-          label: 'تصدير CSV',
+          label: 'تصدير',
+          tooltip: 'تصدير بصيغة CSV',
           icon: AppIcons.download,
           kind: TashilButtonKind.outlined,
           onPressed: canExport ? _export : null,

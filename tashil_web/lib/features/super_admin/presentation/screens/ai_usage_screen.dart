@@ -110,7 +110,6 @@ class _AiUsageScreenState extends State<AiUsageScreen> {
               children: [
                 M3PageHeader(
                   title: 'استهلاك الذكاء الاصطناعي',
-                  subtitle: 'AI Usage',
                   description:
                       'تكلفة واستهلاك واجهات الذكاء الاصطناعي لمحادثة «اسأل بياناتك» لكل الشركات',
                   leading: widget.onBack == null
