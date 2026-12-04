@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'package:tashil_web/core/theme/m3_palette.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/m3_shape.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
-/// Material Design 3 Barcode Camera Scanner Dialog
+/// Barcode scanner dialog
 /// Supports live camera viewfinder simulation, photo/image scan,
 /// instant catalog detection, and direct barcode entry.
 class BarcodeScannerDialog extends StatefulWidget {
@@ -17,9 +18,8 @@ class BarcodeScannerDialog extends StatefulWidget {
   });
 
   static Future<String?> show(BuildContext context) {
-    return showDialog<String>(
+    return showTashilDialog<String>(
       context: context,
-      barrierDismissible: true,
       builder: (ctx) => const BarcodeScannerDialog(),
     );
   }
@@ -88,277 +88,203 @@ class _BarcodeScannerDialogState extends State<BarcodeScannerDialog>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final size = MediaQuery.sizeOf(context);
-    final isCompact = size.width < 600.0;
 
-    return Dialog(
-      backgroundColor: colorScheme.surfaceContainerHigh,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6.0,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 16.0 : 40.0,
-        vertical: isCompact ? 24.0 : 40.0,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: M3Shape.radiusXl,
-        side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
-      ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 480.0,
-            maxHeight: size.height * 0.88,
-          ),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Dialog Header
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(TashilSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: M3Shape.radiusMd,
-                        ),
-                        child: Icon(
-                          Icons.qr_code_scanner_rounded,
-                          color: colorScheme.onPrimaryContainer,
-                          size: 24.0,
-                        ),
-                      ),
-                      const SizedBox(width: TashilSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'امسح الباركود',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            Text(
-                              'وجّه الكاميرا نحو الباركود',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        tooltip: 'إغلاق',
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: TashilSpacing.lg),
-
-                // Live Camera Viewfinder Simulation
-                ClipRRect(
+    return TashilDialog(
+      title: 'امسح الباركود',
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'وجّه الكاميرا نحو الباركود، أو اكتبه بإيدك.',
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+            TashilGap.lg,
+            ClipRRect(
+              borderRadius: M3Shape.radiusLg,
+              child: Container(
+                height: 230.0,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D1117),
                   borderRadius: M3Shape.radiusLg,
-                  child: Container(
-                    height: 230.0,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D1117),
-                      borderRadius: M3Shape.radiusLg,
-                      border: Border.all(
-                        color: _isDetecting
-                            ? M3Palette.emerald
-                            : colorScheme.primary.withOpacity(0.6),
-                        width: 2.0,
-                      ),
+                  border: Border.all(
+                    color: _isDetecting
+                        ? M3Palette.emerald
+                        : colorScheme.primary.withValues(alpha: 0.6),
+                    width: 2.0,
+                  ),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(double.infinity, 230.0),
+                      painter: _CameraGridPainter(),
                     ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Background camera grid & optics effect
-                        CustomPaint(
-                          size: const Size(double.infinity, 230.0),
-                          painter: _CameraGridPainter(),
-                        ),
-
-                        // Animated Laser Line
-                        if (_isScanning)
-                          AnimatedBuilder(
-                            animation: _laserAnimation,
-                            builder: (context, child) {
-                              return Positioned(
-                                top: 230.0 * _laserAnimation.value,
-                                left: 32.0,
-                                right: 32.0,
-                                child: Container(
-                                  height: 3.0,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        colorScheme.primary.withOpacity(0.0),
-                                        _isDetecting
-                                            ? M3Palette.emerald
-                                            : M3Palette.sky,
-                                        colorScheme.primary.withOpacity(0.0),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-
-                        // Corner Target Reticles
-                        const _ScannerReticle(),
-
-                        // Top camera toolbar controls (Flash & Camera Flip)
-                        Positioned(
-                          top: 10.0,
-                          left: 12.0,
-                          right: 12.0,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: TashilSpacing.sm, vertical: 4.0),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.6),
-                                  borderRadius: M3Shape.radiusSm,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8.0,
-                                      height: 8.0,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: _isDetecting
-                                            ? M3Palette.emerald
-                                            : const Color(0xFFEF4444),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6.0),
-                                    Text(
-                                      _isDetecting ? 'DETECTED' : 'LIVE 60FPS',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: M3FontSize.labelSmall,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
+                    if (_isScanning)
+                      AnimatedBuilder(
+                        animation: _laserAnimation,
+                        builder: (context, child) {
+                          return Positioned(
+                            top: 230.0 * _laserAnimation.value,
+                            left: 32.0,
+                            right: 32.0,
+                            child: Container(
+                              height: 3.0,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    colorScheme.primary.withValues(alpha: 0.0),
+                                    _isDetecting
+                                        ? M3Palette.emerald
+                                        : M3Palette.sky,
+                                    colorScheme.primary.withValues(alpha: 0.0),
                                   ],
                                 ),
                               ),
-                              Row(
-                                children: [
-                                  IconButton(
-                                    icon: Icon(
-                                      _isFlashOn
-                                          ? Icons.flash_on_rounded
-                                          : Icons.flash_off_rounded,
-                                      color: _isFlashOn
-                                          ? const Color(0xFFFBBF24)
-                                          : Colors.white70,
-                                      size: 20.0,
-                                    ),
-                                    tooltip: 'الفلاش',
-                                    onPressed: () =>
-                                        setState(() => _isFlashOn = !_isFlashOn),
+                            ),
+                          );
+                        },
+                      ),
+                    const _ScannerReticle(),
+                    Positioned(
+                      top: 10.0,
+                      left: 12.0,
+                      right: 12.0,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: TashilSpacing.sm,
+                                vertical: TashilSpacing.xs),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              borderRadius: M3Shape.radiusSm,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 8.0,
+                                  height: 8.0,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _isDetecting
+                                        ? M3Palette.emerald
+                                        : const Color(0xFFEF4444),
                                   ),
-                                  IconButton(
-                                    icon: Icon(
-                                      _isBackCamera
-                                          ? Icons.camera_rear_rounded
-                                          : Icons.camera_front_rounded,
-                                      color: Colors.white70,
-                                      size: 20.0,
-                                    ),
-                                    tooltip: 'تبديل الكاميرا',
-                                    onPressed: () => setState(
-                                        () => _isBackCamera = !_isBackCamera),
-                                  ),
-                                ],
+                                ),
+                                const SizedBox(width: TashilSpacing.sm),
+                                Text(
+                                  _isDetecting ? 'تم التعرّف' : 'بث مباشر',
+                                  style: theme.textTheme.labelSmall
+                                      ?.copyWith(color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  _isFlashOn
+                                      ? Icons.flash_on_rounded
+                                      : Icons.flash_off_rounded,
+                                  color: _isFlashOn
+                                      ? const Color(0xFFFBBF24)
+                                      : Colors.white70,
+                                  size: 20.0,
+                                ),
+                                tooltip: 'الفلاش',
+                                onPressed: () =>
+                                    setState(() => _isFlashOn = !_isFlashOn),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  _isBackCamera
+                                      ? Icons.camera_rear_rounded
+                                      : Icons.camera_front_rounded,
+                                  color: Colors.white70,
+                                  size: 20.0,
+                                ),
+                                tooltip: 'تبديل الكاميرا',
+                                onPressed: () => setState(
+                                    () => _isBackCamera = !_isBackCamera),
                               ),
                             ],
                           ),
-                        ),
-
-                        // Bottom Center Instruction Label
-                        Positioned(
-                          bottom: 12.0,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: TashilSpacing.md, vertical: 5.0),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.7),
-                              borderRadius: M3Shape.radiusMd,
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.15),
-                              ),
-                            ),
-                            child: Text(
-                              _isDetecting
-                                  ? 'تم التعرّف على الباركود'
-                                  : 'وجّه الكاميرا نحو الباركود',
-                              style: TextStyle(
-                                color: _isDetecting
-                                    ? M3Palette.emerald
-                                    : Colors.white,
-                                fontSize: M3FontSize.bodySmall,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 12.0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: TashilSpacing.md,
+                            vertical: TashilSpacing.xs),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.7),
+                          borderRadius: M3Shape.radiusMd,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.15),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: TashilSpacing.lg),
-
-                // Manual barcode entry
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('scanner_manual_barcode_field'),
-                        controller: _manualController,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _submitManualBarcode(),
-                        decoration: const InputDecoration(
-                          labelText: 'أدخل الباركود',
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                        child: Text(
+                          _isDetecting
+                              ? 'تم التعرّف على الباركود'
+                              : 'وجّه الكاميرا نحو الباركود',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: _isDetecting
+                                ? M3Palette.emerald
+                                : Colors.white,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: TashilSpacing.sm),
-                    FilledButton(
-                      key: const ValueKey('scanner_manual_submit_button'),
-                      onPressed: _isDetecting ? null : _submitManualBarcode,
-                      child: const Text('بحث'),
-                    ),
                   ],
+                ),
+              ),
+            ),
+            TashilGap.lg,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TashilTextField(
+                    key: const ValueKey('scanner_manual_barcode_field'),
+                    label: 'اكتب الباركود',
+                    controller: _manualController,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.search,
+                    normalizeDigits: true,
+                    onSubmitted: (_) => _submitManualBarcode(),
+                  ),
+                ),
+                TashilGap.hSm,
+                Padding(
+                  padding: const EdgeInsets.only(top: TashilSpacing.xs),
+                  child: FilledButton(
+                    key: const ValueKey('scanner_manual_submit_button'),
+                    onPressed: _isDetecting ? null : _submitManualBarcode,
+                    child: const Text('بحث'),
+                  ),
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
-    ),
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إغلاق'),
+        ),
+      ],
+    );
   }
 }
 
@@ -469,7 +395,7 @@ class _CameraGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(0.04)
+      ..color = Colors.white.withValues(alpha: 0.04)
       ..strokeWidth = 1.0;
 
     // Vertical rule of thirds

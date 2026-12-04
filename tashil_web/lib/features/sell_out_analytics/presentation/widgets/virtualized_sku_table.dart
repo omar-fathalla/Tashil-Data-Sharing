@@ -1,16 +1,17 @@
 import 'dart:math' as math;
 import 'package:tashil_web/core/theme/m3_palette.dart';
-import 'package:tashil_web/core/theme/m3_typography.dart';
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/m3_dropdown.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_motion.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
-import '../../../../core/widgets/m3_chip_surface.dart';
+import 'sell_table_shared.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 
 /// VirtualizedSkuTable renders sell-out transactions with pinned columns
 /// (GTIN Barcode & SKU Name remain sticky/fixed while metric columns scroll horizontally),
@@ -154,9 +155,8 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                 textAlign: textAlign,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: M3FontSize.bodySmall,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: isSorted ? colorScheme.primary : colorScheme.onSurface,
                 ),
               ),
@@ -217,7 +217,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: colorScheme.onSurface,
-                          fontSize: M3FontSize.bodyMedium,
                         ),
                       ),
                     ],
@@ -258,18 +257,10 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
           const SizedBox(height: 6.0),
           ...pageRecords.map((r) {
             final brandStyle = _neutralChainStyle(_getChainBrandStyle(r.retailerChain, colorScheme), colorScheme);
-            return Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: M3Shape.radiusLg,
-                side: BorderSide(
-                  color: colorScheme.outlineVariant.withOpacity(0.5),
-                  width: 1.0,
-                ),
-              ),
-              color: colorScheme.surfaceContainerLow,
-              margin: const EdgeInsets.only(bottom: 12.0),
-              clipBehavior: Clip.antiAlias,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: TashilSpacing.md),
+              child: TashilCard(
+              padding: EdgeInsets.zero,
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -316,10 +307,9 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       ),
                                       const SizedBox(width: TashilSpacing.xs),
                                       Text(
-                                        brandStyle.displayNameAr,
-                                        style: TextStyle(
+                                        sellChainLabelAr(r.retailerChain),
+                                        style: theme.textTheme.labelSmall?.copyWith(
                                           color: brandStyle.foreground,
-                                          fontSize: M3FontSize.labelSmall,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -334,7 +324,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceContainerHighest
-                                        .withOpacity(0.5),
+                                        .withValues(alpha: 0.5),
                                     borderRadius: M3Shape.radiusSm,
                                   ),
                                   child: Row(
@@ -352,7 +342,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                           color: colorScheme.onSurfaceVariant,
                                           fontFamily: 'monospace',
                                           fontWeight: FontWeight.w500,
-                                          fontSize: M3FontSize.labelSmall,
                                         ),
                                       ),
                                     ],
@@ -367,7 +356,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                               r.skuName,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
-                                fontSize: M3FontSize.bodyMedium,
                                 color: colorScheme.onSurface,
                                 height: 1.3,
                               ),
@@ -392,14 +380,13 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: colorScheme.primaryContainer
-                                            .withOpacity(0.55),
+                                            .withValues(alpha: 0.55),
                                         borderRadius: M3Shape.radiusSm,
                                       ),
                                       child: Text(
                                         r.itemCode,
-                                        style: TextStyle(
+                                        style: theme.textTheme.labelSmall?.copyWith(
                                           fontFamily: 'monospace',
-                                          fontSize: M3FontSize.labelSmall,
                                           fontWeight: FontWeight.w700,
                                           color: colorScheme.primary,
                                           decoration: widget.onRecordTap != null
@@ -417,7 +404,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceContainerHighest
-                                        .withOpacity(0.4),
+                                        .withValues(alpha: 0.4),
                                     borderRadius: M3Shape.radiusSm,
                                   ),
                                   child: Row(
@@ -431,9 +418,8 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       const SizedBox(width: TashilSpacing.xs),
                                       SelectableText(
                                         r.barcode,
-                                        style: TextStyle(
+                                        style: theme.textTheme.labelSmall?.copyWith(
                                           fontFamily: 'monospace',
-                                          fontSize: M3FontSize.labelSmall,
                                           fontWeight: FontWeight.w500,
                                           color: colorScheme.onSurfaceVariant,
                                         ),
@@ -449,7 +435,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceContainerHighest
-                                        .withOpacity(0.4),
+                                        .withValues(alpha: 0.4),
                                     borderRadius: M3Shape.radiusSm,
                                   ),
                                   child: Row(
@@ -465,7 +451,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                         _displayStore(r.storeName),
                                         style: theme.textTheme.labelSmall?.copyWith(
                                           color: colorScheme.onSurfaceVariant,
-                                          fontSize: M3FontSize.labelSmall,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
@@ -480,7 +465,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: colorScheme.surfaceContainerHighest
-                                          .withOpacity(0.4),
+                                          .withValues(alpha: 0.4),
                                       borderRadius: M3Shape.radiusSm,
                                     ),
                                     child: Row(
@@ -496,7 +481,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                           r.category,
                                           style: theme.textTheme.labelSmall?.copyWith(
                                             color: colorScheme.onSurfaceVariant,
-                                            fontSize: M3FontSize.labelSmall,
                                           ),
                                         ),
                                       ],
@@ -514,11 +498,11 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                               ),
                               decoration: BoxDecoration(
                                 color: colorScheme.surfaceContainerHighest
-                                    .withOpacity(0.4),
+                                    .withValues(alpha: 0.4),
                                 borderRadius: M3Shape.radiusMd,
                                 border: Border.all(
                                   color: colorScheme.outlineVariant
-                                      .withOpacity(0.35),
+                                      .withValues(alpha: 0.35),
                                   width: 0.8,
                                 ),
                               ),
@@ -533,7 +517,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                           'الكمية وسعر الوحدة',
                                           style: theme.textTheme.labelSmall?.copyWith(
                                             color: colorScheme.onSurfaceVariant,
-                                            fontSize: M3FontSize.labelSmall,
                                           ),
                                         ),
                                         const SizedBox(height: 3.0),
@@ -550,7 +533,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                               : '× ${r.unitPrice.toStringAsFixed(2)} ج.م',
                                           style: theme.textTheme.labelSmall?.copyWith(
                                             color: colorScheme.onSurfaceVariant,
-                                            fontSize: M3FontSize.labelSmall,
                                           ),
                                         ),
                                       ],
@@ -560,7 +542,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                     height: 36.0,
                                     width: 1.0,
                                     color: colorScheme.outlineVariant
-                                        .withOpacity(0.4),
+                                        .withValues(alpha: 0.4),
                                   ),
                                   const SizedBox(width: TashilSpacing.md),
                                   // Column 2: Net Revenue & Chain Margin
@@ -572,7 +554,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                           'صافي المبيعات وهامش السلسلة',
                                           style: theme.textTheme.labelSmall?.copyWith(
                                             color: colorScheme.onSurfaceVariant,
-                                            fontSize: M3FontSize.labelSmall,
                                           ),
                                         ),
                                         const SizedBox(height: 2.0),
@@ -587,12 +568,11 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                         Text(
                                           (r.retailerMarginPct != 0 || r.retailerGrossProfit != 0)
                                               ? CurrencyFormatter.formatMarginSummary(r.retailerGrossProfit, r.retailerMarginPct, compact: false)
-                                              : 'EGP ${r.netRevenue.toStringAsFixed(2)}',
+                                              : '${r.netRevenue.toStringAsFixed(2)} ج.م',
                                           style: theme.textTheme.labelSmall?.copyWith(
                                             color: r.retailerMarginPct < 0
                                                 ? colorScheme.error
-                                                : colorScheme.primary.withOpacity(0.75),
-                                            fontSize: M3FontSize.labelSmall,
+                                                : colorScheme.primary.withValues(alpha: 0.75),
                                             fontFamily: 'monospace',
                                           ),
                                         ),
@@ -609,6 +589,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                   ],
                 ),
               ),
+              ),
             );
           }),
         ],
@@ -623,39 +604,28 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
     final isMobileScreen = MediaQuery.sizeOf(context).width < 600.0;
 
     if (widget.isLoading) {
-      return M3FadeThroughSwitcher(
+      return const M3FadeThroughSwitcher(
         duration: M3Motion.medium1,
-        child: Card(
-          key: const ValueKey('sku_table_loading'),
-          child: Container(
+        child: TashilCard(
+          key: ValueKey('sku_table_loading'),
+          child: SizedBox(
             height: 350.0,
-            alignment: Alignment.center,
-            child: const CircularProgressIndicator(),
+            child: TashilLoadingState(),
           ),
         ),
       );
     }
 
     if (widget.records.isEmpty) {
-      return M3FadeThroughSwitcher(
+      return const M3FadeThroughSwitcher(
         duration: M3Motion.medium1,
-        child: Card(
-          key: const ValueKey('sku_table_empty'),
-          child: Container(
+        child: TashilCard(
+          key: ValueKey('sku_table_empty'),
+          child: SizedBox(
             height: 250.0,
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.inbox_rounded, size: 48.0, color: colorScheme.onSurfaceVariant),
-                TashilGap.lg,
-                Text(
-                  'لا توجد نتائج. جرّب تغيير الفلاتر.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: TashilEmptyState(
+              title: 'مفيش نتائج',
+              message: 'جرّب تغيّر الفلاتر.',
             ),
           ),
         ),
@@ -674,9 +644,9 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
 
     return M3FadeThroughSwitcher(
       duration: M3Motion.medium1,
-      child: Card(
+      child: TashilCard(
         key: const ValueKey('sku_table_populated'),
-        clipBehavior: Clip.antiAlias,
+        padding: EdgeInsets.zero,
         child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -684,9 +654,9 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 12.0),
             decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
               border: Border(
-                bottom: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
+                bottom: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
               ),
             ),
             child: Row(
@@ -791,7 +761,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                             height: _headerHeight,
                             padding: const EdgeInsets.symmetric(horizontal: 12.0),
                             decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHighest.withOpacity(0.6),
+                              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
                               border: Border(
                                 bottom: BorderSide(color: colorScheme.outlineVariant),
                               ),
@@ -828,10 +798,10 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                               decoration: BoxDecoration(
                                 color: isEven
                                     ? Colors.transparent
-                                    : colorScheme.surfaceContainerHighest.withOpacity(0.12),
+                                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.12),
                                 border: Border(
                                   bottom: BorderSide(
-                                    color: colorScheme.outlineVariant.withOpacity(0.3),
+                                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                                     width: 0.5,
                                   ),
                                 ),
@@ -924,7 +894,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                               height: _headerHeight,
                               padding: const EdgeInsets.symmetric(horizontal: 16.0),
                               decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest.withOpacity(0.5),
+                                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
                                 border: Border(
                                   bottom: BorderSide(color: colorScheme.outlineVariant),
                                 ),
@@ -981,7 +951,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                               final idx = entry.key;
                               final r = entry.value;
                               final isEven = idx % 2 == 0;
-                              final brandStyle = _neutralChainStyle(_getChainBrandStyle(r.retailerChain, colorScheme), colorScheme);
 
                               // RepaintBoundary isolates each row so hover/scroll repaints stay local.
                               return RepaintBoundary(child: Container(
@@ -990,10 +959,10 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                 decoration: BoxDecoration(
                                   color: isEven
                                       ? Colors.transparent
-                                      : colorScheme.surfaceContainerHighest.withOpacity(0.12),
+                                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.12),
                                   border: Border(
                                     bottom: BorderSide(
-                                      color: colorScheme.outlineVariant.withOpacity(0.3),
+                                      color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                                       width: 0.5,
                                     ),
                                   ),
@@ -1004,17 +973,9 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       width: colChainWidth,
                                       child: Align(
                                         alignment: Alignment.center,
-                                        child: M3ChipSurface(
+                                        child: TashilStatusTag(
                                           key: const ValueKey('sku_table_chain_chip'),
-                                          color: brandStyle.background,
-                                          child: Text(
-                                            brandStyle.displayNameEn,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.labelMedium?.copyWith(
-                                              color: brandStyle.foreground,
-                                            ),
-                                          ),
+                                          label: sellChainLabelAr(r.retailerChain),
                                         ),
                                       ),
                                     ),
@@ -1144,9 +1105,9 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: 8.0),
             decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withOpacity(0.25),
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
               border: Border(
-                top: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.6)),
+                top: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
               ),
             ),
             child: Wrap(
@@ -1176,16 +1137,18 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                           ),
                         ),
                         const SizedBox(width: 6.0),
-                        M3Dropdown<int>(
+                        TashilConnectedButtonGroup<int>(
                           key: const ValueKey('rows_per_page_dropdown'),
-                          width: 96.0,
-                          fitOptions: true,
-                          value: _rowsPerPage,
-                          options: const [
-                            M3DropdownOption(10, '10'),
-                            M3DropdownOption(25, '25'),
-                            M3DropdownOption(50, '50'),
+                          shape: TashilConnectedShape.pill,
+                          showCheckmark: false,
+                          size: TashilButtonSize.xs,
+                          minSegmentWidth: 0,
+                          segments: const [
+                            TashilSegment(value: 10, label: '10'),
+                            TashilSegment(value: 25, label: '25'),
+                            TashilSegment(value: 50, label: '50'),
                           ],
+                          selected: _rowsPerPage,
                           onChanged: (val) {
                             setState(() {
                               _rowsPerPage = val;
@@ -1244,7 +1207,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         accent: cs.outlineVariant,
         icon: b.icon,
         displayNameAr: b.displayNameAr,
-        displayNameEn: b.displayNameEn,
       );
 
   ChainBrandStyle _getChainBrandStyle(String chain, ColorScheme colorScheme) {
@@ -1257,7 +1219,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         accent: Color(0xFF9333EA),
         icon: Icons.storefront_rounded,
         displayNameAr: 'بيت الجملة',
-        displayNameEn: 'Beet El Gomla',
       );
     }
     if (c.contains('مؤسسات') ||
@@ -1271,8 +1232,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         foreground: M3Palette.teal,
         accent: Color(0xFF0D9488),
         icon: Icons.corporate_fare_rounded,
-        displayNameAr: 'قطاع المؤسسات',
-        displayNameEn: 'Institutions',
+        displayNameAr: 'المؤسسات',
       );
     }
     if (c.contains('fathalla') || c.contains('فتح الله')) {
@@ -1282,8 +1242,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         foreground: Color(0xFF1D4ED8),
         accent: M3Palette.blue,
         icon: Icons.shopping_bag_rounded,
-        displayNameAr: 'أسواق فتح الله',
-        displayNameEn: 'Fathalla',
+        displayNameAr: 'فتح الله',
       );
     }
     if (c.contains('gomla') || c.contains('جملة')) {
@@ -1294,7 +1253,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         accent: M3Palette.warning,
         icon: Icons.local_offer_rounded,
         displayNameAr: 'جملة ماركت',
-        displayNameEn: 'Gomla Market',
       );
     }
     if (c.contains('carrefour') || c.contains('كارفور')) {
@@ -1305,7 +1263,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         accent: M3Palette.info,
         icon: Icons.local_grocery_store_rounded,
         displayNameAr: 'كارفور',
-        displayNameEn: 'Carrefour',
       );
     }
     if (c.contains('spinneys') || c.contains('سبينيس')) {
@@ -1316,7 +1273,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         accent: M3Palette.emeraldDeep,
         icon: Icons.shopping_basket_rounded,
         displayNameAr: 'سبينيس',
-        displayNameEn: 'Spinneys',
       );
     }
     if (c.contains('metro') || c.contains('مترو')) {
@@ -1326,8 +1282,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         foreground: Color(0xFFBE123C),
         accent: M3Palette.rose,
         icon: Icons.store_mall_directory_rounded,
-        displayNameAr: 'مترو ماركت',
-        displayNameEn: 'Metro',
+        displayNameAr: 'مترو',
       );
     }
     if (c.contains('seoudi') || c.contains('سعودي')) {
@@ -1337,8 +1292,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
         foreground: Color(0xFFA16207),
         accent: Color(0xFFCA8A04),
         icon: Icons.stars_rounded,
-        displayNameAr: 'سعودي ماركت',
-        displayNameEn: 'Seoudi',
+        displayNameAr: 'سعودي',
       );
     }
     return ChainBrandStyle(
@@ -1348,7 +1302,6 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
       accent: colorScheme.primary,
       icon: Icons.store_rounded,
       displayNameAr: chain,
-      displayNameEn: chain,
     );
   }
 }
@@ -1361,7 +1314,6 @@ class ChainBrandStyle {
   final Color accent;
   final IconData icon;
   final String displayNameAr;
-  final String displayNameEn;
 
   const ChainBrandStyle({
     required this.background,
@@ -1370,7 +1322,6 @@ class ChainBrandStyle {
     required this.accent,
     required this.icon,
     required this.displayNameAr,
-    required this.displayNameEn,
   });
 }
 

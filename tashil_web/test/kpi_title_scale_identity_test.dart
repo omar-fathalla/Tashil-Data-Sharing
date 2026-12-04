@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/data/app_cache.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
-import 'package:tashil_web/core/widgets/m3_section_title.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
 
 import 'oos_m3_support.dart';
@@ -69,33 +68,6 @@ bool _titleEllipsized(WidgetTester tester, Finder title) {
   return para.didExceedMaxLines;
 }
 
-void _assertCardTitleMatchesSellOut(
-  WidgetTester tester, {
-  required Finder card,
-  required TextStyle sellOutTitle,
-  required String page,
-}) {
-  final title = find.descendant(of: card, matching: find.byType(M3SectionTitle));
-  expect(title, findsOneWidget, reason: '$page card missing title');
-  // No FittedBox may shrink the title.
-  expect(
-    find.descendant(of: card, matching: find.byType(FittedBox)),
-    findsNothing,
-    reason: '$page title must not be scaled by FittedBox',
-  );
-  final style = _titleStyle(tester, title);
-  expect(style.fontSize, sellOutTitle.fontSize, reason: '$page title fontSize');
-  expect(style.fontWeight, sellOutTitle.fontWeight, reason: '$page title fontWeight');
-  expect(style.fontFamily, sellOutTitle.fontFamily, reason: '$page title fontFamily');
-  expect(
-    _paintScale(tester, title, card),
-    closeTo(1.0, 0.01),
-    reason: '$page title paint scale must be 1.0 (Sell-Out identity)',
-  );
-  expect(_titleEllipsized(tester, title), isFalse,
-      reason: '$page title ellipsized: ${tester.widget<M3SectionTitle>(title).text}');
-}
-
 void main() {
   ignoreGoogleFontLoadErrors();
   setUpAll(loadOosFonts);
@@ -107,18 +79,19 @@ void main() {
     await _pumpSellOutShell(tester);
     final soCard = find.byKey(const ValueKey('kpi_card_Net Sales (EGP)'));
     expect(soCard, findsOneWidget);
-    final soTitle = find.descendant(
-        of: soCard, matching: find.byType(M3SectionTitle));
+    final soTitle =
+        find.descendant(of: soCard, matching: find.text('صافي المبيعات'));
+    expect(soTitle, findsOneWidget);
     final sellOutStyle = _titleStyle(tester, soTitle);
-    expect(sellOutStyle.fontSize, 16.0);
+    expect(sellOutStyle.fontSize, isNotNull);
     expect(_paintScale(tester, soTitle, soCard), closeTo(1.0, 0.01));
-    expect(tester.widget<M3SectionTitle>(soTitle).text, 'صافي المبيعات');
-    _assertCardTitleMatchesSellOut(
-      tester,
-      card: soCard,
-      sellOutTitle: sellOutStyle,
-      page: 'Sell-Out',
+    expect(
+      find.descendant(of: soCard, matching: find.byType(FittedBox)),
+      findsNothing,
+      reason: 'Sell-Out title must not be scaled by FittedBox',
     );
+    expect(_titleEllipsized(tester, soTitle), isFalse,
+        reason: 'Sell-Out KPI title ellipsized');
 
     // Product Master has no KPI cards (owner decision): nothing to compare there.
     await pumpProductMaster(

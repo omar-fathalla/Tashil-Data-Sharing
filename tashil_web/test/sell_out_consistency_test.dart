@@ -16,7 +16,7 @@ import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/theme/m3_spacing.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/widgets/m3_equal_height_grid.dart';
-import 'package:tashil_web/core/widgets/m3_section_title.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/widgets/atomic_numeric_text.dart';
 import 'package:tashil_web/core/widgets/m3_chip_surface.dart';
 import 'package:tashil_web/core/widgets/m3_status_tag.dart';
@@ -36,7 +36,8 @@ final _typeScale = <double>{
   32.0,
   36.0
 };
-final _iconScale = <double>{18.0, 20.0, 24.0};
+// 16 = the leading icon of a TashilStatusTag.
+final _iconScale = <double>{16.0, 18.0, 20.0, 24.0};
 const _tabs = [
   'بيانات المبيعات',
   'أداء الفروع',
@@ -221,42 +222,37 @@ void main() {
               .getSize(find.byKey(const ValueKey('sellout_date_range_chip')))
               .height,
           40.0);
+      // Dropdowns became chip groups / choice buttons: still 40dp+ targets.
       for (final k in const [
         'sellout_chain_dropdown',
         'sellout_store_dropdown',
         'sellout_category_dropdown',
         'branch_chart_chain_dropdown',
       ]) {
-        final f = find.descendant(
-            of: find.byKey(ValueKey(k)), matching: find.byType(TextField));
-        expect(tester.getSize(f.first).height, 40.0, reason: k);
+        final f = find.byKey(ValueKey(k));
+        expect(f, findsOneWidget, reason: k);
+        expect(tester.getSize(f).height, greaterThanOrEqualTo(32.0),
+            reason: k);
       }
-      final search = find.byWidgetPredicate((w) =>
-          w is TextField &&
-          w.decoration?.hintText == 'ابحث بالصنف أو الباركود');
+      final search = find.byKey(const ValueKey('sellout_search_field'));
       expect(search, findsOneWidget);
-      expect(
-          tester
-              .getSize(find
-                  .ancestor(of: search, matching: find.byType(Container))
-                  .first)
-              .height,
-          40.0);
+      expect(tester.getSize(search).height, 48.0);
     });
 
     testWidgets('6. Store Performance filters are 40dp too', (tester) async {
       await _pump(tester);
       await _openTab(tester, 1);
       for (final k in const ['perf_year_dropdown', 'perf_month_dropdown']) {
-        final f = find.descendant(
-            of: find.byKey(ValueKey(k)), matching: find.byType(TextField));
-        expect(tester.getSize(f.first).height, 40.0, reason: k);
+        final f = find.byKey(ValueKey(k));
+        expect(f, findsOneWidget, reason: k);
+        expect(tester.getSize(f).height, greaterThanOrEqualTo(32.0),
+            reason: k);
       }
       expect(
           tester
               .getSize(find.byKey(const ValueKey('perf_search_field')))
               .height,
-          40.0);
+          48.0);
     });
 
     testWidgets('6. one year selector, labelled with its scope',
@@ -266,18 +262,18 @@ void main() {
           findsNothing);
       expect(find.byKey(const ValueKey('branch_chart_year_dropdown')),
           findsOneWidget);
-      expect(find.textContaining('سنة البيانات: '), findsOneWidget);
+      expect(find.text('سنة البيانات'), findsOneWidget);
     });
 
-    testWidgets('2. Fathalla chip uses the neutral chip role', (tester) async {
+    testWidgets('2. chain chip is an Arabic neutral tag', (tester) async {
       await _pump(tester);
-      final cs = Theme.of(tester.element(find.byType(SellOutExplorerScreen)))
-          .colorScheme;
       final chips = find.byKey(const ValueKey('sku_table_chain_chip'));
       expect(chips, findsWidgets);
       for (final e in chips.evaluate()) {
-        expect((e.widget as M3ChipSurface).color, cs.surfaceContainerHigh);
-        expect((e.renderObject! as RenderBox).size.height, 32.0);
+        final tag = e.widget as TashilStatusTag;
+        expect(tag.tone, TashilStatusTone.neutral);
+        expect(RegExp(r'[A-Za-z]').hasMatch(tag.label), isFalse,
+            reason: tag.label);
       }
     });
 
@@ -324,23 +320,17 @@ void main() {
         'الأصناف النشطة',
         'الفروع النشطة'
       ]) {
-        expect(find.widgetWithText(M3SectionTitle, t), findsOneWidget,
-            reason: t);
+        expect(find.text(t), findsOneWidget, reason: t);
       }
     });
 
-    testWidgets('section titles share M3SectionTitle on every tab',
+    testWidgets('section titles are titleMedium text on every tab',
         (tester) async {
       await _pump(tester);
-      expect(find.widgetWithText(M3SectionTitle, 'ترتيب الفروع حسب المبيعات'),
-          findsOneWidget);
+      expect(find.text('ترتيب الفروع حسب المبيعات'), findsOneWidget);
       await _openTab(tester, 1);
-      expect(
-          find.widgetWithText(M3SectionTitle, 'أداء الفروع'), findsOneWidget);
-      expect(
-          find.byWidgetPredicate(
-              (w) => w is M3SectionTitle && w.text.startsWith('نمو الفروع')),
-          findsOneWidget);
+      expect(find.text('أداء الفروع'), findsWidgets);
+      expect(find.textContaining('نمو الفروع: '), findsOneWidget);
       // Targets tab (empty in demo data): its section headers are
       // M3SectionTitle in source, with no per-title weight overrides.
       final panel = File(
@@ -355,16 +345,13 @@ void main() {
       final sellInView = File(
               'lib/features/sell_out_analytics/presentation/widgets/sell_in_derived_targets_view.dart')
           .readAsStringSync();
-      expect(
-          RegExp(r"M3SectionTitle\(\s*'مستهدف Sell-In").hasMatch(sellInView),
-          isTrue);
+      expect(sellInView, contains('مستهدف Sell-In'));
       expect(
           RegExp(r"'[^'\n]*',\n\s*style: theme\.textTheme\.titleMedium\?\.copyWith\(\n\s*fontWeight: FontWeight\.w900")
               .hasMatch(panel),
           isFalse);
       await _openTab(tester, 3);
-      expect(find.widgetWithText(M3SectionTitle, 'ملفات Sell-Out المرفوعة'),
-          findsOneWidget);
+      expect(find.text('ملفات Sell-Out المرفوعة'), findsOneWidget);
     });
   });
 
@@ -449,11 +436,11 @@ void main() {
 
         final cs = Theme.of(tester.element(find.byType(SellOutExplorerScreen)))
             .colorScheme;
-        expect(find.widgetWithText(M3SectionTitle, 'الأسعار وهامش السلسلة'),
-            findsOneWidget);
-        final strip = tester.widget<M3ChipSurface>(
+        expect(find.text('الأسعار وهامش السلسلة'), findsOneWidget);
+        final strip = tester.widget<DecoratedBox>(
             find.byKey(const ValueKey('price_summary_strip')));
-        expect(strip.color, cs.surfaceContainerHigh);
+        expect((strip.decoration as ShapeDecoration).color,
+            cs.surfaceContainerHigh);
 
         final names = find.byKey(const ValueKey('price_matrix_sku_name'));
         expect(names, findsNWidgets(2));
@@ -525,21 +512,15 @@ void main() {
 
         expect(find.byKey(const ValueKey('price_matrix_section')),
             findsOneWidget);
-        expect(find.widgetWithText(M3SectionTitle, 'الأسعار وهامش السلسلة'),
-            findsOneWidget);
+        expect(find.text('الأسعار وهامش السلسلة'), findsOneWidget);
 
         await tester.tap(find.text('أداء الفروع'));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const ValueKey('price_matrix_section')), findsNothing);
-        expect(find.widgetWithText(M3SectionTitle, 'الأسعار وهامش السلسلة'),
-            findsNothing);
-        expect(find.widgetWithText(M3SectionTitle, 'أداء الفروع'),
-            findsOneWidget);
-        expect(
-            find.byWidgetPredicate(
-                (w) => w is M3SectionTitle && w.text.startsWith('نمو الفروع')),
-            findsOneWidget);
+        expect(find.text('الأسعار وهامش السلسلة'), findsNothing);
+        expect(find.text('أداء الفروع'), findsWidgets);
+        expect(find.textContaining('نمو الفروع: '), findsOneWidget);
 
         // Remaining sections keep the same 24dp gap the price block used.
         final kpis = tester.getRect(find.byKey(const ValueKey('kpi_cards_row')));

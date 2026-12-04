@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/cascading_filter_toolbar.dart';
 
@@ -99,7 +100,7 @@ void main() {
       expect((excelButtonTop - pdfButtonTop).abs(), lessThanOrEqualTo(1.0));
     });
 
-    testWidgets('all dropdowns have transparent focusColor to prevent nested double input highlights', (WidgetTester tester) async {
+    testWidgets('toolbar uses chip groups and choice buttons instead of dropdowns', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
@@ -124,16 +125,17 @@ void main() {
         ),
       );
 
-      // All toolbar dropdowns are M3 DropdownMenu (no legacy DropdownButton).
+      // No dropdowns: chain = chip group, branch/category = choice buttons.
       expect(find.byType(DropdownButton<String?>), findsNothing);
-      final dropdowns = tester.widgetList<DropdownMenu<String?>>(find.byType(DropdownMenu<String?>));
-      expect(dropdowns.length, greaterThanOrEqualTo(3));
-      for (final dd in dropdowns) {
-        expect(dd.requestFocusOnTap, isFalse);
-      }
+      expect(find.byType(DropdownMenu<String?>), findsNothing);
+      expect(find.byType(MenuAnchor), findsNothing);
+      expect(find.byType(TashilFilterChipGroup<String>), findsOneWidget);
+      expect(find.byKey(const ValueKey('sellout_store_dropdown')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('sellout_category_dropdown')), findsOneWidget);
     });
 
-    testWidgets('chain dropdown contains English-only names (Beet El-Gomla and Institutions)', (WidgetTester tester) async {
+    testWidgets('chain chips are Arabic-only (Beet El-Gomla and Institutions)', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
@@ -157,10 +159,6 @@ void main() {
           ),
         ),
       );
-
-      // Open the chains dropdown
-      await tester.tap(find.byKey(const ValueKey('sellout_chain_dropdown')));
-      await tester.pumpAndSettle();
 
       // Verify single-language (Arabic) names without parentheses
       expect(find.text('بيت الجملة'), findsWidgets);
