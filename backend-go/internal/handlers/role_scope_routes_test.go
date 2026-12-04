@@ -88,6 +88,7 @@ func newScopeTestRoutes(t *testing.T) ([]scopedRoute, *middleware.AuthMiddleware
 	audit := NewAuditHandler(fs)
 	tm := NewTradeMarketingHandler(fs, fs).WithSalesSource(bq)
 	competitor := NewCompetitorHandler(fs, fs)
+	unitIndex := NewUnitIndexHandler(bq, fs, fs, fs)
 	suggestions := NewCompetitorSuggestionsHandler(fs, fs, bq, nil)
 	dq := NewDataQualityHandler(nil, fs)
 	registry := NewCustomerRegistryHandler(proc, fs)
@@ -138,6 +139,8 @@ func newScopeTestRoutes(t *testing.T) ([]scopedRoute, *middleware.AuthMiddleware
 		{"/api/v1/analytics/sell-in-records", "/api/v1/analytics/sell-in-records?limit=1000", analytics.HandleSellInRecords, S, S, ""},
 		{"/api/v1/analytics/sell-in-monthly", "/api/v1/analytics/sell-in-monthly", analytics.HandleSellInMonthly, S, S, ""},
 		{"/api/v1/analytics/competitive-monthly", "/api/v1/analytics/competitive-monthly?year=2026", analytics.HandleCompetitiveMonthly, S, S, ""},
+		{"/api/v1/analytics/competitive-unit-index", "/api/v1/analytics/competitive-unit-index?month=0", unitIndex.HandleIndex, S, S, "result.quality.branches"},
+		{"/api/v1/analytics/competitive-unit-index/sku/{barcode}", "/api/v1/analytics/competitive-unit-index/sku/6223000232514", unitIndex.HandleSKU, S, S, "detail.branches"},
 		{"/api/v1/analytics/sell-in-returns", "/api/v1/analytics/sell-in-returns", analytics.HandleSellInReturns, S, S, ""},
 		{"/api/v1/analytics/targets", "/api/v1/analytics/targets", analytics.HandleTargets, S, S, ""},
 		{"/api/v1/sellout/targets/{id}/breakdown", "/api/v1/sellout/targets/" + targetID + "/breakdown", analytics.HandleTargetBreakdown, S, S, ""},
@@ -170,6 +173,7 @@ func newScopeTestRoutes(t *testing.T) ([]scopedRoute, *middleware.AuthMiddleware
 		{"/api/v1/trade-marketing/roi", "/api/v1/trade-marketing/roi?year=2026", tm.HandleGetROI, S, S, ""},
 		{"/api/v1/competitors/custom-skus", "/api/v1/competitors/custom-skus", competitor.HandleListCustomSkus, S, S, ""},
 		{"/api/v1/competitors/mappings", "/api/v1/competitors/mappings", competitor.HandleListCompetitorMappings, S, S, ""},
+		{"/api/v1/competitors/pack-overrides", "/api/v1/competitors/pack-overrides", unitIndex.HandleListPackOverrides, S, S, ""},
 		{"/api/v1/competitors/suggestions", "/api/v1/competitors/suggestions", suggestions.HandleListSuggestions, S, S, ""},
 	}, authMW
 }

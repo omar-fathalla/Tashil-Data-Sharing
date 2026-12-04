@@ -256,6 +256,9 @@ type Client struct {
 	cpfrSnapMu sync.Mutex
 	cpfrSnaps  map[string]cpfrSnapEntry // normTenant -> enriched CPFR rows at a source version
 
+	unitIdxMu sync.Mutex
+	unitIdx   map[string]unitIndexEntry // normTenant -> prepared compare dataset at a source version
+
 	returnsCacheMu    sync.RWMutex
 	returnsCache      map[string]sellInReturnsCacheEntry
 	returnsCacheOrder []string // insertion order, for eviction (sellin_returns_cache.go)
