@@ -43,7 +43,6 @@ class TashilSearchField extends StatefulWidget {
 
 class _TashilSearchFieldState extends State<TashilSearchField> {
   TextEditingController? _own;
-  FocusNode? _ownFocus;
   Timer? _timer;
 
   TextEditingController get _controller =>
@@ -64,8 +63,6 @@ class _TashilSearchFieldState extends State<TashilSearchField> {
     }
   }
 
-  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
-
   void _rebuild() => setState(() {});
 
   void _changed(String value) {
@@ -78,12 +75,8 @@ class _TashilSearchFieldState extends State<TashilSearchField> {
     );
   }
 
-  /// Clears the text and puts the caret back in the field. Tapping the clear button moves
-  /// focus away, and on the web the hidden `<input>` only re-syncs with the controller
-  /// while it is focused; without this the old text stays in the DOM and in assistive tech.
   void _clear() {
-    _controller.value = TextEditingValue.empty;
-    _focus.requestFocus();
+    _controller.clear();
     _timer?.cancel();
     widget.onChanged?.call('');
     widget.onDebouncedChanged?.call('');
@@ -95,7 +88,6 @@ class _TashilSearchFieldState extends State<TashilSearchField> {
     _timer?.cancel();
     _controller.removeListener(_rebuild);
     _own?.dispose();
-    _ownFocus?.dispose();
     super.dispose();
   }
 
@@ -104,7 +96,7 @@ class _TashilSearchFieldState extends State<TashilSearchField> {
     final scheme = Theme.of(context).colorScheme;
     final bar = SearchBar(
       controller: _controller,
-      focusNode: _focus,
+      focusNode: widget.focusNode,
       autoFocus: widget.autofocus,
       hintText: widget.hintText,
       elevation: const WidgetStatePropertyAll(0),
