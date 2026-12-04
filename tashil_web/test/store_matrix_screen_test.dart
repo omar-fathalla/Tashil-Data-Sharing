@@ -2,7 +2,6 @@
 // moves the KPIs, unallocated banner, error/empty/loading states, stale
 // response guard, sorting, branch side sheet and Excel export.
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
