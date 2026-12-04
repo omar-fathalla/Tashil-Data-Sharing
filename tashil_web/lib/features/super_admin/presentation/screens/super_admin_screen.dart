@@ -180,6 +180,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       MaterialPageRoute<void>(
         builder: (ctx) => AiUsageScreen(
           repository: HttpAiUsageRepository(widget.apiClient),
+          loadTenants: widget.apiClient.getAdminTenants,
           onBack: () => Navigator.of(ctx).pop(),
         ),
       ),

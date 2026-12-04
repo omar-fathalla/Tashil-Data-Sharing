@@ -128,6 +128,7 @@ class AiUsagePricing {
     required this.model,
     required this.inputUsdPerMTok,
     required this.outputUsdPerMTok,
+    this.sourceUrl = '',
   });
 
   final String provider;
@@ -135,11 +136,15 @@ class AiUsagePricing {
   final double inputUsdPerMTok;
   final double outputUsdPerMTok;
 
+  /// Where the backend's rates come from (empty when not configured).
+  final String sourceUrl;
+
   factory AiUsagePricing.fromJson(Map<String, dynamic> j) => AiUsagePricing(
         provider: _s(j['provider']),
         model: _s(j['model']),
         inputUsdPerMTok: _d(j['input_usd_per_mtok']),
         outputUsdPerMTok: _d(j['output_usd_per_mtok']),
+        sourceUrl: _s(j['source_url']),
       );
 }
 

@@ -348,7 +348,8 @@ abstract final class TashilTableCells {
         ),
       );
 
-  /// A status pill (display only).
+  /// A status pill (display only). In a fixed-width column that is too narrow
+  /// the pill scales down rather than overflowing.
   static DataCell status(
     String label, {
     TashilStatusTone tone = TashilStatusTone.neutral,
@@ -357,8 +358,11 @@ abstract final class TashilTableCells {
   }) =>
       DataCell(
         Center(
-          child: TashilStatusTag(
-              label: label, tone: tone, icon: icon, dense: true),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: TashilStatusTag(
+                label: label, tone: tone, icon: icon, dense: true),
+          ),
         ),
         onTap: onTap,
       );
