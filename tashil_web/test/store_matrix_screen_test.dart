@@ -249,7 +249,7 @@ void main() {
     await tester.tap(find.text('الوحدات'));
     await tester.pumpAndSettle();
     expect(_rowOrder(tester).first, 'fat_smouha');
-    final dt = tester.widget<DataTable>(find.byType(DataTable));
+    final dt = tester.widget<TashilDataTable>(find.byType(TashilDataTable));
     expect(dt.columns.every((c) => c.onSort != null), isTrue);
     expect(dt.columns.where((c) => c.numeric).length, 4);
   });
