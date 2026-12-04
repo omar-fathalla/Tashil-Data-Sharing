@@ -330,7 +330,7 @@ func TestSuperAdminLoginGate(t *testing.T) {
 	// 4. Changing Super Admin password invalidates old password
 	changeBody, _ := json.Marshal(domain.ChangePasswordRequest{
 		OldPassword: saPass,
-		NewPassword: "test-only-new-superadmin-pw",
+		NewPassword: "test-only-new-superadmin-pw1",
 	})
 	reqChange := httptest.NewRequest(http.MethodPost, "/api/v1/auth/change-password", bytes.NewReader(changeBody))
 	superClaims := &domain.UserClaims{
@@ -357,7 +357,7 @@ func TestSuperAdminLoginGate(t *testing.T) {
 	newValidBody, _ := json.Marshal(domain.LoginRequest{
 		TenantID: "system",
 		Email:    saEmail,
-		Password: "test-only-new-superadmin-pw",
+		Password: "test-only-new-superadmin-pw1",
 	})
 	reqNewPass := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(newValidBody))
 	recNewPass := httptest.NewRecorder()
@@ -446,5 +446,33 @@ func TestHandleMeRequiresValidToken(t *testing.T) {
 	}
 	if body["user_id"] != "user-adeco-admin-01" || body["tenant_id"] != "tenant-adeco" || body["email"] != "admin@adeco-retail.com" || body["role"] != string(domain.RoleVendorAdmin) {
 		t.Fatalf("unexpected body: %#v", body)
+	}
+}
+
+func TestChangePasswordEnforcesPolicy(t *testing.T) {
+	for name, weak := range map[string]string{
+		"too short": "abc1",
+		"no number": "abcdefghij",
+		"no letter": "1234567890",
+		"over 72 b": strings.Repeat("a1", 40),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, handler := setupAuthTest()
+			body, _ := json.Marshal(domain.ChangePasswordRequest{
+				OldPassword: testAdecoAdminPassword,
+				NewPassword: weak,
+			})
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/change-password", bytes.NewReader(body))
+			claims := &domain.UserClaims{
+				UserID: "user-adeco-admin-01", TenantID: "adeco",
+				Email: "admin@adeco-retail.com", Role: domain.RoleVendorAdmin, Name: "Adeco Admin",
+			}
+			req = req.WithContext(context.WithValue(req.Context(), middleware.UserClaimsContextKey, claims))
+			rec := httptest.NewRecorder()
+			handler.HandleChangePassword(rec, req)
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"weak_password"`) {
+				t.Fatalf("want 400 weak_password, got %d %s", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }

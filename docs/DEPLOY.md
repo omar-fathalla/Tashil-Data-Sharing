@@ -72,6 +72,30 @@ Workload Identity Federation, no service-account keys:
   `gs://run-sources-tashil-data-sharing-europe-west1`; serviceAccountUser on `tashil-backend-sa`
   and the Cloud Build service account `564362209163-compute@developer.gserviceaccount.com`.
 
+## Password-reset email (owner setup, not done by CI)
+
+`POST /api/v1/auth/forgot-password` emails a 30-minute single-use link via SMTP. Until the five
+settings below exist on the `tashil-backend` service the endpoint still answers its generic 200
+and only logs `email delivery is not configured`; nothing is sent, no token is minted.
+
+| Setting | Notes |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORT` | provider relay, e.g. 587 (STARTTLS) or 465 (implicit TLS) |
+| `SMTP_USER`, `SMTP_PASS` | provider credentials; keep `SMTP_PASS` in Secret Manager |
+| `MAIL_FROM` | e.g. `Tashil <no-reply@sw-point.com>`; the domain needs SPF and DKIM at the provider |
+| `PUBLIC_BASE_URL` | optional, defaults to `https://www.data.sw-point.com` |
+
+```bash
+gcloud run services update tashil-backend --region europe-west1 \
+  --update-env-vars SMTP_HOST=...,SMTP_PORT=587,SMTP_USER=...,MAIL_FROM='Tashil <no-reply@sw-point.com>' \
+  --update-secrets SMTP_PASS=SMTP_PASS:latest
+```
+
+The runtime service account needs `roles/secretmanager.secretAccessor` on that secret. The deploy
+workflow keeps existing env vars and secrets, so this survives later deploys. The email's logo
+images are served from `/email/*.png` on the web host (`tashil_web/web/email/`, regenerate with
+`go run scripts/gen_email_assets.go`).
+
 ## OOS / BigQuery Data-Chat Read-Only Service Account (Owner-Approved Deploy Follow-Up)
 
 A dedicated keyless read-only service account is provisioned in project `tashil-data-sharing` (`564362209163`):

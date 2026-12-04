@@ -10,7 +10,9 @@ import (
 )
 
 // ResetSubject is the fixed subject of the password-reset email (safe to log).
-const ResetSubject = "إعادة تعيين كلمة المرور | Reset your Tashil password"
+//
+// The English equivalent, "Reset your Tashil password", appears as the English line in the body.
+const ResetSubject = "استعادة كلمة المرور | تسهيل"
 
 // BuildResetLink returns <base>/reset-password?token=...&portal=... .
 // portal is the company slug (or "admin" for the Super Admin) so the web app can send the user
@@ -24,74 +26,144 @@ func BuildResetLink(baseURL, token, portal string) string {
 	return link
 }
 
+// Hosted PNGs (served by Firebase Hosting from tashil_web/web/email/): CSS shapes are unreliable
+// in email clients, so the brand tile and the lock tile are images.
+const (
+	emailLogoPath = "/email/tashil-logo.png"
+	emailLockPath = "/email/tashil-lock.png"
+)
+
 type resetEmailData struct {
 	Link    string
 	Minutes int
+	LogoURL string
+	LockURL string
 }
 
+// assetBase returns scheme://host of link ("" when link is not an absolute URL).
+func assetBase(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// Table layout, inline CSS, dir="rtl". Colours are the design's literals (an email cannot read
+// the app's theme): primary #426834, secondary container #d8e7cc, surface-low #f2f5eb.
 var resetHTMLTemplate = htmltemplate.Must(htmltemplate.New("reset").Parse(`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>إعادة تعيين كلمة المرور</title>
+<meta name="color-scheme" content="light">
+<title>استعادة كلمة المرور | تسهيل</title>
 </head>
-<body style="margin:0;padding:0;background:#f4f6f4;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c1b1f;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f4;padding:24px 12px;">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e0e4e0;">
-<tr><td style="background:#35A211;padding:20px 24px;" dir="rtl" align="right">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td style="width:40px;height:40px;background:#ffffff;border-radius:12px;text-align:center;font-size:22px;font-weight:700;color:#35A211;line-height:40px;">D</td>
-<td style="padding-right:12px;color:#ffffff;font-size:18px;font-weight:700;" dir="rtl">تسهيل <span style="font-weight:400;font-size:14px;">| Tashil Data Sharing</span></td>
+<body style="margin:0;padding:0;background:#e9ede6;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;color:#191d17;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#e9ede6;">
+<tr><td align="center" style="padding:28px 12px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;max-width:640px;background:#ffffff;border:1px solid #dde2d8;border-radius:14px;overflow:hidden;">
+
+<tr><td style="background:#f7f9f3;border-bottom:1px solid #dde2d8;padding:10px 28px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl"><tr>
+<td align="right" valign="middle">
+<table role="presentation" cellpadding="0" cellspacing="0" dir="rtl"><tr>
+<td valign="middle"><img src="{{.LogoURL}}" width="44" height="44" alt="" style="display:block;border:0;border-radius:12px;"></td>
+<td valign="middle" style="padding-right:12px;">
+<div style="font-size:19px;font-weight:700;line-height:24px;color:#191d17;">تسهيل</div>
+<div style="font-size:10px;line-height:14px;color:#596054;">منصة مشاركة البيانات</div>
+</td>
+</tr></table>
+</td>
+<td align="left" valign="middle" style="font-size:12px;font-weight:500;color:#596054;">استعادة كلمة المرور</td>
 </tr></table>
 </td></tr>
-<tr><td style="padding:28px 24px 8px 24px;" dir="rtl" align="right">
-<h1 style="margin:0 0 12px 0;font-size:20px;line-height:1.5;color:#1c1b1f;">إعادة تعيين كلمة المرور</h1>
-<p style="margin:0 0 12px 0;font-size:15px;line-height:1.8;">تلقينا طلباً لإعادة تعيين كلمة المرور لحسابك في منصة تسهيل. اضغط على الزر أدناه لاختيار كلمة مرور جديدة.</p>
+
+<tr><td align="right" dir="rtl" style="padding:36px 36px 8px 36px;">
+<img src="{{.LockURL}}" width="66" height="66" alt="" style="display:block;border:0;border-radius:20px;margin:0 0 20px 0;">
+<div style="font-size:14px;line-height:22px;color:#596054;">مرحباً،</div>
+<h1 style="margin:6px 0 12px 0;font-size:26px;line-height:36px;font-weight:700;color:#191d17;">طلبت تعيين كلمة مرور جديدة</h1>
+<p style="margin:0;font-size:15px;line-height:26px;color:#596054;">تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك على منصة تسهيل. اضغط على الزر التالي لإنشاء كلمة مرور جديدة.</p>
 </td></tr>
-<tr><td align="center" style="padding:12px 24px 20px 24px;">
-<a href="{{.Link}}" style="display:inline-block;background:#35A211;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:14px 32px;border-radius:24px;">تعيين كلمة مرور جديدة</a>
+
+<tr><td align="right" dir="rtl" style="padding:20px 36px 4px 36px;">
+<table role="presentation" cellpadding="0" cellspacing="0" dir="rtl"><tr>
+<td align="center" bgcolor="#426834" style="background:#426834;border-radius:9px;">
+<a href="{{.Link}}" style="display:block;min-width:280px;padding:16px 32px;font-size:15px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;text-align:center;">تعيين كلمة مرور جديدة</a>
+</td>
+</tr></table>
 </td></tr>
-<tr><td style="padding:0 24px 8px 24px;" dir="rtl" align="right">
-<p style="margin:0 0 8px 0;font-size:14px;line-height:1.8;color:#49454f;">ينتهي هذا الرابط خلال {{.Minutes}} دقيقة ويمكن استخدامه مرة واحدة فقط.</p>
-<p style="margin:0 0 8px 0;font-size:14px;line-height:1.8;color:#49454f;">إذا لم تطلب ذلك، تجاهل هذه الرسالة؛ لن يتغير شيء في حسابك.</p>
+
+<tr><td align="right" dir="rtl" style="padding:12px 36px 0 36px;">
+<p style="margin:0;font-size:12px;line-height:20px;color:#596054;">إذا لم يعمل الزر، انسخ الرابط التالي والصقه في المتصفح:</p>
+<p dir="ltr" align="left" style="margin:2px 0 0 0;font-size:12px;line-height:20px;word-break:break-all;"><a href="{{.Link}}" style="color:#426834;">{{.Link}}</a></p>
 </td></tr>
-<tr><td style="padding:12px 24px 8px 24px;border-top:1px solid #e0e4e0;" dir="ltr" align="left">
-<p style="margin:0 0 8px 0;font-size:14px;line-height:1.7;color:#49454f;">We received a request to reset your Tashil password. This link expires in {{.Minutes}} minutes and works once. If you didn't request this, you can safely ignore this email.</p>
+
+<tr><td align="right" dir="rtl" style="padding:20px 36px 0 36px;">
+<p style="margin:0;font-size:13px;line-height:22px;font-weight:500;color:#596054;">هذا الرابط صالح لمدة {{.Minutes}} دقيقة فقط، ويمكن استخدامه مرة واحدة.</p>
 </td></tr>
-<tr><td style="padding:8px 24px 24px 24px;" dir="ltr" align="left">
-<p style="margin:0;font-size:12px;line-height:1.6;color:#79747e;word-break:break-all;">إذا لم يعمل الزر انسخ الرابط التالي | If the button doesn't work, copy this link:<br><a href="{{.Link}}" style="color:#35A211;">{{.Link}}</a></p>
+
+<tr><td style="padding:16px 36px 8px 36px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl"><tr>
+<td align="right" bgcolor="#f2f5eb" style="background:#f2f5eb;border-radius:10px;padding:18px 20px;">
+<div style="font-size:13px;line-height:22px;font-weight:700;color:#426834;">لم تطلب تغيير كلمة المرور؟</div>
+<div style="font-size:12px;line-height:20px;color:#596054;">يمكنك تجاهل هذه الرسالة بأمان. لن يتم إجراء أي تغيير على حسابك.</div>
+</td>
+</tr></table>
 </td></tr>
+
+<tr><td dir="ltr" align="left" style="padding:16px 36px 32px 36px;">
+<p style="margin:0;font-size:13px;line-height:21px;color:#596054;"><strong style="color:#191d17;">Reset your Tashil password.</strong> We received a request to reset the password of your Tashil account. Use the button above; the link is valid for {{.Minutes}} minutes and works once. If you didn't request this, you can safely ignore this email.</p>
+</td></tr>
+
+<tr><td align="center" bgcolor="#1e3827" style="background:#1e3827;padding:24px 28px;">
+<div style="font-size:13px;line-height:22px;font-weight:500;color:#ffffff;">تسهيل — بيانات مترابطة لقرارات أذكى</div>
+<div style="margin-top:6px;font-size:11px;line-height:18px;color:#b9c6ba;">هذه رسالة تلقائية، يرجى عدم الرد عليها.</div>
+</td></tr>
+
 </table>
 </td></tr>
 </table>
 </body>
 </html>`))
 
-// PasswordResetMessage builds the Arabic (RTL) + English password-reset email for link.
+// PasswordResetMessage builds the Arabic (RTL) + English password-reset email for link, with an
+// HTML part and a plain-text part. The greeting carries no name so it reveals nothing.
 func PasswordResetMessage(to, link string, ttl time.Duration) (Message, error) {
 	minutes := int(ttl / time.Minute)
+	base := assetBase(link)
 	var html bytes.Buffer
-	if err := resetHTMLTemplate.Execute(&html, resetEmailData{Link: link, Minutes: minutes}); err != nil {
+	err := resetHTMLTemplate.Execute(&html, resetEmailData{
+		Link:    link,
+		Minutes: minutes,
+		LogoURL: base + emailLogoPath,
+		LockURL: base + emailLockPath,
+	})
+	if err != nil {
 		return Message{}, fmt.Errorf("render reset email: %w", err)
 	}
-	text := fmt.Sprintf(`إعادة تعيين كلمة المرور - تسهيل
+	text := fmt.Sprintf(`تسهيل — استعادة كلمة المرور
 
-تلقينا طلباً لإعادة تعيين كلمة المرور لحسابك في منصة تسهيل.
-افتح الرابط التالي لاختيار كلمة مرور جديدة:
+مرحباً،
+
+طلبت تعيين كلمة مرور جديدة. تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك على منصة تسهيل.
+افتح الرابط التالي لإنشاء كلمة مرور جديدة:
 
 %[1]s
 
-ينتهي هذا الرابط خلال %[2]d دقيقة ويمكن استخدامه مرة واحدة فقط.
-إذا لم تطلب ذلك، تجاهل هذه الرسالة؛ لن يتغير شيء في حسابك.
+هذا الرابط صالح لمدة %[2]d دقيقة فقط، ويمكن استخدامه مرة واحدة.
+
+لم تطلب تغيير كلمة المرور؟ يمكنك تجاهل هذه الرسالة بأمان. لن يتم إجراء أي تغيير على حسابك.
 
 ---
-Tashil Data Sharing - Reset your password
+Reset your Tashil password
 
-We received a request to reset your Tashil password. Open the link above to choose a new one.
-The link expires in %[2]d minutes and can be used once.
+We received a request to reset the password of your Tashil account. Open the link above to choose a new one.
+The link is valid for %[2]d minutes and works once.
 If you didn't request this, you can safely ignore this email.
+
+تسهيل — بيانات مترابطة لقرارات أذكى
+هذه رسالة تلقائية، يرجى عدم الرد عليها.
 `, link, minutes)
 	return Message{To: to, Subject: ResetSubject, TextBody: text, HTMLBody: html.String()}, nil
 }

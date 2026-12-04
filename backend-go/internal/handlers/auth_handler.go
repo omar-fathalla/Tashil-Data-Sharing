@@ -348,8 +348,7 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if len(req.NewPassword) < 8 {
-		http.Error(w, `{"error":"new password must be at least 8 characters long"}`, http.StatusBadRequest)
+	if !rejectWeakPassword(w, req.NewPassword) {
 		return
 	}
 

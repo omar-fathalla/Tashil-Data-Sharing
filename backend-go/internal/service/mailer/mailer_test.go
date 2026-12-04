@@ -45,10 +45,26 @@ func TestPasswordResetMessageContent(t *testing.T) {
 	}
 	// html/template escapes & inside the attribute.
 	wantHref := `href="https://www.data.sw-point.com/reset-password?token=TOK&amp;portal=adeco"`
-	for _, want := range []string{`dir="rtl"`, `lang="ar"`, "تسهيل", "Tashil Data Sharing", wantHref, "30 دقيقة", "30 minutes", "تجاهل هذه الرسالة", "ignore this email"} {
+	for _, want := range []string{
+		`dir="rtl"`, `lang="ar"`, "تسهيل", "منصة مشاركة البيانات", "طلبت تعيين كلمة مرور جديدة",
+		"تعيين كلمة مرور جديدة", "هذا الرابط صالح لمدة 30 دقيقة فقط", "لم تطلب تغيير كلمة المرور؟",
+		"يمكنك تجاهل هذه الرسالة بأمان", "تسهيل — بيانات مترابطة لقرارات أذكى",
+		"هذه رسالة تلقائية، يرجى عدم الرد عليها.", "Reset your Tashil password", "30 minutes",
+		"ignore this email", wantHref,
+		`src="https://www.data.sw-point.com/email/tashil-logo.png"`,
+		`src="https://www.data.sw-point.com/email/tashil-lock.png"`,
+		`bgcolor="#1e3827"`,
+	} {
 		if !strings.Contains(m.HTMLBody, want) {
 			t.Errorf("html missing %q", want)
 		}
+	}
+	// The raw link is also printed as visible text under the button (clients that block buttons).
+	if strings.Count(m.HTMLBody, wantHref) < 2 {
+		t.Errorf("html must carry the button link and the plain-text fallback link")
+	}
+	if m.Subject != "استعادة كلمة المرور | تسهيل" {
+		t.Errorf("subject = %q", m.Subject)
 	}
 	for _, want := range []string{link, "30 دقيقة", "30 minutes", "تجاهل هذه الرسالة", "ignore this email"} {
 		if !strings.Contains(m.TextBody, want) {
@@ -292,5 +308,25 @@ func TestSMTPSenderDialFailure(t *testing.T) {
 	s, _ := NewSMTPSender(Config{Host: "127.0.0.1", Port: port, From: "no-reply@sw-point.test"})
 	if err := s.Send(context.Background(), Message{To: "a@b.test", Subject: "x", TextBody: "t"}); err == nil {
 		t.Fatal("expected dial error for " + strconv.Itoa(port))
+	}
+}
+
+// RENDER_EMAIL_PREVIEW=/tmp/reset-email.html RENDER_EMAIL_BASE=http://localhost:8099 go test -run TestRenderEmailPreview
+// writes the rendered reset email so it can be opened or screenshotted.
+func TestRenderEmailPreview(t *testing.T) {
+	path := os.Getenv("RENDER_EMAIL_PREVIEW")
+	if path == "" {
+		t.Skip("set RENDER_EMAIL_PREVIEW to write the rendered email")
+	}
+	base := os.Getenv("RENDER_EMAIL_BASE")
+	if base == "" {
+		base = "https://www.data.sw-point.com"
+	}
+	m, err := PasswordResetMessage("user@example.test", BuildResetLink(base, "PREVIEWTOKENPREVIEWTOKENPREVIEWTOKEN0123456", "adeco"), 30*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(m.HTMLBody), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

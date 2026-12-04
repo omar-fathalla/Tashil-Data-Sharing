@@ -35,6 +35,7 @@ High-throughput, low-latency multi-tenant backend service designed for Google Cl
 ## Environment Variables
 - `PORT`: HTTP port (default: `8080`)
 - `PROJECT_ID`: Google Cloud Project ID
+- `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM`: Outgoing email for password-reset links (STARTTLS on 587 by default, implicit TLS on 465). `SMTP_PASS` should come from a Secret Manager secret. When any of them is missing the server logs that a reset was requested (no recipient, link or token) and sends nothing. `PUBLIC_BASE_URL` (default `https://www.data.sw-point.com`) is the base of the emailed link.
 - `BIGQUERY_DATASET`: Dataset name (default: `tashil_analytics`)
 - `GEMINI_API_KEY`: API key for Gemini 3.8 Flash
 - `GEMINI_MODEL`: Model name (default: `gemini-3.8-flash`)

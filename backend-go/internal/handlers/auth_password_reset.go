@@ -41,6 +41,20 @@ const (
 	resetCodeRateLimited = "rate_limited"
 )
 
+// rejectWeakPassword writes the 400 for a password that breaks the policy (min 8, a letter, a
+// number) and returns false; it returns true, writing nothing, when the password is acceptable.
+func rejectWeakPassword(w http.ResponseWriter, password string) bool {
+	switch security.ValidatePasswordPolicy(password) {
+	case "":
+		return true
+	case security.PasswordTooLong:
+		writeCodedErr(w, http.StatusBadRequest, resetTooLongMsg, resetCodeWeak)
+	default:
+		writeCodedErr(w, http.StatusBadRequest, resetWeakPasswordMsg, resetCodeWeak)
+	}
+	return false
+}
+
 func writeCodedErr(w http.ResponseWriter, status int, msg, code string) {
 	writeJSON(w, status, map[string]string{"error": msg, "code": code})
 }
@@ -230,13 +244,7 @@ func (h *AuthHandler) HandleResetPassword(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	switch security.ValidatePasswordPolicy(req.NewPassword) {
-	case "":
-	case security.PasswordTooLong:
-		writeCodedErr(w, http.StatusBadRequest, resetTooLongMsg, resetCodeWeak)
-		return
-	default:
-		writeCodedErr(w, http.StatusBadRequest, resetWeakPasswordMsg, resetCodeWeak)
+	if !rejectWeakPassword(w, req.NewPassword) {
 		return
 	}
 
