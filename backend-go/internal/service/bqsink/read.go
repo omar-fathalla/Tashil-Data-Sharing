@@ -18,14 +18,23 @@ import (
 //
 // Every uploaded file is stored in full (keyed by archive_id). The read view rebuilds the in-memory
 // SetSellInRecords semantics: for each (chain, month) only the most recently ingested batch is served.
+//
+// Plan workbook rows (SellInPlanRowSQL) are never served: the plan is not Sell-In actuals. Without this guard a
+// plan batch ingested after the actual sell-in file (in26) would be the latest batch of its (chain, month) and
+// would replace the actual values, so actual sell-in wins whatever the upload order.
 func SellInReadSQL(tableRef string) string {
-	return "WITH t AS (SELECT * FROM " + tableRef + " WHERE tenant_id = @tenant_id)," +
+	return "WITH t AS (SELECT * FROM " + tableRef + " WHERE tenant_id = @tenant_id AND NOT " + SellInPlanRowSQL + ")," +
 		" win AS (SELECT IFNULL(chain_key, '') ck, IFNULL(period_month, '') pm," +
 		" ARRAY_AGG(batch_id ORDER BY ingested_at DESC, batch_id DESC LIMIT 1)[OFFSET(0)] wb FROM t GROUP BY 1, 2)" +
 		" SELECT t.* FROM t JOIN win ON IFNULL(t.chain_key, '') = win.ck AND IFNULL(t.period_month, '') = win.pm AND t.batch_id = win.wb" +
 		" ORDER BY ingested_at, source_file, period_month," +
 		" SAFE_CAST(REGEXP_EXTRACT(record_id, r'_(\\d+)$') AS INT64), record_id"
 }
+
+// SellInPlanRowSQL is domain.SellInRecord.IsSellInPlan over a stored sell_in_records row: stamped
+// source_kind = 'plan', or a source file name carrying the «Sell_In_Plan» marker (older rows have no stamp).
+const SellInPlanRowSQL = "(IFNULL(source_kind, '') = '" + domain.SellInSourceKindPlan + "'" +
+	" OR STRPOS(REPLACE(REPLACE(LOWER(REGEXP_EXTRACT(COALESCE(NULLIF(TRIM(source_filename), ''), source_file, ''), r'([^/\\\\]*)$')), ' ', '_'), '-', '_'), 'sell_in_plan') > 0)"
 
 // DecodeSellInRow converts one sell_in_records row back to a domain record. Meta columns that share a
 // JSON name with the struct (tenant_id, batch_id, ingested_at) are mapped back onto it.

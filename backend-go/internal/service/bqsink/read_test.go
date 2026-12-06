@@ -167,3 +167,19 @@ func TestSellInSchemaAddsNullableSOPColumnsToExistingTable(t *testing.T) {
 		t.Fatalf("missing columns: %+v", missing)
 	}
 }
+
+func TestSellInReadSQLNeverServesPlanRows(t *testing.T) {
+	sql := SellInReadSQL("`p.d.sell_in_records`")
+	where := "WHERE tenant_id = @tenant_id AND NOT " + SellInPlanRowSQL
+	if !strings.Contains(sql, where) {
+		t.Fatalf("plan rows must be filtered before the latest-batch-per-period pick, otherwise a plan file ingested after in26 replaces the actuals: %s", sql)
+	}
+	for _, want := range []string{"source_kind", "source_filename", "sell_in_plan"} {
+		if !strings.Contains(SellInPlanRowSQL, want) {
+			t.Fatalf("plan predicate missing %q: %s", want, SellInPlanRowSQL)
+		}
+	}
+	if !strings.Contains(sql, "t.batch_id = win.wb") {
+		t.Fatalf("latest batch per chain/month still applies to actuals: %s", sql)
+	}
+}
