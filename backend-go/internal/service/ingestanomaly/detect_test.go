@@ -202,3 +202,13 @@ func TestDetect_Empty(t *testing.T) {
 		t.Fatalf("expected empty, got %+v", got)
 	}
 }
+
+func TestDetectIsNotCappedSoTheCountStaysTrue(t *testing.T) {
+	var records []domain.NormalizedRecord
+	for i := 0; i < 400; i++ {
+		records = append(records, rec("62210000", "crf_maadi", "2026-01-15", -1, -5))
+	}
+	if got := byType(Detect(records, nil), TypeNegativeSales); len(got) != 400 {
+		t.Fatalf("every negative row must be reported, got %d", len(got))
+	}
+}

@@ -21,7 +21,6 @@ const (
 )
 
 const (
-	maxAnomalies         = 250
 	momSpikeUpRatio      = 3.0  // MoM increase ≥ 300% (4× prior) for same barcode+store
 	momSpikeDownRatio    = 0.75 // MoM drop ≥ 75% vs prior month (non-negative revenue)
 	outlierMADMultiplier = 5.0  // unit price beyond median ± 5×MAD
@@ -30,20 +29,27 @@ const (
 
 // Detect appends Phase B anomalies for records onto existing (deduped by row+type).
 // Row numbers are 1-based indexes into records (same convention as the ingestion processor).
+// The list is complete: the display cap (domain.MaxListedAnomalies) is applied only where it is shown,
+// so the true anomaly count survives.
 func Detect(records []domain.NormalizedRecord, existing []domain.IngestionAnomaly) []domain.IngestionAnomaly {
 	out := append([]domain.IngestionAnomaly(nil), existing...)
 	if len(records) == 0 {
 		return out
 	}
+	type key struct {
+		row int
+		typ string
+	}
+	seen := make(map[key]struct{}, len(out))
+	for _, e := range out {
+		seen[key{e.RowNumber, e.IssueType}] = struct{}{}
+	}
 	appendAnomaly := func(a domain.IngestionAnomaly) {
-		if len(out) >= maxAnomalies {
+		k := key{a.RowNumber, a.IssueType}
+		if _, dup := seen[k]; dup {
 			return
 		}
-		for _, e := range out {
-			if e.RowNumber == a.RowNumber && e.IssueType == a.IssueType {
-				return
-			}
-		}
+		seen[k] = struct{}{}
 		out = append(out, a)
 	}
 

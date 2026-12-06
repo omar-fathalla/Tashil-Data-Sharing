@@ -492,6 +492,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	rawStoreToMeta := make(map[string]domain.Store, 64)
 	expectedPrefix := chainStorePrefix(payload.RetailerDetected)
 
+	anomalies := newAnomalyTally(payload.AnomaliesDetected)
 	for idx, rec := range payload.NormalizedRecords {
 		rowNum := idx + 1
 		cleanedBarcode := domain.CleanBarcode(rec.Barcode)
@@ -507,18 +508,16 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		unallocatedRecon := gemini.IsUnallocatedBranchName(rec.RawStoreName) &&
 			rec.QuantitySold == 0 && rec.NetRevenue != 0
 		if (rec.NetRevenue < 0 || rec.QuantitySold <= 0) && !unallocatedRecon {
-			if len(payload.AnomaliesDetected) < 250 {
-				appendUniqueAnomaly(&payload.AnomaliesDetected, domain.IngestionAnomaly{
-					RowNumber:   rowNum,
-					IssueType:   "negative_sales",
-					Description: fmt.Sprintf("Negative or zero sales value detected in row %d (Qty: %d, Rev: %.2f)", rowNum, rec.QuantitySold, rec.NetRevenue),
-				})
-			}
+			anomalies.add(&payload.AnomaliesDetected, domain.IngestionAnomaly{
+				RowNumber:   rowNum,
+				IssueType:   "negative_sales",
+				Description: fmt.Sprintf("Negative or zero sales value detected in row %d (Qty: %d, Rev: %.2f)", rowNum, rec.QuantitySold, rec.NetRevenue),
+			})
 			isAnomaly = true
 		}
 		if len(cleanedBarcode) < 6 && !payload.IsWideMatrixWorkbook {
-			if !isAnomaly && len(payload.AnomaliesDetected) < 250 {
-				appendUniqueAnomaly(&payload.AnomaliesDetected, domain.IngestionAnomaly{
+			if !isAnomaly {
+				anomalies.add(&payload.AnomaliesDetected, domain.IngestionAnomaly{
 					RowNumber:   rowNum,
 					IssueType:   "invalid_barcode",
 					Description: fmt.Sprintf("Short or non-standard barcode '%s' in row %d", cleanedBarcode, rowNum),
@@ -765,13 +764,15 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		}
 	}
 
+	anomalyTotal := len(payload.AnomaliesDetected)
+
 	// Auto-create / upsert discovered branches in Firestore
 	autoCreatedCount := len(discoveredStores)
 	// P1: AI/cache/mock/flagged durable writes require explicit human approval (staged commit).
 	// Archive replay is already-approved historical data and skips the gate.
 	if !dryRun && !gemini.IsReplay(ctx) {
 		valStatus := payload.Validation
-		if err := enforceDurableWriteApproval(payload.MappingSource, valStatus, len(payload.AnomaliesDetected), mismatch, false); err != nil {
+		if err := enforceDurableWriteApproval(payload.MappingSource, valStatus, anomalyTotal, mismatch, false); err != nil {
 			return nil, err
 		}
 	}
@@ -798,7 +799,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		}
 		if totalRevenue == 0 {
 			for _, f := range validFacts {
-				if f.TransactionDate == latestDate && (f.IsOwnBrand || f.Supplier == "") {
+				if f.IsOwnBrand || f.Supplier == "" {
 					totalRevenue += f.NetRevenue
 					totalQuantity += f.QuantitySold
 				}
@@ -885,7 +886,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	if payload.RawValidRowsCount > reportedValidRows {
 		reportedValidRows = payload.RawValidRowsCount
 	}
-	totalRows := reportedValidRows + len(payload.AnomaliesDetected)
+	totalRows := reportedValidRows + anomalyTotal
 	if !dryRun {
 		// 3. Record batch metadata in Firestore
 		batch := domain.IngestionBatch{
@@ -895,7 +896,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			RetailerDetected: payload.RetailerDetected,
 			TotalRows:        totalRows,
 			ValidRows:        reportedValidRows,
-			AnomalyRows:      len(payload.AnomaliesDetected),
+			AnomalyRows:      anomalyTotal,
 			TotalRevenue:     totalRevenue,
 			TotalQuantity:    totalQuantity,
 			ConfidenceScore:  payload.ConfidenceScore,
@@ -963,6 +964,12 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 
 	// Omit full NormalizedRecords array inside Payload in HTTP response if huge
 	respPayload := *payload
+	listedAnomalies := payload.AnomaliesDetected
+	if len(listedAnomalies) > domain.MaxListedAnomalies {
+		listedAnomalies = listedAnomalies[:domain.MaxListedAnomalies]
+	}
+	respPayload.AnomaliesDetected = listedAnomalies
+	respPayload.AnomaliesTotal = anomalyTotal
 	if len(respPayload.NormalizedRecords) > 120 {
 		respPayload.NormalizedRecords = sampleRecords
 	}
@@ -1019,7 +1026,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		RetailerDetected:       payload.RetailerDetected,
 		TotalRows:              totalRows,
 		ValidRows:              reportedValidRows,
-		AnomalyRows:            len(payload.AnomaliesDetected),
+		AnomalyRows:            anomalyTotal,
 		TotalRevenue:           totalRevenue,
 		TotalQuantity:          totalQuantity,
 		ConfidenceScore:        payload.ConfidenceScore,
@@ -1032,7 +1039,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		DetectedSheets:         payload.DetectedSheets,
 		SheetsDetectedCount:    len(payload.DetectedSheets),
 		ColumnMapping:          payload.ColumnMapping,
-		Anomalies:              payload.AnomaliesDetected,
+		Anomalies:              listedAnomalies,
 		SampleRecords:          sampleRecords,
 		Payload:                &respPayload,
 		IsStaged:               dryRun,
@@ -2071,11 +2078,25 @@ func sheetMonthsArchivePeriod(months []MonthSlice) (string, string) {
 	return year, fmt.Sprintf("%02d-%02d", minM, maxM)
 }
 
-func appendUniqueAnomaly(list *[]domain.IngestionAnomaly, anomaly domain.IngestionAnomaly) {
-	for _, existing := range *list {
-		if existing.RowNumber == anomaly.RowNumber && existing.IssueType == anomaly.IssueType {
-			return
-		}
+// anomalyTally collects every anomaly of an upload (unique by row and type). Only the response lists a
+// capped subset, so the count stays true however many rows are bad.
+type anomalyTally struct {
+	seen map[[2]string]struct{}
+}
+
+func newAnomalyTally(existing []domain.IngestionAnomaly) *anomalyTally {
+	t := &anomalyTally{seen: make(map[[2]string]struct{}, len(existing))}
+	for _, e := range existing {
+		t.seen[[2]string{fmt.Sprint(e.RowNumber), e.IssueType}] = struct{}{}
 	}
-	*list = append(*list, anomaly)
+	return t
+}
+
+func (t *anomalyTally) add(list *[]domain.IngestionAnomaly, a domain.IngestionAnomaly) {
+	k := [2]string{fmt.Sprint(a.RowNumber), a.IssueType}
+	if _, dup := t.seen[k]; dup {
+		return
+	}
+	t.seen[k] = struct{}{}
+	*list = append(*list, a)
 }
