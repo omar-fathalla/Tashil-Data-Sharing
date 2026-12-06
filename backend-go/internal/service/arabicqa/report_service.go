@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/service/bqsink"
 )
 
@@ -351,6 +352,10 @@ func (s *Service) runChatReportLoop(ctx context.Context, provider chatProvider, 
 				continue
 			}
 			execRes, execErr := s.toolRunner.ExecuteTool(ctx, tenantID, spec.Name, fc.Args)
+			if errors.Is(execErr, ErrBranchCompetitorUnavailable) {
+				responses = append(responses, toolErrorResponseForModel(execErr))
+				continue
+			}
 			if execErr != nil {
 				failedCalls++
 				logToolError(tenantID, spec.Name, provider.Name(), execErr)
@@ -446,6 +451,14 @@ func logToolError(tenantID, toolName, path string, err error) {
 // Gemini and makes clear that an execution failure is not evidence of missing data. Argument and
 // guardrail errors are passed through so the model can correct its call.
 func toolErrorResponseForModel(err error) map[string]interface{} {
+	if errors.Is(err, ErrBranchCompetitorUnavailable) {
+		return map[string]interface{}{
+			"error":   "branch_competitor_data_unavailable",
+			"message": domain.CompetitorBranchUnavailableAR,
+			"instruction": "هذا ليس عطلًا تقنيًا ولا يُعاد المحاولة فيه. بيانات المنافسين والحصة السوقية متاحة على مستوى السلسلة فقط. " +
+				"أبلغ المستخدم بذلك بوضوح (اضبط status على insufficient_data واكتب السبب في refusal_reason_ar) واقترح عرضها على مستوى السلسلة.",
+		}
+	}
 	if errors.Is(err, ErrBigQueryExecution) {
 		return map[string]interface{}{
 			"error":   "tool_execution_failed",

@@ -101,26 +101,43 @@ func TestUnitIndexDefaultsToLatestCompleteMonthOfTopChain(t *testing.T) {
 	}
 }
 
-func TestUnitIndexBranchScopeAndBranchOnly(t *testing.T) {
+func TestUnitIndexBranchViewIsChainLevelForCompetitors(t *testing.T) {
 	h, _ := newUIHandler(t)
 	mux := uiMux(h)
 	_, chain := tmDo(t, mux, uiAdmin, "GET", "/api/v1/analytics/competitive-unit-index?chain=fathalla&year=2026&month=10", nil)
 	_, branch := tmDo(t, mux, uiAdmin, "GET", "/api/v1/analytics/competitive-unit-index?chain=fathalla&store="+uiRehab+"&year=2026&month=10", nil)
 	_, only := tmDo(t, mux, uiAdmin, "GET", "/api/v1/analytics/competitive-unit-index?chain=fathalla&store="+uiRehab+"&year=2026&month=10&branch_only=true", nil)
-	if uiPath(branch, "scope", "store") != uiRehab || uiPath(only, "scope", "branch_only") != true {
+	if uiPath(branch, "scope", "store") != uiRehab || uiPath(only, "scope", "branch_only") != false {
 		t.Fatalf("scopes = %v / %v", branch["scope"], only["scope"])
 	}
-	// Rehab has 2 competitors (< 3): the default falls back to the chain set, branch-only does not.
-	if uiPath(branch, "result", "kpis", "chain_fallback").(float64) != 1 {
-		t.Fatalf("branch kpis = %v", uiPath(branch, "result", "kpis"))
+	for name, out := range map[string]map[string]interface{}{"branch": branch, "branch_only": only} {
+		if uiPath(out, "scope", "competitor_chain_only") != true || uiPath(out, "scope", "competitor_note_ar") != domain.CompetitorChainOnlyNoteAR {
+			t.Fatalf("%s scope must carry the chain-only note: %v", name, out["scope"])
+		}
+		if uiPath(out, "result", "competitor_chain_only") != true || uiPath(out, "result", "competitor_note_ar") != domain.CompetitorChainOnlyNoteAR {
+			t.Fatalf("%s result must carry the chain-only note: %v", name, out["result"])
+		}
+		// Rehab alone has 2 competitors; the chain-level reference is used, never the branch's own set.
+		if uiPath(out, "result", "kpis", "chain_fallback").(float64) != 0 {
+			t.Fatalf("%s kpis = %v", name, uiPath(out, "result", "kpis"))
+		}
+		if uiPath(out, "result", "kpis", "volume_share") != nil {
+			t.Fatalf("%s must not show a branch-level market share: %v", name, uiPath(out, "result", "kpis"))
+		}
+		for _, st := range uiPath(out, "options", "stores").([]interface{}) {
+			if _, has := st.(map[string]interface{})["competitor_skus"]; has {
+				t.Fatalf("%s store options must not report per-branch competitor counts: %v", name, st)
+			}
+		}
 	}
-	if uiPath(only, "result", "kpis", "chain_fallback").(float64) != 0 {
-		t.Fatalf("branch-only kpis = %v", uiPath(only, "result", "kpis"))
+	if uiPath(chain, "scope", "competitor_chain_only") != false || uiPath(chain, "scope", "competitor_note_ar") != nil {
+		t.Fatalf("chain scope has no note: %v", chain["scope"])
 	}
-	ci, oi := uiPath(chain, "result", "kpis", "index").(float64), uiPath(only, "result", "kpis", "index").(float64)
-	if ci == oi {
-		t.Fatalf("branch-only index should differ from chain index (%v)", ci)
+	ci, bi, oi := uiPath(chain, "result", "kpis", "index"), uiPath(branch, "result", "kpis", "index"), uiPath(only, "result", "kpis", "index")
+	if bi != oi {
+		t.Fatalf("branch_only must change nothing: %v vs %v", bi, oi)
 	}
+	_ = ci
 }
 
 func TestUnitIndexAllMonthsAndFilters(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 
 func TestRecordsFilterSQL(t *testing.T) {
 	where, params := RecordsFilterSQL(RecordsQuery{TenantID: "tenant-adeco", Chain: "Fathalla", Store: "12", StartDate: "2026-01-01", EndDate: "2026-01-31"})
-	for _, want := range []string{"is_own_brand", "LOWER(IFNULL(retailer_chain, '')) = LOWER(@chain)", "STRPOS(IFNULL(store_name, ''), @store)", "transaction_date >= @start_date", "transaction_date <= @end_date"} {
+	for _, want := range []string{"is_own_brand", "LOWER(IFNULL(retailer_chain, '')) = LOWER(@chain)", "LOWER(TRIM(IFNULL(store_id, ''))) = LOWER(TRIM(@store))", "transaction_date >= @start_date", "transaction_date <= @end_date"} {
 		if !strings.Contains(where, want) {
 			t.Errorf("where missing %q: %s", want, where)
 		}
@@ -87,5 +87,20 @@ func TestRecordsSQLTenantScopedAndPaged(t *testing.T) {
 	}
 	if _, injected, _ := RecordsSQL("`p.d.sell_out_facts`", "TRUE", "x' OR 1=1 --"); strings.Contains(injected, "1=1") {
 		t.Errorf("cost_from must be validated")
+	}
+}
+
+func TestRecordsFilterSQLStoreIsExactNeverSubstring(t *testing.T) {
+	where, params := RecordsFilterSQL(RecordsQuery{TenantID: "t", Store: "Smouha Mini"})
+	if strings.Contains(where, "STRPOS(") || strings.Contains(where, " LIKE ") {
+		t.Errorf("substring branch match is back: %s", where)
+	}
+	for _, p := range params {
+		if p.Name == "store" && p.Value != "Smouha Mini" {
+			t.Errorf("store param = %v", p.Value)
+		}
+	}
+	if sql := StoreFilterSQL("a", "b", "@s"); sql != "(LOWER(TRIM(IFNULL(a, ''))) = LOWER(TRIM(@s)) OR LOWER(TRIM(IFNULL(b, ''))) = LOWER(TRIM(@s)))" {
+		t.Errorf("StoreFilterSQL = %s", sql)
 	}
 }

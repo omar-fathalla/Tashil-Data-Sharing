@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"testing"
+
+	"github.com/tashil/data-sharing/backend/internal/domain"
 )
 
 const (
@@ -133,28 +135,90 @@ func TestComputeKgVsLitreOnlyForLiquidsAndGels(t *testing.T) {
 	}
 }
 
-func TestComputeBranchFallbackAndBranchOnly(t *testing.T) {
-	ds := Prepare(baseRows())
-	q := Query{Chain: chainFat, Store: storeB, Year: 2026, Month: 10}
+// Competitor sales are stored once per chain (on one branch), so a branch view compares the
+// branch's own price with the chain's competitor reference and never reads competitor facts of the
+// branch itself.
+func TestComputeBranchViewUsesChainLevelCompetitors(t *testing.T) {
 	rows := append(baseRows(), sale("own4", "فيبا 4 كجم ليمون", catDish, storeB, "2026-10-01", true, 5, 40))
-	ds = Prepare(rows)
-	res := ds.Compute(q, Options{})
-	sku := findSKU(t, res, "own4")
-	if sku.RefSource != RefChain || !sku.Fallback || sku.NPeers != 4 {
-		t.Fatalf("branch with 1 peer must fall back to chain: %+v", sku)
-	}
-	near(t, "branch unit price", sku.UnitPrice, 10)
-	if res.KPIs.ChainFallback != 1 {
-		t.Fatalf("chain fallback count = %d", res.KPIs.ChainFallback)
-	}
+	ds := Prepare(rows)
+	chain := findSKU(t, ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{}), "own4")
 
-	q.BranchOnly = true
-	res = ds.Compute(q, Options{})
-	sku = findSKU(t, res, "own4")
-	if sku.RefSource != RefBranch || sku.NPeers != 1 || !sku.LowCoverage {
-		t.Fatalf("branch-only must keep the single branch peer: %+v", sku)
+	for _, branchOnly := range []bool{false, true} {
+		q := Query{Chain: chainFat, Store: storeB, Year: 2026, Month: 10, BranchOnly: branchOnly}
+		res := ds.Compute(q, Options{})
+		sku := findSKU(t, res, "own4")
+		if sku.RefSource != RefChain || sku.Fallback || sku.NPeers != chain.NPeers {
+			t.Fatalf("branch view (branchOnly=%v) must use the chain's %d competitors: %+v", branchOnly, chain.NPeers, sku)
+		}
+		near(t, "branch own unit price", sku.UnitPrice, 10)
+		near(t, "chain competitor reference", sku.RefWavg, *chain.RefWavg)
+		if res.KPIs.ChainFallback != 0 {
+			t.Fatalf("chain fallback count = %d, the chain reference is the rule now", res.KPIs.ChainFallback)
+		}
+		if !res.CompetitorChainOnly || res.CompetitorNoteAR != domain.CompetitorChainOnlyNoteAR {
+			t.Fatalf("branch view must carry the chain-only note: %v %q", res.CompetitorChainOnly, res.CompetitorNoteAR)
+		}
 	}
-	near(t, "branch-only ref", sku.RefWavg, 9)
+	if res := ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{}); res.CompetitorChainOnly || res.CompetitorNoteAR != "" {
+		t.Fatalf("chain view carries no note: %+v", res.CompetitorNoteAR)
+	}
+}
+
+func TestBranchViewHidesBranchLevelMarketShareAndCoverage(t *testing.T) {
+	d := "2026-10-01"
+	rows := []Row{
+		sale("ownp", "فيبا مسحوق غسالات اطباق 1 كجم", catPowder, storeA, d, true, 10, 50),
+		sale("ownp", "فيبا مسحوق غسالات اطباق 1 كجم", catPowder, storeB, d, true, 10, 50),
+		// The competitor's sales sit on branch A only (how the wide-matrix parser stores them).
+		sale("cpow", "فينيش مسحوق 1 كجم", catPowder, storeA, d, false, 30, 60),
+	}
+	ds := Prepare(rows)
+	chain := ds.Compute(Query{Chain: chainFat, Year: 2026, Month: 10}, Options{})
+	if chain.KPIs.VolumeShare == nil {
+		t.Fatalf("chain view keeps the volume share")
+	}
+	for _, store := range []string{storeA, storeB} {
+		res := ds.Compute(Query{Chain: chainFat, Store: store, Year: 2026, Month: 10}, Options{})
+		if res.KPIs.VolumeShare != nil || res.KPIs.CompetitorVolume != 0 {
+			t.Fatalf("branch %s must not show a branch-level share: %+v", store, res.KPIs)
+		}
+		for _, c := range res.Categories {
+			if c.KPIs.VolumeShare != nil || c.KPIs.CompetitorVolume != 0 {
+				t.Fatalf("branch %s category share must be hidden: %+v", store, c.KPIs)
+			}
+		}
+		// Branch B sold no competitor units, yet its peers come from the chain.
+		if sku := findSKU(t, res, "ownp"); sku.NPeers != 1 || sku.RefSource != RefChain {
+			t.Fatalf("branch %s sku = %+v", store, sku)
+		}
+		if res.Quality.CompetitorCounts == nil || len(res.Quality.Branches) != 2 {
+			t.Fatalf("quality = %+v", res.Quality)
+		}
+		for _, b := range res.Quality.Branches {
+			if b.OwnSKUs != 1 {
+				t.Fatalf("branch coverage reports own sales only: %+v", b)
+			}
+		}
+	}
+}
+
+func TestDetailBranchViewReadsChainCompetitors(t *testing.T) {
+	rows := append(baseRows(), sale("own4", "فيبا 4 كجم ليمون", catDish, storeB, "2026-10-01", true, 5, 40))
+	ds := Prepare(rows)
+	chainD, _ := ds.Detail(Query{Chain: chainFat, Year: 2026, Month: 10}, "own4", Options{})
+	d, ok := ds.Detail(Query{Chain: chainFat, Store: storeB, Year: 2026, Month: 10}, "own4", Options{})
+	if !ok {
+		t.Fatal("no detail")
+	}
+	if len(d.Candidates) != len(chainD.Candidates) || len(d.CompetitorTrend) != len(chainD.CompetitorTrend) {
+		t.Fatalf("branch detail must list the chain's competitors: %d/%d vs %d/%d",
+			len(d.Candidates), len(d.CompetitorTrend), len(chainD.Candidates), len(chainD.CompetitorTrend))
+	}
+	for _, b := range d.Branches {
+		if b.RefSource != RefChain {
+			t.Fatalf("branch point %s ref = %s", b.StoreID, b.RefSource)
+		}
+	}
 }
 
 func TestComputePinsAndExclusions(t *testing.T) {

@@ -75,7 +75,7 @@ func TestAllElevenVettedToolsPassGuardrails(t *testing.T) {
 	for _, spec := range tools {
 		t.Run(spec.Name, func(t *testing.T) {
 			// Test both default empty args and populated filter args.
-			for _, args := range []map[string]interface{}{nil, sampleArgs} {
+			for _, args := range []map[string]interface{}{nil, sampleArgsFor(spec.Name, sampleArgs)} {
 				built, err := spec.Build("tashil-data-sharing", "tashil_analytics", "tenant-adeco", args)
 				if err != nil {
 					t.Fatalf("Build failed: %v", err)
@@ -89,6 +89,21 @@ func TestAllElevenVettedToolsPassGuardrails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// sampleArgsFor drops the branch filter for the competitor tool: competitor data is chain-level
+// only, and the tool refuses branch-level questions (see TestCompetitorToolRefusesBranchLevelQuestions).
+func sampleArgsFor(tool string, args map[string]interface{}) map[string]interface{} {
+	if tool != ToolCategoryCompetitor {
+		return args
+	}
+	out := make(map[string]interface{}, len(args))
+	for k, v := range args {
+		if k != "branch" && k != "store" {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func TestValidateReadOnlyParameterizedSQLRejectsViolations(t *testing.T) {

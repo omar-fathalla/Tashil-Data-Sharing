@@ -187,6 +187,13 @@ type RecordFilter struct {
 	EndDate       string
 	Limit         int
 	Offset        int
+	// CompetitorsHiddenForBranch is set by the handler when a branch filter was combined with a
+	// competitor / full-market supplier filter: competitor rows are stored per chain (on one
+	// branch), so they are never served as branch data. ExcludeAll then returns no rows (a named
+	// competitor supplier has nothing branch-level to show); otherwise the supplier filter was
+	// already narrowed to own-brand rows.
+	CompetitorsHiddenForBranch bool
+	ExcludeAll                 bool
 }
 
 // StoreMatrixFilter allows filtering store benchmark items by region, tier, chain, brand, and period/date.
@@ -2283,6 +2290,10 @@ func (c *Client) GetSellOutRecords(ctx context.Context, tenantID string, filter 
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
+	if filter.ExcludeAll {
+		return []domain.SellOutFact{}, 0, nil
+	}
+
 	var matched []domain.SellOutFact
 	qLower := strings.ToLower(strings.TrimSpace(filter.SearchQuery))
 	supFilter := strings.TrimSpace(filter.Supplier)
@@ -2314,14 +2325,8 @@ func (c *Client) GetSellOutRecords(ctx context.Context, tenantID string, filter 
 				continue
 			}
 		}
-		if filter.StoreID != "" && filter.StoreID != "all" && filter.StoreID != "الكل" {
-			sFilter := strings.TrimSpace(filter.StoreID)
-			if r.StoreID != sFilter &&
-				!strings.EqualFold(r.StoreName, sFilter) &&
-				!strings.Contains(r.StoreName, sFilter) &&
-				!strings.Contains(sFilter, r.StoreID) {
-				continue
-			}
+		if !domain.StoreFilterMatches(filter.StoreID, r.StoreID, r.StoreName) {
+			continue
 		}
 		if filter.StartDate != "" && r.TransactionDate < filter.StartDate {
 			continue
