@@ -152,6 +152,11 @@ class SellOutRecordsSummaryModel {
   final String costCoverageFrom;
   final String costCoverageTo;
 
+  /// Set by the backend (`competitor_note_ar`) when a branch filter narrowed a
+  /// full-market / competitor request to own rows: competitor data is
+  /// chain-level only.
+  final String competitorNoteAr;
+
   const SellOutRecordsSummaryModel({
     this.totalCount = 0,
     this.totalNetRevenue = 0.0,
@@ -171,6 +176,7 @@ class SellOutRecordsSummaryModel {
     this.costAvailableFrom = '',
     this.costCoverageFrom = '',
     this.costCoverageTo = '',
+    this.competitorNoteAr = '',
   });
 
   bool get hasCost => totalFactoryCost > 0;
@@ -200,6 +206,7 @@ class SellOutRecordsSummaryModel {
       costAvailableFrom: json['cost_available_from'] as String? ?? '',
       costCoverageFrom: json['cost_coverage_from'] as String? ?? '',
       costCoverageTo: json['cost_coverage_to'] as String? ?? '',
+      competitorNoteAr: json['competitor_note_ar'] as String? ?? '',
     );
   }
 }
@@ -2317,9 +2324,23 @@ class ArchivedExcelFileModel {
   /// SUM(quantity_sold) of the stored rows). Null when the backend did not
   /// send it — never fall back to [rowsIngested].
   final double? totalUnits;
+  /// First and last month (`YYYY-MM`) a Sell-Out file holds, from the stored
+  /// rows. [totalRevenue] is then the whole file across that range.
+  final String periodFrom;
+  final String periodTo;
   final String uploadedAt;
   /// Always refreshed on re-ingest; [uploadedAt] may keep the original first upload.
   final String lastIngestedAt;
+
+  /// `2026-01 → 2026-09` for a multi-month file, the single month when the
+  /// file holds one, null when the backend sent no range.
+  String? get periodRangeText {
+    if (periodFrom.isEmpty && periodTo.isEmpty) return null;
+    if (periodFrom.isEmpty || periodTo.isEmpty || periodFrom == periodTo) {
+      return periodFrom.isEmpty ? periodTo : periodFrom;
+    }
+    return '$periodFrom → $periodTo';
+  }
 
   const ArchivedExcelFileModel({
     required this.id,
@@ -2340,6 +2361,8 @@ class ArchivedExcelFileModel {
     this.totalCases = 0.0,
     this.totalWeightTons = 0.0,
     this.totalUnits,
+    this.periodFrom = '',
+    this.periodTo = '',
     required this.uploadedAt,
     this.lastIngestedAt = '',
   });
@@ -2377,6 +2400,8 @@ class ArchivedExcelFileModel {
       totalCases: (json['total_cases'] as num?)?.toDouble() ?? 0.0,
       totalWeightTons: (json['total_weight_tons'] as num?)?.toDouble() ?? 0.0,
       totalUnits: (json['total_units'] as num?)?.toDouble(),
+      periodFrom: json['period_from'] as String? ?? '',
+      periodTo: json['period_to'] as String? ?? '',
       uploadedAt: json['uploaded_at'] as String? ?? '',
       lastIngestedAt: json['last_ingested_at'] as String? ?? '',
     );
@@ -2401,6 +2426,8 @@ class ArchivedExcelFileModel {
         'total_cases': totalCases,
         'total_weight_tons': totalWeightTons,
         if (totalUnits != null) 'total_units': totalUnits,
+        if (periodFrom.isNotEmpty) 'period_from': periodFrom,
+        if (periodTo.isNotEmpty) 'period_to': periodTo,
         'uploaded_at': uploadedAt,
         'last_ingested_at': lastIngestedAt,
       };
@@ -2436,6 +2463,8 @@ class ArchivedExcelFileModel {
       totalCases: totalCases ?? this.totalCases,
       totalWeightTons: totalWeightTons ?? this.totalWeightTons,
       totalUnits: totalUnits,
+      periodFrom: periodFrom,
+      periodTo: periodTo,
       uploadedAt: uploadedAt ?? this.uploadedAt,
       lastIngestedAt: lastIngestedAt ?? this.lastIngestedAt,
     );
@@ -3839,6 +3868,7 @@ class ApiClient {
           costAvailableFrom: body['cost_available_from'] as String? ?? '',
           costCoverageFrom: body['cost_coverage_from'] as String? ?? '',
           costCoverageTo: body['cost_coverage_to'] as String? ?? '',
+          competitorNoteAr: body['competitor_note_ar'] as String? ?? '',
         );
         return list;
       } else {

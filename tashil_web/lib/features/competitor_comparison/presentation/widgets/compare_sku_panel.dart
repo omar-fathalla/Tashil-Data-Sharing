@@ -90,8 +90,7 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
     if (a.chain != b.chain ||
         a.store != b.store ||
         a.year != b.year ||
-        a.month != b.month ||
-        old.query.branchOnly != widget.query.branchOnly) {
+        a.month != b.month) {
       _defaultsApplied = false;
       _load(forceRefresh: true);
     } else if (!identical(old.initial, widget.initial)) {
@@ -119,7 +118,6 @@ class _CompareSkuPanelState extends State<CompareSkuPanel> {
       month: s.month,
       category: q.category,
       search: q.search,
-      branchOnly: q.branchOnly,
     );
   }
 

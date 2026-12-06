@@ -180,4 +180,66 @@ void main() {
     expect(find.text('100.0%'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+      'plan-file issues are labelled and outside the open count, sell-in issues stay',
+      (tester) async {
+    tester.view.physicalSize = const Size(1500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final summary = DataQualitySummary.fromJson({
+      'types': [
+        {
+          'source': 'sellin_upload:in26.xlsx',
+          'type': 'unknown_item',
+          'type_label': 'صنف مش موجود في كارتة الأصناف',
+          'severity': 'تحذير',
+          'total': 3,
+          'open': 3,
+        },
+        {
+          'source': 'sellin_upload:Adco_Fathalla_Sell_In_Plan_2026_Clean.xlsx',
+          'type': 'unknown_item',
+          'type_label': 'صنف مش موجود في كارتة الأصناف',
+          'severity': 'تحذير',
+          'total': 40,
+          'open': 0,
+          'not_feeding_open': 40,
+          'not_feeding_numbers': true,
+        },
+      ],
+      'total_rows': 100,
+      'issue_rows': 3,
+      'cleanliness_pct': 97.0,
+      'open': 3,
+      'not_feeding_open': 40,
+      'not_feeding_note_ar': 'ملف الخطة لا يغذي أي أرقام حاليًا (الخطة ليست مبيعات Sell-In فعلية)',
+    });
+    expect(summary.open, 3);
+    expect(summary.notFeedingOpen, 40);
+    final planIssue = DataQualityIssue.fromJson({
+      'id': 'p1',
+      'source': 'sellin_upload:Adco_Fathalla_Sell_In_Plan_2026_Clean.xlsx',
+      'type': 'unknown_item',
+      'type_label': 'صنف مش موجود في كارتة الأصناف',
+      'severity': 'تحذير',
+      'status': kDqOpen,
+      'not_feeding_numbers': true,
+      'not_feeding_note_ar': 'ملف الخطة لا يغذي أي أرقام حاليًا',
+    });
+    expect(planIssue.notFeedingNumbers, isTrue);
+    final src = _FakeSource(summary, [planIssue, _dup]);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+          body: DataQualityScreen(
+              dataSource: src, pollInterval: const Duration(hours: 1))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('dq_not_feeding_banner')), findsOneWidget);
+    expect(find.textContaining('غير محسوبة في «مفتوحة»'), findsOneWidget);
+    expect(find.text('3'), findsWidgets, reason: 'the open card counts sell-in only');
+    expect(find.text('ملف الخطة'), findsOneWidget, reason: 'the plan issue is tagged, not shown as open');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

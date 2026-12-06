@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/data/data_refresh_mixin.dart';
+import '../../../../core/design/components/tashil_banner.dart';
 import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_card.dart';
 import '../../../../core/design/components/tashil_data_table.dart';
@@ -482,6 +483,17 @@ class _SummaryRow extends StatelessWidget {
             ], constraints.maxWidth),
           ),
         ),
+        if (summary.notFeedingOpen > 0) ...[
+          TashilGap.lg,
+          TashilBanner(
+            key: const ValueKey('dq_not_feeding_banner'),
+            tone: TashilStatusTone.info,
+            icon: Icons.inventory_2_rounded,
+            message:
+                '${countError(summary.notFeedingOpen)} من ملف الخطة غير محسوبة في «مفتوحة». '
+                '${summary.notFeedingNote.isEmpty ? 'ملف الخطة لا يغذي أي أرقام حاليًا.' : '${summary.notFeedingNote}.'}',
+          ),
+        ],
         if (typesWithRows.isNotEmpty) ...[
           TashilGap.lg,
           TashilCard(
@@ -544,7 +556,10 @@ class _TypeChips extends StatelessWidget {
                 ),
                 Text(
                   [
-                    countError(t.open),
+                    if (t.notFeedingNumbers)
+                      '${countError(t.notFeedingOpen)} — ملف الخطة (غير محسوبة)'
+                    else
+                      countError(t.open),
                     if (t.impactEgp > 0)
                       CurrencyFormatter.formatCompactEGP(t.impactEgp),
                   ].join(' · '),
@@ -818,12 +833,16 @@ class _IssuesTable extends StatelessWidget {
 
   DataCell _statusCell(BuildContext context, DataQualityIssue i) {
     final theme = Theme.of(context);
-    final tone = i.status == kDqOpen
+    final planOpen = i.notFeedingNumbers && i.status == kDqOpen;
+    final tone = planOpen
+        ? TashilStatusTone.neutral
+        : i.status == kDqOpen
         ? TashilStatusTone.error
         : (i.status == kDqResolved
             ? TashilStatusTone.success
             : TashilStatusTone.neutral);
     final desc = [
+      if (planOpen) 'لا يغذي أرقام',
       if (i.autoClosed) 'تلقائي',
       if (i.statusReason.isNotEmpty) i.statusReason,
     ].join(' · ');
@@ -836,7 +855,10 @@ class _IssuesTable extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              TashilStatusTag(label: i.status, tone: tone),
+              TashilStatusTag(
+                label: planOpen ? 'ملف الخطة' : i.status,
+                tone: tone,
+              ),
               if (desc.isNotEmpty) ...[
                 TashilGap.xs,
                 Text(

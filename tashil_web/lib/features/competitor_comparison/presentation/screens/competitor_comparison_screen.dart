@@ -96,7 +96,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   int? _month;
   String _category = '';
   String _search = '';
-  bool _branchOnly = false;
   CompareTab _tab = CompareTab.comparison;
 
   bool _isLoading = true;
@@ -163,12 +162,10 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
       _year != null ||
       _month != null ||
       _category.isNotEmpty ||
-      _search.isNotEmpty ||
-      _branchOnly;
+      _search.isNotEmpty;
 
   void _resetBranch() {
     _store = '';
-    _branchOnly = false;
     _branchQuery = '';
     _branchSearch.clear();
   }
@@ -190,7 +187,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
         month: _month,
         category: _category,
         search: _search,
-        branchOnly: _branchOnly,
       );
 
   Future<void> _load({bool forceRefresh = false, bool silent = false}) async {
@@ -217,7 +213,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           if (_chain == null) _defaultChain = s.chain;
           _chain = s.chain;
           _store = s.store;
-          _branchOnly = s.branchOnly;
           if (!s.isDefault) {
             _year = s.year;
             _month = s.month;
@@ -405,10 +400,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
     final options = <TashilChipOption<String>>[
       const TashilChipOption(all, 'كل الفروع'),
       for (final o in matches)
-        TashilChipOption(
-          o.id,
-          o.competitorSkus > 0 ? '${compareShort(o.name.isEmpty ? o.id : o.name, 28)} · ${o.competitorSkus} منافس' : compareShort(o.name.isEmpty ? o.id : o.name, 28),
-        ),
+        TashilChipOption(o.id, compareShort(o.name.isEmpty ? o.id : o.name, 28)),
     ];
     final chipList = ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 152),
@@ -429,7 +421,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
                   _setFilter(() {
                     _branchQuery = '';
                     _store = v == all ? '' : v;
-                    if (_store.isEmpty) _branchOnly = false;
                   });
                 },
               ),
@@ -437,15 +428,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           ),
         ),
       ),
-    );
-    final scope = TashilConnectedButtonGroup<bool>(
-      key: const ValueKey('compare_branch_only'),
-      segments: const [
-        TashilSegment(value: false, label: 'مع سعر السلسلة'),
-        TashilSegment(value: true, label: 'الفرع فقط', semanticsIdentifier: TestIds.compareBranchOnly),
-      ],
-      selected: _branchOnly,
-      onChanged: (v) => _setFilter(() => _branchOnly = v),
     );
     final Widget body;
     if (stale) {
@@ -465,18 +447,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
             onCleared: () => setState(() => _branchQuery = ''),
           ),
           TashilGap.sm,
-          if (_store.isEmpty)
-            chipList
-          else if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Expanded(child: chipList), TashilGap.hLg, scope],
-            )
-          else ...[
-            chipList,
-            TashilGap.md,
-            Align(alignment: AlignmentDirectional.centerStart, child: scope),
-          ],
+          chipList,
           if (q.isNotEmpty && matches.isEmpty) ...[
             TashilGap.xs,
             Text('مفيش فرع مطابق', style: muted),
@@ -484,9 +455,7 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
           if (_store.isNotEmpty) ...[
             TashilGap.xs,
             Text(
-              _branchOnly
-                  ? 'أسعار منافسين الفرع بس. الصنف اللي منافسينه في الفرع أقل من ${_report.rules.lowCoverageN} بيتعلّم «تغطية قليلة»'
-                  : 'الصنف اللي منافسينه في الفرع أقل من ${_report.rules.lowCoverageN} بيتقارن بسعر السلسلة',
+              'مبيعات أدكو للفرع. المنافسين والسوق على مستوى السلسلة بس',
               style: muted,
             ),
           ],
@@ -664,7 +633,6 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
   List<Widget> _scopeBanners() {
     final s = _report.scope;
     final rules = _report.rules;
-    final k = _report.result.kpis;
     final where = s.store.isEmpty ? 'كل الفروع' : (s.storeName.isEmpty ? s.store : s.storeName);
     final period = s.isDefault ? '${s.periodLabel} (آخر شهر مكتمل)' : s.periodLabel;
     final band = '${compareQtyText(rules.bandMin)}× لـ ${compareQtyText(rules.bandMax)}×';
@@ -681,16 +649,16 @@ class _CompetitorComparisonScreenState extends State<CompetitorComparisonScreen>
               'والكيلو بيساوي اللتر في السوائل والجل بس. المتوسط مرجّح بالكمية المباعة، والسعر الشاذ جدًا (أقل من الوسيط ÷ ${compareQtyText(rules.outlierFactor)} أو أكتر من الوسيط × ${compareQtyText(rules.outlierFactor)} ومعزول عن باقي الأسعار) مستبعد.',
         ),
       ),
-      if (s.store.isNotEmpty && !s.branchOnly && k.chainFallback > 0) ...[
+      if (s.store.isNotEmpty) ...[
         TashilGap.md,
         TashilBanner(
-          key: const ValueKey('compare_chain_fallback_banner'),
+          key: const ValueKey('compare_competitor_chain_only_banner'),
           tone: TashilStatusTone.warning,
-          title: 'سعر السلسلة',
-          message: '${k.chainFallback} من أصناف الفرع منافسينها في الفرع أقل من ${rules.lowCoverageN}، فاتقارنت بسعر السلسلة. '
-              'اختار «الفرع فقط» عشان تشوف أسعار الفرع بس.',
-          actionLabel: 'الفرع فقط',
-          onAction: () => _setFilter(() => _branchOnly = true),
+          icon: Icons.store_rounded,
+          title: compareCompetitorChainOnlyNote,
+          message: s.competitorNoteAr.isEmpty
+              ? 'مبيعات أدكو هنا للفرع المختار، لكن أسعار المنافسين والسوق بتتحسب على مستوى السلسلة كلها.'
+              : 'مبيعات أدكو هنا للفرع المختار، لكن أسعار المنافسين والسوق بتتحسب على مستوى السلسلة كلها. ${s.competitorNoteAr}.',
         ),
       ],
       TashilGap.lg,

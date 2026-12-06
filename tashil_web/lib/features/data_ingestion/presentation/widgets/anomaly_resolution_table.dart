@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/m3_status_colors.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// AnomalyResolutionTable lists anomalies detected and resolved by Gemini 3.8 Flash.
 class AnomalyResolutionTable extends StatelessWidget {
   final List<dynamic> anomalies;
 
+  /// True anomaly count of the upload. [anomalies] lists only the first rows
+  /// (the backend caps the list, never the count); null means the list is complete.
+  final int? totalCount;
+
   const AnomalyResolutionTable({
     super.key,
     required this.anomalies,
+    this.totalCount,
   });
+
+  int get _total {
+    final t = totalCount;
+    return t != null && t > anomalies.length ? t : anomalies.length;
+  }
 
   /// Short chip label + description under it (Sell-Out / TM / Compare pattern).
   static (String, String) issueParts(String issueType, int rowNum) {
@@ -88,6 +100,16 @@ class AnomalyResolutionTable extends StatelessWidget {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
+            if (_total > anomalies.length) ...[
+              const SizedBox(height: TashilSpacing.sm),
+              TashilBanner(
+                key: const ValueKey('anomaly_truncated_note'),
+                tone: TashilStatusTone.info,
+                icon: Icons.format_list_numbered_rounded,
+                message:
+                    'إجمالي الملاحظات $_total ملاحظة، والمعروض هنا أول ${anomalies.length} فقط.',
+              ),
+            ],
             TashilGap.xl,
             ListView.separated(
               shrinkWrap: true,

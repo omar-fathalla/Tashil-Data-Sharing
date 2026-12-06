@@ -90,37 +90,25 @@ void main() {
       expect(year.top, lessThan(_rect(tester, _key('compare_filter_branch')).top));
     });
 
-    testWidgets('desktop: branch chips and the price-scope toggle share a line, the helper sits below', (tester) async {
+    testWidgets('a selected branch adds no price-scope toggle and no per-branch competitor counts; the helper states chain-level competitors', (tester) async {
       await pumpCompareScreen(tester);
-      expect(_key('compare_branch_only'), findsNothing, reason: 'the toggle belongs to a selected branch');
       await _tap(tester, find.byKey(const ValueKey('tashil_chip_fat_rehab_city')));
-      final toggle = _rect(tester, _key('compare_branch_only'));
-      final all = _rect(tester, find.descendant(of: _key('compare_filter_branch'), matching: find.byKey(const ValueKey('tashil_chip_\u0000all'))));
-      final lastChip = _rect(tester, find.byKey(const ValueKey('tashil_chip_fat_smouha')));
-      expect(toggle.center.dy, closeTo(all.center.dy, 4), reason: 'vertically centred with the chips');
-      expect(toggle.right, lessThanOrEqualTo(lastChip.left), reason: 'toggle at the end (left in RTL)');
-      final helper = _rect(tester, find.text('الصنف اللي منافسينه في الفرع أقل من 3 بيتقارن بسعر السلسلة'));
-      expect(helper.top, greaterThanOrEqualTo(toggle.bottom - 1));
-    });
-
-    testWidgets('mobile: the toggle wraps under the chips', (tester) async {
-      await pumpCompareScreen(tester, size: const Size(390, 6000));
-      await _tap(tester, find.byKey(const ValueKey('tashil_chip_fat_rehab_city')));
-      final toggle = _rect(tester, _key('compare_branch_only'));
-      final chips = _rect(tester, _key('compare_branch_list'));
-      expect(toggle.top, greaterThanOrEqualTo(chips.bottom));
+      expect(_key('compare_branch_only'), findsNothing);
+      expect(find.text('الفرع فقط'), findsNothing);
+      expect(find.textContaining('900 منافس'), findsNothing, reason: 'chips carry the branch name only');
+      expect(find.text('مبيعات أدكو للفرع. المنافسين والسوق على مستوى السلسلة بس'), findsOneWidget);
+      expect(_key('compare_competitor_chain_only_banner'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a long branch list keeps the 152dp scroll box and the toggle stays on the first line', (tester) async {
+    testWidgets('a long branch list keeps the 152dp scroll box', (tester) async {
       final repo = FakeUnitIndexRepository(
         build: (q) => compareReportJson(
           store: q.store ?? '',
           storeName: q.store == null || q.store!.isEmpty ? '' : 'فرع تجريبي 3',
-          chainFallback: (q.store ?? '').isNotEmpty ? 1 : 0,
+          competitorChainOnly: (q.store ?? '').isNotEmpty,
           stores: [
-            for (var i = 0; i < 40; i++)
-              {'id': 'b$i', 'name': 'فرع تجريبي $i', 'own_skus': 10, 'competitor_skus': 5 + i},
+            for (var i = 0; i < 40; i++) {'id': 'b$i', 'name': 'فرع تجريبي $i', 'own_skus': 10},
           ],
         ),
       );
@@ -128,8 +116,6 @@ void main() {
       await _tap(tester, find.byKey(const ValueKey('tashil_chip_b3')));
       final box = _rect(tester, _key('compare_branch_list'));
       expect(box.height, lessThanOrEqualTo(152.5));
-      final toggle = _rect(tester, _key('compare_branch_only'));
-      expect(toggle.top, lessThan(box.top + 56), reason: 'pinned to the first line, not centred on the scroll box');
     });
   });
 

@@ -83,6 +83,11 @@ class DataQualityIssue {
   final DateTime? resolvedAt;
   final bool autoClosed;
 
+  /// Issue of a Plan workbook that feeds no number any more (backend
+  /// `not_feeding_numbers`). Listed, but not part of the open count.
+  final bool notFeedingNumbers;
+  final String notFeedingNote;
+
   const DataQualityIssue({
     required this.id,
     required this.source,
@@ -104,6 +109,8 @@ class DataQualityIssue {
     this.updatedAt,
     this.resolvedAt,
     this.autoClosed = false,
+    this.notFeedingNumbers = false,
+    this.notFeedingNote = '',
   });
 
   factory DataQualityIssue.fromJson(Map<String, dynamic> j) => DataQualityIssue(
@@ -127,6 +134,8 @@ class DataQualityIssue {
         updatedAt: _date(j['updated_at']),
         resolvedAt: _date(j['resolved_at']),
         autoClosed: j['auto_closed'] as bool? ?? false,
+        notFeedingNumbers: j['not_feeding_numbers'] as bool? ?? false,
+        notFeedingNote: j['not_feeding_note_ar'] as String? ?? '',
       );
 }
 
@@ -138,6 +147,10 @@ class DataQualityTypeSummary {
   final int total;
   final int open;
   final double impactEgp;
+
+  /// Open issues of a Plan workbook (not part of [open]).
+  final int notFeedingOpen;
+  final bool notFeedingNumbers;
   const DataQualityTypeSummary({
     required this.source,
     required this.type,
@@ -146,6 +159,8 @@ class DataQualityTypeSummary {
     required this.total,
     required this.open,
     required this.impactEgp,
+    this.notFeedingOpen = 0,
+    this.notFeedingNumbers = false,
   });
   factory DataQualityTypeSummary.fromJson(Map<String, dynamic> j) => DataQualityTypeSummary(
         source: j['source'] as String? ?? '',
@@ -155,6 +170,8 @@ class DataQualityTypeSummary {
         total: (j['total'] as num?)?.toInt() ?? 0,
         open: (j['open'] as num?)?.toInt() ?? 0,
         impactEgp: _num(j['impact_egp']) ?? 0,
+        notFeedingOpen: (j['not_feeding_open'] as num?)?.toInt() ?? 0,
+        notFeedingNumbers: j['not_feeding_numbers'] as bool? ?? false,
       );
 }
 
@@ -168,6 +185,10 @@ class DataQualitySummary {
   final int issueRows;
   final double cleanlinessPct;
   final int open;
+
+  /// Open issues of Plan workbooks that feed no number; kept out of [open].
+  final int notFeedingOpen;
+  final String notFeedingNote;
   final int resolved;
   final int ignored;
   final DateTime? updatedAt;
@@ -178,6 +199,8 @@ class DataQualitySummary {
     this.issueRows = 0,
     this.cleanlinessPct = 100,
     this.open = 0,
+    this.notFeedingOpen = 0,
+    this.notFeedingNote = '',
     this.resolved = 0,
     this.ignored = 0,
     this.updatedAt,
@@ -192,6 +215,8 @@ class DataQualitySummary {
         issueRows: (j['issue_rows'] as num?)?.toInt() ?? 0,
         cleanlinessPct: _num(j['cleanliness_pct']) ?? 100,
         open: (j['open'] as num?)?.toInt() ?? 0,
+        notFeedingOpen: (j['not_feeding_open'] as num?)?.toInt() ?? 0,
+        notFeedingNote: j['not_feeding_note_ar'] as String? ?? '',
         resolved: (j['resolved'] as num?)?.toInt() ?? 0,
         ignored: (j['ignored'] as num?)?.toInt() ?? 0,
         updatedAt: _date(j['updated_at']),
