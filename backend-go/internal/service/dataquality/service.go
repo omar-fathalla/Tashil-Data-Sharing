@@ -252,6 +252,10 @@ func (s *Service) ListIssues(ctx context.Context, tenantID string, f IssueFilter
 		}
 		if (f.Source == "" || iss.Source == f.Source) && (f.Type == "" || iss.Type == f.Type) &&
 			(f.Severity == "" || iss.Severity == f.Severity) && (f.Status == "" || iss.Status == f.Status) {
+			if isPlanFileIssue(iss) {
+				iss.NotFeedingNumbers = true
+				iss.NotFeedingNoteAR = NotFeedingNumbersNoteAR
+			}
 			out = append(out, iss)
 		}
 	}
@@ -265,6 +269,23 @@ func (s *Service) ListIssues(ctx context.Context, tenantID string, f IssueFilter
 		return out[i].Row < out[j].Row
 	})
 	return out, nil
+}
+
+// NotFeedingNumbersNoteAR labels issues of a Sell-In Plan workbook: the plan is not Sell-In actuals, so no
+// number, total or achievement is built from it any more.
+const NotFeedingNumbersNoteAR = "ملف الخطة لا يغذي أي أرقام حاليًا (الخطة ليست مبيعات Sell-In فعلية)"
+
+// isPlanFileIssue: the issue belongs to a Plan workbook (by its file or source name), never by values.
+func isPlanFileIssue(iss domain.DataQualityIssue) bool {
+	return domain.IsSellInPlanName(iss.SourceFile) || domain.IsSellInPlanName(iss.Sheet) ||
+		(strings.HasPrefix(iss.Source, DQSourceSellInUploadPrefix) &&
+			domain.IsSellInPlanName(strings.TrimPrefix(iss.Source, DQSourceSellInUploadPrefix)))
+}
+
+func isPlanSource(source, file, sheet string) bool {
+	return domain.IsSellInPlanName(file) || domain.IsSellInPlanName(sheet) ||
+		(strings.HasPrefix(source, DQSourceSellInUploadPrefix) &&
+			domain.IsSellInPlanName(strings.TrimPrefix(source, DQSourceSellInUploadPrefix)))
 }
 
 // isQATestIssue: an issue about a QA test item (code or name), hidden like the QA rows themselves.
@@ -317,6 +338,9 @@ type TypeSummary struct {
 	TypeLabel string  `json:"type_label"`
 	Severity  string  `json:"severity"`
 	Open      int     `json:"open"`
+	// NotFeedingOpen counts open issues of a file that feeds no number (Plan workbook); not part of Open.
+	NotFeedingOpen    int  `json:"not_feeding_open,omitempty"`
+	NotFeedingNumbers bool `json:"not_feeding_numbers,omitempty"`
 	Resolved  int     `json:"resolved"`
 	Ignored   int     `json:"ignored"`
 	Total     int     `json:"total"`
@@ -333,6 +357,10 @@ type SourceSummary struct {
 	CleanlinessPc float64   `json:"cleanliness_pct"`
 	Open          int       `json:"open"`
 	RanAt         time.Time `json:"ran_at"`
+	// NotFeedingNumbers: the source is a Plan workbook that feeds no number; it is listed but its
+	// rows and issues are outside the totals, the open count and the cleanliness gauge.
+	NotFeedingNumbers bool `json:"not_feeding_numbers,omitempty"`
+	NotFeedingOpen    int  `json:"not_feeding_open,omitempty"`
 }
 
 type Summary struct {
@@ -343,6 +371,9 @@ type Summary struct {
 	IssueRows     int             `json:"issue_rows"`
 	CleanlinessPc float64         `json:"cleanliness_pct"`
 	Open          int             `json:"open"`
+	// NotFeedingOpen is the open issues of files that feed no number (Plan workbook), kept out of Open.
+	NotFeedingOpen int       `json:"not_feeding_open"`
+	NotFeedingNoteAR string  `json:"not_feeding_note_ar,omitempty"`
 	Resolved      int             `json:"resolved"`
 	Ignored       int             `json:"ignored"`
 	UpdatedAt     time.Time       `json:"updated_at"`
@@ -365,6 +396,7 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 	openRows := map[string]map[int]bool{}
 	openBySource := map[string]int{}
 	rowlessOpen := map[string]int{}
+	notFeedingBySource := map[string]int{}
 	hideQA := domain.HidesQATestData(tenantID)
 	for _, iss := range st.Issues {
 		if hideQA && isQATestIssue(iss) {
@@ -380,8 +412,18 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 			t.Severity = domain.DQSeverityCritical
 		}
 		t.Total++
+		planIssue := isPlanFileIssue(iss)
+		if planIssue {
+			t.NotFeedingNumbers = true
+		}
 		switch iss.Status {
 		case domain.DQStatusOpen:
+			if planIssue {
+				t.NotFeedingOpen++
+				sum.NotFeedingOpen++
+				notFeedingBySource[iss.Source]++
+				continue
+			}
 			t.Open++
 			sum.Open++
 			openBySource[iss.Source]++
@@ -423,6 +465,12 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 	})
 	covered := map[string]bool{}
 	for _, r := range st.Runs {
+		if isPlanSource(r.Source, r.SourceFile, r.Sheet) {
+			sum.Sources = append(sum.Sources, SourceSummary{Source: r.Source, SourceFile: r.SourceFile, Sheet: r.Sheet,
+				TotalRows: r.TotalRows, CleanlinessPc: 100, RanAt: r.RanAt, NotFeedingNumbers: true, NotFeedingOpen: notFeedingBySource[r.Source]})
+			covered[r.Source] = true
+			continue
+		}
 		total := r.TotalRows
 		crit := len(critRows[r.Source])
 		issueRows := len(openRows[r.Source]) + rowlessOpen[r.Source]
@@ -457,6 +505,16 @@ func (s *Service) Summary(ctx context.Context, tenantID string) (*Summary, error
 		sum.TotalRows += ss.TotalRows
 		sum.CriticalRows += ss.CriticalRows
 		sum.IssueRows += ss.IssueRows
+	}
+	for source, n := range notFeedingBySource {
+		if covered[source] {
+			continue
+		}
+		sum.Sources = append(sum.Sources, SourceSummary{Source: source, CleanlinessPc: 100, RanAt: st.UpdatedAt,
+			NotFeedingNumbers: true, NotFeedingOpen: n})
+	}
+	if sum.NotFeedingOpen > 0 {
+		sum.NotFeedingNoteAR = NotFeedingNumbersNoteAR
 	}
 	if sum.TotalRows <= 0 && sum.Open > 0 {
 		sum.TotalRows = sum.Open

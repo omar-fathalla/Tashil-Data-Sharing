@@ -492,3 +492,68 @@ func TestRunAfterCommitClosesKnownItems(t *testing.T) {
 	}
 	t.Fatal("unknown item was not auto-closed after commit")
 }
+
+// Issues of the Plan workbook no longer feed any number: labelled, listed, but outside the open count,
+// the impact and the cleanliness gauge. Sell-In file issues are unchanged.
+func TestPlanFileIssuesAreLabelledAndLeaveTheOpenCount(t *testing.T) {
+	const planFile = "Adco_Fathalla_Sell_In_Plan_2026_Clean.xlsx"
+	impact := 500.0
+	store := &memStore{m: map[string]*domain.DataQualityState{
+		"adeco": {
+			TenantID: "adeco",
+			Issues: []domain.DataQualityIssue{
+				{ID: "p1", Source: DQSourceSellInUploadPrefix + planFile, SourceFile: planFile, Type: DQTypeUnknownItem, TypeLabel: "صنف مش موجود",
+					Severity: domain.DQSeverityWarning, AffectedRows: 40, Status: domain.DQStatusOpen, ImpactEGP: &impact},
+				{ID: "p2", Source: DQSourceSellInUploadPrefix + planFile, SourceFile: planFile, Type: DQTypeUnknownItem, ItemCode: "B",
+					Severity: domain.DQSeverityWarning, AffectedRows: 2, Status: domain.DQStatusOpen},
+				{ID: "s1", Source: DQSourceSellInUploadPrefix + "in26.xlsx", SourceFile: "in26.xlsx", Type: DQTypeUnknownItem, TypeLabel: "صنف مش موجود",
+					Severity: domain.DQSeverityWarning, AffectedRows: 3, Status: domain.DQStatusOpen},
+			},
+			Runs: []domain.DataQualityRun{
+				{Source: DQSourceSellInUploadPrefix + planFile, SourceFile: planFile, TotalRows: 1000},
+				{Source: DQSourceSellInUploadPrefix + "in26.xlsx", SourceFile: "in26.xlsx", TotalRows: 100},
+			},
+		},
+	}}
+	svc := NewService(store, nil)
+	sum, err := svc.Summary(context.Background(), "adeco")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Open != 1 || sum.NotFeedingOpen != 2 {
+		t.Fatalf("open/not-feeding = %d/%d, want 1/2 (only the Sell-In issue is open)", sum.Open, sum.NotFeedingOpen)
+	}
+	if sum.NotFeedingNoteAR == "" {
+		t.Fatal("the summary must carry the Arabic label")
+	}
+	if sum.TotalRows != 100 || sum.IssueRows != 3 {
+		t.Fatalf("plan rows must stay out of the gauge: total=%d issue=%d", sum.TotalRows, sum.IssueRows)
+	}
+	for _, ty := range sum.Types {
+		if ty.Source == DQSourceSellInUploadPrefix+planFile && (ty.Open != 0 || ty.ImpactEGP != 0 || !ty.NotFeedingNumbers || ty.NotFeedingOpen != 2) {
+			t.Fatalf("plan type card: %+v", ty)
+		}
+	}
+	for _, src := range sum.Sources {
+		isPlan := src.Source == DQSourceSellInUploadPrefix+planFile
+		if src.NotFeedingNumbers != isPlan {
+			t.Fatalf("source %s flagged=%v", src.Source, src.NotFeedingNumbers)
+		}
+		if isPlan && src.Open != 0 {
+			t.Fatalf("plan source must show no open issues: %+v", src)
+		}
+	}
+	issues, err := svc.ListIssues(context.Background(), "adeco", IssueFilter{Status: domain.DQStatusOpen})
+	if err != nil || len(issues) != 3 {
+		t.Fatalf("the plan issues stay listed: %v %d", err, len(issues))
+	}
+	for _, iss := range issues {
+		isPlan := iss.SourceFile == planFile
+		if iss.NotFeedingNumbers != isPlan || (isPlan && iss.NotFeedingNoteAR == "") {
+			t.Fatalf("issue %s: flagged=%v note=%q", iss.ID, iss.NotFeedingNumbers, iss.NotFeedingNoteAR)
+		}
+	}
+	if st, _ := store.GetDataQualityState(context.Background(), "adeco"); st.Issues[0].Status != domain.DQStatusOpen {
+		t.Fatal("stored issue status must not be mutated")
+	}
+}
