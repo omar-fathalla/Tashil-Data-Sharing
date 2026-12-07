@@ -75,6 +75,8 @@ type BuiltQuery struct {
 	Params         []bigquery.QueryParameter
 	Columns        []ColumnSpec
 	EntityKey      string
+	// NotesAR are limitations shown with the result (e.g. storedCostNoteAR).
+	NotesAR []string
 }
 
 // ToolExecutionResult holds the server-verified rows and metadata from executing one vetted tool.
@@ -85,6 +87,7 @@ type ToolExecutionResult struct {
 	Params         map[string]interface{}
 	Columns        []ColumnSpec
 	EntityKey      string
+	NotesAR        []string
 	Rows           []map[string]interface{}
 	BytesProcessed int64
 	CacheHit       bool
@@ -142,6 +145,11 @@ const costFromArg = "_cost_from"
 // costedRowSQL is TRUE for Sell-Out rows with a real cost: a stored cost > 0 in a month the price
 // list covers (@cost_from, YYYY-MM; '' = every month). Other rows are left out of cost and profit.
 const costedRowSQL = "(IFNULL(total_factory_cost, 0) > 0 AND (@cost_from = '' OR SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= @cost_from))"
+
+// storedCostNoteAR goes with every tool that reads the stored Sell-Out cost columns: they were written
+// with the invoice price only and miss the chain's extra (off-invoice) discount until the approved
+// sell_out_facts cost backfill runs, so profit / margin there read lower than the app pages.
+const storedCostNoteAR = "التكلفة المخزنة قد لا تشمل الخصم الإضافي حتى إعادة الحساب؛ الهامش هنا ممكن يطلع أقل من صفحات التطبيق."
 
 // costFromParam reads the runner-set price-list month; anything malformed means "no floor".
 func costFromParam(args map[string]interface{}) bigquery.QueryParameter {
@@ -702,6 +710,7 @@ func toolSellOutOverviewMonthlySpec() ToolSpec {
 				Params:        params,
 				Columns:       cols,
 				EntityKey:     "month_key",
+				NotesAR:       []string{storedCostNoteAR},
 			}, nil
 		},
 	}
@@ -1161,6 +1170,7 @@ func toolPricingMarginSpec() ToolSpec {
 				Params:        params,
 				Columns:       cols,
 				EntityKey:     "sku_name",
+				NotesAR:       []string{storedCostNoteAR},
 			}, nil
 		},
 	}
@@ -1749,6 +1759,7 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 		Params:         built.SanitizedArgs,
 		Columns:        built.Columns,
 		EntityKey:      built.EntityKey,
+		NotesAR:        built.NotesAR,
 		Rows:           cleanRows,
 		BytesProcessed: jobMeta.BytesProcessed,
 		CacheHit:       jobMeta.CacheHit,
@@ -1769,6 +1780,7 @@ func emptyToolResult(built BuiltQuery, dataset string, now time.Time) *ToolExecu
 		Params:    built.SanitizedArgs,
 		Columns:   built.Columns,
 		EntityKey: built.EntityKey,
+		NotesAR:   built.NotesAR,
 		Rows:      []map[string]interface{}{},
 		Freshness: DataFreshness{QueriedAt: now.UTC().Format(time.RFC3339)},
 	}

@@ -22,9 +22,9 @@ func withoutQATestSellOutRows(facts []domain.SellOutFact) []domain.SellOutFact {
 }
 
 // ReplaceSellOutFacts swaps a tenant's whole Sell-Out fact set for facts loaded from the durable store
-// (BigQuery), keeping other tenants untouched. Facts are kept exactly as stored: they were enriched at
-// ingest time, and re-enriching against today's product master would change factory costs relative to
-// what the uploading instance holds in memory.
+// (BigQuery), keeping other tenants untouched. Facts keep their ingest-time enrichment (item match,
+// names, category); only the retailer cost is recomputed from the price list and chain terms, because
+// stored cost columns may predate the current formula (the records page reprices the same way).
 func (c *Client) ReplaceSellOutFacts(tenantID string, facts []domain.SellOutFact) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -42,6 +42,7 @@ func (c *Client) ReplaceSellOutFacts(tenantID string, facts []domain.SellOutFact
 	}
 	kept = append(kept, domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)...)
 	c.records = kept
+	c.repriceSellOutCostLocked(normalizeTenantKey(tenantID), nil)
 }
 
 // SellOutFactsSnapshot returns a copy of a tenant's in-memory Sell-Out facts.

@@ -48,6 +48,7 @@ import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/typography.dart';
+import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 
 /// SellOutExplorerScreen provides comprehensive retailer Sell-Out analytics:
 /// - Tab 0: Sell-Out Data & Operations (Transactions Table, 4 KPI cards, Upload & Export Actions)
@@ -166,13 +167,15 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         _priceHeading('فرق السعر',
             maxWidth: _priceColDelta, tooltip: 'فرق السعر %'),
         _priceHeading('تكلفة المصنع/ق',
-            maxWidth: _priceColFactory, tooltip: 'تكلفة المصنع للقطعة'),
+            maxWidth: _priceColFactory, tooltip:
+                'تكلفة السلسلة للقطعة بدون ضريبة × (1 − خصم الفاتورة) × (1 − الخصم الإضافي) — الخصم الإضافي بيتسلّم برا الفاتورة'),
         _priceHeading('صافي سعر الكرتونة',
             maxWidth: _priceColNetCarton,
             tooltip: 'صافي سعر الكرتونة (فاتورة)'),
         _priceHeading('صافي المبيعات', maxWidth: _priceColNetSales),
         _priceHeading('الهامش',
-            maxWidth: _priceColMargin, tooltip: 'هامش السلسلة'),
+            maxWidth: _priceColMargin,
+            tooltip: 'هامش السلسلة — محسوب على التكلفة بعد الخصم الإضافي'),
       ];
 
   @override
@@ -1292,6 +1295,14 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
             tone: TashilStatusTone.error,
             icon: Icons.lock_person_rounded,
             message: 'التصدير مش متاح لحسابك.',
+          ),
+          TashilGap.xl,
+        ],
+
+        if (_recordsSummary.chainsWithoutDiscountProfile.isNotEmpty) ...[
+          ChainDefaultTermsNote(
+            chains: _recordsSummary.chainsWithoutDiscountProfile,
+            singleChainView: selectedChain != null && selectedChain != 'all',
           ),
           TashilGap.xl,
         ],

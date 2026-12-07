@@ -208,7 +208,8 @@ func derivedRawIdentity(code, barcode, name string) string {
 }
 
 // derivedSKUInfoFromPM takes brand, pack size and cost from a Product Master item (ok=false: unmatched).
-func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity string) derivedSKUInfo {
+// terms are the Sell-In chain's terms.
+func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity string, terms domain.ChainCostTerms) derivedSKUInfo {
 	info := derivedSKUInfo{brand: NoBrandLabelAr}
 	if ok {
 		info.identity = "pm:" + domain.NormalizeItemCode(pm.ItemCode)
@@ -223,11 +224,12 @@ func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity stri
 	} else {
 		info.identity = rawIdentity
 	}
-	// Sell-In actuals are net excl. VAT, so the target is valued at the net price excl. VAT
-	// (pieces × net unit = cartons × net carton price excl. VAT).
+	// Sell-In actuals are invoices (net excl. VAT, invoice discount only), so the target is valued at
+	// the invoice price K × (1 − invoice%), never at the net cost after the off-invoice rebate; that
+	// would understate the target against the invoices.
 	cost := 0.0
 	if ok {
-		cost = pm.NetUnitCostExclVAT()
+		cost = terms.ChainInvoiceUnitPriceExclVAT(pm)
 	}
 	if cost > 0 {
 		info.unitCost = cost
@@ -240,20 +242,28 @@ func derivedSKUInfoFromPM(pm domain.ProductMasterItem, ok bool, rawIdentity stri
 // derivedRowSKUInfoLocked resolves a Sell-In row by the item code its load-time enrichment assigned
 // (enrichSellInRecordLocked). No name matching happens here: a row unmatched at load stays unmatched.
 func (c *Client) derivedRowSKUInfoLocked(normTenant string, rec *domain.SellInRecord, cache map[string]derivedSKUInfo) derivedSKUInfo {
-	ck := "row\x1f" + rec.ItemCode + "\x1f" + rec.Barcode + "\x1f" + rec.ItemName
+	chain := enrichmentChainKey("", rec.RetailerChain, false)
+	ck := "row\x1f" + chain + "\x1f" + rec.ItemCode + "\x1f" + rec.Barcode + "\x1f" + rec.ItemName
 	if v, ok := cache[ck]; ok {
 		return v
 	}
 	pm, ok := c.productMasterByCode[normTenant][domain.NormalizeItemCode(rec.ItemCode)]
-	info := derivedSKUInfoFromPM(pm, ok, derivedRawIdentity(rec.ItemCode, rec.Barcode, rec.ItemName))
+	info := derivedSKUInfoFromPM(pm, ok, derivedRawIdentity(rec.ItemCode, rec.Barcode, rec.ItemName), c.sellInCostTerms(normTenant, chain))
 	cache[ck] = info
 	return info
 }
 
+// sellInCostTerms are a chain's Sell-In terms (saved profile, else defaults), as enrichSellInRecordLocked uses.
+func (c *Client) sellInCostTerms(normTenant, chain string) domain.ChainCostTerms {
+	prof, ok := c.chainDiscountProfile(normTenant, enrichmentChainKey("", chain, false))
+	return domain.ChainCostTermsFor(prof, ok)
+}
+
 // derivedLineSKUInfoLocked resolves a materialized line by the Product Master item matched when it was
 // written, else by exact code / barcode / name (a later Product Master may know it). No fuzzy matching.
-func (c *Client) derivedLineSKUInfoLocked(normTenant string, l domain.DerivedSellInLine, cache map[string]derivedSKUInfo) derivedSKUInfo {
-	ck := "line\x1f" + l.ItemCode + "\x1f" + l.SKUKey + "\x1f" + l.SKUName
+func (c *Client) derivedLineSKUInfoLocked(normTenant, chain string, l domain.DerivedSellInLine, cache map[string]derivedSKUInfo) derivedSKUInfo {
+	chain = enrichmentChainKey("", chain, false)
+	ck := "line\x1f" + chain + "\x1f" + l.ItemCode + "\x1f" + l.SKUKey + "\x1f" + l.SKUName
 	if v, ok := cache[ck]; ok {
 		return v
 	}
@@ -277,7 +287,7 @@ func (c *Client) derivedLineSKUInfoLocked(normTenant string, l domain.DerivedSel
 			pm, ok = c.productMasterByName[normTenant][nk]
 		}
 	}
-	info := derivedSKUInfoFromPM(pm, ok, derivedRawIdentity(l.SKUKey, l.SKUKey, l.SKUName))
+	info := derivedSKUInfoFromPM(pm, ok, derivedRawIdentity(l.SKUKey, l.SKUKey, l.SKUName), c.sellInCostTerms(normTenant, chain))
 	cache[ck] = info
 	return info
 }
@@ -1128,7 +1138,7 @@ func (c *Client) derivedLeavesLocked(normTenant string, t domain.TargetRecord, l
 		}
 		info := derivedSKUInfo{identity: derivedUnallocatedIdentity, brand: NoBrandLabelAr, costMissing: true}
 		if !l.Unallocated {
-			info = c.derivedLineSKUInfoLocked(normTenant, l, cache)
+			info = c.derivedLineSKUInfoLocked(normTenant, t.RetailerChain, l, cache)
 		}
 		leaves = append(leaves, c.newDerivedLeaf(t, derivedLeaf{
 			branchKey: l.BranchKey, branchName: l.BranchName,

@@ -283,9 +283,10 @@ void main() {
         expect(byLabel['سعر القائمة'], 'سعر القائمة (شامل الضريبة)');
         expect(byLabel['سعر البيع'], 'سعر البيع الفعلي');
         expect(byLabel['فرق السعر'], 'فرق السعر %');
-        expect(byLabel['تكلفة المصنع/ق'], 'تكلفة المصنع للقطعة');
+        expect(byLabel['تكلفة المصنع/ق'], contains('(1 − الخصم الإضافي)'));
+        expect(byLabel['تكلفة المصنع/ق'], contains('برا الفاتورة'));
         expect(byLabel['صافي سعر الكرتونة'], 'صافي سعر الكرتونة (فاتورة)');
-        expect(byLabel['الهامش'], 'هامش السلسلة');
+        expect(byLabel['الهامش'], startsWith('هامش السلسلة'));
         expect(byLabel['صافي المبيعات'], isNull);
 
         // Item code nests under the official name (no standalone column).

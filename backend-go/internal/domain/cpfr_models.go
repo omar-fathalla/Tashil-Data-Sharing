@@ -444,8 +444,11 @@ type CPFRAppliedFilters struct {
 
 // CPFRDashboardPayload is the comprehensive response served by GET /api/v1/analytics/cpfr.
 type CPFRDashboardPayload struct {
-	TenantID                 string                    `json:"tenant_id"`
-	RetailerChain            string                    `json:"retailer_chain"`
+	TenantID      string `json:"tenant_id"`
+	RetailerChain string `json:"retailer_chain"`
+	// ChainsWithoutDiscountProfile are the chain keys in view with no saved discount profile: their
+	// cost uses the default terms and the page says so.
+	ChainsWithoutDiscountProfile []string `json:"chains_without_discount_profile,omitempty"`
 	SourceFilename           string                    `json:"source_filename"`
 	TotalRecords             int                       `json:"total_records"`
 	ActiveSKUsCount          int                       `json:"active_skus_count"`

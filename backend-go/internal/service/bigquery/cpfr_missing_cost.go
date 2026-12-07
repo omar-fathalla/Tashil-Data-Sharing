@@ -35,42 +35,55 @@ func missingCostReasonAr(reason string) string {
 	return "بدون تكلفة حقيقية"
 }
 
-// additionalDiscountPct is the extra (contract) discount on top of the invoice discount.
-// Mohamed set it to ZERO: the master column "نسبه الخصم الاضافية" is empty for all items.
-// Cost per piece = net unit price after invoice discount × (1 − additionalDiscountPct) × qty.
-const additionalDiscountPct = 0.0
+// chainUnitCost is one item's per-piece cost under a chain's terms, excl. VAT (unrounded).
+type chainUnitCost struct {
+	netExcl     float64 // retailer net cost after the off-invoice rebate (cost / margin)
+	invoiceExcl float64 // invoice price (what Adeco bills; compares with Sell-In values)
+	source      string
+	missing     string // reason when there is no real cost
+}
 
-// defaultInvoiceDiscountPct is the standard Adeco invoice discount.
-const defaultInvoiceDiscountPct = 0.10
+func (u chainUnitCost) has() bool { return u.netExcl > 0 }
 
-// resolveRealFactoryUnitCost returns the per-piece factory cost incl. VAT from REAL sources only.
-// Priority (confirmed by Mohamed):
-//  1. PRIMARY: product master "سعر القطعه بعد خصم الفاتورة" (NetUnitInvoiceCost, incl. VAT,
-//     after the 10% invoice discount) × (1 − additionalDiscountPct);
-//  2. master list price incl. VAT × (1 − 10%) × (1 − additionalDiscountPct) when the master
-//     row has no net price computed;
-//  3. the cost written in the Sell-Out sheet, ONLY when the item is not matched in the master.
+// resolveRealFactoryUnitCost returns the per-piece cost excl. VAT under the chain terms (the extra
+// discount is an off-invoice rebate: invoice = K × (1 − invoice%), net = invoice × (1 − extra%)) from
+// REAL sources only. Priority (confirmed by Mohamed):
+//  1. PRIMARY: K, the master list price per piece excl. VAT (else incl. ÷ (1 + the item's VAT));
+//  2. the master "سعر القطعه بعد خصم الفاتورة" (NetUnitInvoiceCost, incl. VAT) ÷ (1 + VAT) as the invoice
+//     price when the master row has no list price;
+//  3. the cost written in the Sell-Out sheet (incl. VAT), ONLY when the master has no price for it.
 //
 // There is NO guess from the selling price. When nothing real exists it returns 0 and a reason.
 // Callers must not apply it to months before the price list's effective date (see
 // domain.PriceListAppliesTo): those months have no cost.
-func resolveRealFactoryUnitCost(sheetCost float64, pm domain.ProductMasterItem, pmOk bool) (float64, string, string) {
+func resolveRealFactoryUnitCost(sheetCost float64, pm domain.ProductMasterItem, pmOk bool, terms domain.ChainCostTerms, hasProf bool) chainUnitCost {
 	if pmOk {
-		if pm.NetUnitInvoiceCost > 0 {
-			return pm.NetUnitInvoiceCost * (1.0 - additionalDiscountPct), costSourceMasterNetInvoice, ""
+		if k := pm.ListUnitPriceExclVAT(); k > 0 {
+			src := costSourceMasterListLessDisc
+			if hasProf {
+				src = costSourceMasterListChainProfile
+			}
+			return chainUnitCost{netExcl: terms.NetUnitCostExclVAT(k), invoiceExcl: terms.InvoiceUnitPriceExclVAT(k), source: src}
 		}
-		if pm.UnitPriceInclVAT > 0 {
-			return pm.UnitPriceInclVAT * (1.0 - defaultInvoiceDiscountPct) * (1.0 - additionalDiscountPct), costSourceMasterListLessDisc, ""
+		if pm.NetUnitInvoiceCost > 0 {
+			inv := pm.NetUnitInvoiceCost / (1 + terms.VATRate)
+			return chainUnitCost{netExcl: terms.NetFromInvoiceExclVAT(inv), invoiceExcl: inv, source: costSourceMasterNetInvoice}
 		}
 		if sheetCost > 0 {
-			return sheetCost, costSourceSellOutSheet, ""
+			return sheetUnitCost(sheetCost, terms)
 		}
-		return 0, "", missingCostReasonNoPriceInMaster
+		return chainUnitCost{missing: missingCostReasonNoPriceInMaster}
 	}
 	if sheetCost > 0 {
-		return sheetCost, costSourceSellOutSheet, ""
+		return sheetUnitCost(sheetCost, terms)
 	}
-	return 0, "", missingCostReasonNotInMaster
+	return chainUnitCost{missing: missingCostReasonNotInMaster}
+}
+
+// sheetUnitCost is the Sell-Out sheet's own cost (incl. VAT), taken as is.
+func sheetUnitCost(sheetCost float64, terms domain.ChainCostTerms) chainUnitCost {
+	excl := sheetCost / (1 + terms.VATRate)
+	return chainUnitCost{netExcl: excl, invoiceExcl: excl, source: costSourceSellOutSheet}
 }
 
 func missingCostKey(itemCode, barcode, name string) string {

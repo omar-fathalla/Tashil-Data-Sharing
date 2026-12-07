@@ -22,6 +22,7 @@ import '../../../product_master/presentation/screens/product_master_screen.dart'
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 
 /// PricingComplianceScreen monitors SKU-level price compliance against Recommended Retail Price (RRP)
 /// and measures promotional uplift percentages across retail chains.
@@ -57,6 +58,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
   PriceElasticitySummaryModel? _elasticitySummary;
   int? _selectedMonthIndex;
   List<PricingComplianceItem> _pageItems = [];
+  List<String> _chainsWithoutDiscountProfile = const [];
 
   Map<String, String> get _storeDisplay =>
       displayNamesWithoutSharedPrefix(_pageItems.map((i) => i.storeName));
@@ -149,6 +151,8 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
       setState(() {
         final meta = widget.apiClient.lastPricingComplianceMeta;
         _pageItems = results;
+        _chainsWithoutDiscountProfile =
+            meta?.chainsWithoutDiscountProfile ?? const [];
 
         if (meta != null) {
           _totalMatchingCount = meta.totalCount;
@@ -638,6 +642,14 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               if (_showPriceImpact) ...[
                 TashilGap.xl,
                 _buildElasticitySection(context),
+              ],
+
+              if (_chainsWithoutDiscountProfile.isNotEmpty) ...[
+                TashilGap.xl,
+                ChainDefaultTermsNote(
+                  chains: _chainsWithoutDiscountProfile,
+                  singleChainView: _selectedChain != 'all',
+                ),
               ],
 
               TashilGap.xl,
@@ -1233,7 +1245,10 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                           ),
                                                           if (item.retailerMarginPct !=
                                                               0)
-                                                            Text(
+                                                            Tooltip(
+                                                              message:
+                                                                  'هامش السلسلة محسوب على صافي التكلفة بعد الخصم الإضافي',
+                                                              child: Text(
                                                               'هامش السلسلة: ${CurrencyFormatter.formatSignedPct(item.retailerMarginPct)}',
                                                               maxLines: 3,
                                                               textAlign:
@@ -1247,6 +1262,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                                     colorScheme
                                                                         .primary,
                                                               ),
+                                                            ),
                                                             ),
                                                         ],
                                                       ),
@@ -1285,7 +1301,10 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                           ),
                                                           if (item.factoryUnitCost >
                                                               0)
-                                                            Text(
+                                                            Tooltip(
+                                                              message:
+                                                                  'صافي التكلفة بعد الخصم الإضافي — بإعدادات خصومات السلسلة',
+                                                              child: Text(
                                                               'صافي المصنع: ${item.factoryUnitCost.toStringAsFixed(2)} ج.م',
                                                               maxLines: 3,
                                                               textAlign:
@@ -1298,6 +1317,7 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                                 color: colorScheme
                                                                     .onSurfaceVariant,
                                                               ),
+                                                            ),
                                                             ),
                                                         ],
                                                       ),

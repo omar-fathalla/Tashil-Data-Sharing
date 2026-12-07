@@ -5,21 +5,36 @@ import (
 	"testing"
 )
 
-func TestNetUnitCostExclVAT(t *testing.T) {
-	// 100 excl. VAT, 10% invoice, 5% extra → 85.5; the incl.-VAT invoice cost would be 102.6.
-	p := ProductMasterItem{UnitPriceExclVAT: 100, UnitPriceInclVAT: 114, VATRate: 0.14, InvoiceDiscountPct: 0.10, ExtraDiscountPct: 0.05, NetUnitInvoiceCost: 102.6}
-	if got := p.NetUnitCostExclVAT(); math.Abs(got-85.5) > 1e-9 {
-		t.Fatalf("cost=%v, want 85.5", got)
+// The Product Master per-item discount columns no longer drive cost: only the chain terms do.
+func TestItemCostIgnoresProductMasterDiscountColumns(t *testing.T) {
+	p := ProductMasterItem{UnitPriceExclVAT: 100, UnitPriceInclVAT: 114, VATRate: 0.14, InvoiceDiscountPct: 0.25, ExtraDiscountPct: 0.05, NetUnitInvoiceCost: 102.6}
+	terms := ChainCostTermsFor(ChainDiscountProfile{}, false)
+	if got := terms.ChainNetUnitCostExclVAT(p); math.Abs(got-90) > 1e-9 {
+		t.Fatalf("cost=%v, want 90 (default terms, PM columns ignored)", got)
 	}
-	p.InvoiceDiscountPct, p.ExtraDiscountPct = 10, 0
-	if got := p.NetUnitCostExclVAT(); math.Abs(got-90) > 1e-9 {
-		t.Fatalf("percent-form discount: cost=%v, want 90", got)
-	}
-	if got := (ProductMasterItem{UnitPriceInclVAT: 114, InvoiceDiscountPct: 0.1}).NetUnitCostExclVAT(); math.Abs(got-90) > 1e-9 {
+	if got := terms.ChainNetUnitCostExclVAT(ProductMasterItem{UnitPriceInclVAT: 114}); math.Abs(got-90) > 1e-9 {
 		t.Fatalf("derived from incl.: cost=%v, want 90", got)
 	}
-	if got := (ProductMasterItem{NetUnitInvoiceCost: 102.6}).NetUnitCostExclVAT(); math.Abs(got-90) > 1e-9 {
+	// No list price: the sheet's incl.-VAT invoice price converted with the item's VAT.
+	if got := terms.ChainNetUnitCostExclVAT(ProductMasterItem{NetUnitInvoiceCost: 102.6}); math.Abs(got-90) > 1e-9 {
 		t.Fatalf("derived from invoice cost: cost=%v, want 90", got)
+	}
+	fat := ChainCostTermsFor(ChainDiscountProfile{InvoiceDiscountPct: 10, AdditionalDiscountPct: 10}, true)
+	if got := fat.ChainNetUnitCostExclVAT(ProductMasterItem{NetUnitInvoiceCost: 102.6}); math.Abs(got-81) > 1e-9 {
+		t.Fatalf("sheet invoice price after the rebate: cost=%v, want 81", got)
+	}
+}
+
+func TestApplySellOutCostWithRebatedCost(t *testing.T) {
+	f := SellOutFact{TransactionDate: "2026-09-30", QuantitySold: 1, NetRevenue: 100}
+	ApplySellOutCost(&f, 81, "2026-08-01")
+	if f.FactoryUnitCost != 81 || f.TotalFactoryCost != 81 || f.RetailerGrossProfit != 19 || f.RetailerMarginPct != 19 {
+		t.Fatalf("net cost 81 on revenue 100 must give a 19%% margin: %+v", f)
+	}
+	before := SellOutFact{TransactionDate: "2026-07-31", QuantitySold: 1, NetRevenue: 100}
+	ApplySellOutCost(&before, 81, "2026-08-01")
+	if before.FactoryUnitCost != 0 || before.TotalFactoryCost != 0 || before.RetailerMarginPct != 0 {
+		t.Fatalf("a month before the price list stays «cost unavailable»: %+v", before)
 	}
 }
 

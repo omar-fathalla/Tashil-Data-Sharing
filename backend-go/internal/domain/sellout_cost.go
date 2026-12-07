@@ -8,45 +8,6 @@ import (
 	"strings"
 )
 
-// NetUnitCostExclVAT is the retailer's net cost per piece excl. VAT:
-// unit price excl. VAT × (1 − invoice discount) × (1 − extra discount).
-//
-// Sell-Out net revenue is excl. VAT, so retailer cost and margin must use this figure, not
-// NetUnitInvoiceCost (which is incl. VAT). When the excl. price is missing it is derived from the
-// incl. price, then from NetUnitInvoiceCost, using the item's VAT rate (default 14%).
-func (p ProductMasterItem) NetUnitCostExclVAT() float64 {
-	vat := p.VATRate
-	if vat > 1 && vat <= 100 {
-		vat /= 100
-	}
-	if vat <= 0 {
-		vat = 0.14
-	}
-	inv := discountFraction(p.InvoiceDiscountPct)
-	extra := discountFraction(p.ExtraDiscountPct)
-	unitExcl := p.UnitPriceExclVAT
-	if unitExcl <= 0 && p.UnitPriceInclVAT > 0 {
-		unitExcl = p.UnitPriceInclVAT / (1 + vat)
-	}
-	if unitExcl > 0 {
-		return math.Round(unitExcl*(1-inv)*(1-extra)*1000) / 1000
-	}
-	if p.NetUnitInvoiceCost > 0 {
-		return math.Round(p.NetUnitInvoiceCost/(1+vat)*1000) / 1000
-	}
-	return 0
-}
-
-func discountFraction(v float64) float64 {
-	if v > 1 && v <= 100 {
-		v /= 100
-	}
-	if v < 0 || v >= 1 {
-		return 0
-	}
-	return v
-}
-
 var (
 	pmDateYMD = regexp.MustCompile(`(20\d{2})[-_. ](\d{1,2})[-_. ](\d{1,2})`)
 	pmDateDMY = regexp.MustCompile(`(\d{1,2})[-_./](\d{1,2})[-_./](20\d{2})`)

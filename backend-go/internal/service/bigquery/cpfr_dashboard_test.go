@@ -454,7 +454,7 @@ func TestCPFRSnapshotReleasesReadLockBeforeAggregating(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("write lock must be free after the snapshot")
 	}
-	if p := buildCPFRDashboard(snap, CPFRFilter{Year: 2026}, domain.ChainDiscountProfile{}, false, time.Now()); p.Summary.SellInNetEGP != 500 {
+	if p := buildCPFRDashboard(snap, CPFRFilter{Year: 2026}, nil, time.Now()); p.Summary.SellInNetEGP != 500 {
 		t.Fatalf("aggregation from the snapshot: %+v", p.Summary)
 	}
 }

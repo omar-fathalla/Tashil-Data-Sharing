@@ -103,6 +103,8 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 	c.productMasterByName = st.ProductMasterByName
 	c.cleanedTenants = st.CleanedTenants
 	c.ensureSnapshotMapsLocked()
+	// A snapshot may hold cost columns from an older formula.
+	c.repriceSellOutCostLocked("", nil)
 	c.noteSellInDataChanged()
 	c.mu.Unlock()
 	c.invalidateKPICache()

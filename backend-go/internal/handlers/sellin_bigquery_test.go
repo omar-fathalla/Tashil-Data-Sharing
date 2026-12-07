@@ -106,16 +106,17 @@ func TestSellInTotalsSQLStageB(t *testing.T) {
 	}
 }
 
-// The waterfall splits list − net into invoice discount, the chain's extra discount and the remainder,
-// and VAT follows each row's (chain) rate.
+// The waterfall: expected invoice = list − invoice discount; the chain's extra discount is an
+// off-invoice rebate shown apart (never in the execution gap); VAT follows each row's (chain) rate.
 func TestSellInTotalsWaterfallSplitsExtraChainDiscount(t *testing.T) {
-	// List 1000, invoice 10% (=100), extra 20% of the remaining 900 (=180) → expected net 720; billed net 700.
+	// List 1000, invoice 10% (=100) → expected invoice 900; extra 20% of 900 (=180) is the rebate; billed net 700.
 	tot := sellInTotalsFromRecords([]domain.SellInRecord{{
 		ItemCode: "A", ItemName: "a", NetValueEGP: 700, OfficialListValueExclEGP: 1000, DiscountGrantedEGP: 300,
 		InvoiceDiscountPct: 10, ExtraDiscountPct: 20, VATRate: 0.05, GrossValueInclVATEGP: 735, VATAmountEGP: 35,
 	}})
 	resp := buildSellInRecordsResponse(tot, nil, 1, 10, 0)
-	if resp.TotalInvoiceDiscountEGP != 100 || resp.TotalExtraChainDiscountEGP != 180 || resp.TotalOtherDifferenceEGP != 20 {
+	if resp.TotalInvoiceDiscountEGP != 100 || resp.TotalExpectedNetEGP != 900 || resp.TotalExtraChainDiscountEGP != 180 ||
+		resp.TotalOffInvoiceRebateEGP != 180 || resp.TotalOtherDifferenceEGP != 200 || resp.TotalNetAfterRebateEGP != 520 {
 		t.Fatalf("waterfall split: inv=%v extra=%v other=%v", resp.TotalInvoiceDiscountEGP, resp.TotalExtraChainDiscountEGP, resp.TotalOtherDifferenceEGP)
 	}
 	if resp.TotalDiscountGrantedEGP != 300 || resp.TotalVAT14EGP != 35 || resp.VATRatePct != 5 {
@@ -123,7 +124,7 @@ func TestSellInTotalsWaterfallSplitsExtraChainDiscount(t *testing.T) {
 	}
 	// Enrichment always stores whole percents, so a saved 1% extra discount means 1%, not 100%.
 	one := sellInTotalsFromRecords([]domain.SellInRecord{{ItemCode: "A", NetValueEGP: 900, OfficialListValueExclEGP: 1000, InvoiceDiscountPct: 10, ExtraDiscountPct: 1}})
-	if one.InvDisc != 100 || one.ExtraDisc != 9 || one.ExpectedNet != 891 {
+	if one.InvDisc != 100 || one.ExtraDisc != 9 || one.ExpectedNet != 900 {
 		t.Fatalf("1%% extra: %+v", one)
 	}
 }

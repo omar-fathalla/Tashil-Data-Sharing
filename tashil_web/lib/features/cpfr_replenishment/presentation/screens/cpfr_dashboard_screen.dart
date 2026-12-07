@@ -22,6 +22,7 @@ import '../../../../core/utils/cost_coverage.dart';
 import '../../../../core/utils/excel_export_service.dart';
 import '../../../../core/utils/export_columns.dart';
 import '../../../sell_in_returns/domain/sell_in_returns_models.dart' show arabicMonth;
+import '../../../sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 import '../../data/cpfr_repository.dart';
 import '../../domain/cpfr_export.dart';
 import '../../domain/cpfr_models.dart';
@@ -768,6 +769,12 @@ class _CPFRDashboardScreenState extends State<CPFRDashboardScreen> with DataRefr
         title: 'صفوف كاشير مش محسوبة',
         message: '${cpfrIntText(d.rejectedSellOutRows)} صف كاشير تاريخه مش مفهوم فاتشال من الحساب. '
             'صحّح التاريخ في الشيت وارفعه تاني.',
+      ));
+    }
+    if (_showFinancials && d.chainsWithoutDiscountProfile.isNotEmpty) {
+      add(ChainDefaultTermsNote(
+        chains: d.chainsWithoutDiscountProfile,
+        singleChainView: _chain.isNotEmpty && _chain != 'all',
       ));
     }
     if (_showFinancials && d.missingCostItems.isNotEmpty) {

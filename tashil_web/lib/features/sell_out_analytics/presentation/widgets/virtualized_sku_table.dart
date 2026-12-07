@@ -527,12 +527,15 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                             color: colorScheme.onSurface,
                                           ),
                                         ),
-                                        Text(
-                                          (r.recommendedPrice > 0 || r.factoryUnitCost > 0)
-                                              ? 'كاشير ${r.unitPrice.toStringAsFixed(2)} • كارتة ${r.recommendedPrice.toStringAsFixed(2)} • مصنع ${r.factoryUnitCost.toStringAsFixed(2)} ج.م'
-                                              : '× ${r.unitPrice.toStringAsFixed(2)} ج.م',
-                                          style: theme.textTheme.labelSmall?.copyWith(
-                                            color: colorScheme.onSurfaceVariant,
+                                        _maybeTooltip(
+                                          message: r.factoryUnitCost > 0 ? _costIncludesExtraTooltip : null,
+                                          child: Text(
+                                            (r.recommendedPrice > 0 || r.factoryUnitCost > 0)
+                                                ? 'كاشير ${r.unitPrice.toStringAsFixed(2)} • كارتة ${r.recommendedPrice.toStringAsFixed(2)} • مصنع ${r.factoryUnitCost.toStringAsFixed(2)} ج.م'
+                                                : '× ${r.unitPrice.toStringAsFixed(2)} ج.م',
+                                            style: theme.textTheme.labelSmall?.copyWith(
+                                              color: colorScheme.onSurfaceVariant,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -1019,7 +1022,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       width: colUnitPriceWidth,
                                       child: _maybeTooltip(
                                         message: (r.recommendedPrice > 0 || r.factoryUnitCost > 0)
-                                            ? 'سعر الكارتة: ${r.recommendedPrice.toStringAsFixed(2)} ج.م • تكلفة المصنع للقطعة: ${r.factoryUnitCost.toStringAsFixed(2)} ج.م • صافي الكرتونة: ${r.netCartonInvoiceCost.toStringAsFixed(2)} ج.م • انحراف السعر: ${CurrencyFormatter.formatSignedPct(r.priceDeltaPct)}'
+                                            ? 'سعر الكارتة: ${r.recommendedPrice.toStringAsFixed(2)} ج.م • تكلفة السلسلة للقطعة (بعد خصم الفاتورة والخصم الإضافي): ${r.factoryUnitCost.toStringAsFixed(2)} ج.م • صافي الكرتونة: ${r.netCartonInvoiceCost.toStringAsFixed(2)} ج.م • انحراف السعر: ${CurrencyFormatter.formatSignedPct(r.priceDeltaPct)}'
                                             : null,
                                         child: Column(
                                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1048,7 +1051,7 @@ class _VirtualizedSkuTableState extends State<VirtualizedSkuTable> {
                                       width: colNetRevenueWidth,
                                       child: _maybeTooltip(
                                         message: (r.retailerMarginPct != 0 || r.retailerGrossProfit != 0)
-                                            ? 'مجمل ربح السلسلة: ${CurrencyFormatter.formatMarginSummary(r.retailerGrossProfit, r.retailerMarginPct, compact: false)} • انحراف السعر: ${CurrencyFormatter.formatSignedPct(r.priceDeltaPct)}'
+                                            ? 'مجمل ربح السلسلة: ${CurrencyFormatter.formatMarginSummary(r.retailerGrossProfit, r.retailerMarginPct, compact: false)} • انحراف السعر: ${CurrencyFormatter.formatSignedPct(r.priceDeltaPct)}\nمحسوب على التكلفة بعد الخصم الإضافي'
                                             : null,
                                         child: Column(
                                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1327,5 +1330,8 @@ class ChainBrandStyle {
 
 /// Per-cell tooltips are only built when there is extra detail to show, so a
 /// 50-row page doesn't create 100 Tooltip overlays/listeners for plain values.
+const String _costIncludesExtraTooltip =
+    'تكلفة المصنع هنا = تكلفة السلسلة بعد خصم الفاتورة والخصم الإضافي — الخصم الإضافي بيتسلّم برا الفاتورة';
+
 Widget _maybeTooltip({required String? message, required Widget child}) =>
     message == null ? child : Tooltip(message: message, child: child);

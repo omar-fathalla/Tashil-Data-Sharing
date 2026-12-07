@@ -86,21 +86,20 @@ func mustJSON(t *testing.T, v interface{}) string {
 }
 
 func TestResolveFactoryUnitCostForChainFormula(t *testing.T) {
-	pm := domain.ProductMasterItem{NetUnitInvoiceCost: 90, UnitPriceInclVAT: 100}
+	pm := domain.ProductMasterItem{NetUnitInvoiceCost: 90, UnitPriceInclVAT: 114, VATRate: 0.14}
 	prof := domain.ChainDiscountProfile{Chain: "kazyon", InvoiceDiscountPct: 20, AdditionalDiscountPct: 5}
-	c, src, _ := resolveFactoryUnitCostForChain(0, pm, true, prof, true)
-	if math.Abs(c-76) > 1e-9 || src != costSourceMasterListChainProfile {
-		t.Fatalf("100 × 0.80 × 0.95 = 76 expected, got %v %s", c, src)
+	u := resolveRealFactoryUnitCost(0, pm, true, chainCostTermsOf(prof, true, pm, true), true)
+	if math.Abs(u.netExcl-76) > 1e-9 || math.Abs(u.invoiceExcl-80) > 1e-9 || u.source != costSourceMasterListChainProfile {
+		t.Fatalf("100 × 0.80 × 0.95 = 76 expected, got %+v", u)
 	}
-	// No profile: exactly the default path (10% invoice / 0% additional).
-	c1, s1, r1 := resolveFactoryUnitCostForChain(40, pm, true, domain.ChainDiscountProfile{}, false)
-	c2, s2, r2 := resolveRealFactoryUnitCost(40, pm, true)
-	if c1 != c2 || s1 != s2 || r1 != r2 {
-		t.Fatalf("no-profile path must equal default path")
+	// No profile: the defaults (10% invoice / 0% additional) from the same helper.
+	def := resolveRealFactoryUnitCost(40, pm, true, chainCostTermsOf(domain.ChainDiscountProfile{}, false, pm, true), false)
+	if math.Abs(def.netExcl-90) > 1e-9 || def.netExcl != def.invoiceExcl || def.source != costSourceMasterListLessDisc {
+		t.Fatalf("no-profile path must be K × 0.90, got %+v", def)
 	}
-	// Profile but item not in master: sheet cost, unchanged.
-	if c, src, _ := resolveFactoryUnitCostForChain(40, domain.ProductMasterItem{}, false, prof, true); c != 40 || src != costSourceSellOutSheet {
-		t.Fatalf("unmatched item keeps sheet cost, got %v %s", c, src)
+	// Profile but item not in master: sheet cost (incl. VAT 114 → 100 excl.), unchanged.
+	if u := resolveRealFactoryUnitCost(114, domain.ProductMasterItem{}, false, chainCostTermsOf(prof, true, domain.ProductMasterItem{}, false), true); math.Abs(u.netExcl-100) > 1e-9 || u.source != costSourceSellOutSheet {
+		t.Fatalf("unmatched item keeps sheet cost, got %+v", u)
 	}
 }
 

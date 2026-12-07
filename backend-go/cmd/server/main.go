@@ -113,6 +113,8 @@ func main() {
 	// Per-chain discount profiles (Firestore) feed CPFR cost.
 	// Re-read them on analytics reads (TTL) so all Cloud Run instances converge within ~30s.
 	bqRepo.WithChainDiscountSource(fsRepo, bigquery.DefaultChainDiscountSyncTTL)
+	// Uploaded Sell-Out cost uses the same chain terms as the read path.
+	ingestProcessor.WithChainTerms(bqRepo)
 	go func() {
 		tenants, err := fsRepo.ListTenants(context.Background())
 		if err != nil {

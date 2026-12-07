@@ -60,6 +60,70 @@ type cpfrPOAcc struct {
 	retC, retEGP                               float64
 	matchedC, matchedEGP, pendingC, pendingEGP float64
 	derived                                    bool
+	chain                                      string             // chain of the first row (price weight fallback)
+	chainCases                                 map[string]float64 // net cases of the year per chain (price weights)
+}
+
+// cpfrCartonPrices are carton prices of a PO row: the invoice price excl. / incl. VAT (what the PO and
+// the stock are worth in cash) and the retailer's net carton cost incl. VAT after the off-invoice
+// rebate (FactoryCartonCost).
+type cpfrCartonPrices struct{ excl, incl, netIncl float64 }
+
+// cpfrChainCartonPrices prices one SKU carton under one chain's terms (saved profile, else defaults):
+// the official carton price (else K × pieces per carton) less the chain's invoice discount; the
+// master invoice price only when there is no list price; the actual case price as the last resort.
+func cpfrChainCartonPrices(rec domain.SellInRecord, upc int, prof domain.ChainDiscountProfile, hasProf bool, actualCasePrice float64) cpfrCartonPrices {
+	terms := chainCostTermsOf(prof, hasProf, domain.ProductMasterItem{}, false)
+	vatFactor := 1.0 + terms.VATRate
+	official := rec.OfficialCartonExclVATEGP
+	if official <= 0 && rec.OfficialUnitExclVATEGP > 0 && upc > 0 {
+		official = rec.OfficialUnitExclVATEGP * float64(upc)
+	}
+	var p cpfrCartonPrices
+	switch {
+	case official > 0:
+		p.excl = terms.InvoiceUnitPriceExclVAT(official)
+	case rec.NetCartonInvoiceCostEGP > 0:
+		p.excl = rec.NetCartonInvoiceCostEGP / vatFactor
+	default:
+		p.excl = actualCasePrice
+	}
+	p.incl = p.excl * vatFactor
+	p.netIncl = terms.NetFromInvoiceExclVAT(p.excl) * vatFactor
+	return p
+}
+
+// cartonPrices weights each chain's carton prices by its net cases of the year, so an all-chains row
+// prices every chain's share with that chain's own terms (one chain: exactly its prices).
+func (a *cpfrPOAcc) cartonPrices(profs map[string]domain.ChainDiscountProfile, upc int, actualCasePrice float64) cpfrCartonPrices {
+	chains := make([]string, 0, len(a.chainCases))
+	for ch, q := range a.chainCases {
+		if q > 0 {
+			chains = append(chains, ch)
+		}
+	}
+	if len(chains) <= 1 {
+		ch := a.chain
+		if len(chains) == 1 {
+			ch = chains[0]
+		}
+		p, ok := profs[ch]
+		return cpfrChainCartonPrices(a.rec, upc, p, ok, actualCasePrice)
+	}
+	sort.Strings(chains)
+	var out cpfrCartonPrices
+	var total float64
+	for _, ch := range chains {
+		w := a.chainCases[ch]
+		p, ok := profs[ch]
+		cp := cpfrChainCartonPrices(a.rec, upc, p, ok, actualCasePrice)
+		out.excl += w * cp.excl
+		out.incl += w * cp.incl
+		out.netIncl += w * cp.netIncl
+		total += w
+	}
+	out.excl, out.incl, out.netIncl = out.excl/total, out.incl/total, out.netIncl/total
+	return out
 }
 
 // buildCPFRPOItems computes the SKU × region stock and suggested PO.
@@ -74,7 +138,7 @@ type cpfrPOAcc struct {
 // its own chain has Cashier that month, and soFam holds only Cashier from chain-months with Sell-In.
 func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam map[cpfrFamYM]*cpfrSellOutAcc,
 	soCM map[cpfrChainYM]bool, year int, end cpfrYM, regionF string, lead, safety int, hide bool,
-	prof domain.ChainDiscountProfile, hasProf bool, notes *cpfrNoteSet) []domain.SKUBranchInventoryItem {
+	profs map[string]domain.ChainDiscountProfile, notes *cpfrNoteSet) []domain.SKUBranchInventoryItem {
 
 	matchedYM := map[cpfrYM]bool{}
 	for _, i := range base {
@@ -96,7 +160,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 		a := accs[key]
 		if a == nil {
 			a = &cpfrPOAcc{key: key, product: r.product, region: r.region, fam: r.famKey, rec: r.rec, brand: r.brand, sector: r.sector,
-				upc: r.upc, supply: map[cpfrYM]float64{}, mSupply: map[cpfrYM]float64{}}
+				upc: r.upc, supply: map[cpfrYM]float64{}, mSupply: map[cpfrYM]float64{}, chain: r.chain, chainCases: map[string]float64{}}
 			accs[key] = a
 			order = append(order, key)
 		}
@@ -122,6 +186,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 			continue
 		}
 		a.siCases += s * q
+		a.chainCases[r.chain] += s * q
 		a.siEGP += s * v
 		a.siUnits += s * math.Abs(float64(r.rec.TotalUnitsSupplied))
 		a.siGrossIncl += s * math.Abs(r.rec.GrossValueInclVATEGP)
@@ -208,10 +273,6 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 		}
 	}
 
-	vatFactor := 1.0 + defaultVATRate
-	if hasProf {
-		vatFactor = 1.0 + chainVATRate(prof, hasProf, domain.ProductMasterItem{}, false)
-	}
 	overstockDOI := float64(cpfrOverstockDOI(lead, safety))
 	cover := float64(lead + safety)
 
@@ -259,19 +320,10 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 		if a.siCases > 0 && a.siEGP > 0 {
 			actualCasePrice = a.siEGP / a.siCases
 		}
-		priceExcl := a.rec.OfficialCartonExclVATEGP
-		if hasProf && priceExcl > 0 {
-			priceExcl = priceExcl * (1.0 - prof.InvoiceDiscountPct/100.0) * (1.0 - prof.AdditionalDiscountPct/100.0)
-		} else if a.rec.NetCartonInvoiceCostEGP > 0 {
-			priceExcl = a.rec.NetCartonInvoiceCostEGP / vatFactor
-		}
-		if priceExcl <= 0 {
-			priceExcl = actualCasePrice
-		}
-		priceIncl := priceExcl * vatFactor
-		if !hasProf && a.rec.NetCartonInvoiceCostEGP > 0 {
-			priceIncl = a.rec.NetCartonInvoiceCostEGP
-		}
+		// priceExcl is the invoice price per carton (what the PO and the stock are worth in cash);
+		// the off-invoice rebate only lowers the retailer's net cost (FactoryCartonCost).
+		prices := a.cartonPrices(profs, a.upc, actualCasePrice)
+		priceExcl, priceIncl, netCartonCostIncl := prices.excl, prices.incl, prices.netIncl
 		caseTons := 0.0
 		if a.siCases > 0 && a.tons > 0 {
 			caseTons = a.tons / a.siCases
@@ -305,7 +357,7 @@ func buildCPFRPOItems(snap *cpfrSnapshot, base []int, classes []rowClass, soFam 
 			it.AvgRetailPOSPriceEGP = round2(soYear.revenue / soYear.units)
 		}
 		if !hide {
-			it.FactoryCartonCost = round2(priceIncl)
+			it.FactoryCartonCost = round2(netCartonCostIncl)
 			it.SellOutFactoryCostEGP = round2(soYear.costIncl)
 			if soYear.revWithCost > 0 {
 				it.ChainGrossMarginEGP = round2(soYear.revWithCost - soYear.costExcl)

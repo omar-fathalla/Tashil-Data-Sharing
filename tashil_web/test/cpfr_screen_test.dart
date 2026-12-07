@@ -771,4 +771,33 @@ void main() {
     await _tap(tester, find.descendant(of: find.byKey(const ValueKey('cpfr_po_table')), matching: find.text('صنف')));
     expect(find.text('المندوب'), findsNothing);
   });
+
+  testWidgets('chains without saved discount terms get a visible default-terms note; saved chains do not',
+      (tester) async {
+    await _pump(
+      tester,
+      repo: FakeCpfrRepository(
+          respond: (_) => cpfrPayloadJson()..['chains_without_discount_profile'] = ['gomla']),
+    );
+    final note = find.byKey(const ValueKey('chain_default_terms_note'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.textContaining('جملة ماركت')), findsOneWidget);
+    expect(find.descendant(of: note, matching: find.textContaining('بنستخدم الافتراضي')), findsOneWidget);
+  });
+
+  testWidgets('every chain has its own saved terms: no default-terms note', (tester) async {
+    await _pump(tester, repo: FakeCpfrRepository(respond: (_) => cpfrPayloadJson()));
+    expect(find.byKey(const ValueKey('chain_default_terms_note')), findsNothing);
+  });
+
+  testWidgets('roles without financials never see the default-terms note', (tester) async {
+    await _pump(
+      tester,
+      api: _as('chain_kam', chain: 'fathalla'),
+      repo: FakeCpfrRepository(
+          respond: (_) => cpfrPayloadJson(chainLocked: true, showFinancials: false)
+            ..['chains_without_discount_profile'] = ['fathalla']),
+    );
+    expect(find.byKey(const ValueKey('chain_default_terms_note')), findsNothing);
+  });
 }

@@ -133,13 +133,14 @@ func (h *AnalyticsHandler) sellInRecordsFromBigQuery(ctx context.Context, tenant
 	return &resp, true
 }
 
-// sellInRowWaterfall is one row's official → expected split: invoice discount on the official value,
-// the extra discount on what remains, expected = official − invoice − extra. Same as bqsink.SellInTotalsSQL.
-func sellInRowWaterfall(rec domain.SellInRecord) (inv, extra, expected float64) {
+// sellInRowWaterfall is one row's official → expected invoice split: invoice discount on the official
+// value, expected invoice = official − invoice. The extra discount is an off-invoice rebate on the
+// expected invoice (informational, never part of the expected invoice). Same as bqsink.SellInTotalsSQL.
+func sellInRowWaterfall(rec domain.SellInRecord) (inv, rebate, expected float64) {
 	list := rec.OfficialListValueExclEGP
 	inv = list * rec.InvoiceDiscountPct / 100.0
-	extra = (list - inv) * rec.ExtraDiscountPct / 100.0
-	return inv, extra, list - inv - extra
+	rebate = (list - inv) * rec.ExtraDiscountPct / 100.0
+	return inv, rebate, list - inv
 }
 
 // sellInTotalsFromRecords sums in-memory rows with the same rules as the BigQuery query. Rows without
@@ -258,25 +259,29 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 // sellInCardTotals are the «من السعر الرسمي إلى الفاتورة» card amounts, rounded to piastres so the card
 // adds up exactly:
 //
-//	official − invoice − extra = expected
+//	official − invoice = expected (the expected invoice)
 //	expected − execution + unpriced = net (Excel Net V)
+//	net − rebate = netAfterRebate (the extra discount, received off the invoice; informational)
 //	net + VAT = invoices
+//
+// The rebate is never part of the execution difference: invoices carry the invoice discount only.
 type sellInCardTotals struct {
-	official, invoice, extra, expected, execution, unpriced, net, vat, gross float64
+	official, invoice, rebate, expected, execution, unpriced, net, netAfterRebate, vat, gross float64
 }
 
 func sellInCard(t bqsink.SellInTotals) sellInCardTotals {
 	c := sellInCardTotals{
 		official: round2(t.ListExcl),
 		invoice:  round2(t.InvDisc),
-		extra:    round2(t.ExtraDisc),
+		rebate:   round2(t.ExtraDisc),
 		unpriced: round2(t.UnpricedNet),
 		net:      round2(t.NetValue),
 		gross:    round2(t.Gross),
 	}
-	c.expected = round2(c.official - c.invoice - c.extra)
-	// Expected net minus the file net of the priced rows; negative when rows were invoiced above it.
+	c.expected = round2(c.official - c.invoice)
+	// Expected invoice minus the file net of the priced rows; negative when rows were invoiced above it.
 	c.execution = round2(c.expected + c.unpriced - c.net)
+	c.netAfterRebate = round2(c.net - c.rebate)
 	c.vat = round2(c.gross - c.net)
 	return c
 }
@@ -297,7 +302,9 @@ func buildSellInRecordsResponse(t bqsink.SellInTotals, page []domain.SellInRecor
 		TotalOfficialListInclVATEGP: round2(t.ListIncl),
 		TotalDiscountGrantedEGP:     round2(t.Discount),
 		TotalInvoiceDiscountEGP:     card.invoice,
-		TotalExtraChainDiscountEGP:  card.extra,
+		TotalExtraChainDiscountEGP:  card.rebate,
+		TotalOffInvoiceRebateEGP:    card.rebate,
+		TotalNetAfterRebateEGP:      card.netAfterRebate,
 		TotalExpectedNetEGP:         card.expected,
 		TotalExecutionDiffEGP:       card.execution,
 		TotalOtherDifferenceEGP:     card.execution,
@@ -337,13 +344,14 @@ type SellInChainTermsItem struct {
 	VATRatePct             float64 `json:"vat_rate_pct"`
 	OfficialListExclVATEGP float64 `json:"official_list_excl_vat_egp"`
 	InvoiceDiscountEGP     float64 `json:"invoice_discount_egp"`
-	ExtraDiscountEGP       float64 `json:"extra_discount_egp"`
-	ExpectedNetEGP         float64 `json:"expected_net_egp"`
+	ExtraDiscountEGP       float64 `json:"extra_discount_egp"` // = OffInvoiceRebateEGP (older clients)
+	OffInvoiceRebateEGP    float64 `json:"off_invoice_rebate_egp"`
+	ExpectedNetEGP         float64 `json:"expected_net_egp"` // expected invoice = official − invoice discount
 	UnpricedNetEGP         float64 `json:"unpriced_net_egp"`
 	NetExclVATEGP          float64 `json:"net_excl_vat_egp"`
 }
 
-// sellInTermsFor resolves a chain's terms like bigquery.sellInChainTerms: saved profile, else defaults.
+// sellInTermsFor resolves a chain's terms like domain.ChainCostTermsFor: saved profile, else defaults.
 func sellInTermsFor(chain string, profiles []bqsink.SellInChainProfile) (inv, extra, vatPct float64, saved bool) {
 	for _, p := range profiles {
 		if sellInChainKey(p.Chain) != chain {
@@ -380,6 +388,7 @@ func applySellInChainTerms(resp *PaginatedSellInRecordsResponse, groups []bqsink
 	items := make([]SellInChainTermsItem, 0, len(byChain))
 	for _, it := range byChain {
 		it.OfficialListExclVATEGP, it.InvoiceDiscountEGP, it.ExtraDiscountEGP = round2(it.OfficialListExclVATEGP), round2(it.InvoiceDiscountEGP), round2(it.ExtraDiscountEGP)
+		it.OffInvoiceRebateEGP = it.ExtraDiscountEGP
 		it.ExpectedNetEGP, it.UnpricedNetEGP, it.NetExclVATEGP = round2(it.ExpectedNetEGP), round2(it.UnpricedNetEGP), round2(it.NetExclVATEGP)
 		items = append(items, *it)
 	}

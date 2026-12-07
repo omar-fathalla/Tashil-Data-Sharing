@@ -39,7 +39,7 @@ func (h *AnalyticsHandler) recordsFromBigQuery(ctx context.Context, tenantID str
 	}
 	c, cancel := context.WithTimeout(ctx, recordsBQTimeout)
 	defer cancel()
-	cost := h.sellOutCost(tenantID)
+	cost := h.sellOutCost(tenantID, f.RetailerChain)
 	res, err := h.records.QuerySellOutRecords(c, bqsink.RecordsQuery{
 		TenantID: tenantID, Chain: f.RetailerChain, Store: f.StoreID, Category: f.Category, Supplier: f.Supplier,
 		StartDate: f.StartDate, EndDate: f.EndDate, Limit: limit, Offset: offset, CostFrom: cost.effectiveFrom,
@@ -51,31 +51,87 @@ func (h *AnalyticsHandler) recordsFromBigQuery(ctx context.Context, tenantID str
 	if res.Totals.TotalCount == 0 {
 		return nil, false
 	}
-	return buildRecordsResponseFromBQ(res, limit, offset, cost), true
+	resp := buildRecordsResponseFromBQ(res, limit, offset, cost)
+	resp.ChainsWithoutDiscountProfile = h.chainsWithoutProfile(tenantID, recordsViewChains(res, cost.defaultChain))
+	return resp, true
 }
 
-// sellOutCostSource prices Sell-Out rows from the current price list (net unit cost excl. VAT), so
-// the explorer does not depend on cost columns materialised in BigQuery with an older formula.
+// recordsViewChains are the chains a BigQuery explorer result covers: the filtered chain, else the
+// chains of its SKU buckets and page rows.
+func recordsViewChains(res *bqsink.RecordsResult, filterChain string) []string {
+	if filterChain != "" {
+		return []string{filterChain}
+	}
+	var out []string
+	for _, b := range res.SKUs {
+		for _, ch := range b.Chains {
+			out = append(out, ch.Chain)
+		}
+	}
+	for _, r := range res.Page {
+		out = append(out, r.RetailerChain)
+	}
+	return out
+}
+
+// sellOutCostSource prices Sell-Out rows from the current price list and the chain's terms (net unit
+// cost excl. VAT after the off-invoice rebate), so the explorer does not depend on cost columns
+// materialised in BigQuery with an older formula.
 type sellOutCostSource interface {
-	SellOutUnitCostExclVAT(tenantID, itemCode string) (float64, bool)
+	SellOutUnitCostExclVAT(tenantID, chain, itemCode string) (float64, bool)
 	ProductMasterEffectiveFrom(tenantID string) string
 }
 
 // recordsCost reprices BigQuery Sell-Out rows. A zero value keeps the stored cost columns.
 type recordsCost struct {
 	effectiveFrom string
-	unitCost      func(itemCode string) (float64, bool)
+	// defaultChain prices SKU buckets that carry no per-chain split (the filter's chain, else the
+	// tenant's own chain).
+	defaultChain string
+	unitCost     func(chain, itemCode string) (float64, bool)
 }
 
-func (h *AnalyticsHandler) sellOutCost(tenantID string) recordsCost {
+func (h *AnalyticsHandler) sellOutCost(tenantID, filterChain string) recordsCost {
 	cs, ok := h.bqRepo.(sellOutCostSource)
 	if !ok {
 		return recordsCost{}
 	}
+	chain := ""
+	if !filterIsAll(filterChain) {
+		chain = strings.ToLower(strings.TrimSpace(filterChain))
+	}
 	return recordsCost{
 		effectiveFrom: cs.ProductMasterEffectiveFrom(tenantID),
-		unitCost:      func(code string) (float64, bool) { return cs.SellOutUnitCostExclVAT(tenantID, code) },
+		defaultChain:  chain,
+		unitCost: func(chain, code string) (float64, bool) {
+			return cs.SellOutUnitCostExclVAT(tenantID, chain, code)
+		},
 	}
+}
+
+// skuUnitCost reprices one SKU bucket: each chain's costed units at that chain's unit cost, returned as
+// the units-weighted unit cost (exactly the chain's cost when one chain sold it).
+func (cost recordsCost) skuUnitCost(b bqsink.RecordsSKU) (float64, bool) {
+	if len(b.Chains) == 0 || b.CostedUnits <= 0 {
+		return cost.unitCost(cost.defaultChain, b.ItemCode)
+	}
+	if len(b.Chains) == 1 {
+		return cost.unitCost(b.Chains[0].Chain, b.ItemCode)
+	}
+	var total float64
+	var units int64
+	for _, ch := range b.Chains {
+		uc, loaded := cost.unitCost(ch.Chain, b.ItemCode)
+		if !loaded {
+			return 0, false
+		}
+		total += float64(ch.CostedUnits) * uc
+		units += ch.CostedUnits
+	}
+	if units <= 0 {
+		return cost.unitCost(cost.defaultChain, b.ItemCode)
+	}
+	return total / float64(units), true
 }
 
 func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, cost recordsCost) *PaginatedRecordsResponse {
@@ -109,7 +165,7 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, co
 			s.CostedUnitsSold, s.CostedNetRevenue = s.TotalUnitsSold, s.TotalNetRevenue
 		}
 		if cost.unitCost != nil {
-			if uc, loaded := cost.unitCost(b.ItemCode); loaded {
+			if uc, loaded := cost.skuUnitCost(b); loaded {
 				s.FactoryUnitCost = uc
 				repriced = true
 			}
@@ -140,7 +196,7 @@ func buildRecordsResponseFromBQ(res *bqsink.RecordsResult, limit, offset int, co
 	for i := range page {
 		page[i].Category = domain.NormalizeProductCategory(page[i].Category)
 		if repriced {
-			uc, _ := cost.unitCost(page[i].ItemCode)
+			uc, _ := cost.unitCost(page[i].RetailerChain, page[i].ItemCode)
 			domain.ApplySellOutCost(&page[i], uc, cost.effectiveFrom)
 		}
 	}

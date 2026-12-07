@@ -10,11 +10,13 @@ import '../../../../core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
-/// «من السعر الرسمي إلى الفاتورة» for the Sell-In tab, in two compact rows:
-///  * إعدادات السلسلة: official − invoice discount − extra discount = expected net (chain terms
-///    from Product Master › حاسبة الطلبيات, else invoice 10% / extra 0% / VAT 14%);
-///  * الفعلي: − execution differences + unpriced = net supply (Excel Net V) + VAT = invoices.
-/// The backend rounds every line so both rows add up to the piastre.
+/// «من السعر الرسمي إلى الفاتورة» for the Sell-In tab, in compact rows:
+///  * إعدادات السلسلة: official − invoice discount = expected invoice (chain terms from Product
+///    Master › «السلاسل — الضريبة والخصومات», else the default terms);
+///  * الفعلي: − execution differences + unpriced = net supply (Excel Net V) + VAT = invoices;
+///  * بعد الفاتورة (متوقع), when the chain has an extra discount: net − the off-invoice rebate =
+///    net after the rebate. The rebate is never an execution difference.
+/// The backend rounds every line so the rows add up to the piastre.
 class SellInPriceWaterfallCard extends StatelessWidget {
   const SellInPriceWaterfallCard({
     super.key,
@@ -31,6 +33,10 @@ class SellInPriceWaterfallCard extends StatelessWidget {
   static const double minChipWidth = 112.0;
   static const double _opWidth = 20.0;
   static const double _rowLabelWidth = 108.0;
+
+  /// Why the extra discount is not an execution difference.
+  static const String rebateExplanation =
+      'خصم تعاقدي بياخده السلسلة من أدكو برا الفاتورة (إشعار خصم/دعم). مش فرق تنفيذ.';
 
   static String pct(double v, {int decimals = 2}) {
     final s = v.toStringAsFixed(decimals).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -81,27 +87,14 @@ class SellInPriceWaterfallCard extends StatelessWidget {
           if (averaged) _breakdown((t) => pct(t.invoiceDiscountPct)),
         ].whereType<String>().join('\n'),
       ),
-      _Op.minus,
-      _Step(
-        key: 'extra',
-        label: 'خصم إضافي',
-        value: d.totalExtraChainDiscountEgp,
-        badge: _badge(d.extraDiscountPct),
-        sub: 'بعد خصم الفاتورة',
-        accent: ac.alert,
-        tooltip: [
-          '${full(d.totalExtraChainDiscountEgp)}${averaged ? ' • ${pct(d.extraDiscountPct)}' : ''}\nيُحسب على السعر بعد خصم الفاتورة${avgNote('الخصم الإضافي')}',
-          if (averaged) _breakdown((t) => pct(t.extraDiscountPct)),
-        ].whereType<String>().join('\n'),
-      ),
       _Op.equals,
       _Step(
         key: 'expected',
-        label: 'الصافي المتوقع',
+        label: 'الفاتورة المتوقعة',
         value: expected,
         sub: 'حسب إعدادات السلسلة',
         accent: cs.primary,
-        tooltip: '${full(expected)}\nالسعر الرسمي × (1 − خصم الفاتورة) × (1 − الخصم الإضافي)',
+        tooltip: '${full(expected)}\nالسعر الرسمي × (1 − خصم الفاتورة)',
       ),
     ];
     final actual = <Object>[
@@ -113,7 +106,7 @@ class SellInPriceWaterfallCard extends StatelessWidget {
         badge: expected != 0 ? pct(execution / expected * 100) : null,
         sub: execution < 0 ? 'أعلى من المتوقع' : 'عروض / انحراف سعر',
         accent: ac.caution,
-        tooltip: '${full(execution)}\nالصافي المتوقع − صافي الأصناف المسعّرة في الملف'
+        tooltip: '${full(execution)}\nالفاتورة المتوقعة − صافي الأصناف المسعّرة في الملف'
             '${execution < 0 ? '\nسالب: الفعلي أعلى من المتوقع' : ''}',
       ),
       _Op.plus,
@@ -160,6 +153,42 @@ class SellInPriceWaterfallCard extends StatelessWidget {
         tooltip: full(d.totalGrossInclVatEgp),
       ),
     ];
+
+    final rebate = d.totalOffInvoiceRebateEgp;
+    final afterInvoice = <Object>[
+      _Step(
+        key: 'rebate_net',
+        label: 'الصافي الفعلي',
+        value: net,
+        sub: 'صافي التوريد',
+        accent: cs.primary,
+        tooltip: full(net),
+      ),
+      _Op.minus,
+      _Step(
+        key: 'extra',
+        label: 'خصم إضافي',
+        value: rebate,
+        badge: _badge(d.extraDiscountPct),
+        sub: 'بعد الفاتورة • متوقع',
+        accent: ac.neutral,
+        tooltip: [
+          '${full(rebate)}${averaged ? ' • ${pct(d.extraDiscountPct)}' : ''}\n'
+              '${SellInPriceWaterfallCard.rebateExplanation}${avgNote('الخصم الإضافي')}',
+          if (averaged) _breakdown((t) => pct(t.extraDiscountPct)),
+        ].whereType<String>().join('\n'),
+      ),
+      _Op.equals,
+      _Step(
+        key: 'net_after_rebate',
+        label: 'الصافي بعد الخصم',
+        value: d.totalNetAfterRebateEgp,
+        sub: 'بعد إشعار الخصم',
+        accent: cs.primary,
+        tooltip: '${full(d.totalNetAfterRebateEgp)}\nالصافي الفعلي − الخصم الإضافي بعد الفاتورة',
+      ),
+    ];
+    final showAfterInvoice = rebate != 0 || d.extraDiscountPct > 0;
 
     final scope = _scopeTag();
     return Container(
@@ -208,6 +237,16 @@ class SellInPriceWaterfallCard extends StatelessWidget {
             items: actual,
             loading: loading,
           ),
+          if (showAfterInvoice) ...[
+            const SizedBox(height: TashilSpacing.sm),
+            _StepRow(
+              key: const ValueKey('sellin_waterfall_row_after_invoice'),
+              rowLabel: 'بعد الفاتورة (متوقع)',
+              rowHint: 'إشعار خصم / دعم',
+              items: afterInvoice,
+              loading: loading,
+            ),
+          ],
         ],
       ),
     );
