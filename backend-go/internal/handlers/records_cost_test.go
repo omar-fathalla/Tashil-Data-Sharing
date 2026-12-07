@@ -24,7 +24,7 @@ func TestRecordsFromBQRepricesExVATWithEffectiveDate(t *testing.T) {
 			{RecordID: "r2", ItemCode: "A1", TransactionDate: "2026-07-31", QuantitySold: 10, NetRevenue: 1200, FactoryUnitCost: 102.6, TotalFactoryCost: 1026},
 		},
 	}
-	cost := recordsCost{effectiveFrom: "2026-08-01", unitCost: func(code string) (float64, bool) {
+	cost := recordsCost{effectiveFrom: "2026-08-01", unitCost: func(_, code string) (float64, bool) {
 		if code == "A1" {
 			return 90, true
 		}
@@ -54,6 +54,61 @@ func TestRecordsFromBQRepricesExVATWithEffectiveDate(t *testing.T) {
 	}
 	if r1, r2 := page[0], page[1]; r1.TotalFactoryCost != 900 || r2.TotalFactoryCost != 0 || r2.FactoryUnitCost != 0 {
 		t.Fatalf("page rows not repriced: %+v / %+v", r1, r2)
+	}
+}
+
+// Each chain's units are priced with that chain's own terms (synthetic K = 100: one chain with a
+// 10/10 profile at 81, one with no profile at 90).
+func TestRecordsFromBQPricesEachChainWithItsOwnTerms(t *testing.T) {
+	unit := map[string]float64{"chain-a": 81, "chain-b": 90}
+	cost := recordsCost{unitCost: func(chain, _ string) (float64, bool) { return unit[chain], true }}
+	res := &bqsink.RecordsResult{
+		Totals: bqsink.RecordsTotals{TotalCount: 2, NetRevenue: 2000, UnitsSold: 20},
+		SKUs: []bqsink.RecordsSKU{{ItemCode: "A1", SKUName: "مثال", UnitsSold: 20, NetRevenue: 2000, CostedUnits: 20, CostedRevenue: 2000,
+			Chains: []bqsink.RecordsSKUChain{{Chain: "chain-a", CostedUnits: 10}, {Chain: "chain-b", CostedUnits: 10}}}},
+		Page: []domain.SellOutFact{
+			{RecordID: "a", RetailerChain: "chain-a", ItemCode: "A1", TransactionDate: "2026-09-01", QuantitySold: 10, NetRevenue: 1000},
+			{RecordID: "b", RetailerChain: "chain-b", ItemCode: "A1", TransactionDate: "2026-09-01", QuantitySold: 10, NetRevenue: 1000},
+		},
+	}
+	resp := buildRecordsResponseFromBQ(res, 50, 0, cost)
+	if resp.TotalFactoryCost != 1710 || resp.AvgRetailerMarginPct != 14.5 {
+		t.Fatalf("all-chains total must sum each chain at its own cost (810 + 900): cost=%v margin=%v", resp.TotalFactoryCost, resp.AvgRetailerMarginPct)
+	}
+	page, _ := resp.Records.([]domain.SellOutFact)
+	if page[0].RetailerMarginPct != 19 || page[1].RetailerMarginPct != 10 {
+		t.Fatalf("row margins: %v / %v, want 19 / 10", page[0].RetailerMarginPct, page[1].RetailerMarginPct)
+	}
+	if got := recordsViewChains(res, ""); len(got) != 4 {
+		t.Fatalf("all-chains view lists the result's chains: %v", got)
+	}
+	if got := recordsViewChains(res, "chain-a"); len(got) != 1 || got[0] != "chain-a" {
+		t.Fatalf("a chain filter is the view: %v", got)
+	}
+}
+
+// The explorer names the chains with no saved profile (priced with the defaults).
+func TestHandleRecordsListsChainsWithoutDiscountProfile(t *testing.T) {
+	handler, bqClient := setupTestAnalyticsHandler()
+	tenantID := "tenant-records-chain-profile-test"
+	fact := func(id, chain string) domain.SellOutFact {
+		return domain.SellOutFact{RecordID: id, TenantID: tenantID, RetailerChain: chain, StoreID: chain + "_1", StoreName: "فرع مثال",
+			Barcode: "6221155001111", SKUName: "مثال", QuantitySold: 1, NetRevenue: 10, TransactionDate: "2026-10-31"}
+	}
+	if err := bqClient.InsertSellOutFacts(context.Background(), []domain.SellOutFact{fact("a", "fathalla"), fact("b", "kazyon")}); err != nil {
+		t.Fatal(err)
+	}
+	bqClient.SetChainDiscountProfiles(tenantID, []domain.ChainDiscountProfile{{Chain: "Fathalla", InvoiceDiscountPct: 10, AdditionalDiscountPct: 10}})
+	rec := httptest.NewRecorder()
+	handler.HandleRecords(rec, authenticatedRequestAs(http.MethodGet, "/api/v1/analytics/records?supplier=all", tenantID, domain.RoleVendorAdmin))
+	resp := decodeRecords(t, rec)
+	if got := resp.ChainsWithoutDiscountProfile; len(got) != 1 || got[0] != "kazyon" {
+		t.Fatalf("chains without a profile: %v, want [kazyon]", got)
+	}
+	rec = httptest.NewRecorder()
+	handler.HandleRecords(rec, authenticatedRequestAs(http.MethodGet, "/api/v1/analytics/records?supplier=all&chain=fathalla", tenantID, domain.RoleVendorAdmin))
+	if got := decodeRecords(t, rec).ChainsWithoutDiscountProfile; len(got) != 0 {
+		t.Fatalf("a chain with a saved profile needs no note: %v", got)
 	}
 }
 

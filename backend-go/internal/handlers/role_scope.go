@@ -161,6 +161,7 @@ func redactRecordsCost(resp *PaginatedRecordsResponse) {
 	resp.TotalFactoryCost = 0
 	resp.TotalRetailerGrossProfit = 0
 	resp.AvgRetailerMarginPct = 0
+	resp.ChainsWithoutDiscountProfile = nil
 	// The page can alias the repository's rows, so it is copied before editing.
 	if page, ok := resp.Records.([]domain.SellOutFact); ok {
 		cp := make([]domain.SellOutFact, len(page))

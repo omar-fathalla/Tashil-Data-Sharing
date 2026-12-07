@@ -73,6 +73,14 @@ type RecordsSKU struct {
 	Stores               int     `bigquery:"stores"`
 	CostedUnits          int64   `bigquery:"costed_units"`
 	CostedRevenue        float64 `bigquery:"costed_revenue"`
+	// Chains splits CostedUnits by retailer chain (lower-cased), so cost can be repriced per chain.
+	Chains []RecordsSKUChain `bigquery:"chains"`
+}
+
+// RecordsSKUChain is one chain's costed units of a SKU bucket.
+type RecordsSKUChain struct {
+	Chain       string `bigquery:"chain"`
+	CostedUnits int64  `bigquery:"costed_units"`
 }
 
 // RecordsResult is the BigQuery answer for one explorer request.
@@ -202,7 +210,11 @@ func RecordsSQL(tableRef, where, costFrom string) (totals, skus, page string) {
 	first := func(expr string) string {
 		return "IFNULL(ARRAY_AGG(" + expr + " IGNORE NULLS ORDER BY " + recordOrder + " LIMIT 1)[SAFE_OFFSET(0)], "
 	}
-	skus = base + " SELECT " +
+	// The bucket stays one row per SKU; sc/scs add its costed units per chain for chain-specific cost.
+	skus = base + ", sc AS (SELECT " + groupKeySQL + " gk, LOWER(TRIM(IFNULL(retailer_chain, ''))) chain," +
+		" IFNULL(SUM(IF(" + costed + ", quantity_sold, 0)), 0) costed_units FROM m WHERE " + groupKeySQL + " IS NOT NULL GROUP BY 1, 2)," +
+		" scs AS (SELECT gk, ARRAY_AGG(STRUCT(chain, costed_units) ORDER BY chain) chains FROM sc GROUP BY gk)," +
+		" s AS (SELECT " + groupKeySQL + " gk, " +
 		first("NULLIF(item_code, '')") + "'') item_code, " +
 		first("NULLIF(barcode, '')") + "'') barcode, " +
 		"IFNULL(ARRAY_AGG(IFNULL(sku_name, '') ORDER BY " + recordOrder + " LIMIT 1)[SAFE_OFFSET(0)], '') sku_name, " +
@@ -219,7 +231,8 @@ func RecordsSQL(tableRef, where, costFrom string) (totals, skus, page string) {
 		"IFNULL(SUM(total_factory_cost), 0) factory_cost, IFNULL(SUM(retailer_gross_profit), 0) gross_profit, " +
 		"COUNT(DISTINCT " + ActiveStoreKeySQL + ") stores, " +
 		"IFNULL(SUM(IF(" + costed + ", quantity_sold, 0)), 0) costed_units, IFNULL(SUM(IF(" + costed + ", net_revenue, 0)), 0) costed_revenue " +
-		"FROM m WHERE " + groupKeySQL + " IS NOT NULL GROUP BY " + groupKeySQL
+		"FROM m WHERE " + groupKeySQL + " IS NOT NULL GROUP BY " + groupKeySQL + ")" +
+		" SELECT s.* EXCEPT(gk), scs.chains FROM s LEFT JOIN scs USING (gk)"
 	page = base + " SELECT * FROM m ORDER BY " + recordOrder + ", record_id LIMIT @limit OFFSET @offset"
 	return totals, skus, page
 }

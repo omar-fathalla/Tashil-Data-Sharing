@@ -115,6 +115,22 @@ type PaginatedRecordsResponse struct {
 	// CompetitorNoteAR is set when a branch filter hid competitor / full-market rows (they exist
 	// at chain level only).
 	CompetitorNoteAR string `json:"competitor_note_ar,omitempty"`
+	// ChainsWithoutDiscountProfile are the chain keys in view priced with the default terms (no saved
+	// profile); the page shows a note for them.
+	ChainsWithoutDiscountProfile []string `json:"chains_without_discount_profile,omitempty"`
+}
+
+// chainDefaultTermsSource reports which chains have no saved discount profile.
+type chainDefaultTermsSource interface {
+	ChainsWithoutDiscountProfile(tenantID string, chains []string) []string
+}
+
+// chainsWithoutProfile is the repository's answer for the chains in view (nil when it cannot tell).
+func (h *AnalyticsHandler) chainsWithoutProfile(tenantID string, chains []string) []string {
+	if cp, ok := h.bqRepo.(chainDefaultTermsSource); ok && len(chains) > 0 {
+		return cp.ChainsWithoutDiscountProfile(tenantID, chains)
+	}
+	return nil
 }
 
 // maxRecordsPageSize caps one explorer page; larger requests get this many rows, not the default.
@@ -241,8 +257,14 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	minDate := ""
 	maxDate := ""
 	var coverage domain.CostCoverage
+	var viewChains []string
+	seenChains := map[string]bool{}
 
 	for _, rec := range allMatched {
+		if !seenChains[rec.RetailerChain] {
+			seenChains[rec.RetailerChain] = true
+			viewChains = append(viewChains, rec.RetailerChain)
+		}
 		totalRev += rec.NetRevenue
 		totalUnits += rec.QuantitySold
 		totalCartons += rec.CartonsSold
@@ -423,6 +445,7 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	if cs, ok := h.bqRepo.(sellOutCostSource); ok {
 		resp.CostAvailableFrom = cs.ProductMasterEffectiveFrom(tenantID)
 	}
+	resp.ChainsWithoutDiscountProfile = h.chainsWithoutProfile(tenantID, viewChains)
 	if !showCost {
 		redactRecordsCost(&resp)
 	}
@@ -571,6 +594,8 @@ type PaginatedPricingComplianceResponse struct {
 	AvailableCategories []string                             `json:"available_categories"`
 	MonthlyElasticity   []domain.MonthlyPriceElasticityPoint `json:"monthly_elasticity,omitempty"`
 	ElasticitySummary   *domain.PriceElasticitySummary       `json:"elasticity_summary,omitempty"`
+	// ChainsWithoutDiscountProfile: chains in view whose cost / margin use the default terms.
+	ChainsWithoutDiscountProfile []string `json:"chains_without_discount_profile,omitempty"`
 }
 
 // HandlePricingCompliance serves GET /api/v1/analytics/pricing-compliance.
@@ -766,6 +791,13 @@ func (h *AnalyticsHandler) HandlePricingCompliance(w http.ResponseWriter, r *htt
 		AvailableCategories: availableCategories,
 		MonthlyElasticity:   elasticityPoints,
 		ElasticitySummary:   elasticitySummaryPtr,
+	}
+	if showCost {
+		chains := make([]string, 0, len(categoryItems))
+		for _, item := range categoryItems {
+			chains = append(chains, item.RetailerChain)
+		}
+		resp.ChainsWithoutDiscountProfile = h.chainsWithoutProfile(tenantID, chains)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
