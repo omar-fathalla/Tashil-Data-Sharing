@@ -91,7 +91,7 @@ void main() {
       expect(const UnitIndexQuery(year: 2026).params, {'year': '2026', 'month': '0'});
     });
 
-    test('the query never sends branch_only (competitors are chain-level); search is trimmed', () {
+    test('branch_only is off by default; search is trimmed', () {
       expect(
         const UnitIndexQuery(chain: 'fathalla', store: 'fat_rehab_city', search: '  فيبا ').params,
         {'chain': 'fathalla', 'store': 'fat_rehab_city', 'search': 'فيبا'},
@@ -107,6 +107,44 @@ void main() {
       expect(s.competitorChainOnly, isTrue);
       expect(s.competitorNoteAr, 'بيانات المنافسين متاحة على مستوى السلسلة فقط');
       expect(UnitIndexScope.fromJson(const {}).competitorChainOnly, isFalse);
+    });
+
+    test('the scope reads the branch-level capability and branch_only', () {
+      final s = UnitIndexScope.fromJson({
+        'store': 'fat_rehab_city',
+        'competitor_branch_level': true,
+        'branch_only': true,
+        'competitor_chain_only': false,
+      });
+      expect(s.competitorBranchLevel, isTrue);
+      expect(s.branchOnly, isTrue);
+      expect(s.competitorChainOnly, isFalse);
+      final legacy = UnitIndexScope.fromJson(const {});
+      expect(legacy.competitorBranchLevel, isFalse);
+      expect(legacy.branchOnly, isFalse);
+    });
+
+    test('branch_only is sent only with a selected branch', () {
+      expect(
+        const UnitIndexQuery(chain: 'fathalla', store: 'fat_rehab_city', branchOnly: true).params,
+        {'chain': 'fathalla', 'store': 'fat_rehab_city', 'branch_only': 'true'},
+      );
+      expect(const UnitIndexQuery(chain: 'fathalla', branchOnly: true).params, {'chain': 'fathalla'});
+      expect(const UnitIndexQuery(store: 'a', branchOnly: true).parts, isNot(const UnitIndexQuery(store: 'a').parts));
+    });
+
+    test('store options and branch coverage read the per-branch competitor counts', () {
+      final o = UnitIndexOptions.fromJson({
+        'stores': [
+          {'id': 'fat_a', 'name': 'فرع مثال', 'own_skus': 5, 'competitor_skus': 7},
+          {'id': 'fat_b', 'name': 'فرع مثال 2', 'own_skus': 2},
+        ],
+      });
+      expect(o.stores.first.competitorSkus, 7);
+      expect(o.stores.last.competitorSkus, 0);
+      final b = UnitIndexBranchCoverage.fromJson({'store_id': 'fat_a', 'own_skus': 5, 'competitor_skus': 7, 'competitor_revenue': 120});
+      expect(b.competitorSkus, 7);
+      expect(b.competitorRevenue, 120);
     });
 
     test('cache parts differ per scope', () {
