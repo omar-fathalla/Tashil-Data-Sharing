@@ -121,6 +121,17 @@ void main() {
     });
   }
 
+  testWidgets('price list starts mid-period @1280', (tester) async {
+    await _pump(
+        tester,
+        1280,
+        1000,
+        demoWaterfallResponse(const [
+          DemoChain('fathalla', 600000, saved: true, execution: 16200, unpriced: 4000, beforeList: 800000),
+        ], cases: 40, units: 400, priceListEffectiveFrom: '2026-08-01'));
+    await _save(tester, '$out/sell-in-waterfall-price-list-partial-1280.png');
+  });
+
   testWidgets('product table @1440', (tester) async {
     await _pump(
         tester,
