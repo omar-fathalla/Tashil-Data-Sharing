@@ -35,13 +35,18 @@ type PaginatedSellInRecordsResponse struct {
 	TotalDiscountGrantedEGP     float64               `json:"total_discount_granted_egp"`
 	EffectiveDiscountPct        float64               `json:"effective_discount_pct"`
 	// «من السعر الرسمي إلى الفاتورة» card, exact to the piastre:
-	//   official − invoice − extra = expected net (chain terms: saved, else invoice 10% / extra 0%)
+	//   official − invoice = expected invoice (TotalExpectedNetEGP; chain terms: saved, else invoice 10% / extra 0%)
 	//   expected − execution difference + unpriced net = TotalNetExclVATEGP (Excel Net V)
+	//   net − off-invoice rebate = TotalNetAfterRebateEGP (the extra discount, received off the invoice)
 	//   net + VAT = TotalGrossInclVATEGP
-	TotalInvoiceDiscountEGP    float64 `json:"total_invoice_discount_egp"`
+	TotalInvoiceDiscountEGP float64 `json:"total_invoice_discount_egp"`
+	// The extra discount as an expected off-invoice rebate, extra% × expected invoice (priced rows only).
+	// TotalExtraChainDiscountEGP is the same number under the older key.
 	TotalExtraChainDiscountEGP float64 `json:"total_extra_chain_discount_egp"`
+	TotalOffInvoiceRebateEGP   float64 `json:"total_off_invoice_rebate_egp"`
+	TotalNetAfterRebateEGP     float64 `json:"total_net_after_rebate_egp"`
 	TotalExpectedNetEGP        float64 `json:"total_expected_net_egp"`
-	// Expected net − file net of the priced rows (promotions / price deviation); negative when above it.
+	// Expected invoice − file net of the priced rows (promotions / price deviation); negative when above it.
 	TotalExecutionDiffEGP float64 `json:"total_execution_difference_egp"`
 	// Deprecated alias of TotalExecutionDiffEGP for older web builds.
 	TotalOtherDifferenceEGP float64 `json:"total_other_difference_egp"`

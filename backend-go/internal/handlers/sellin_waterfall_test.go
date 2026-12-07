@@ -22,8 +22,15 @@ func cents(v float64) int64 { return int64(math.Round(v * 100)) }
 // assertCardReconciles checks the «من السعر الرسمي إلى الفاتورة» card adds up to the piastre.
 func assertCardReconciles(t *testing.T, name string, r PaginatedSellInRecordsResponse) {
 	t.Helper()
-	if got, want := cents(r.TotalOfficialListExclVATEGP)-cents(r.TotalInvoiceDiscountEGP)-cents(r.TotalExtraChainDiscountEGP), cents(r.TotalExpectedNetEGP); got != want {
-		t.Errorf("%s: official − invoice − extra = %d, expected net %d", name, got, want)
+	if got, want := cents(r.TotalOfficialListExclVATEGP)-cents(r.TotalInvoiceDiscountEGP), cents(r.TotalExpectedNetEGP); got != want {
+		t.Errorf("%s: official − invoice = %d, expected invoice %d", name, got, want)
+	}
+	// The off-invoice rebate is informational: net after it, never part of the execution gap.
+	if got, want := cents(r.TotalNetExclVATEGP)-cents(r.TotalOffInvoiceRebateEGP), cents(r.TotalNetAfterRebateEGP); got != want {
+		t.Errorf("%s: net − rebate = %d, net after rebate %d", name, got, want)
+	}
+	if r.TotalOffInvoiceRebateEGP != r.TotalExtraChainDiscountEGP {
+		t.Errorf("%s: rebate %v vs extra %v", name, r.TotalOffInvoiceRebateEGP, r.TotalExtraChainDiscountEGP)
 	}
 	if got, want := cents(r.TotalExpectedNetEGP)-cents(r.TotalExecutionDiffEGP)+cents(r.TotalUnpricedNetEGP), cents(r.TotalNetExclVATEGP); got != want {
 		t.Errorf("%s: expected − execution + unpriced = %d, net %d", name, got, want)
@@ -77,7 +84,7 @@ func wfFetch(t *testing.T, repo *bigquery.Client, query string) PaginatedSellInR
 }
 
 // Owner model, one carton at 100 EGP official, Fathalla terms invoice 10% / extra 5% / VAT 14%:
-// expected = 100 × 0.90 × 0.95 = 85.50.
+// expected invoice = 100 × 0.90 = 90; the 5% extra (4.50) is an off-invoice rebate, shown apart.
 func TestSellInWaterfall100EGPScenarios(t *testing.T) {
 	repo := newWaterfallRepo(t)
 	vat := 14.0
@@ -89,11 +96,11 @@ func TestSellInWaterfall100EGPScenarios(t *testing.T) {
 		official, inv, extra, expected      float64
 		execution, unpriced, net, vat, gros float64
 	}{
-		{"A net 85.50 = model", []domain.SellInRecord{wfRow("a", "fathalla", "FGCL-0550-0001", 1, 85.5)}, 100, 10, 4.5, 85.5, 0, 0, 85.5, 11.97, 97.47},
-		{"B net 80 (deeper than terms)", []domain.SellInRecord{wfRow("b", "fathalla", "FGCL-0550-0001", 1, 80)}, 100, 10, 4.5, 85.5, 5.5, 0, 80, 11.2, 91.2},
-		{"C net 90 (extra not given)", []domain.SellInRecord{wfRow("c", "fathalla", "FGCL-0550-0001", 1, 90)}, 100, 10, 4.5, 85.5, -4.5, 0, 90, 12.6, 102.6},
-		{"D net 105 (above list)", []domain.SellInRecord{wfRow("d", "fathalla", "FGCL-0550-0001", 1, 105)}, 100, 10, 4.5, 85.5, -19.5, 0, 105, 14.7, 119.7},
-		{"E 85.50 + unmatched 50", []domain.SellInRecord{wfRow("e1", "fathalla", "FGCL-0550-0001", 1, 85.5), wfRow("e2", "fathalla", "", 1, 50)}, 100, 10, 4.5, 85.5, 0, 50, 135.5, 18.97, 154.47},
+		{"A net 85.50 = model", []domain.SellInRecord{wfRow("a", "fathalla", "FGCL-0550-0001", 1, 85.5)}, 100, 10, 4.5, 90, 4.5, 0, 85.5, 11.97, 97.47},
+		{"B net 80 (deeper than terms)", []domain.SellInRecord{wfRow("b", "fathalla", "FGCL-0550-0001", 1, 80)}, 100, 10, 4.5, 90, 10, 0, 80, 11.2, 91.2},
+		{"C net 90 = expected invoice", []domain.SellInRecord{wfRow("c", "fathalla", "FGCL-0550-0001", 1, 90)}, 100, 10, 4.5, 90, 0, 0, 90, 12.6, 102.6},
+		{"D net 105 (above list)", []domain.SellInRecord{wfRow("d", "fathalla", "FGCL-0550-0001", 1, 105)}, 100, 10, 4.5, 90, -15, 0, 105, 14.7, 119.7},
+		{"E 85.50 + unmatched 50", []domain.SellInRecord{wfRow("e1", "fathalla", "FGCL-0550-0001", 1, 85.5), wfRow("e2", "fathalla", "", 1, 50)}, 100, 10, 4.5, 90, 4.5, 50, 135.5, 18.97, 154.47},
 	}
 	for _, tc := range cases {
 		repo.ReplaceSellInRecords(wfTenant, tc.rows)
@@ -144,7 +151,7 @@ func TestSellInWaterfallDefaultTerms(t *testing.T) {
 	// Saving terms re-prices at once; removing them restores the defaults.
 	repo.SetChainDiscountProfiles(wfTenant, []domain.ChainDiscountProfile{{Chain: "Fathalla", InvoiceDiscountPct: 12, AdditionalDiscountPct: 3}})
 	r = wfFetch(t, repo, "")
-	if r.TotalInvoiceDiscountEGP != 12 || r.TotalExtraChainDiscountEGP != 2.64 || r.TotalExpectedNetEGP != 85.36 || r.ExtraDiscountPct != 3 || r.VATRatePct != 14 {
+	if r.TotalInvoiceDiscountEGP != 12 || r.TotalExtraChainDiscountEGP != 2.64 || r.TotalExpectedNetEGP != 88 || r.ExtraDiscountPct != 3 || r.VATRatePct != 14 {
 		t.Fatalf("saved terms: %+v", r)
 	}
 	assertCardReconciles(t, "saved", r)
@@ -159,13 +166,13 @@ func TestSellInWaterfallAllChainsWeighted(t *testing.T) {
 	repo := newWaterfallRepo(t)
 	repo.SetChainDiscountProfiles(wfTenant, []domain.ChainDiscountProfile{{Chain: "fathalla", InvoiceDiscountPct: 10, AdditionalDiscountPct: 5}})
 	repo.ReplaceSellInRecords(wfTenant, []domain.SellInRecord{
-		wfRow("f", "fathalla", "FGCL-0550-0001", 3, 256.5), // 300 official → 256.50 expected
+		wfRow("f", "fathalla", "FGCL-0550-0001", 3, 256.5), // 300 official → 270 expected invoice (13.50 rebate apart)
 		wfRow("g", "gomla", "FGCL-0550-0001", 1, 88),       // default 10%: 100 → 90 expected
 		wfRow("u", "gomla", "", 1, 50),                     // unpriced
 	})
 	r := wfFetch(t, repo, "")
 	if r.TotalOfficialListExclVATEGP != 400 || r.TotalInvoiceDiscountEGP != 40 || r.TotalExtraChainDiscountEGP != 13.5 ||
-		r.TotalExpectedNetEGP != 346.5 || r.TotalExecutionDiffEGP != 2 || r.TotalUnpricedNetEGP != 50 || r.TotalNetExclVATEGP != 394.5 {
+		r.TotalExpectedNetEGP != 360 || r.TotalExecutionDiffEGP != 15.5 || r.TotalUnpricedNetEGP != 50 || r.TotalNetExclVATEGP != 394.5 {
 		t.Fatalf("all-chains card: %+v", r)
 	}
 	assertCardReconciles(t, "all chains", r)
@@ -174,7 +181,7 @@ func TestSellInWaterfallAllChainsWeighted(t *testing.T) {
 		t.Fatalf("weighted badges: inv=%v extra=%v averaged=%v terms=%+v", r.InvoiceDiscountPct, r.ExtraDiscountPct, r.TermsAveraged, r.ChainTerms)
 	}
 	f, g := r.ChainTerms[0], r.ChainTerms[1]
-	if f.Chain != "fathalla" || !f.Saved || f.ExtraDiscountPct != 5 || f.ExpectedNetEGP != 256.5 ||
+	if f.Chain != "fathalla" || !f.Saved || f.ExtraDiscountPct != 5 || f.ExpectedNetEGP != 270 || f.OffInvoiceRebateEGP != 13.5 ||
 		g.Chain != "gomla" || g.Saved || g.InvoiceDiscountPct != 10 || g.ExpectedNetEGP != 90 || g.UnpricedNetEGP != 50 {
 		t.Fatalf("breakdown: %+v", r.ChainTerms)
 	}
@@ -186,10 +193,10 @@ func TestSellInWaterfallBigQueryPathReconciles(t *testing.T) {
 	_ = repo.ClearTenantData(context.Background(), "all")
 	repo.SetChainDiscountProfiles("tenant-adeco", []domain.ChainDiscountProfile{{Chain: "fathalla", InvoiceDiscountPct: 10, AdditionalDiscountPct: 5}})
 	fake := &fakeSellInQuerier{res: &bqsink.SellInTotalsResult{
-		Totals: bqsink.SellInTotals{Count: 3, NetValue: 394.5, ListExcl: 400, InvDisc: 40, ExtraDisc: 13.5, ExpectedNet: 346.5,
+		Totals: bqsink.SellInTotals{Count: 3, NetValue: 394.5, ListExcl: 400, InvDisc: 40, ExtraDisc: 13.5, ExpectedNet: 360,
 			UnpricedNet: 50, NetWithList: 344.5, Gross: 449.73, VAT: 55.23},
 		Groups: []bqsink.SellInGroupRow{
-			{Year: 2026, Month: 9, Chain: "fathalla", Count: 1, NetValue: 256.5, ListExcl: 300, InvDisc: 30, ExtraDisc: 13.5, ExpectedNet: 256.5},
+			{Year: 2026, Month: 9, Chain: "fathalla", Count: 1, NetValue: 256.5, ListExcl: 300, InvDisc: 30, ExtraDisc: 13.5, ExpectedNet: 270},
 			{Year: 2026, Month: 9, Chain: "gomla", Count: 2, NetValue: 138, ListExcl: 100, InvDisc: 10, ExpectedNet: 90, UnpricedNet: 50},
 		},
 	}}
@@ -201,7 +208,7 @@ func TestSellInWaterfallBigQueryPathReconciles(t *testing.T) {
 	var r PaginatedSellInRecordsResponse
 	_ = json.Unmarshal(w.Body.Bytes(), &r)
 	assertCardReconciles(t, "bigquery", r)
-	if r.TotalExecutionDiffEGP != 2 || r.TotalUnpricedNetEGP != 50 || r.ExtraDiscountPct != 3.75 || len(r.ChainTerms) != 2 || !r.ChainTerms[0].Saved || r.ChainTerms[1].Saved {
+	if r.TotalExecutionDiffEGP != 15.5 || r.TotalUnpricedNetEGP != 50 || r.ExtraDiscountPct != 3.75 || len(r.ChainTerms) != 2 || !r.ChainTerms[0].Saved || r.ChainTerms[1].Saved {
 		t.Fatalf("bigquery card: %+v", r)
 	}
 	if len(fake.got.Profiles) != 1 || fake.got.Profiles[0].ExtraDiscountPct != 5 {
@@ -271,9 +278,9 @@ func TestSellInWaterfallReconcilesAfterBackgroundChainApply(t *testing.T) {
 	waitApplied(t, h)
 
 	r := wfFetch(t, repo, "")
-	// fathalla: 300 official → 270 after 10% → 256.50 after 5%; gomla keeps the 10% / 0% defaults.
+	// fathalla: 300 official → 270 invoice after 10% (13.50 rebate apart); gomla keeps the 10% / 0% defaults.
 	if r.TotalOfficialListExclVATEGP != 400 || r.TotalInvoiceDiscountEGP != 40 || r.TotalExtraChainDiscountEGP != 13.5 ||
-		r.TotalExpectedNetEGP != 346.5 || r.TotalExecutionDiffEGP != 2 || r.TotalUnpricedNetEGP != 50 || r.TotalNetExclVATEGP != 394.5 {
+		r.TotalExpectedNetEGP != 360 || r.TotalExecutionDiffEGP != 15.5 || r.TotalUnpricedNetEGP != 50 || r.TotalNetExclVATEGP != 394.5 {
 		t.Fatalf("card after background apply: %+v", r)
 	}
 	assertCardReconciles(t, "after background apply", r)

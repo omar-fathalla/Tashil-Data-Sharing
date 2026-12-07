@@ -55,8 +55,8 @@ type SellInTotals struct {
 	NetWithList float64 `bigquery:"net_with_list"`
 	Discount    float64 `bigquery:"disc"`
 	InvDisc     float64 `bigquery:"inv_disc"`
-	ExtraDisc   float64 `bigquery:"extra_disc"`
-	ExpectedNet float64 `bigquery:"expected_net"` // official × (1 − invoice%) × (1 − extra%)
+	ExtraDisc   float64 `bigquery:"extra_disc"`   // off-invoice rebate: expected invoice × extra%
+	ExpectedNet float64 `bigquery:"expected_net"` // expected invoice: official × (1 − invoice%)
 	UnpricedNet float64 `bigquery:"unpriced_net"` // file net of rows with no official price
 	VAT         float64 `bigquery:"vat"`
 	Gross       float64 `bigquery:"gross"`
@@ -165,12 +165,14 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 		" e AS (SELECT *, IF(disc_r = 0 AND list_r > net0 AND net0 > 0, list_r - net0, disc_r) AS disc_f FROM d" +
 		" WHERE " + sellInWhere(q, &params) + ")"
 	// IFNULL(SUM(..), 0): an empty filter (no rows) returns zeros, not NULLs that fail the scan.
-	// Expected net = official × (1 − invoice%) × (1 − extra%), the extra discount compounded on the
-	// remainder; rows without an official price (list_r = 0) add their file net to unpriced_net.
+	// Expected net = the expected invoice, official × (1 − invoice%): invoices carry the invoice discount
+	// only. extra_disc is the off-invoice rebate on it, (official − invoice) × extra%, reported apart and
+	// never part of the execution difference. Rows without an official price (list_r = 0) add their file
+	// net to unpriced_net.
 	sums := "COUNT(*) AS cnt, IFNULL(SUM(net0), 0) AS net, IFNULL(SUM(q), 0) AS cases, IFNULL(SUM(units_r), 0) AS units," +
 		" IFNULL(SUM(list_r), 0) AS list_excl, IFNULL(SUM(disc_f), 0) AS disc," +
 		" IFNULL(SUM(list_r * ipct / 100), 0) AS inv_disc, IFNULL(SUM((list_r - list_r * ipct / 100) * epct / 100), 0) AS extra_disc," +
-		" IFNULL(SUM(list_r - list_r * ipct / 100 - (list_r - list_r * ipct / 100) * epct / 100), 0) AS expected_net," +
+		" IFNULL(SUM(list_r - list_r * ipct / 100), 0) AS expected_net," +
 		" IFNULL(SUM(IF(list_r = 0, net0, 0)), 0) AS unpriced_net"
 	totals = base + " SELECT " + sums + ", IFNULL(SUM(tons0), 0) AS tons, IFNULL(SUM(exp0), 0) AS expected," +
 		" IFNULL(SUM(list_r * (1 + vr)), 0) AS list_incl, IFNULL(SUM(IF(list_r > 0, net0, 0)), 0) AS net_with_list," +
@@ -185,8 +187,9 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 
 // sellInProfileSQL builds the per-row VAT / invoice-discount / extra-discount expressions. A saved chain
 // profile wins; otherwise the flat defaults apply (invoice 10% on matched rows, extra 0%, VAT 14%).
-// The stored per-row rates from upload time are never read, so a change of terms applies at once.
-// Mirrors sellInChainTerms / enrichSellInRecordLocked.
+// The stored per-row rates from upload time are never read, so a change of terms applies at once: rows
+// stored with extra_discount_pct = 0 (uploaded before the profile was saved) still get the profile's
+// rebate here, so Sell-In needs no backfill. Mirrors domain.ChainCostTermsFor / enrichSellInRecordLocked.
 func sellInProfileSQL(profiles []SellInChainProfile) (vat, ipct, epct string, params []bigquery.QueryParameter) {
 	vat = sqlFloat(domain.DefaultChainVATRatePct / 100)
 	ipct = "IF(matched, " + sqlFloat(domain.DefaultChainInvoiceDiscountPct) + ", 0)"
