@@ -15,6 +15,22 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
    redeploy (`deploy=true`); they must not abort the job. `workflow_dispatch` always redeploys.
 3. Web: `scripts/flutter_build_web.sh <n>` (pwa-strategy=none, kill-switch SW, version.json) and `firebase deploy --only hosting`.
 
+### Web caching (firebase.json)
+
+- `no-cache` (browser keeps a copy but must revalidate with the ETag, a 304 costs one round trip):
+  everything by default, explicitly `index.html`, `flutter_bootstrap.js`, `main.dart.js`,
+  `version.json`, `flutter_service_worker.js`, the asset manifests and `MaterialIcons-Regular.otf`
+  (tree-shaken per build, same file name).
+- `public, max-age=86400`: `canvaskit/**`, other fonts under `assets/`, `icons/**`, favicons,
+  `apple-touch-icon.png`, `email/**`. Flutter web does not content-hash any file name, so nothing
+  gets `immutable` / one year. If a Flutter upgrade changes the engine, set `canvaskit/**` to
+  `no-cache` for that deploy (main.dart.js and canvaskit.wasm must come from the same engine).
+- `index.html` no longer unregisters service workers or clears Cache Storage on every load. It does
+  that once, only when an old worker is still registered, and reloads once if `version.json`
+  `app_version` differs from the version stamped into the page. The build must therefore stay
+  `--pwa-strategy=none` (use `scripts/flutter_build_web.sh`, as deploy.yml does).
+- Check after a deploy: `curl -sI https://www.data.sw-point.com/main.dart.js | grep -i cache-control`.
+
 Docs-only changes (`**.md`, `docs/**`) do not deploy. Runs are serialized (`deploy-production`
 concurrency group, never cancelled mid-deploy). It can also be started by hand (workflow_dispatch).
 

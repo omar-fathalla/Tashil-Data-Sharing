@@ -253,7 +253,10 @@ func main() {
 	uploadHandler := handlers.NewUploadHandler(ingestProcessor)
 	// Phase C monthly narrative: deterministic facts from executive KPIs; optional Gemini
 	// rewrite only when a live key is present and UseMockServices is false. Ungrounded AI falls back.
+	narrativeCache := monthlysummary.NewCache(0, 0, 0)
+	bqRepo.OnSourceChange(narrativeCache.Invalidate)
 	analyticsHandler := handlers.NewAnalyticsHandler(bqRepo).WithMonthlySummary(monthlysummary.Options{
+		Cache:     narrativeCache,
 		Generator: monthlysummary.NewGeminiGenerator(cfg.GeminiAPIKey, "", nil),
 		Model:     cfg.GeminiModel,
 		UseMock:   cfg.UseMockServices || strings.TrimSpace(cfg.GeminiAPIKey) == "",
@@ -531,10 +534,11 @@ func main() {
 	mux.HandleFunc("POST /api/v1/competitors/suggestions/approve", competitorSuggestionsHandler.HandleApproveSuggestion)
 	mux.HandleFunc("POST /api/v1/competitors/suggestions/reject", competitorSuggestionsHandler.HandleRejectSuggestion)
 
-	// 6. Wrap Middleware Chain: CORS -> ingest rate limit -> Data-ready gate -> Auth -> Snapshot hook -> Router
+	// 6. Wrap Middleware Chain: CORS -> ingest rate limit -> Data-ready gate -> Gzip -> Auth -> ETag -> Snapshot hook -> Router
+	// Gzip sits outside ETag (hash over the plain body, then compress) and inside CORS (headers survive).
 	// Ingest rate limit sits inside CORS so 429s keep Access-Control-* headers for Flutter Web.
 	// OPTIONS is answered by CORS (and also exempt inside the limiter) so preflights never 429.
-	protectedHandler := authMiddleware.Handler(middleware.ETag(newAsyncJobs(archDir).wrap(snapshotOnMutation(mux, ingestProcessor))))
+	protectedHandler := middleware.Gzip(authMiddleware.Handler(middleware.ETag(newAsyncJobs(archDir).wrap(snapshotOnMutation(mux, ingestProcessor)))))
 	gated := waitForData(protectedHandler, dataReady, archiveReady)
 	corsHandler := middleware.CORS(middleware.NewIngestRateLimiter().Handler(gated), cfg.CORSExtraOrigins...)
 

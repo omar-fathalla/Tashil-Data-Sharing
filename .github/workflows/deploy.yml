@@ -318,11 +318,13 @@ jobs:
           base="$(tr -dc '0-9' < tashil_web/deploy_version.txt)"
           echo "version=$(( ${base:-0} + GITHUB_RUN_NUMBER ))" >> "$GITHUB_OUTPUT"
 
+      # Same build as scripts/deploy_web.sh: --pwa-strategy=none + postprocess (kill-switch worker,
+      # app_version in version.json, stamped index.html). index.html no longer wipes caches on every
+      # load, so the build must not register an offline-first Flutter service worker.
       - name: Build web
-        working-directory: tashil_web
         run: |
-          flutter pub get
-          flutter build web --release --dart-define=APP_VERSION="${{ steps.ver.outputs.version }}"
+          (cd tashil_web && flutter pub get)
+          bash scripts/flutter_build_web.sh "${{ steps.ver.outputs.version }}"
 
       - uses: google-github-actions/auth@v2
         with:
