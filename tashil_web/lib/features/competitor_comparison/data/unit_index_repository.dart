@@ -19,9 +19,6 @@ class UnitIndexQuery {
   final String? category;
   final String? search;
 
-  /// Branch prices only, with no fallback to the chain price («الفرع فقط»).
-  final bool branchOnly;
-
   const UnitIndexQuery({
     this.chain,
     this.store,
@@ -29,7 +26,6 @@ class UnitIndexQuery {
     this.month,
     this.category,
     this.search,
-    this.branchOnly = false,
   });
 
   Map<String, String> get params {
@@ -45,7 +41,6 @@ class UnitIndexQuery {
     if (category != null && category!.isNotEmpty) p['category'] = category!;
     final q = search?.trim() ?? '';
     if (q.isNotEmpty) p['search'] = q;
-    if (branchOnly && p.containsKey('store')) p['branch_only'] = 'true';
     return p;
   }
 

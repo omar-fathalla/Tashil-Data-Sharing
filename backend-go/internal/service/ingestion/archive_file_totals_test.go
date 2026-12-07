@@ -58,3 +58,30 @@ func TestListArchivedFilesOverlaysSellInCasesAndTons(t *testing.T) {
 		t.Fatalf("sell-in must not carry sell-out units: %v", f.TotalUnits)
 	}
 }
+
+// A multi-month Sell-Out file lists its whole total and month range, not the last month's slice.
+func TestListArchivedFilesShowsFullSellOutTotalAndMonthRange(t *testing.T) {
+	p := newTestProcessor(t, t.TempDir())
+	entry := p.SaveArchivedFile("tenant-adeco", "batch_out", "out26.xlsx", []byte("x"), "fathalla", "2026", "09", 900, 3, 120000, 0, 0, 1000)
+	p.WithSink(&countingSink{counts: []bqsink.ArchiveRows{
+		{Kind: bqsink.KindSellOut, ArchiveID: entry.ID, SourceFile: "out26.xlsx", Rows: 900, Units: 9000, Revenue: 987654.321, MinMonth: "2026-01", MaxMonth: "2026-09"},
+		{Kind: bqsink.KindSellOut, ArchiveID: entry.ID, SourceFile: "out26.xlsx", Rows: 10, Units: 100, Revenue: 12345.679, MinMonth: "2025-12", MaxMonth: "2026-02"},
+	}})
+	f := p.ListArchivedFiles(context.Background(), "tenant-adeco", "", "", "", "sell_out").Files[0]
+	if f.TotalRevenue != 1000000 {
+		t.Fatalf("total_revenue = %v, want the file's full total 1000000", f.TotalRevenue)
+	}
+	if f.PeriodFrom != "2025-12" || f.PeriodTo != "2026-09" {
+		t.Fatalf("period = %s..%s, want 2025-12..2026-09", f.PeriodFrom, f.PeriodTo)
+	}
+	b, _ := json.Marshal(f)
+	if !strings.Contains(string(b), `"period_from":"2025-12"`) || !strings.Contains(string(b), `"period_to":"2026-09"`) {
+		t.Fatalf("period range missing from JSON: %s", b)
+	}
+	p.archiveMu.RLock()
+	stored := p.archivedFiles[entry.ID].TotalRevenue
+	p.archiveMu.RUnlock()
+	if stored != 120000 {
+		t.Fatalf("the stored archive entry must not be rewritten on list, got %v", stored)
+	}
+}

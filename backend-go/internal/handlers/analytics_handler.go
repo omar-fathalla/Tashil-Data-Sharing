@@ -112,6 +112,9 @@ type PaginatedRecordsResponse struct {
 	// gross profit and margin totals cover only those months.
 	CostCoverageFrom string `json:"cost_coverage_from,omitempty"`
 	CostCoverageTo   string `json:"cost_coverage_to,omitempty"`
+	// CompetitorNoteAR is set when a branch filter hid competitor / full-market rows (they exist
+	// at chain level only).
+	CompetitorNoteAR string `json:"competitor_note_ar,omitempty"`
 }
 
 // maxRecordsPageSize caps one explorer page; larger requests get this many rows, not the default.
@@ -139,7 +142,31 @@ func recordsFilterFromRequest(r *http.Request, scopeChain string) bigquery.Recor
 		StartDate:     startDate,
 		EndDate:       endDate,
 	}
+	guardBranchCompetitors(&filter)
 	return filter
+}
+
+// guardBranchCompetitors keeps competitor / full-market rows out of a branch view. Competitor
+// rows are stored once per product-month on one branch, so a per-branch competitor row would be
+// shown as that branch's data. With a branch filter the supplier filter is narrowed to own-brand
+// rows (full market), or to nothing (a named competitor); the response carries the Arabic note.
+func guardBranchCompetitors(f *bigquery.RecordFilter) {
+	if domain.IsAllStoreFilter(f.StoreID) || domain.IsOwnSupplierFilter(f.Supplier) {
+		return
+	}
+	f.CompetitorsHiddenForBranch = true
+	if domain.IsAllMarketSupplierFilter(f.Supplier) {
+		f.Supplier = "own"
+		return
+	}
+	f.ExcludeAll = true
+}
+
+func competitorNote(f bigquery.RecordFilter) string {
+	if f.CompetitorsHiddenForBranch {
+		return domain.CompetitorChainOnlyNoteAR
+	}
+	return ""
 }
 
 // HandleRecords serves GET /api/v1/analytics/records.
@@ -170,11 +197,12 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	filter := recordsFilterFromRequest(r, scopeChain)
 
 	// The BigQuery path has no store-region filter, so region-scoped callers use memory.
-	if scopeRegion == "" {
+	if scopeRegion == "" && !filter.ExcludeAll {
 		if resp, ok := h.recordsFromBigQuery(r.Context(), tenantID, filter, limit, offset); ok {
 			if !showCost {
 				redactRecordsCost(resp)
 			}
+			resp.CompetitorNoteAR = competitorNote(filter)
 			setRecordsSource(w, "bigquery")
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(resp)
@@ -390,6 +418,7 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 		SKUSummaries:             skuSummaries,
 		CostCoverageFrom:         coverage.From,
 		CostCoverageTo:           coverage.To,
+		CompetitorNoteAR:         competitorNote(filter),
 	}
 	if cs, ok := h.bqRepo.(sellOutCostSource); ok {
 		resp.CostAvailableFrom = cs.ProductMasterEffectiveFrom(tenantID)

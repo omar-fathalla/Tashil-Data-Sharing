@@ -57,12 +57,12 @@ func Apportion(total int64, weights []int64) []int64 {
 	return out
 }
 
-// InScope applies a target's branch/category scope exactly like the in-memory target actuals do
-// (substring match, lower-cased). Empty filters match everything.
-func InScope(r Row, branchFilter, categoryFilter string) bool {
-	if branchFilter != "" &&
-		!strings.Contains(strings.ToLower(r.StoreName), branchFilter) &&
-		!strings.Contains(strings.ToLower(r.StoreID), branchFilter) {
+// InScope applies a target's branch/category scope exactly like the in-memory target actuals do:
+// the branch scope is resolved by domain.StoreScope (an exact store ID/name selects that store
+// only, other text is an area label matched by substring), the category by lower-cased substring.
+// Empty filters match everything.
+func InScope(r Row, branch domain.StoreScope, categoryFilter string) bool {
+	if !branch.Matches(r.StoreID, r.StoreName) {
 		return false
 	}
 	if categoryFilter != "" {
@@ -147,7 +147,14 @@ func Build(in Input) domain.TargetBreakdownResponse {
 		},
 	}
 
-	brFilter := ScopeFilter(t.BranchName, "كل الفروع")
+	brFilter := domain.NewStoreScope(ScopeFilter(t.BranchName, "كل الفروع"), func(key string) bool {
+		for _, r := range in.Rows {
+			if domain.StoreFilterKey(r.StoreID) == key || domain.StoreFilterKey(r.StoreName) == key {
+				return true
+			}
+		}
+		return false
+	})
 	catFilter := ScopeFilter(t.Category, "كل الفئات")
 
 	branches := map[string]*branchAgg{}

@@ -200,6 +200,9 @@ type NormalizedRetailIngestionPayload struct {
 	ConfidenceScore      float64                 `json:"confidence_score"`
 	ColumnMapping        ColumnMapping           `json:"column_mapping"`
 	AnomaliesDetected    []IngestionAnomaly      `json:"anomalies_detected"`
+	// AnomaliesTotal is the true anomaly count of an upload response whose AnomaliesDetected list is truncated
+	// to MaxListedAnomalies; 0 means the list is complete.
+	AnomaliesTotal       int                     `json:"anomalies_total,omitempty"`
 	NormalizedRecords    []NormalizedRecord      `json:"normalized_records"`
 	DiscoveredBranches   []string                `json:"discovered_branches,omitempty"`
 	DiscoveredCategories []string                `json:"discovered_categories,omitempty"`
@@ -335,3 +338,7 @@ func ParseGeminiPayload(rawJSON []byte) (*NormalizedRetailIngestionPayload, erro
 	}
 	return &payload, nil
 }
+
+// MaxListedAnomalies caps how many anomaly rows are listed per upload; the count is never capped.
+const MaxListedAnomalies = 250
+

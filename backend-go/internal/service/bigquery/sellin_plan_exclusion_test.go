@@ -151,3 +151,38 @@ func TestSnapshotImportDivertsLegacyPlanRows(t *testing.T) {
 		t.Fatal("Plan rows survive a snapshot round trip in their own store")
 	}
 }
+
+// Upload order never matters: Plan first then actual, and a Plan re-ingested after the actual, both leave the
+// actual Sell-In values in place for the period.
+func TestActualSellInWinsOverPlanInEitherUploadOrder(t *testing.T) {
+	for _, planFirst := range []bool{true, false} {
+		c := newBranchAttributionFixture(t)
+		dsiSellOutTarget(t, c, 2026, 0, 1200, 0)
+		ctx := context.Background()
+		upActual := func() {
+			if err := c.SetSellInRecords(ctx, dsiTenant, "in26.xlsx", []domain.SellInRecord{realRow("r1", "311350147", "FGCL-0001", 10, 1200)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		upPlan := func() {
+			if err := c.SetSellInRecords(ctx, dsiTenant, planFile, []domain.SellInRecord{planRow("pl1", "FGCL-0001", 5000, 600000)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if planFirst {
+			upPlan()
+			upActual()
+		} else {
+			upActual()
+			upPlan()
+		}
+		upPlan()
+		got := c.SellInRecordsSnapshot(dsiTenant)
+		if len(got) != 1 || got[0].RecordID != "r1" {
+			t.Fatalf("planFirst=%v: actual sell-in must be untouched, got %+v", planFirst, got)
+		}
+		if it := derivedSummary(t, c).Items[0]; !near(it.ActualUnits, 120) || !near(it.ActualRevenueEGP, 1200) {
+			t.Fatalf("planFirst=%v: achieved must stay the actual 120 pieces / 1200 EGP, got %v / %v", planFirst, it.ActualUnits, it.ActualRevenueEGP)
+		}
+	}
+}

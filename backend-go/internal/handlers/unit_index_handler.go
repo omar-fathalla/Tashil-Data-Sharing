@@ -52,10 +52,9 @@ type unitIndexPeriod struct {
 }
 
 type unitIndexStoreOption struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	OwnSKUs        int    `json:"own_skus"`
-	CompetitorSKUs int    `json:"competitor_skus"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	OwnSKUs int    `json:"own_skus"`
 }
 
 type unitIndexOptions struct {
@@ -77,6 +76,9 @@ type unitIndexScope struct {
 	Category     string `json:"category"`
 	Search       string `json:"search"`
 	BranchOnly   bool   `json:"branch_only"`
+	// CompetitorChainOnly / CompetitorNoteAR: in a branch view competitor data is chain-level.
+	CompetitorChainOnly bool   `json:"competitor_chain_only"`
+	CompetitorNoteAR    string `json:"competitor_note_ar,omitempty"`
 }
 
 type unitIndexRules struct {
@@ -216,7 +218,6 @@ func (h *UnitIndexHandler) parse(w http.ResponseWriter, r *http.Request) (req un
 		writeErr(w, http.StatusBadRequest, "نص البحث طويل جدًا")
 		return req, false
 	}
-	branchOnly, _ := strconv.ParseBool(strings.TrimSpace(q.Get("branch_only")))
 
 	if allowed != nil && !chainHasAllowedStore(ds, chain, allowed) {
 		writeErr(w, http.StatusForbidden, "السلسلة خارج نطاق صلاحياتك")
@@ -228,12 +229,16 @@ func (h *UnitIndexHandler) parse(w http.ResponseWriter, r *http.Request) (req un
 		tenant:      tenantID,
 		ds:          ds,
 		q: unitindex.Query{Chain: chain, Store: store, Year: year, Month: month, Category: category,
-			Search: search, BranchOnly: branchOnly && store != "", AllowedStores: allowed},
+			Search: search, AllowedStores: allowed},
 		scope: unitIndexScope{Chain: chain, ChainLabel: ds.ChainLabels[chain], Store: store, Year: year, Month: month,
-			DefaultMonth: def, IsDefault: isDefault, Category: category, Search: search, BranchOnly: branchOnly && store != ""},
+			DefaultMonth: def, IsDefault: isDefault, Category: category, Search: search},
 	}
 	if si := ds.Stores[store]; si != nil {
 		req.scope.StoreName = si.Name
+	}
+	if store != "" {
+		req.scope.CompetitorChainOnly = true
+		req.scope.CompetitorNoteAR = domain.CompetitorChainOnlyNoteAR
 	}
 	req.opts = h.loadOptions(r.Context(), tenantID, chain)
 	return req, true
@@ -344,7 +349,7 @@ func (h *UnitIndexHandler) options(req unitIndexRequest, res *unitindex.Result) 
 		}
 		b := counts[id]
 		opt.Stores = append(opt.Stores, unitIndexStoreOption{ID: id, Name: firstNonEmptyStr(si.Name, id),
-			OwnSKUs: b.OwnSKUs, CompetitorSKUs: b.CompetitorSKUs})
+			OwnSKUs: b.OwnSKUs})
 	}
 	sort.Slice(opt.Stores, func(i, j int) bool {
 		if opt.Stores[i].Name != opt.Stores[j].Name {
@@ -361,7 +366,7 @@ func (h *UnitIndexHandler) options(req unitIndexRequest, res *unitindex.Result) 
 // HandleIndex serves GET /api/v1/analytics/competitive-unit-index.
 //
 // Query: chain, store, year (int|latest), month (0 = كل الشهور, 1..12, latest),
-// category, search, branch_only. Response: {scope, options, rules, result}.
+// category, search (branch_only is ignored: competitor data is chain-level). Response: {scope, options, rules, result}.
 func (h *UnitIndexHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 	req, ok := h.parse(w, r)
 	if !ok {

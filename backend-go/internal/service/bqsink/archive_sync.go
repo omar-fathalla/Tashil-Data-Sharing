@@ -28,6 +28,11 @@ type ArchiveRows struct {
 	// Cases / Tons are SUM(net_qty_cases) / SUM(weight_tons) of the file's rows (Sell-In only).
 	Cases float64
 	Tons  float64
+	// Revenue is SUM(net_revenue) of the file's own rows over every month it holds (Sell-Out only).
+	Revenue float64
+	// MinMonth / MaxMonth (YYYY-MM) are the first and last period_month the file holds.
+	MinMonth string
+	MaxMonth string
 }
 
 // ArchiveReconciler is implemented by sinks that can compare stored rows with the upload archive.
@@ -46,15 +51,18 @@ func ArchiveRowCountsSQL(tableRef string) string {
 // lists: own-brand units for Sell-Out, cases and tons for Sell-In (0 for other kinds). Raw stored
 // rows of each archive_id, the same rows COUNT(*) counts; analytics reads are unchanged.
 func ArchiveFileTotalsSQL(kind Kind, tableRef string) string {
-	totals := "CAST(0 AS FLOAT64) units, CAST(0 AS FLOAT64) cases, CAST(0 AS FLOAT64) tons"
+	totals := "CAST(0 AS FLOAT64) units, CAST(0 AS FLOAT64) cases, CAST(0 AS FLOAT64) tons, CAST(0 AS FLOAT64) revenue"
 	switch kind {
 	case KindSellOut:
-		totals = "CAST(IFNULL(SUM(IF(IFNULL(is_own_brand, FALSE) OR IFNULL(supplier, '') = '', quantity_sold, 0)), 0) AS FLOAT64) units," +
-			" CAST(0 AS FLOAT64) cases, CAST(0 AS FLOAT64) tons"
+		own := "IFNULL(is_own_brand, FALSE) OR IFNULL(supplier, '') = ''"
+		totals = "CAST(IFNULL(SUM(IF(" + own + ", quantity_sold, 0)), 0) AS FLOAT64) units," +
+			" CAST(0 AS FLOAT64) cases, CAST(0 AS FLOAT64) tons," +
+			" CAST(IFNULL(SUM(IF(" + own + ", net_revenue, 0)), 0) AS FLOAT64) revenue"
 	case KindSellIn:
-		totals = "CAST(0 AS FLOAT64) units, IFNULL(SUM(net_qty_cases), 0) cases, IFNULL(SUM(weight_tons), 0) tons"
+		totals = "CAST(0 AS FLOAT64) units, IFNULL(SUM(net_qty_cases), 0) cases, IFNULL(SUM(weight_tons), 0) tons, CAST(0 AS FLOAT64) revenue"
 	}
-	return "SELECT IFNULL(archive_id, '') archive_id, IFNULL(source_file, '') source_file, COUNT(*) n, " + totals +
+	return "SELECT IFNULL(archive_id, '') archive_id, IFNULL(source_file, '') source_file, COUNT(*) n, " + totals + "," +
+		" IFNULL(MIN(NULLIF(period_month, '')), '') min_month, IFNULL(MAX(NULLIF(period_month, '')), '') max_month" +
 		" FROM " + tableRef + " WHERE tenant_id = @tenant_id GROUP BY 1, 2"
 }
 
@@ -87,6 +95,9 @@ func (s *BigQuerySink) ArchiveRowCounts(ctx context.Context, tenantID string) ([
 				Units      float64 `bigquery:"units"`
 				Cases      float64 `bigquery:"cases"`
 				Tons       float64 `bigquery:"tons"`
+				Revenue    float64 `bigquery:"revenue"`
+				MinMonth   string  `bigquery:"min_month"`
+				MaxMonth   string  `bigquery:"max_month"`
 			}
 			err := it.Next(&row)
 			if err == iterator.Done {
@@ -96,7 +107,7 @@ func (s *BigQuerySink) ArchiveRowCounts(ctx context.Context, tenantID string) ([
 				return nil, fmt.Errorf("count %s rows: %w", kind, err)
 			}
 			out = append(out, ArchiveRows{Kind: kind, ArchiveID: row.ArchiveID, SourceFile: row.SourceFile, Rows: int(row.N),
-				Units: row.Units, Cases: row.Cases, Tons: row.Tons})
+				Units: row.Units, Cases: row.Cases, Tons: row.Tons, Revenue: row.Revenue, MinMonth: row.MinMonth, MaxMonth: row.MaxMonth})
 		}
 	}
 	return out, nil

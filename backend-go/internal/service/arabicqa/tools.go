@@ -2,6 +2,7 @@ package arabicqa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -461,7 +462,7 @@ func toolOOSZeroSalesSpec() ToolSpec {
 			{Name: "target_month", Type: "string", Description: "Target month YYYY-MM. Empty = latest month present in sell_out_facts."},
 			{Name: "lookback_months", Type: "integer", Description: "Number of prior baseline months (1..6, default 3)."},
 			{Name: "category", Type: "string", Description: "Optional product category filter."},
-			{Name: "store", Type: "string", Description: "Optional store branch name or ID substring."},
+			{Name: "store", Type: "string", Description: "Optional branch ID or exact branch name (exact match, never a substring)."},
 			{Name: "limit", Type: "integer", Description: "Max rows to return (1..50, default 20)."},
 		},
 		ExamplesAR: []string{
@@ -509,7 +510,7 @@ func toolOOSZeroSalesSpec() ToolSpec {
 				" AND LENGTH(IFNULL(transaction_date, '')) >= 7" +
 				" AND (@chain = '' OR LOWER(IFNULL(retailer_chain, '')) = @chain)" +
 				" AND (@category = '' OR LOWER(IFNULL(category, '')) = LOWER(@category) OR STRPOS(LOWER(IFNULL(category, '')), LOWER(@category)) > 0)" +
-				" AND (@store = '' OR STRPOS(LOWER(IFNULL(store_name, '')), LOWER(@store)) > 0 OR LOWER(IFNULL(store_id, '')) = LOWER(@store))" +
+				" AND (@store = '' OR " + bqsink.StoreFilterSQL("store_id", "store_name", "@store") + ")" +
 				")," +
 				" bounds AS (" +
 				" SELECT IF(@target_month != '', @target_month, MAX(ym)) AS tgt_ym, MAX(ingested_at) AS fresh_ts, MIN(ym) AS min_ym, MAX(ym) AS max_ym FROM base" +
@@ -852,7 +853,7 @@ func toolSellOutTopSKUsSpec() ToolSpec {
 		Params: []ToolParamDoc{
 			{Name: "chain", Type: "string", Description: "Optional retail chain code."},
 			{Name: "category", Type: "string", Description: "Optional product category."},
-			{Name: "store", Type: "string", Description: "Optional store branch filter."},
+			{Name: "store", Type: "string", Description: "Optional branch ID or exact branch name (exact match, never a substring)."},
 			{Name: "search", Type: "string", Description: "Optional SKU name, item code, or barcode search term."},
 			{Name: "start_date", Type: "string", Description: "Optional start date YYYY-MM-DD."},
 			{Name: "end_date", Type: "string", Description: "Optional end date YYYY-MM-DD."},
@@ -905,7 +906,7 @@ func toolSellOutTopSKUsSpec() ToolSpec {
 				" WHERE (IFNULL(is_own_brand, FALSE) OR TRIM(IFNULL(supplier, '')) = '')" +
 				" AND (@chain = '' OR LOWER(IFNULL(retailer_chain, '')) = @chain)" +
 				" AND (@category = '' OR LOWER(IFNULL(category, '')) = LOWER(@category) OR STRPOS(LOWER(IFNULL(category, '')), LOWER(@category)) > 0)" +
-				" AND (@store = '' OR STRPOS(LOWER(IFNULL(store_name, '')), LOWER(@store)) > 0 OR LOWER(IFNULL(store_id, '')) = LOWER(@store))" +
+				" AND (@store = '' OR " + bqsink.StoreFilterSQL("store_id", "store_name", "@store") + ")" +
 				" AND (@search = '' OR STRPOS(LOWER(IFNULL(sku_name, '')), LOWER(@search)) > 0 OR STRPOS(LOWER(IFNULL(item_code, '')), LOWER(@search)) > 0 OR STRPOS(LOWER(IFNULL(barcode, '')), LOWER(@search)) > 0)" +
 				" AND (@start_date = '' OR transaction_date >= @start_date)" +
 				" AND (@end_date = '' OR transaction_date <= @end_date)" +
@@ -962,12 +963,13 @@ func toolCategoryCompetitorSpec() ToolSpec {
 	return ToolSpec{
 		Name:          ToolCategoryCompetitor,
 		TitleAR:       "حصص الفئات والمنافسين",
-		DescriptionAR: "يقارن مبيعات الشركة بإجمالي السوق والمنافسين داخل كل فئة من بيانات الكاشير.",
-		DescriptionEN: "Computes own-brand vs total category market revenue, market share %, units, competitor count, and leading competitor supplier per category.",
+		DescriptionAR: "يقارن مبيعات الشركة بإجمالي السوق والمنافسين داخل كل فئة من بيانات الكاشير، على مستوى السلسلة فقط (لا توجد بيانات منافسين لفرع بعينه).",
+		DescriptionEN: "Computes own-brand vs total category market revenue, market share %, units, competitor count, and leading competitor supplier per category. Chain-level only: competitor data is not available per branch.",
 		Tables:        []string{bqsink.TableSellOut},
 		Params: []ToolParamDoc{
 			{Name: "chain", Type: "string", Description: "Optional retail chain code."},
 			{Name: "category", Type: "string", Description: "Optional category filter."},
+			{Name: "store", Type: "string", Description: "Do NOT use for competitor or market-share questions about one branch: competitor data exists at chain level only, so passing a branch returns branch_competitor_data_unavailable."},
 			{Name: "start_date", Type: "string", Description: "Optional start date YYYY-MM-DD."},
 			{Name: "end_date", Type: "string", Description: "Optional end date YYYY-MM-DD."},
 			{Name: "limit", Type: "integer", Description: "Max categories (1..30, default 15)."},
@@ -980,6 +982,9 @@ func toolCategoryCompetitorSpec() ToolSpec {
 			soRef, err := QualifiedTableRef(projectID, dataset, bqsink.TableSellOut)
 			if err != nil {
 				return BuiltQuery{}, err
+			}
+			if !domain.IsAllStoreFilter(argString(args, "store")) || !domain.IsAllStoreFilter(argString(args, "branch")) {
+				return BuiltQuery{}, ErrBranchCompetitorUnavailable
 			}
 			chain := cleanChainArg(argString(args, "chain"))
 			category := argString(args, "category")
@@ -2040,3 +2045,8 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 	}
 	return res, nil
 }
+
+// ErrBranchCompetitorUnavailable is returned when a tool is asked for competitor or market-share
+// numbers of one branch. Competitor sales are stored once per chain (on one branch), so the only
+// honest answer is that branch-level competitor data does not exist.
+var ErrBranchCompetitorUnavailable = errors.New(domain.CompetitorBranchUnavailableAR)

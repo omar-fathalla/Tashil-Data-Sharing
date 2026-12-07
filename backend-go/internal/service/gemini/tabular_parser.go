@@ -1378,22 +1378,18 @@ func parseFullTabularPayload(filename string, rawContent []byte) (*domain.Normal
 		isRowAnomaly := false
 		if rev < 0 || qty <= 0 {
 			isRowAnomaly = true
-			if len(anomalies) < 250 {
-				anomalies = append(anomalies, domain.IngestionAnomaly{
-					RowNumber:   dataRowNum,
-					IssueType:   "negative_sales",
-					Description: fmt.Sprintf("Negative or zero sales value detected in row %d (Qty: %d, Rev: %.2f)", dataRowNum, qty, rev),
-				})
-			}
+			anomalies = append(anomalies, domain.IngestionAnomaly{
+				RowNumber:   dataRowNum,
+				IssueType:   "negative_sales",
+				Description: fmt.Sprintf("Negative or zero sales value detected in row %d (Qty: %d, Rev: %.2f)", dataRowNum, qty, rev),
+			})
 		} else if len(cleanedBarcode) < 6 {
 			isRowAnomaly = true
-			if len(anomalies) < 250 {
-				anomalies = append(anomalies, domain.IngestionAnomaly{
-					RowNumber:   dataRowNum,
-					IssueType:   "invalid_barcode",
-					Description: fmt.Sprintf("Short or non-standard barcode '%s' in row %d", cleanedBarcode, dataRowNum),
-				})
-			}
+			anomalies = append(anomalies, domain.IngestionAnomaly{
+				RowNumber:   dataRowNum,
+				IssueType:   "invalid_barcode",
+				Description: fmt.Sprintf("Short or non-standard barcode '%s' in row %d", cleanedBarcode, dataRowNum),
+			})
 		} else if !storeMatched && rawStore != "" {
 			_ = storeMatched
 		}

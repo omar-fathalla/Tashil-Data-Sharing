@@ -302,4 +302,54 @@ void main() {
     expect(find.text('صف 7 • باركود غير صالح'), findsOneWidget);
     expect(find.textContaining('صف 7: invalid_barcode'), findsNothing);
   });
+
+  testWidgets('anomaly table states the true count when the list is truncated',
+      (tester) async {
+    await _pump(
+      tester,
+      AnomalyResolutionTable(
+        totalCount: 1300,
+        anomalies: [
+          for (var i = 1; i <= 12; i++)
+            {
+              'row_number': i,
+              'issue_type': 'negative_sales',
+              'description': 'قيمة سالبة في الصف $i',
+            },
+        ],
+      ),
+    );
+    expect(find.byKey(const ValueKey('anomaly_truncated_note')), findsOneWidget);
+    expect(find.textContaining('1300'), findsOneWidget);
+    expect(find.textContaining('أول 12'), findsOneWidget);
+  });
+
+  testWidgets('anomaly table shows no truncation note for a complete list',
+      (tester) async {
+    await _pump(
+      tester,
+      const AnomalyResolutionTable(totalCount: 1, anomalies: [
+        {'row_number': 7, 'issue_type': 'invalid_barcode', 'description': 'x'},
+      ]),
+    );
+    expect(find.byKey(const ValueKey('anomaly_truncated_note')), findsNothing);
+  });
+
+  test('archive entry reads the full total and month range of a multi-month file',
+      () {
+    final f = ArchivedExcelFileModel.fromJson({
+      'id': 'a1',
+      'file_name': 'out26.xlsx',
+      'total_revenue': 1000000,
+      'period_from': '2026-01',
+      'period_to': '2026-09',
+    });
+    expect(f.totalRevenue, 1000000);
+    expect(f.periodRangeText, '2026-01 → 2026-09');
+    expect(f.copyWith(targetMonth: '01-09').periodRangeText, '2026-01 → 2026-09');
+    final one = ArchivedExcelFileModel.fromJson(
+        {'id': 'a2', 'period_from': '2026-03', 'period_to': '2026-03'});
+    expect(one.periodRangeText, '2026-03');
+    expect(ArchivedExcelFileModel.fromJson({'id': 'a3'}).periodRangeText, isNull);
+  });
 }

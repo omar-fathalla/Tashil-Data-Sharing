@@ -530,3 +530,20 @@ func TestFilterToBranchScopesSummary(t *testing.T) {
 		t.Errorf("applied %q", filtered.AppliedBranch)
 	}
 }
+
+func TestBuildBranchScopeIsolatesSmouhaFromSmouhaMini(t *testing.T) {
+	rows := []Row{
+		row("fat_smouha", "فرع سموحة", "A", "A", 600, 60, 100, 10),
+		row("fat_smouha_mini", "فرع سموحة ميني", "A", "A", 400, 40, 100, 10),
+	}
+	in := input(1000, rows)
+	in.Target.BranchName = "فرع سموحة"
+	r := Build(in)
+	if len(r.Branches) != 1 || r.Branches[0].BranchKey != "fat_smouha" || r.Branches[0].AllocatedTargetEGP != 1000 {
+		t.Fatalf("a target on Smouha must not absorb Smouha Mini: %+v", r.Branches)
+	}
+	in.Target.BranchName = "سموحة"
+	if r = Build(in); len(r.Branches) != 2 {
+		t.Fatalf("an area label still matches every branch that contains it: %+v", r.Branches)
+	}
+}

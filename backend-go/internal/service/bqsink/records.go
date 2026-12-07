@@ -102,6 +102,13 @@ func NotQATestSQL(cols ...string) string {
 	return "(" + strings.Join(parts, " AND ") + ")"
 }
 
+// StoreFilterSQL mirrors domain.StoreFilterMatches: the branch is selected by its exact ID (or exact
+// name), never by a substring, so a branch whose ID/name is contained in another's is not widened.
+func StoreFilterSQL(idCol, nameCol, param string) string {
+	return "(LOWER(TRIM(IFNULL(" + idCol + ", ''))) = LOWER(TRIM(" + param + "))" +
+		" OR LOWER(TRIM(IFNULL(" + nameCol + ", ''))) = LOWER(TRIM(" + param + ")))"
+}
+
 // RecordsFilterSQL returns the WHERE clause (over the serving view) and parameters, mirroring the
 // in-memory GetSellOutRecords filter: own SKUs by default, chain equality, loose store match, dates.
 func RecordsFilterSQL(q RecordsQuery) (string, []bigquery.QueryParameter) {
@@ -124,8 +131,7 @@ func RecordsFilterSQL(q RecordsQuery) (string, []bigquery.QueryParameter) {
 		params = append(params, bigquery.QueryParameter{Name: "chain", Value: q.Chain})
 	}
 	if !isAllValue(q.Store) {
-		conds = append(conds, "(IFNULL(store_id, '') = @store OR LOWER(IFNULL(store_name, '')) = LOWER(@store)"+
-			" OR STRPOS(IFNULL(store_name, ''), @store) > 0 OR STRPOS(@store, IFNULL(store_id, '')) > 0)")
+		conds = append(conds, StoreFilterSQL("store_id", "store_name", "@store"))
 		params = append(params, bigquery.QueryParameter{Name: "store", Value: strings.TrimSpace(q.Store)})
 	}
 	if !isAllValue(q.Category) {

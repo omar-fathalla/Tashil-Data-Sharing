@@ -44,6 +44,10 @@ type ArchivedFile struct {
 	// TotalUnits is the units sold in a Sell-Out file (own brand, same scope as TotalRevenue).
 	// Overlaid from BigQuery stored rows on list; parse-time value otherwise.
 	TotalUnits float64 `json:"total_units"`
+	// PeriodFrom / PeriodTo (YYYY-MM) are the first and last month a Sell-Out file holds, overlaid from
+	// BigQuery stored rows on list. TotalRevenue is then the whole file, not one month.
+	PeriodFrom string `json:"period_from,omitempty"`
+	PeriodTo   string `json:"period_to,omitempty"`
 	UploadedAt string  `json:"uploaded_at"`
 	// LastIngestedAt is always refreshed on save/re-upload. UploadedAt keeps the original
 	// first-upload time when the same bytes are replayed (reapply order depends on it).
@@ -854,7 +858,10 @@ func (p *Processor) enrichArchiveStoredRows(ctx context.Context, resp *ArchiveLi
 		return
 	}
 	byID := map[string]int{}
-	type qty struct{ units, cases, tons float64 }
+	type qty struct {
+		units, cases, tons, revenue float64
+		minMonth, maxMonth          string
+	}
 	qtyByID := map[string]qty{}
 	for _, s := range stored {
 		if s.ArchiveID != "" {
@@ -863,6 +870,13 @@ func (p *Processor) enrichArchiveStoredRows(ctx context.Context, resp *ArchiveLi
 			q.units += s.Units
 			q.cases += s.Cases
 			q.tons += s.Tons
+			q.revenue += s.Revenue
+			if s.MinMonth != "" && (q.minMonth == "" || s.MinMonth < q.minMonth) {
+				q.minMonth = s.MinMonth
+			}
+			if s.MaxMonth > q.maxMonth {
+				q.maxMonth = s.MaxMonth
+			}
 			qtyByID[s.ArchiveID] = q
 		}
 	}
@@ -883,6 +897,11 @@ func (p *Processor) enrichArchiveStoredRows(ctx context.Context, resp *ArchiveLi
 			f.TotalWeightTons = math.Round(q.tons*100) / 100
 		default:
 			f.TotalUnits = q.units
+			if n > 0 {
+				// The file's full own-brand total across every month it holds (never one month's slice).
+				f.TotalRevenue = math.Round(q.revenue*100) / 100
+				f.PeriodFrom, f.PeriodTo = q.minMonth, q.maxMonth
+			}
 		}
 		if entry := p.archivedFiles[f.ID]; entry != nil && entry.RowsIngested != n {
 			entry.RowsIngested = n

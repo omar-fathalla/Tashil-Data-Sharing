@@ -179,7 +179,7 @@ void main() {
     expect(kamRepo.calls.every((q) => q.chain == null), isTrue);
   });
 
-  testWidgets('branch scope: «سعر السلسلة» fallback banner and the «الفرع فقط» toggle', (tester) async {
+  testWidgets('branch scope: competitor data is chain-level only, with the Arabic note and no «الفرع فقط» toggle', (tester) async {
     final repo = await _pump(tester);
     await tester.enterText(
         find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField)),
@@ -188,16 +188,14 @@ void main() {
     await _tap(tester, _chip('compare_filter_branch', 'fat_rehab_city'));
     expect(repo.calls.last.params, {'chain': 'fathalla', 'store': 'fat_rehab_city'});
     expect(find.textContaining('فتح الله · مدينة الرحاب'), findsOneWidget);
-    expect(find.byKey(const ValueKey('compare_chain_fallback_banner')), findsOneWidget);
-    expect(find.text('سعر السلسلة'), findsWidgets);
-
-    await _tap(tester, _segment('compare_branch_only', true));
-    expect(repo.calls.last.params, {'chain': 'fathalla', 'store': 'fat_rehab_city', 'branch_only': 'true'});
-    expect(find.byKey(const ValueKey('compare_chain_fallback_banner')), findsNothing);
+    expect(find.byKey(const ValueKey('compare_competitor_chain_only_banner')), findsOneWidget);
+    expect(find.text('بيانات المنافسين متاحة على مستوى السلسلة فقط'), findsWidgets);
+    expect(find.byKey(const ValueKey('compare_branch_only')), findsNothing, reason: 'no per-branch competitor view exists');
+    expect(find.text('الفرع فقط'), findsNothing);
 
     await _tap(tester, _chip('compare_filter_branch', '\u0000all'));
-    expect(repo.calls.last.params, {'chain': 'fathalla'}, reason: 'leaving the branch drops «الفرع فقط»');
-    expect(find.byKey(const ValueKey('compare_branch_only')), findsNothing);
+    expect(repo.calls.last.params, {'chain': 'fathalla'});
+    expect(find.byKey(const ValueKey('compare_competitor_chain_only_banner')), findsNothing);
   });
 
   testWidgets('SKU panel opens under its row, lists candidates and saves pin / exclude for the scope chain', (tester) async {
@@ -782,8 +780,9 @@ void main() {
       expect(_chip('compare_filter_branch', '\u0000all'), findsOneWidget);
       expect(_chip('compare_filter_branch', 'fat_rehab_city'), findsOneWidget);
       expect(_chip('compare_filter_branch', 'fat_smouha'), findsOneWidget);
-      expect(find.text('مدينة الرحاب · 900 منافس'), findsOneWidget, reason: 'Arabic name and competitor count');
-      expect(find.text('سموحة · 600 منافس'), findsOneWidget);
+      expect(find.text('مدينة الرحاب'), findsOneWidget, reason: 'Arabic branch name');
+      expect(find.text('سموحة'), findsOneWidget);
+      expect(find.textContaining('900 منافس'), findsNothing, reason: 'competitors are chain-level: no per-branch count');
       expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue, reason: '«كل الفروع» by default');
     });
 
@@ -801,7 +800,7 @@ void main() {
       expect(tester.widget<FilterChip>(_chip('compare_filter_branch', '\u0000all')).selected, isTrue);
     });
 
-    testWidgets('a chain round trip never leaks branches, a typed branch search or «الفرع فقط» across chains', (tester) async {
+    testWidgets('a chain round trip never leaks branches, a typed branch search across chains', (tester) async {
       final repo = await _pump(tester);
       final search = find.descendant(of: find.byKey(const ValueKey('compare_filter_branch_search')), matching: find.byType(TextField));
       await tester.enterText(search, 'سموح');
@@ -811,7 +810,6 @@ void main() {
 
       await _tap(tester, _chip('compare_filter_chain', 'kazyon'));
       expect(repo.calls.last.store, '');
-      expect(repo.calls.last.branchOnly, isFalse);
       expect(tester.widget<TextField>(search).controller!.text, isEmpty, reason: 'the branch search is cleared with the chain');
       expect(_chip('compare_filter_branch', 'kaz_nasr'), findsOneWidget);
       expect(_chip('compare_filter_branch', 'fat_smouha'), findsNothing);

@@ -755,7 +755,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                     ),
                     TashilGap.xs,
                     Text(
-                      'السلسلة ${sellChainLabelAr(file.retailChain)} • الصفوف ${file.rowsIngested} • صافي المبيعات ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}',
+                      'السلسلة ${sellChainLabelAr(file.retailChain)} • الصفوف ${file.rowsIngested} • صافي المبيعات ${CurrencyFormatter.formatCompactEGP(file.totalRevenue)}${file.periodRangeText == null ? '' : ' • الفترة ${file.periodRangeText}'}',
                       style: theme.textTheme.bodySmall,
                     ),
                   ],

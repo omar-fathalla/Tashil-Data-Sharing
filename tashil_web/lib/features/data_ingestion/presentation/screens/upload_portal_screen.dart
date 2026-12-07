@@ -1140,7 +1140,10 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
                 quarantined: result!.quarantinedCustomers,
                 unknownBarcodes: result!.unknownBarcodes,
               ),
-              AnomalyResolutionTable(anomalies: result!.anomalies),
+              AnomalyResolutionTable(
+                anomalies: result!.anomalies,
+                totalCount: result!.anomalyRows,
+              ),
             ],
 
             TashilGap.xxl,
@@ -1919,10 +1922,13 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
     );
   }
 
-  static String _periodText(ArchivedExcelFileModel file) =>
-      file.targetMonth.isNotEmpty && file.targetMonth != 'auto'
-          ? '${file.targetMonth} / ${file.targetYear}'
-          : 'سنة ${file.targetYear}';
+  static String _periodText(ArchivedExcelFileModel file) {
+    final range = file.periodRangeText;
+    if (range != null) return range;
+    return file.targetMonth.isNotEmpty && file.targetMonth != 'auto'
+        ? '${file.targetMonth} / ${file.targetYear}'
+        : 'سنة ${file.targetYear}';
+  }
 
   static TashilStatusTone _archiveKindTone(ArchivedExcelFileModel file) {
     switch (file.fileType.toLowerCase()) {

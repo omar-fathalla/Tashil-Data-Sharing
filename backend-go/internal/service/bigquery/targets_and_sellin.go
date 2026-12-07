@@ -1756,7 +1756,7 @@ func (c *Client) priorYearSeasonalSharesLocked(normTenant string, t domain.Targe
 	}
 	prefix := fmt.Sprintf("%04d-", prior)
 
-	matchScope := func(r domain.SellOutFact, branchFilter string) bool {
+	matchScope := func(r domain.SellOutFact, scope domain.StoreScope) bool {
 		if !matchTenant(r.TenantID, normTenant) || !isOwnRecord(r) {
 			return false
 		}
@@ -1774,23 +1774,12 @@ func (c *Client) priorYearSeasonalSharesLocked(normTenant string, t domain.Targe
 				return false
 			}
 		}
-		if branchFilter != "" {
-			storeKey := r.StoreID
-			if storeKey == "" {
-				storeKey = r.StoreName
-			}
-			if !strings.EqualFold(storeKey, branchFilter) &&
-				!strings.Contains(strings.ToLower(r.StoreName), branchFilter) &&
-				!strings.Contains(strings.ToLower(r.StoreID), branchFilter) {
-				return false
-			}
-		}
-		return true
+		return scope.Matches(r.StoreID, r.StoreName)
 	}
 
-	accumulate := func(branchFilter string) (rev, units [12]float64, any bool) {
+	accumulate := func(scope domain.StoreScope) (rev, units [12]float64, any bool) {
 		for _, r := range c.records {
-			if !matchScope(r, branchFilter) {
+			if !matchScope(r, scope) {
 				continue
 			}
 			mo := monthNum(r.TransactionDate)
@@ -1812,13 +1801,13 @@ func (c *Client) priorYearSeasonalSharesLocked(normTenant string, t domain.Targe
 	var revHist, unitHist [12]float64
 	var any bool
 	if br != "" {
-		revHist, unitHist, any = accumulate(br)
+		revHist, unitHist, any = accumulate(c.storeScopeLocked(normTenant, ch, br))
 		if !any {
 			// Branch with no Y-1 sales → chain fallback.
-			revHist, unitHist, any = accumulate("")
+			revHist, unitHist, any = accumulate(domain.StoreScope{})
 		}
 	} else {
-		revHist, unitHist, any = accumulate("")
+		revHist, unitHist, any = accumulate(domain.StoreScope{})
 	}
 	_ = any
 	revShares = targetalloc.SeasonalShares(revHist)
@@ -1883,6 +1872,7 @@ func (c *Client) computeActualForTargetLocked(normTenant string, t domain.Target
 	var units, matched int
 	yrPrefix := fmt.Sprintf("%04d-", t.Year)
 	ymPrefix := fmt.Sprintf("%04d-%02d", t.Year, t.Month)
+	brScope := c.storeScopeLocked(normTenant, ch, br)
 
 	for _, r := range c.records {
 		if !matchTenant(r.TenantID, normTenant) || !isOwnRecord(r) {
@@ -1900,9 +1890,7 @@ func (c *Client) computeActualForTargetLocked(normTenant string, t domain.Target
 				continue
 			}
 		}
-		if br != "" &&
-			!strings.Contains(strings.ToLower(r.StoreName), br) &&
-			!strings.Contains(strings.ToLower(r.StoreID), br) {
+		if !brScope.Matches(r.StoreID, r.StoreName) {
 			continue
 		}
 		if cat != "" {
@@ -1937,4 +1925,25 @@ func (c *Client) EnrichSellInRecords(tenantID string, recs []domain.SellInRecord
 		out[i] = r
 	}
 	return out
+}
+
+// storeScopeLocked resolves a target's branch scope against the tenant's own-brand Sell-Out stores
+// in the chain: text equal to one store's ID or name selects that store only, any other text stays
+// an area label matched by substring (see domain.StoreScope). Caller holds c.mu.
+func (c *Client) storeScopeLocked(normTenant, chain, filter string) domain.StoreScope {
+	return domain.NewStoreScope(filter, func(key string) bool {
+		for i := range c.records {
+			r := &c.records[i]
+			if !matchTenant(r.TenantID, normTenant) || !isOwnRecord(*r) {
+				continue
+			}
+			if chain != "" && !strings.EqualFold(r.RetailerChain, chain) {
+				continue
+			}
+			if domain.StoreFilterKey(r.StoreID) == key || domain.StoreFilterKey(r.StoreName) == key {
+				return true
+			}
+		}
+		return false
+	})
 }

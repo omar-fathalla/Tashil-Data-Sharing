@@ -91,12 +91,22 @@ void main() {
       expect(const UnitIndexQuery(year: 2026).params, {'year': '2026', 'month': '0'});
     });
 
-    test('branch_only is only sent with a store; search is trimmed', () {
-      expect(const UnitIndexQuery(branchOnly: true).params, isEmpty);
+    test('the query never sends branch_only (competitors are chain-level); search is trimmed', () {
       expect(
-        const UnitIndexQuery(chain: 'fathalla', store: 'fat_rehab_city', branchOnly: true, search: '  فيبا ').params,
-        {'chain': 'fathalla', 'store': 'fat_rehab_city', 'branch_only': 'true', 'search': 'فيبا'},
+        const UnitIndexQuery(chain: 'fathalla', store: 'fat_rehab_city', search: '  فيبا ').params,
+        {'chain': 'fathalla', 'store': 'fat_rehab_city', 'search': 'فيبا'},
       );
+    });
+
+    test('the scope reads the chain-level competitor note', () {
+      final s = UnitIndexScope.fromJson({
+        'store': 'fat_rehab_city',
+        'competitor_chain_only': true,
+        'competitor_note_ar': compareCompetitorChainOnlyNote,
+      });
+      expect(s.competitorChainOnly, isTrue);
+      expect(s.competitorNoteAr, 'بيانات المنافسين متاحة على مستوى السلسلة فقط');
+      expect(UnitIndexScope.fromJson(const {}).competitorChainOnly, isFalse);
     });
 
     test('cache parts differ per scope', () {

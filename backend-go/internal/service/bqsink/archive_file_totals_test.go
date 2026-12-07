@@ -10,6 +10,9 @@ func TestArchiveFileTotalsSQL(t *testing.T) {
 	for _, want := range []string{
 		"COUNT(*) n",
 		"SUM(IF(IFNULL(is_own_brand, FALSE) OR IFNULL(supplier, '') = '', quantity_sold, 0))",
+		"SUM(IF(IFNULL(is_own_brand, FALSE) OR IFNULL(supplier, '') = '', net_revenue, 0))",
+		"MIN(NULLIF(period_month, ''))",
+		"MAX(NULLIF(period_month, ''))",
 		"WHERE tenant_id = @tenant_id GROUP BY 1, 2",
 	} {
 		if !strings.Contains(out, want) {

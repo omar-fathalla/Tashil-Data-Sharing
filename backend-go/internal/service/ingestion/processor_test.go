@@ -2,8 +2,10 @@ package ingestion
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
@@ -970,5 +972,33 @@ func TestOwnBrandSellOutKeepsSheetCategory(t *testing.T) {
 	}
 	if len(gomOnly.CategoryContributions) != 1 || gomOnly.CategoryContributions[0].Category != "صابون سائل للاطباق" || gomOnly.CategoryContributions[0].TotalRevenue != 8000 {
 		t.Errorf("single-chain gomla = %+v", gomOnly.CategoryContributions)
+	}
+}
+
+// The anomaly list shown to the user is capped, the count is not: 600 bad rows report 600.
+func TestProcessorReportsTrueAnomalyCountBeyondListCap(t *testing.T) {
+	ctx := context.Background()
+	processor := NewProcessor(gemini.NewAgent("", "gemini-3.8-flash", true),
+		bigquery.NewClient("test-proj", "test-dataset", true), firestore.NewClient("test-db", true))
+
+	const bad = 600
+	var b strings.Builder
+	b.WriteString("Store_Code_Branch,Barcode,Item_Description,Category,Sales_Units,Net_Val_EGP,Transaction_Date\n")
+	b.WriteString("Carrefour Maadi City Center,6221155001234,Adeco Olive Oil 500ml,زيوت طعام,100,25000.0,2026-03-07\n")
+	for i := 0; i < bad; i++ {
+		fmt.Fprintf(&b, "Carrefour Dandy Mall,62211550%05d,Returned Item %d,زيوت طعام,-1,-10.0,2026-03-07\n", i, i)
+	}
+	res, err := processor.ProcessUpload(ctx, "tenant-anomaly-count-test", "carrefour_many_anomalies.csv", []byte(b.String()))
+	if err != nil {
+		t.Fatalf("ProcessUpload failed: %v", err)
+	}
+	if res.AnomalyRows != bad {
+		t.Fatalf("AnomalyRows = %d, want the true count %d", res.AnomalyRows, bad)
+	}
+	if len(res.Anomalies) != domain.MaxListedAnomalies {
+		t.Fatalf("listed anomalies = %d, want the display cap %d", len(res.Anomalies), domain.MaxListedAnomalies)
+	}
+	if res.TotalRows != res.ValidRows+bad {
+		t.Fatalf("TotalRows = %d, want valid %d + %d anomalies", res.TotalRows, res.ValidRows, bad)
 	}
 }

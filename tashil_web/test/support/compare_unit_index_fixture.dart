@@ -70,7 +70,7 @@ Map<String, dynamic> compareReportJson({
   bool isDefault = true,
   String category = '',
   String search = '',
-  bool branchOnly = false,
+  bool competitorChainOnly = false,
   int chainFallback = 0,
   List<Map<String, dynamic>>? categories,
   List<Map<String, dynamic>>? stores,
@@ -147,7 +147,8 @@ Map<String, dynamic> compareReportJson({
       'is_default': isDefault,
       'category': category,
       'search': search,
-      'branch_only': branchOnly,
+      'competitor_chain_only': competitorChainOnly,
+      if (competitorChainOnly) 'competitor_note_ar': 'بيانات المنافسين متاحة على مستوى السلسلة فقط',
     },
     'options': {
       'chains': [
@@ -451,8 +452,7 @@ class FakeUnitIndexRepository implements UnitIndexRepository {
         isDefault: q.year == null && q.month == null,
         category: q.category ?? '',
         search: q.search ?? '',
-        branchOnly: q.branchOnly && (q.store ?? '').isNotEmpty,
-        chainFallback: (q.store ?? '').isNotEmpty && !q.branchOnly ? 1 : 0,
+        competitorChainOnly: (q.store ?? '').isNotEmpty,
       );
 
   Map<String, dynamic> Function(UnitIndexQuery q) build;

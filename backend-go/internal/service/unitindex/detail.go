@@ -43,8 +43,8 @@ type Detail struct {
 	Trend       []TrendPoint              `json:"trend"`
 	Branches    []BranchPoint             `json:"branches"`
 	Competitors map[string]CompetitorInfo `json:"competitors"`
-	// CompetitorTrend is each candidate's monthly price per kg / L for the year,
-	// read from the same source (branch or chain) as the candidates.
+	// CompetitorTrend is each candidate's monthly price per kg / L for the year, read at chain
+	// level (competitor sales are not stored per branch).
 	CompetitorTrend map[string][]CompetitorMonth `json:"competitor_trend"`
 }
 
@@ -64,11 +64,7 @@ func (ds *Dataset) Detail(q Query, barcode string, opts Options) (Detail, bool) 
 		Competitors: map[string]CompetitorInfo{}, CompetitorTrend: map[string][]CompetitorMonth{}}
 	p := e.packOf(it)
 	if d.SKU.UnitPrice != nil {
-		src := e.sa.chain
-		if q.Store != "" && d.SKU.RefSource == RefBranch {
-			src = e.sa.store
-		}
-		d.Candidates = e.peers(it, p, src, true)
+		d.Candidates = e.peers(it, p, e.competitorScope(), true)
 	}
 	for _, list := range [][]Peer{d.SKU.Peers, d.Candidates} {
 		for _, pr := range list {
@@ -78,15 +74,11 @@ func (ds *Dataset) Detail(q Query, barcode string, opts Options) (Detail, bool) 
 		}
 	}
 
-	useStore := q.Store != "" && d.SKU.RefSource == RefBranch
 	yq := q
 	yq.Month = 0
 	for _, m := range ds.ScopeMonths(yq) {
 		me := ds.newEvaluator(q, opts, []string{m})
-		msrc := me.sa.chain
-		if useStore {
-			msrc = me.sa.store
-		}
+		msrc := me.competitorScope()
 		for _, c := range d.Candidates {
 			ca, ci := msrc[c.Barcode], ds.Items[c.Barcode]
 			if ca == nil || ci == nil || ca.units <= 0 || ca.revenue <= 0 {

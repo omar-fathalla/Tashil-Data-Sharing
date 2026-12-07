@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/tashil/data-sharing/backend/internal/domain"
 )
 
 // Query is one compare-page scope. The same evaluation runs for chain,
@@ -14,8 +16,10 @@ type Query struct {
 	Store      string
 	Year       int
 	Month      int // 0 = every month of Year («كل الشهور»)
-	Category   string
-	Search     string
+	Category string
+	Search   string
+	// BranchOnly is accepted for API compatibility and ignored: competitor sales are stored once
+	// per chain (on one branch), so a branch-only competitor set would be wrong.
 	BranchOnly bool
 	// AllowedStores limits every scope (own sales, peers and the chain
 	// reference) to these store IDs; nil means no restriction.
@@ -215,14 +219,13 @@ type OutlierItem struct {
 	Rows      int     `json:"rows"`
 }
 
-// BranchCoverage reports how much competitor data a branch has.
+// BranchCoverage reports a branch's own sales coverage. Competitor coverage is not reported per
+// branch: competitor sales are stored once per chain, so a per-branch count would be misleading.
 type BranchCoverage struct {
-	StoreID         string  `json:"store_id"`
-	StoreName       string  `json:"store_name"`
-	OwnSKUs         int     `json:"own_skus"`
-	CompetitorSKUs  int     `json:"competitor_skus"`
-	OwnRevenue      float64 `json:"own_revenue"`
-	CompetitorShare float64 `json:"competitor_revenue"`
+	StoreID    string  `json:"store_id"`
+	StoreName  string  `json:"store_name"`
+	OwnSKUs    int     `json:"own_skus"`
+	OwnRevenue float64 `json:"own_revenue"`
 }
 
 // Quality is the «جودة البيانات» tab.
@@ -248,6 +251,10 @@ type Result struct {
 	Competitors map[string]CompetitorInfo `json:"competitors"`
 	Offers      []OfferRow                `json:"offers"`
 	Quality     Quality                   `json:"quality"`
+	// CompetitorChainOnly is true in a branch view: competitor prices, peers, ladder and quality
+	// counts are chain-level (competitor sales are stored per chain, not per branch).
+	CompetitorChainOnly bool   `json:"competitor_chain_only"`
+	CompetitorNoteAR    string `json:"competitor_note_ar,omitempty"`
 }
 
 type agg struct {
@@ -565,6 +572,9 @@ func (e *evaluator) noteOutliers(ps []Peer, refMedian float64) {
 	}
 }
 
+// competitorScope is where competitor facts are read: always the chain, never one branch.
+func (e *evaluator) competitorScope() map[string]*agg { return e.sa.chain }
+
 func (e *evaluator) ownScope() map[string]*agg {
 	if e.q.Store != "" {
 		return e.sa.store
@@ -605,22 +615,10 @@ func (e *evaluator) evalSKU(it *Item, a *agg, withPeers bool) SKURow {
 	own := a.revenue / row.Volume
 	row.UnitPrice = ptr(own)
 
-	var ps []Peer
+	// Competitor sales exist at chain level only, so the reference is always the chain's, also in
+	// a branch view (the branch's own price is compared with the chain reference).
 	row.RefSource = RefChain
-	if e.q.Store != "" {
-		row.RefSource = RefBranch
-		ps = e.peers(it, p, e.sa.store, false)
-		if !e.q.BranchOnly && countPeers(ps) < LowCoverageN {
-			chainPeers := e.peers(it, p, e.sa.chain, false)
-			if countPeers(chainPeers) > countPeers(ps) {
-				ps = chainPeers
-				row.RefSource = RefChain
-				row.Fallback = true
-			}
-		}
-	} else {
-		ps = e.peers(it, p, e.sa.chain, false)
-	}
+	ps := e.peers(it, p, e.sa.chain, false)
 	r := refsOf(ps)
 	e.noteOutliers(ps, r.med)
 	row.NPeers = r.n
@@ -732,6 +730,11 @@ func (e *evaluator) skuRows(withPeers bool) []SKURow {
 // volumeShare is own kg/L volume over own + competitor volume in the
 // categories of the given SKUs, from the own scope (no chain fallback).
 func (e *evaluator) volumeShare(rows []SKURow) (share *float64, ownVol, compVol float64) {
+	if e.q.Store != "" {
+		// Competitor volume is chain-level only: a branch's own volume over the chain's competitor
+		// volume would be a meaningless share, so none is shown in a branch view.
+		return nil, 0, 0
+	}
 	cats := map[string]bool{}
 	for _, r := range rows {
 		cats[r.Category] = true
@@ -798,6 +801,10 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 	if si := ds.Stores[q.Store]; si != nil {
 		res.StoreName = si.Name
 	}
+	if q.Store != "" {
+		res.CompetitorChainOnly = true
+		res.CompetitorNoteAR = domain.CompetitorChainOnlyNoteAR
+	}
 	res.KPIs = rollup(rows)
 	res.KPIs.VolumeShare, res.KPIs.OwnVolume, res.KPIs.CompetitorVolume = e.volumeShare(rows)
 
@@ -863,7 +870,7 @@ func (e *evaluator) ladder(cat string, rows []SKURow) []LadderRow {
 		out = append(out, LadderRow{Barcode: r.Barcode, Name: r.Name, Line: r.Brand, IsOwn: true, Size: r.Size, Qty: r.Qty,
 			Unit: r.Unit, Kind: r.Kind, UnitPrice: *r.UnitPrice, Revenue: r.Revenue, form: r.Form})
 	}
-	src := e.ownScope()
+	src := e.competitorScope()
 	var comps []LadderRow
 	for _, bc := range e.compByCat[cat] {
 		a, it := src[bc], e.ds.Items[bc]
@@ -1013,7 +1020,7 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 	for _, r := range rows {
 		cats[r.Category] = true
 	}
-	for bc, a := range e.ownScope() {
+	for bc, a := range e.competitorScope() {
 		it := e.ds.Items[bc]
 		if it == nil || it.IsOwn || (len(cats) > 0 && !cats[it.Category]) {
 			continue
@@ -1052,26 +1059,22 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 	}
 
 	type cov struct {
-		own, comp       map[string]bool
-		ownRev, compRev float64
+		own    map[string]bool
+		ownRev float64
 	}
 	stores := map[string]*cov{}
 	for bc, a := range e.sa.chain {
 		it := e.ds.Items[bc]
-		if it == nil {
+		if it == nil || !it.IsOwn {
 			continue
 		}
 		for s := range a.stores {
 			c := stores[s]
 			if c == nil {
-				c = &cov{own: map[string]bool{}, comp: map[string]bool{}}
+				c = &cov{own: map[string]bool{}}
 				stores[s] = c
 			}
-			if it.IsOwn {
-				c.own[bc] = true
-			} else if e.packOf(it).Confidence.Usable() {
-				c.comp[bc] = true
-			}
+			c.own[bc] = true
 		}
 	}
 	for _, c := range e.ds.cells {
@@ -1082,8 +1085,6 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 		}
 		if it := e.ds.Items[c.barcode]; it != nil && it.IsOwn {
 			sc.ownRev += c.revenue
-		} else {
-			sc.compRev += c.revenue
 		}
 	}
 	for id, c := range stores {
@@ -1091,8 +1092,7 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 		if si := e.ds.Stores[id]; si != nil {
 			name = si.Name
 		}
-		q.Branches = append(q.Branches, BranchCoverage{StoreID: id, StoreName: name, OwnSKUs: len(c.own),
-			CompetitorSKUs: len(c.comp), OwnRevenue: round2(c.ownRev), CompetitorShare: round2(c.compRev)})
+		q.Branches = append(q.Branches, BranchCoverage{StoreID: id, StoreName: name, OwnSKUs: len(c.own), OwnRevenue: round2(c.ownRev)})
 	}
 	sort.Slice(q.Branches, func(i, j int) bool {
 		if q.Branches[i].OwnRevenue != q.Branches[j].OwnRevenue {

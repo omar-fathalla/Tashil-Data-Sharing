@@ -55,6 +55,10 @@ type DataQualityIssue struct {
 	AutoClosed    bool       `json:"auto_closed,omitempty" firestore:"auto_closed"`
 	ResolvedAt    *time.Time `json:"resolved_at,omitempty" firestore:"resolved_at"`
 	SourceFile    string    `json:"source_file,omitempty" firestore:"source_file"`
+	// NotFeedingNumbers marks an issue of a file that no longer feeds any number (a Sell-In Plan workbook).
+	// Derived on read, never stored. Such issues stay listed but are not part of the open count.
+	NotFeedingNumbers bool   `json:"not_feeding_numbers,omitempty" firestore:"-"`
+	NotFeedingNoteAR  string `json:"not_feeding_note_ar,omitempty" firestore:"-"`
 	FirstSeen     time.Time `json:"first_seen" firestore:"first_seen"`
 	LastSeen      time.Time `json:"last_seen" firestore:"last_seen"`
 	UpdatedAt     time.Time `json:"updated_at" firestore:"updated_at"`
