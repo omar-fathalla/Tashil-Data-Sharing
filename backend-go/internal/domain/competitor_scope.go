@@ -7,9 +7,10 @@ import (
 )
 
 // CompetitorChainOnlyNoteAR is shown wherever a branch filter is active next to competitor or
-// market-share numbers. The wide-matrix parser stores each competitor product-month as a single
-// row on one branch, so competitor / market / full-market figures are only correct summed over the
-// whole chain; per-branch values would be wrong (see docs/COMPETITOR_CHAIN_LEVEL_DATA.md).
+// market-share numbers of a LEGACY period. Legacy competitor rows hold each product-month as a
+// single row on one branch, so competitor / market / full-market figures are only correct summed
+// over the whole chain; per-branch values would be wrong. A branch-level period (CompetitorScope
+// "branch" on every competitor row) never shows it (see docs/COMPETITOR_CHAIN_LEVEL_DATA.md).
 const CompetitorChainOnlyNoteAR = "بيانات المنافسين متاحة على مستوى السلسلة فقط"
 
 // CompetitorBranchUnavailableAR is the Ask-data answer when a question asks for competitor or

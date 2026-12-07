@@ -43,16 +43,6 @@ func (c *Client) CompetitorScopeIndex(tenantID string) *domain.CompetitorScopeIn
 	return ix
 }
 
-// CompetitorBranchLevelPeriod is true when every month of [startDate, endDate] (either may be empty)
-// that holds competitor rows of the chain ("" = all chains) is branch-level.
-func (c *Client) CompetitorBranchLevelPeriod(tenantID, chain, startDate, endDate string) bool {
-	months := domain.MonthsBetween(startDate, endDate)
-	if months == nil {
-		return false
-	}
-	return c.CompetitorScopeIndex(tenantID).BranchLevelPeriod(chain, months)
-}
-
 // internSellOutFacts makes the repeated string fields of a freshly loaded fact slice share one
 // backing string each (store ids and names, suppliers, categories, chains, tenant, batch and file
 // names). A snapshot decode or a BigQuery read allocates a new string per row; with branch-level

@@ -1894,10 +1894,14 @@ func toFloat64(v interface{}) float64 {
 	return 0
 }
 
-// CompetitorScopeSource lets the local memory runner learn whether a chain x period holds
-// branch-level competitor rows (implemented by the in-memory BigQuery client).
-type CompetitorScopeSource interface {
-	CompetitorBranchLevelPeriod(tenantID, chain, startDate, endDate string) bool
+func withoutCompetitorBranchLevel(args map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(args))
+	for k, v := range args {
+		if k != competitorBranchLevelArg {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // ExtendedDataReader optionally enriches local mock mode when bqRepo implements full read methods.
@@ -1928,18 +1932,9 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 	if !ok {
 		return nil, fmt.Errorf("disallowed tool %q", toolName)
 	}
-	scoped := make(map[string]interface{}, len(args)+1)
-	for k, v := range args {
-		scoped[k] = v
-	}
-	delete(scoped, competitorBranchLevelArg)
-	if toolName == ToolCategoryCompetitor && competitorBranchArg(scoped) != "" {
-		if src, ok := m.data.(CompetitorScopeSource); ok {
-			scoped[competitorBranchLevelArg] = src.CompetitorBranchLevelPeriod(tenantID,
-				cleanChainArg(argString(scoped, "chain")), argString(scoped, "start_date"), argString(scoped, "end_date"))
-		}
-	}
-	args = scoped
+	// The local memory runner only has chain-level competitor aggregates, so it never answers a
+	// competitor question for one branch: the capability argument is never set here.
+	args = withoutCompetitorBranchLevel(args)
 	built, err := spec.Build("local-project", m.dataset, tenantID, args)
 	if err != nil {
 		return nil, err
