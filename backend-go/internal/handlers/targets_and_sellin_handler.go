@@ -52,6 +52,15 @@ type PaginatedSellInRecordsResponse struct {
 	TotalOtherDifferenceEGP float64 `json:"total_other_difference_egp"`
 	// File net of rows with no official price (no Product Master match).
 	TotalUnpricedNetEGP float64 `json:"total_unpriced_net_egp"`
+	// Price-list coverage (TDS-20): official, invoice discount, expected, execution difference and unpriced
+	// above sum only the months the price list covers. The net of earlier months is shown apart here and
+	// is not part of the bridge: expected − execution + unpriced = net − TotalBeforePriceListNetEGP.
+	// PriceListEffectiveFrom is YYYY-MM-DD ("" when unknown: every month covered); PriceListPartial is true
+	// when some of the selected net sits before it. Net, VAT, gross, cases and units cover every row, so
+	// EffectiveVAT stays VAT / net over all rows while EffectiveDiscountPct is over covered months.
+	TotalBeforePriceListNetEGP float64 `json:"total_before_price_list_net_egp"`
+	PriceListEffectiveFrom     string  `json:"price_list_effective_from"`
+	PriceListPartial           bool    `json:"price_list_partial"`
 	// Invoice / extra discount % for the badges: one chain = its saved terms exactly; several chains =
 	// official-weighted averages (TermsAveraged), with ChainTerms as the breakdown.
 	InvoiceDiscountPct      float64                `json:"invoice_discount_pct"`
@@ -152,8 +161,10 @@ func (h *AnalyticsHandler) HandleSellInRecords(w http.ResponseWriter, r *http.Re
 	} else {
 		pageRecords = []domain.SellInRecord{}
 	}
-	totals, chainGroups := sellInTotalsAndChainsFromRecords(allRecords)
+	priceListFrom := h.sellInPriceListFrom(tenantID)
+	totals, chainGroups := sellInTotalsAndChainsFromRecords(allRecords, priceListFrom)
 	resp := buildSellInRecordsResponse(totals, pageRecords, total, limit, offset)
+	resp.PriceListEffectiveFrom = priceListFrom
 	applySellInChainTerms(&resp, chainGroups, h.sellInChainProfiles(r.Context(), tenantID))
 
 	w.Header().Set("Content-Type", "application/json")

@@ -32,8 +32,14 @@ func assertCardReconciles(t *testing.T, name string, r PaginatedSellInRecordsRes
 	if r.TotalOffInvoiceRebateEGP != r.TotalExtraChainDiscountEGP {
 		t.Errorf("%s: rebate %v vs extra %v", name, r.TotalOffInvoiceRebateEGP, r.TotalExtraChainDiscountEGP)
 	}
-	if got, want := cents(r.TotalExpectedNetEGP)-cents(r.TotalExecutionDiffEGP)+cents(r.TotalUnpricedNetEGP), cents(r.TotalNetExclVATEGP); got != want {
-		t.Errorf("%s: expected − execution + unpriced = %d, net %d", name, got, want)
+	// The bridge only covers the months the price list prices: expected − execution + unpriced = netCovered,
+	// and netCovered + beforeList = net (beforeList is 0 when every month is covered).
+	netCovered := cents(r.TotalNetExclVATEGP) - cents(r.TotalBeforePriceListNetEGP)
+	if got := cents(r.TotalExpectedNetEGP) - cents(r.TotalExecutionDiffEGP) + cents(r.TotalUnpricedNetEGP); got != netCovered {
+		t.Errorf("%s: expected − execution + unpriced = %d, covered net %d", name, got, netCovered)
+	}
+	if r.PriceListPartial != (cents(r.TotalBeforePriceListNetEGP) != 0) {
+		t.Errorf("%s: price_list_partial=%v with before-list net %v", name, r.PriceListPartial, r.TotalBeforePriceListNetEGP)
 	}
 	if got, want := cents(r.TotalNetExclVATEGP)+cents(r.TotalVAT14EGP), cents(r.TotalGrossInclVATEGP); got != want {
 		t.Errorf("%s: net + VAT = %d, invoices %d", name, got, want)
@@ -69,10 +75,24 @@ func wfRow(id, chain, code string, cases, net float64) domain.SellInRecord {
 	}
 }
 
+// datedRepo pins the price list effective date. A master created by a manual item upsert is dated
+// today, which would make fixed 2026 months covered or not depending on the day the test runs.
+type datedRepo struct {
+	*bigquery.Client
+	from string
+}
+
+func (r datedRepo) ProductMasterEffectiveFrom(string) string { return r.from }
+
 func wfFetch(t *testing.T, repo *bigquery.Client, query string) PaginatedSellInRecordsResponse {
 	t.Helper()
+	return wfFetchFrom(t, repo, "", query)
+}
+
+func wfFetchFrom(t *testing.T, repo *bigquery.Client, priceListFrom, query string) PaginatedSellInRecordsResponse {
+	t.Helper()
 	w := httptest.NewRecorder()
-	NewAnalyticsHandler(repo).HandleSellInRecords(w, authenticatedRequest(http.MethodGet, "/api/v1/analytics/sell-in-records?limit=50"+query, wfTenant))
+	NewAnalyticsHandler(datedRepo{repo, priceListFrom}).HandleSellInRecords(w, authenticatedRequest(http.MethodGet, "/api/v1/analytics/sell-in-records?limit=50"+query, wfTenant))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -220,7 +240,7 @@ func TestSellInWaterfallBigQueryPathReconciles(t *testing.T) {
 // VAT 14%, never the stored per-row rates.
 func TestSellInTotalsSQLUsesFlatDefaults(t *testing.T) {
 	plain, groups, _, _ := bqsink.SellInTotalsSQL("`p.d.t`", bqsink.SellInTotalsQuery{TenantID: "tenant-adeco"})
-	for _, want := range []string{"0.14 AS vr", "IF(matched, 10, 0) AS ipct", "0 AS epct", "AS expected_net", "IF(list_r = 0, net0, 0)"} {
+	for _, want := range []string{"0.14 AS vr", "IF(matched, 10, 0) AS ipct", "0 AS epct", "AS expected_net", "IF(cov AND list_r = 0, net0, 0)"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("SQL missing %q", want)
 		}
@@ -284,4 +304,127 @@ func TestSellInWaterfallReconcilesAfterBackgroundChainApply(t *testing.T) {
 		t.Fatalf("card after background apply: %+v", r)
 	}
 	assertCardReconciles(t, "after background apply", r)
+}
+
+// pl rows: one SKU at 100 EGP / carton official, Fathalla defaults (invoice 10%, extra 0%, VAT 14%).
+func plRow(id string, year, month int, cases, net float64, code string) domain.SellInRecord {
+	r := wfRow(id, "fathalla", code, cases, net)
+	r.Year, r.MonthNum = year, month
+	return r
+}
+
+func plFixture() []domain.SellInRecord {
+	const sku = "FGCL-0550-0001"
+	return []domain.SellInRecord{
+		plRow("may", 2026, 5, 3, 250, sku),         // before the list (2026-08)
+		plRow("aug", 2026, 8, 2, 170, sku),         // the list's own month
+		plRow("oct", 2026, 10, 1, 85.5, sku),       // later month
+		plRow("ret", 2026, 3, -1, -80, sku),        // a return in an uncovered month
+		plRow("nomonth", 2026, 0, 1, 60, sku),      // unknown month
+		plRow("unpriced", 2026, 9, 1, 50, ""),      // covered month, not in the price list
+		plRow("unpriced-old", 2025, 11, 1, 40, ""), // uncovered month: before-list, never "unpriced"
+	}
+}
+
+func plRepo(t *testing.T) *bigquery.Client {
+	t.Helper()
+	repo := newWaterfallRepo(t)
+	repo.ReplaceSellInRecords(wfTenant, plFixture())
+	return repo
+}
+
+// TDS-20: official, invoice, expected, execution and unpriced only see months the price list covers;
+// the net of earlier months is shown apart. Net, VAT and gross keep summing every row.
+func TestSellInPriceListCoverageBridge(t *testing.T) {
+	repo := plRepo(t)
+
+	// No effective date: every month is covered (today's numbers).
+	all := wfFetchFrom(t, repo, "", "")
+	if all.TotalBeforePriceListNetEGP != 0 || all.PriceListPartial || all.PriceListEffectiveFrom != "" {
+		t.Fatalf("undated: %+v", all)
+	}
+	// official: 300+200+100−100+100 = 600; expected 540; unpriced 50+40; net 575.5; execution 540+90−575.5.
+	if all.TotalOfficialListExclVATEGP != 600 || all.TotalInvoiceDiscountEGP != 60 || all.TotalExpectedNetEGP != 540 ||
+		all.TotalUnpricedNetEGP != 90 || all.TotalNetExclVATEGP != 575.5 || all.TotalExecutionDiffEGP != 54.5 {
+		t.Fatalf("undated card: %+v", all)
+	}
+	assertCardReconciles(t, "undated", all)
+
+	cov := wfFetchFrom(t, repo, "2026-08-01", "")
+	if cov.PriceListEffectiveFrom != "2026-08-01" || !cov.PriceListPartial {
+		t.Fatalf("dated flags: from=%q partial=%v", cov.PriceListEffectiveFrom, cov.PriceListPartial)
+	}
+	// Covered rows: aug (official 200), oct (100), unpriced (net 50). Uncovered: may 250, return −80,
+	// no-month 60, unpriced-old 40 → 270.
+	if cov.TotalOfficialListExclVATEGP != 300 || cov.TotalInvoiceDiscountEGP != 30 || cov.TotalExpectedNetEGP != 270 ||
+		cov.TotalUnpricedNetEGP != 50 || cov.TotalBeforePriceListNetEGP != 270 {
+		t.Fatalf("covered card: %+v", cov)
+	}
+	// netCovered = 170 + 85.5 + 50 = 305.5; execution = 270 + 50 − 305.5 = 14.5.
+	if cov.TotalExecutionDiffEGP != 14.5 || cov.TotalOtherDifferenceEGP != 14.5 {
+		t.Fatalf("execution %v", cov.TotalExecutionDiffEGP)
+	}
+	assertCardReconciles(t, "dated", cov)
+
+	// Totals that do not depend on the price list never move.
+	if cov.TotalNetExclVATEGP != all.TotalNetExclVATEGP || cov.TotalVAT14EGP != all.TotalVAT14EGP ||
+		cov.TotalGrossInclVATEGP != all.TotalGrossInclVATEGP || cov.TotalCases != all.TotalCases ||
+		cov.TotalUnitsPieces != all.TotalUnitsPieces || cov.TotalCount != all.TotalCount || cov.TotalValueEGP != all.TotalValueEGP {
+		t.Fatalf("price-list independent totals changed:\nall=%+v\ncov=%+v", all, cov)
+	}
+	// The per-chain table carries the same split.
+	if len(cov.ChainTerms) != 1 || cov.ChainTerms[0].BeforePriceListNetEGP != 270 || cov.ChainTerms[0].NetExclVATEGP != 575.5 ||
+		cov.ChainTerms[0].UnpricedNetEGP != 50 || cov.ChainTerms[0].ExpectedNetEGP != 270 {
+		t.Fatalf("chain terms: %+v", cov.ChainTerms)
+	}
+}
+
+// A year fully before the list (like Bayt 2025): no expected, no execution, the whole net apart.
+func TestSellInPriceListCoverageWholePeriodBefore(t *testing.T) {
+	repo := newWaterfallRepo(t)
+	repo.ReplaceSellInRecords(wfTenant, []domain.SellInRecord{
+		plRow("a", 2025, 3, 2, 150, "FGCL-0550-0001"),
+		plRow("b", 2025, 9, 1, 120, "FGCL-0550-0001"),
+		plRow("c", 2025, 9, 1, 30, ""),
+	})
+	r := wfFetchFrom(t, repo, "2026-08-01", "&year=2025")
+	if r.TotalOfficialListExclVATEGP != 0 || r.TotalExpectedNetEGP != 0 || r.TotalExecutionDiffEGP != 0 || r.TotalUnpricedNetEGP != 0 ||
+		r.TotalInvoiceDiscountEGP != 0 || r.TotalBeforePriceListNetEGP != 300 || r.TotalNetExclVATEGP != 300 || !r.PriceListPartial {
+		t.Fatalf("whole period before the list: %+v", r)
+	}
+	assertCardReconciles(t, "whole period before", r)
+}
+
+// A period inside the list's coverage is unchanged and not flagged partial.
+func TestSellInPriceListCoverageFullyCoveredUnchanged(t *testing.T) {
+	repo := plRepo(t)
+	r := wfFetchFrom(t, repo, "2026-08-01", "&year=2026&month=10")
+	if r.PriceListPartial || r.TotalBeforePriceListNetEGP != 0 || r.TotalOfficialListExclVATEGP != 100 || r.TotalExecutionDiffEGP != 4.5 {
+		t.Fatalf("covered month: %+v", r)
+	}
+	assertCardReconciles(t, "covered month", r)
+}
+
+// The in-memory totals expose the split per group, the BigQuery totals carry the flag: both bucket the
+// rows by the same month rule.
+func TestSellInTotalsFromRecordsPriceListSplit(t *testing.T) {
+	repo := plRepo(t)
+	recs := repo.SellInRecordsSnapshot(wfTenant)
+	tot, groups := sellInTotalsAndChainsFromRecords(recs, "2026-08-01")
+	if len(groups) != 1 || round2(groups[0].BeforeListNet) != 270 || round2(tot.BeforeListNet) != 270 {
+		t.Fatalf("before list: totals %v groups %+v", tot.BeforeListNet, groups)
+	}
+	if round2(tot.NetValue) != 575.5 || round2(groups[0].NetValue) != 575.5 {
+		t.Fatalf("net: totals %v groups %+v", tot.NetValue, groups)
+	}
+	// Returns in an uncovered month are part of the before-list net (signed).
+	only := []domain.SellInRecord{plRow("r", 2026, 2, -1, -80, "FGCL-0550-0001")}
+	t2 := sellInTotalsFromRecords(only)
+	if t2.BeforeListNet != 0 {
+		t.Fatalf("undated must cover every month: %v", t2.BeforeListNet)
+	}
+	t3, _ := sellInTotalsAndChainsFromRecords(repo.EnrichSellInRecords(wfTenant, only), "2026-08-01")
+	if t3.BeforeListNet != -80 || t3.ListExcl != 0 || t3.InvDisc != 0 || t3.ExpectedNet != 0 {
+		t.Fatalf("return in an uncovered month: %+v", t3)
+	}
 }

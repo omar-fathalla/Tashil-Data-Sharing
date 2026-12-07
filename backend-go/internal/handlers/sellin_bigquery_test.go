@@ -101,7 +101,7 @@ func TestSellInTotalsSQLStageB(t *testing.T) {
 	if strings.Contains(totals, "0.9") || !strings.Contains(groups, "GROUP BY 1, 2, 3, 4") || !strings.Contains(page, "LIMIT @limit OFFSET @offset") {
 		t.Fatal("unexpected SQL shape")
 	}
-	if len(params) != 8 || params[1].Name != "cn0" || params[1].Value != "كيه اتش" {
+	if len(params) != 9 || params[5].Name != "price_list_from_ym" || params[1].Name != "cn0" || params[1].Value != "كيه اتش" {
 		t.Fatalf("params %+v", params)
 	}
 }
@@ -160,5 +160,112 @@ func TestSellInTotalsSQLCarriesChainProfiles(t *testing.T) {
 	plain, _, _, _ := bqsink.SellInTotalsSQL("`p.d.t`", bqsink.SellInTotalsQuery{TenantID: "tenant-adeco"})
 	if strings.Contains(plain, "@pc0") || !strings.Contains(plain, " 0.14 AS vr") {
 		t.Fatal("no-profile SQL changed")
+	}
+}
+
+// TDS-20: the SQL `cov` flag (bqsink.SellInCoveredSQL / SellInCovered) and the in-memory rule
+// (domain.PriceListAppliesTo at month granularity) must agree for every month, including the unknown ones.
+func TestSellInCoverageSQLMatchesDomainRule(t *testing.T) {
+	froms := []string{"", "2026-08-01", "2026-08", "2026-12-31", "2025-01-15", "bad", "2026-8-1"}
+	months := [][2]int{{2026, 7}, {2026, 8}, {2026, 9}, {2025, 12}, {2026, 12}, {2027, 1}, {2026, 0}, {0, 5}, {0, 0}, {2026, 13}, {-1, 3}}
+	for _, from := range froms {
+		for _, ym := range months {
+			rec := domain.SellInRecord{Year: ym[0], MonthNum: ym[1]}
+			want := sellInRowCovered(from, rec)
+			if got := bqsink.SellInCovered(bqsink.PriceListFromYM(from), ym[0], ym[1]); got != want {
+				t.Errorf("from=%q %04d-%02d: SQL twin %v, domain rule %v", from, ym[0], ym[1], got, want)
+			}
+		}
+	}
+	// 2026-08-01 covers 2026-08 onwards; an unknown month is uncovered; an undated tenant covers everything.
+	for _, c := range []struct {
+		from      string
+		year, mon int
+		covered   bool
+	}{
+		{"2026-08-01", 2026, 7, false}, {"2026-08-01", 2026, 8, true}, {"2026-08-01", 2026, 10, true},
+		{"2026-08-01", 2026, 0, false}, {"2026-08-01", 0, 0, false}, {"", 2026, 0, true}, {"", 0, 0, true},
+	} {
+		if got := sellInRowCovered(c.from, domain.SellInRecord{Year: c.year, MonthNum: c.mon}); got != c.covered {
+			t.Errorf("%+v: covered=%v", c, got)
+		}
+	}
+	if bqsink.PriceListFromYM("2026-08-01") != "2026-08" || bqsink.PriceListFromYM("") != "" || bqsink.PriceListFromYM("bad") != "" {
+		t.Fatal("PriceListFromYM")
+	}
+
+	totals, groups, page, params := bqsink.SellInTotalsSQL("`p.d.t`", bqsink.SellInTotalsQuery{TenantID: "tenant-adeco", PriceListFromYM: "2026-08"})
+	for _, sql := range []string{totals, groups} {
+		for _, want := range []string{bqsink.SellInCoveredSQL + " AS cov", "IF(cov, list_r, 0)", "IF(cov, list_r - list_r * ipct / 100, 0)",
+			"IF(cov AND list_r = 0, net0, 0)", "IFNULL(SUM(IF(cov, 0, net0)), 0) AS before_list_net"} {
+			if !strings.Contains(sql, want) {
+				t.Fatalf("SQL missing %q", want)
+			}
+		}
+		// Net, VAT and gross sums never look at cov.
+		for _, keep := range []string{"IFNULL(SUM(net0), 0) AS net", "IFNULL(SUM(units_r), 0) AS units"} {
+			if !strings.Contains(sql, keep) {
+				t.Fatalf("SQL missing all-rows sum %q", keep)
+			}
+		}
+	}
+	if !strings.Contains(totals, "IFNULL(SUM(gross_r), 0) AS gross") || strings.Contains(totals, "IF(cov, gross_r") || strings.Contains(totals, "IF(cov, net0, 0)") {
+		t.Fatal("gross / net must stay on every row")
+	}
+	if !strings.Contains(page, "EXCEPT(chain_r, upc, matched, cov,") {
+		t.Fatal("cov must not leak into the page rows")
+	}
+	got := map[string]interface{}{}
+	for _, p := range params {
+		got[p.Name] = p.Value
+	}
+	if got["price_list_from_ym"] != "2026-08" {
+		t.Fatalf("params %+v", got)
+	}
+}
+
+// The BigQuery path hands the tenant's price list month to the query and builds the bridge from the
+// covered-month sums plus the before-list net.
+func TestSellInRecordsBigQueryPathPriceListCoverage(t *testing.T) {
+	repo := bigquery.NewClient("tashil-test", "retail", true)
+	_ = repo.ClearTenantData(context.Background(), "all")
+	fake := &fakeSellInQuerier{res: &bqsink.SellInTotalsResult{
+		Totals: bqsink.SellInTotals{Count: 4, NetValue: 575, BeforeListNet: 270, ListExcl: 300, InvDisc: 30, ExpectedNet: 270,
+			UnpricedNet: 50, NetWithList: 255, Gross: 655.5, VAT: 80.5},
+		Groups: []bqsink.SellInGroupRow{
+			{Year: 2026, Month: 5, Chain: "fathalla", Count: 1, NetValue: 270, BeforeListNet: 270},
+			{Year: 2026, Month: 9, Chain: "fathalla", Count: 3, NetValue: 305, ListExcl: 300, InvDisc: 30, ExpectedNet: 270, UnpricedNet: 50},
+		},
+	}}
+	h := NewAnalyticsHandler(datedRepo{repo, "2026-08-01"}).WithSellInTotalsQuerier(fake)
+	w := httptest.NewRecorder()
+	h.HandleSellInRecords(w, authenticatedRequest(http.MethodGet, "/api/v1/analytics/sell-in-records?year=2026&limit=25", "tenant-adeco"))
+	if w.Header().Get("X-Records-Source") != "bigquery" {
+		t.Fatalf("source %q", w.Header().Get("X-Records-Source"))
+	}
+	if fake.got.PriceListFromYM != "2026-08" {
+		t.Fatalf("price list month not forwarded: %q", fake.got.PriceListFromYM)
+	}
+	var r PaginatedSellInRecordsResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &r)
+	// execution = 270 + 50 − (575 − 270) = 15
+	if r.TotalBeforePriceListNetEGP != 270 || !r.PriceListPartial || r.PriceListEffectiveFrom != "2026-08-01" || r.TotalExecutionDiffEGP != 15 {
+		t.Fatalf("response: %+v", r)
+	}
+	assertCardReconciles(t, "bigquery + price list", r)
+	if len(r.ChainTerms) != 1 || r.ChainTerms[0].BeforePriceListNetEGP != 270 || r.ChainTerms[0].NetExclVATEGP != 575 {
+		t.Fatalf("chain terms: %+v", r.ChainTerms)
+	}
+	if len(r.ByChain) != 1 || r.ByChain[0].BeforePriceListNetEGP != 270 || r.ByChain[0].NetValueEGP != 575 {
+		t.Fatalf("by chain: %+v", r.ByChain)
+	}
+
+	// An undated tenant asks for every month covered.
+	fake.hits = 0
+	h = NewAnalyticsHandler(datedRepo{repo, ""}).WithSellInTotalsQuerier(fake)
+	w = httptest.NewRecorder()
+	h.HandleSellInRecords(w, authenticatedRequest(http.MethodGet, "/api/v1/analytics/sell-in-records?year=2026&limit=25", "tenant-adeco"))
+	if fake.got.PriceListFromYM != "" {
+		t.Fatalf("undated tenant forwarded %q", fake.got.PriceListFromYM)
 	}
 }
