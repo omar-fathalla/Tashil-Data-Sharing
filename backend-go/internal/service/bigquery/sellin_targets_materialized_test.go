@@ -157,7 +157,7 @@ func TestDerivedSellInValueFollowsCurrentCostPrice(t *testing.T) {
 	if after.TargetUnits != before.TargetUnits {
 		t.Fatalf("stored pieces do not change with the price list: %v -> %v", before.TargetUnits, after.TargetUnits)
 	}
-	cost := domain.ProductMasterItem{NetUnitInvoiceCost: 30}.NetUnitCostExclVAT()
+	cost := domain.ChainCostTermsFor(domain.ChainDiscountProfile{}, false).ChainInvoiceUnitPriceExclVAT(domain.ProductMasterItem{NetUnitInvoiceCost: 30})
 	if after.TargetRevenueEGP != round2(after.TargetUnits*cost) || after.TargetRevenueEGP == before.TargetRevenueEGP {
 		t.Fatalf("value = pieces x the current cost: before=%v after=%v pieces=%v", before.TargetRevenueEGP, after.TargetRevenueEGP, after.TargetUnits)
 	}

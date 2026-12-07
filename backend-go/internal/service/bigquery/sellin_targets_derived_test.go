@@ -153,7 +153,7 @@ func TestDerivedSellInValueIsQuantityTimesCost(t *testing.T) {
 
 	// Sell-In actuals are excl. VAT, so the fixture's incl.-VAT invoice cost is valued excl. VAT.
 	exVAT := func(invoiceInclVAT float64) float64 {
-		return domain.ProductMasterItem{NetUnitInvoiceCost: invoiceInclVAT}.NetUnitCostExclVAT()
+		return domain.ChainCostTermsFor(domain.ChainDiscountProfile{}, false).ChainInvoiceUnitPriceExclVAT(domain.ProductMasterItem{NetUnitInvoiceCost: invoiceInclVAT})
 	}
 	want := map[string]float64{"FGCL-0001": exVAT(10), "FGCL-0002": exVAT(5), "FGCL-0003": exVAT(20)}
 	var total float64
@@ -169,6 +169,29 @@ func TestDerivedSellInValueIsQuantityTimesCost(t *testing.T) {
 	}
 	if math.Abs(it.TargetRevenueEGP-total) > 0.05 {
 		t.Fatalf("item value %v != sum of SKU values %v", it.TargetRevenueEGP, total)
+	}
+}
+
+// A derived Sell-In target is valued at the invoice price (K × (1 − invoice%)), not the net cost after
+// the off-invoice rebate: Sell-In actuals are invoiced values.
+func TestDerivedSellInValueIsInvoicePriceUnderChainProfile(t *testing.T) {
+	c := newDerivedFixture(t)
+	if _, err := c.SetProductMaster(context.Background(), dsiTenant, &domain.ProductMasterSummaryResponse{
+		TenantID: dsiTenant,
+		Items: []domain.ProductMasterItem{
+			{SerialNo: 1, ItemCode: "FGCL-0001", ItemCodePrefix: "FGCL", Barcode: "6220000000011", OfficialName: "صنف 1", Brand: dsiBrandA, UnitsPerCarton: 12, UnitPriceExclVAT: 100, VATRate: 0.14},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.SetChainDiscountProfiles(dsiTenant, []domain.ChainDiscountProfile{{Chain: "Fathalla", InvoiceDiscountPct: 10, AdditionalDiscountPct: 10}})
+	dsiSellOutTarget(t, c, 2026, 0, 1000, 14000)
+	r := skuByCode(derivedSummary(t, c).Items[0].ChainSKUTotals, "FGCL-0001")
+	if r == nil || r.TargetUnits <= 0 {
+		t.Fatalf("missing FGCL-0001: %+v", r)
+	}
+	if want := round2(r.TargetUnits * 90); r.TargetRevenueEGP != want {
+		t.Fatalf("value must be pieces × K × 0.90 = %v, got %v (pieces %v)", want, r.TargetRevenueEGP, r.TargetUnits)
 	}
 }
 

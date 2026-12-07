@@ -1077,6 +1077,8 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 
 	// Build ChainSKUTotals (إجمالي البضاعة المطلوبة للسلسلة بالكامل صنفاً بصنف)
 	chainSKUTotals := make([]domain.TargetSKUBreakdown, 0, len(skuList))
+	// A SKU with no history is valued at the target chain's invoice price (official − invoice discount).
+	skuTerms := c.sellInCostTerms(normTenant, t.RetailerChain)
 	var allocatedChainSkuRev, allocatedChainSkuUnits float64
 	for idx, st := range skuList {
 		revShare := 0.0
@@ -1106,7 +1108,7 @@ func (c *Client) buildComprehensiveTargetItemLocked(normTenant string, t domain.
 		if st.histCases > 0 && st.histRev > 0 {
 			casePrice = st.histRev / st.histCases
 		} else if st.officialCartonExclVAT > 0 {
-			casePrice = st.officialCartonExclVAT * 0.90
+			casePrice = skuTerms.InvoiceUnitPriceExclVAT(st.officialCartonExclVAT)
 		}
 		tonsPerC := avgTonsPerCase
 		if st.histCases > 0 && st.histTons > 0 {
