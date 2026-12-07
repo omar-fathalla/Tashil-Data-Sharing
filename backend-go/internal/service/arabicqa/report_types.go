@@ -172,6 +172,7 @@ type ReportSource struct {
 	CacheHit       bool                   `json:"cache_hit" firestore:"cache_hit"`
 	DurationMs     int64                  `json:"duration_ms" firestore:"duration_ms"`
 	Freshness      DataFreshness          `json:"freshness" firestore:"freshness"`
+	NotesAR        []string               `json:"notes_ar,omitempty" firestore:"notes_ar,omitempty"`
 }
 
 // QuotaStatus describes the caller's daily per-user question cap state.

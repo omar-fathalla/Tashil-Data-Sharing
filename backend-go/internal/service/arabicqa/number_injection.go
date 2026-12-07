@@ -336,6 +336,7 @@ func (s *FactStore) RegisterToolExecutionCapped(execPtr *ToolExecutionResult, ma
 		CacheHit:       exec.CacheHit,
 		DurationMs:     exec.DurationMs,
 		Freshness:      exec.Freshness,
+		NotesAR:        exec.NotesAR,
 	})
 
 	colKeys := make([]map[string]string, 0, len(exec.Columns))
@@ -356,6 +357,10 @@ func (s *FactStore) RegisterToolExecutionCapped(execPtr *ToolExecutionResult, ma
 		"columns":                         colKeys,
 		"summary_facts":                   summaryFactsPrompt,
 		"rows":                            promptRows,
+	}
+	if len(exec.NotesAR) > 0 {
+		payload["limitations_ar"] = exec.NotesAR
+		payload["limitations_instruction"] = "Mention these limitations to the user whenever you cite profit, cost or margin from this result."
 	}
 	if len(promptRows) < len(exec.Rows) {
 		payload["rows_shown"] = len(promptRows)
