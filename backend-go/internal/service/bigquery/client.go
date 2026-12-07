@@ -126,6 +126,9 @@ type Repository interface {
 	RestoreBaselineProductMaster(ctx context.Context, tenantID, deletedFilename string) bool
 	UpsertProductMasterItem(ctx context.Context, tenantID string, item domain.ProductMasterItem) (*domain.ProductMasterItem, error)
 	LookupProductMaster(tenantID, itemCode, barcode, skuName string) (domain.ProductMasterItem, bool)
+	// AttributeProductMaster is the lookup for Sell-Out and Pricing rows: a name guess that fails the
+	// distinguishing-word check comes back as Suggested and is never applied.
+	AttributeProductMaster(tenantID, itemCode, barcode, rawName string) ProductMasterAttribution
 	GetProductMasterItems(tenantID string) []domain.ProductMasterItem
 }
 

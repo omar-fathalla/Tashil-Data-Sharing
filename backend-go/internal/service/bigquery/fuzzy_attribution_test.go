@@ -108,3 +108,63 @@ func TestPricingFuzzyGuessDoesNotAttributeAnotherItem(t *testing.T) {
 		})
 	}
 }
+
+func TestFuzzyGuessIsKeptAsSuggestion(t *testing.T) {
+	c := faClient(t)
+	r := faEnrichFact(t, c, faFact("", faNourishRaw))
+	if r.ItemMatchStatus != "suggested" || r.SuggestedItemCode == "" || r.SuggestedItemName == "" {
+		t.Fatalf("the refused guess must be flagged with its candidate: %+v", r)
+	}
+	p := faEnrichPricing(c, faPricing(faForeignBC, faNourishRaw))
+	if p.ItemMatchStatus != "suggested" || p.SuggestedItemCode == "" {
+		t.Fatalf("the refused pricing guess must be flagged with its candidate: %+v", p)
+	}
+	att := c.AttributeProductMaster("tenant-adeco", "", faForeignBC, faNourishRaw)
+	if att.Applied || att.Suggested == nil || att.Item.ItemCode != "" {
+		t.Fatalf("AttributeProductMaster must not apply the guess: %+v", att)
+	}
+}
+
+func TestSpellingVariantOfARealItemStillMatches(t *testing.T) {
+	c := faClient(t)
+	// Same item, different spelling (ى/ي, a stuck unit) and no barcode: a name guess that is safe to apply,
+	// kept flagged so it can be reviewed.
+	variant := "ديفا 500مل منظف ايدى جارد اقتصادى"
+	r := faEnrichFact(t, c, faFact("", variant))
+	if r.ItemCode != faGuardCode || r.FactoryUnitCost != 9 || r.ItemMatchStatus != "suggested" || r.SuggestedItemCode != "" {
+		t.Fatalf("a safe spelling variant maps to its item and stays flagged: %+v", r)
+	}
+	p := faEnrichPricing(c, faPricing("", variant))
+	if p.ItemCode != faGuardCode || p.FactoryUnitCost != 9 || p.ItemMatchStatus != "suggested" {
+		t.Fatalf("pricing variant: %+v", p)
+	}
+}
+
+func TestIdentityMatchesAreUnchanged(t *testing.T) {
+	c := faClient(t)
+	cases := map[string]domain.SellOutFact{
+		"barcode wins over an unrelated raw name": faFact(faLemonBC, faNourishRaw),
+		"same name, other spelling":               faFact("", "ديفا 500 مل منظف ايدى ليمون"),
+	}
+	for name, f := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := faEnrichFact(t, c, f)
+			if r.ItemCode != faLemonCode || r.FactoryUnitCost != 9 || r.ItemMatchStatus != "" || r.SuggestedItemCode != "" {
+				t.Fatalf("an identity match is applied without a flag: %+v", r)
+			}
+		})
+	}
+	f := faFact("", faNourishRaw)
+	f.ItemCode = faLemonCode
+	if r := faEnrichFact(t, c, f); r.ItemCode != faLemonCode || r.FactoryUnitCost != 9 || r.ItemMatchStatus != "" {
+		t.Fatalf("a row that already carries an item code keeps it: %+v", r)
+	}
+}
+
+func TestFuzzyGuessWithMissingFlavourWordIsRefused(t *testing.T) {
+	c := faClient(t)
+	r := faEnrichFact(t, c, faFact("", "ديفا 500 مل منظف ايدي ورد"))
+	if r.ItemCode != "" || r.FactoryUnitCost != 0 || r.ItemMatchStatus != "suggested" {
+		t.Fatalf("a flavour the item lacks must not be attributed: %+v", r)
+	}
+}

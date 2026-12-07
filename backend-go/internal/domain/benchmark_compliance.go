@@ -314,6 +314,11 @@ type PricingComplianceItem struct {
 	IsPromoActive      bool    `json:"is_promo_active"`
 	PromoUpliftPct     float64 `json:"promo_uplift_pct"`
 	TransactionDate    string  `json:"transaction_date,omitempty"`
+
+	// Derived at enrichment time; see SellOutFact.ItemMatchStatus.
+	ItemMatchStatus   string `json:"item_match_status,omitempty" bq:"-"`
+	SuggestedItemCode string `json:"suggested_item_code,omitempty" bq:"-"`
+	SuggestedItemName string `json:"suggested_item_name,omitempty" bq:"-"`
 }
 
 // MonthlyPriceElasticityPoint represents monthly average price vs. revenue and volume performance.

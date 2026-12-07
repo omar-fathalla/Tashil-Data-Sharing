@@ -1737,6 +1737,18 @@ class PricingComplianceItem {
   final double promoUpliftPct;
   final String transactionDate;
 
+  /// «suggested» when the item was found by a name guess (applied), or when a guess was refused
+  /// (the suggested* fields name the unconfirmed candidate and no cost or margin is shown).
+  final String itemMatchStatus;
+  final String suggestedItemCode;
+  final String suggestedItemName;
+
+  /// A name guess was refused: the row has no item code, cost or margin of its own.
+  bool get hasUnconfirmedSuggestion => itemMatchStatus == 'suggested' && itemCode.isEmpty && suggestedItemCode.isNotEmpty;
+
+  /// The item was attached by a name guess; the row stays flagged for review.
+  bool get isNameGuess => itemMatchStatus == 'suggested' && itemCode.isNotEmpty;
+
   PricingComplianceItem({
     this.itemCode = '',
     required this.skuName,
@@ -1755,6 +1767,9 @@ class PricingComplianceItem {
     required this.isPromoActive,
     required this.promoUpliftPct,
     this.transactionDate = '',
+    this.itemMatchStatus = '',
+    this.suggestedItemCode = '',
+    this.suggestedItemName = '',
   });
 
   factory PricingComplianceItem.fromJson(Map<String, dynamic> json) {
@@ -1780,6 +1795,9 @@ class PricingComplianceItem {
       isPromoActive: json['is_promo_active'] as bool? ?? false,
       promoUpliftPct: (json['promo_uplift_pct'] as num?)?.toDouble() ?? 0.0,
       transactionDate: json['transaction_date'] as String? ?? '',
+      itemMatchStatus: json['item_match_status'] as String? ?? '',
+      suggestedItemCode: json['suggested_item_code'] as String? ?? '',
+      suggestedItemName: json['suggested_item_name'] as String? ?? '',
     );
   }
 
@@ -1801,6 +1819,9 @@ class PricingComplianceItem {
         'is_promo_active': isPromoActive,
         'promo_uplift_pct': promoUpliftPct,
         'transaction_date': transactionDate,
+        if (itemMatchStatus.isNotEmpty) 'item_match_status': itemMatchStatus,
+        if (suggestedItemCode.isNotEmpty) 'suggested_item_code': suggestedItemCode,
+        if (suggestedItemName.isNotEmpty) 'suggested_item_name': suggestedItemName,
       };
 }
 

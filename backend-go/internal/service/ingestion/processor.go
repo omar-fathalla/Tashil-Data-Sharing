@@ -671,7 +671,15 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		}
 
 		if p.bqRepo != nil && (rec.IsOwnBrand || strings.TrimSpace(rec.Supplier) == "") {
-			if pm, ok := p.bqRepo.LookupProductMaster(tenantID, rec.ItemCode, cleanedBarcode, rec.SKUName); ok {
+			att := p.bqRepo.AttributeProductMaster(tenantID, rec.ItemCode, cleanedBarcode, rec.SKUName)
+			switch {
+			case att.Applied && att.Fuzzy:
+				fact.ItemMatchStatus = "suggested"
+			case att.Suggested != nil:
+				fact.ItemMatchStatus = "suggested"
+				fact.SuggestedItemCode, fact.SuggestedItemName = att.Suggested.ItemCode, att.Suggested.OfficialName
+			}
+			if pm, ok := att.Item, att.Applied; ok {
 				fact.ItemCode = pm.ItemCode
 				cleanRec.ItemCode = pm.ItemCode
 				if pm.Barcode != "" && cleanedBarcode == "" {
@@ -794,7 +802,8 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			if strings.TrimSpace(item.Category) != "" {
 				continue
 			}
-			if pm, ok := p.bqRepo.LookupProductMaster(tenantID, item.ItemCode, item.Barcode, item.SKUName); ok {
+			if att := p.bqRepo.AttributeProductMaster(tenantID, item.ItemCode, item.Barcode, item.SKUName); att.Applied {
+				pm := att.Item
 				if cat := sheetOrProductMasterCategory("", pm.Category); cat != "" {
 					item.Category = cat
 					continue
@@ -1214,8 +1223,8 @@ func (p *Processor) CommitStagedUpload(ctx context.Context, tenantID, batchID, t
 			staged.ValidFacts[i].RecordID = fmt.Sprintf("fact_%s_%s_%s_%s_%s_%s", tenantID, chainToUse, st.ID, supplierKey, staged.ValidFacts[i].Barcode, staged.ValidFacts[i].TransactionDate)
 			// The cost was staged with the detected chain's terms.
 			if f := &staged.ValidFacts[i]; p.bqRepo != nil && f.FactoryUnitCost > 0 {
-				if pm, ok := p.bqRepo.LookupProductMaster(tenantID, f.ItemCode, f.Barcode, f.SKUName); ok {
-					p.applySellOutChainCost(tenantID, f, pm)
+				if att := p.bqRepo.AttributeProductMaster(tenantID, f.ItemCode, f.Barcode, f.SKUName); att.Applied {
+					p.applySellOutChainCost(tenantID, f, att.Item)
 				}
 			}
 		}
