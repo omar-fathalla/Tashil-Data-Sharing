@@ -6,7 +6,13 @@ double _r2(double v) => (v * 100).roundToDouble() / 100;
 
 class DemoChain {
   const DemoChain(this.chain, this.official,
-      {this.invoicePct = 10, this.extraPct = 0, this.vatPct = 14, this.saved = false, this.execution = 0, this.unpriced = 0});
+      {this.invoicePct = 10,
+      this.extraPct = 0,
+      this.vatPct = 14,
+      this.saved = false,
+      this.execution = 0,
+      this.unpriced = 0,
+      this.beforeList = 0});
 
   final String chain;
   final double official;
@@ -17,15 +23,23 @@ class DemoChain {
   final double execution;
   final double unpriced;
 
+  /// Net of the chain's months before the price list (not part of the official → expected bridge).
+  final double beforeList;
+
   double get invoice => _r2(official * invoicePct / 100);
   double get extra => _r2((official - official * invoicePct / 100) * extraPct / 100);
   double get expected => _r2(official - invoice);
-  double get net => _r2(expected - execution + unpriced);
+  /// Net of the months the price list covers: expected − execution + unpriced.
+  double get coveredNet => _r2(expected - execution + unpriced);
+  double get net => _r2(coveredNet + beforeList);
 }
 
 /// Builds the response the backend would send, rounded like `sellInCard` so the card adds up.
 SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
-    {List<SellInRecordItem> records = const [], double cases = 0, int units = 0}) {
+    {List<SellInRecordItem> records = const [],
+    double cases = 0,
+    int units = 0,
+    String priceListEffectiveFrom = ''}) {
   double sum(double Function(DemoChain c) f) => _r2(chains.fold(0.0, (a, c) => a + f(c)));
   final official = sum((c) => c.official);
   final invoice = sum((c) => c.invoice);
@@ -33,6 +47,7 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
   final expected = _r2(official - invoice);
   final unpriced = sum((c) => c.unpriced);
   final net = sum((c) => c.net);
+  final beforeList = sum((c) => c.beforeList);
   final gross = sum((c) => _r2(c.net * (1 + c.vatPct / 100)));
   final averaged = chains.length > 1;
   return SellInExplorerResponse(
@@ -44,15 +59,19 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
     totalWeightTons: 0,
     totalExpectedEgp: 0,
     totalOfficialListExclVatEgp: official,
-    totalDiscountGrantedEgp: _r2(official - (net - unpriced)),
-    effectiveDiscountPct: official > 0 ? _r2((official - (net - unpriced)) / official * 100) : 0,
+    totalDiscountGrantedEgp: _r2(official - (net - beforeList - unpriced)),
+    effectiveDiscountPct:
+        official > 0 ? _r2((official - (net - beforeList - unpriced)) / official * 100) : 0,
     totalInvoiceDiscountEgp: invoice,
     totalExtraChainDiscountEgp: extra,
     totalExpectedNetEgp: expected,
     totalOffInvoiceRebateEgp: extra,
     totalNetAfterRebateEgp: _r2(net - extra),
-    totalExecutionDifferenceEgp: _r2(expected + unpriced - net),
+    totalExecutionDifferenceEgp: _r2(expected + unpriced - (net - beforeList)),
     totalUnpricedNetEgp: unpriced,
+    totalBeforePriceListNetEgp: beforeList,
+    priceListEffectiveFrom: priceListEffectiveFrom,
+    priceListPartial: beforeList != 0,
     invoiceDiscountPct: averaged ? _r2(invoice / official * 100) : chains.single.invoicePct,
     extraDiscountPct: averaged ? _r2(extra / (official - invoice) * 100) : chains.single.extraPct,
     termsAveraged: averaged,
@@ -71,6 +90,7 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
           expectedNetEgp: c.expected,
           unpricedNetEgp: c.unpriced,
           netExclVatEgp: c.net,
+          beforePriceListNetEgp: c.beforeList,
         ),
     ],
     vatRatePct: averaged ? _r2((gross - net) / net * 100) : chains.single.vatPct,

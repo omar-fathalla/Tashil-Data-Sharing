@@ -9644,6 +9644,23 @@ class SellInExplorerResponse {
   /// File net of rows with no official price (بلا سعر رسمي).
   final double totalUnpricedNetEgp;
 
+  /// Price-list coverage (TDS-20). Official, invoice discount, expected, execution and unpriced above
+  /// sum only the months the price list covers; this is the net of the earlier months, shown apart:
+  /// expected − execution + unpriced = net − [totalBeforePriceListNetEgp] (the covered net).
+  /// [priceListEffectiveFrom] is YYYY-MM-DD ('' when unknown). An older backend sends none of these
+  /// (0 / '' / false) and the card stays as it was.
+  final double totalBeforePriceListNetEgp;
+  final String priceListEffectiveFrom;
+  final bool priceListPartial;
+
+  /// True when part of the selected net sits before the price list and the card must say so.
+  bool get hasBeforePriceListNet => priceListPartial && totalBeforePriceListNetEgp != 0;
+
+  /// Net of the months the price list covers (what the bridge adds up to).
+  double get coveredNetEgp => hasBeforePriceListNet
+      ? _round2(totalNetExclVatEgp - totalBeforePriceListNetEgp)
+      : totalNetExclVatEgp;
+
   /// Badge percentages: one chain = its saved terms; several = weighted averages ([termsAveraged]).
   final double invoiceDiscountPct;
   final double extraDiscountPct;
@@ -9676,6 +9693,9 @@ class SellInExplorerResponse {
     this.totalNetAfterRebateEgp = 0.0,
     this.totalExecutionDifferenceEgp = 0.0,
     this.totalUnpricedNetEgp = 0.0,
+    this.totalBeforePriceListNetEgp = 0.0,
+    this.priceListEffectiveFrom = '',
+    this.priceListPartial = false,
     this.invoiceDiscountPct = 10.0,
     this.extraDiscountPct = 0.0,
     this.termsAveraged = false,
@@ -9734,6 +9754,10 @@ class SellInExplorerResponse {
           _round2(netExcl - rebate),
       totalExecutionDifferenceEgp: execution,
       totalUnpricedNetEgp: unpriced,
+      totalBeforePriceListNetEgp:
+          (json['total_before_price_list_net_egp'] as num?)?.toDouble() ?? 0.0,
+      priceListEffectiveFrom: json['price_list_effective_from'] as String? ?? '',
+      priceListPartial: json['price_list_partial'] as bool? ?? false,
       invoiceDiscountPct: (json['invoice_discount_pct'] as num?)?.toDouble() ??
           (totListExcl != 0 ? _round2(invDisc / totListExcl * 100) : 10.0),
       extraDiscountPct: (json['extra_discount_pct'] as num?)?.toDouble() ??
@@ -9774,6 +9798,9 @@ class SellInChainTerms {
   final double unpricedNetEgp;
   final double netExclVatEgp;
 
+  /// Net of the chain's months before the price list; not part of the official → expected bridge.
+  final double beforePriceListNetEgp;
+
   const SellInChainTerms({
     required this.chain,
     this.saved = false,
@@ -9787,6 +9814,7 @@ class SellInChainTerms {
     this.expectedNetEgp = 0.0,
     this.unpricedNetEgp = 0.0,
     this.netExclVatEgp = 0.0,
+    this.beforePriceListNetEgp = 0.0,
   });
 
   factory SellInChainTerms.fromJson(Map<String, dynamic> json) => SellInChainTerms(
@@ -9804,6 +9832,7 @@ class SellInChainTerms {
         expectedNetEgp: (json['expected_net_egp'] as num?)?.toDouble() ?? 0.0,
         unpricedNetEgp: (json['unpriced_net_egp'] as num?)?.toDouble() ?? 0.0,
         netExclVatEgp: (json['net_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,
+        beforePriceListNetEgp: (json['before_price_list_net_egp'] as num?)?.toDouble() ?? 0.0,
       );
 }
 

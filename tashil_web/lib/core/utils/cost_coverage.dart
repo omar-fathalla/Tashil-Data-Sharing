@@ -34,3 +34,11 @@ String costCoverageLabel(String from, String to) {
   if (f.year == t.year) return 'يغطي $fName–$tName ${t.year}';
   return 'يغطي $fName ${f.year}–$tName ${t.year}';
 }
+
+/// «قائمة الأسعار سارية من أغسطس 2026» from the backend's `price_list_effective_from` (YYYY-MM-DD).
+/// Empty when the date is unknown.
+String priceListFromLabel(String effectiveFrom) {
+  final f = _parseYM(effectiveFrom.trim());
+  if (f == null) return '';
+  return 'قائمة الأسعار سارية من ${_arabicMonths[f.month - 1]} ${f.year}';
+}
