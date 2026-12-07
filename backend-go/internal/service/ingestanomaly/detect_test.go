@@ -212,3 +212,51 @@ func TestDetectIsNotCappedSoTheCountStaysTrue(t *testing.T) {
 		t.Fatalf("every negative row must be reported, got %d", len(got))
 	}
 }
+
+func branchComp(store string, qty int, rev, unitPrice float64) domain.NormalizedRecord {
+	return domain.NormalizedRecord{
+		Barcode: "6223000000101", Supplier: "مثال مورد", ResolvedStoreID: store, RawStoreName: store,
+		TransactionDate: "2026-01-31", QuantitySold: qty, NetRevenue: rev, UnitPrice: unitPrice, RecommendedPrice: 10,
+		CompetitorScope: domain.CompetitorScopeBranch,
+	}
+}
+
+// Per-branch competitor rows must not multiply anomalies or flag normal branch price spread and
+// returns: they are judged as the single product-month the legacy chain row used to be.
+func TestDetect_CompetitorBranchRowsAreJudgedAsTheProductMonth(t *testing.T) {
+	records := []domain.NormalizedRecord{
+		branchComp("fat_smouha", 10, 100, 10),
+		branchComp("fat_stanley", -2, -20, 10),
+		branchComp("fat_gardenia", 5, 90, 18),
+	}
+	got := Detect(records, nil)
+	if n := len(byType(got, TypeNegativeSales)); n != 0 {
+		t.Fatalf("a branch return inside a positive product-month is not an anomaly: %+v", got)
+	}
+	if n := len(byType(got, TypeDuplicateRow)); n != 0 {
+		t.Fatalf("distinct branches are not duplicates: %+v", got)
+	}
+	if n := len(byType(got, TypeUnitPriceOutlier)); n != 0 {
+		t.Fatalf("branch price spread is not an outlier: %+v", got)
+	}
+
+	if records[0].NetRevenue != 100 || records[1].ResolvedStoreID != "fat_stanley" {
+		t.Fatal("Detect must not modify the caller's records")
+	}
+
+	negative := []domain.NormalizedRecord{branchComp("fat_smouha", -4, -40, 10), branchComp("fat_stanley", 1, 10, 10)}
+	if n := len(byType(Detect(negative, nil), TypeNegativeSales)); n != 1 {
+		t.Fatalf("a negative product-month total is still flagged once, not per branch: %d", n)
+	}
+}
+
+func TestDetect_LegacyAndOwnRowsAreUnaffectedByTheCollapse(t *testing.T) {
+	own := branchComp("fat_smouha", -1, -10, 10)
+	own.IsOwnBrand, own.CompetitorScope = true, ""
+	legacy := branchComp("fat_stanley", -1, -10, 10)
+	legacy.CompetitorScope = ""
+	got := Detect([]domain.NormalizedRecord{own, legacy}, nil)
+	if n := len(byType(got, TypeNegativeSales)); n != 2 {
+		t.Fatalf("own and legacy competitor rows are judged row by row as before: %+v", got)
+	}
+}

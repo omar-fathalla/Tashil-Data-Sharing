@@ -2,6 +2,8 @@ package bigquery
 
 import (
 	"context"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -122,3 +124,50 @@ func TestInternSellOutFactsKeepsValues(t *testing.T) {
 		t.Fatalf("interning must not change values: %+v", facts[1])
 	}
 }
+
+// BenchmarkSellOutFactsHeap reports the retained heap per Sell-Out fact, with and without string
+// interning, for a decode that allocates a fresh string per field (what a snapshot / BigQuery read
+// does). Run: go test ./internal/service/bigquery -run xxx -bench SellOutFactsHeap -benchtime 1x
+func BenchmarkSellOutFactsHeap(b *testing.B) {
+	const rows = 470_000
+	build := func() []domain.SellOutFact {
+		facts := make([]domain.SellOutFact, rows)
+		for i := range facts {
+			store := "fat_store_" + string(rune('a'+i%12))
+			facts[i] = domain.SellOutFact{
+				RecordID: "fact_t_fathalla_" + store + "_sup_" + itoa(i), TenantID: strings.Clone("tenant-adeco"),
+				RetailerChain: strings.Clone("fathalla"), StoreID: strings.Clone(store), StoreName: strings.Clone(store),
+				Supplier: strings.Clone("مثال مورد " + itoa(i%40)), Category: strings.Clone("منعمات"), CompetitorScope: strings.Clone("branch"),
+				Barcode: "62230" + itoa(i%9000), SKUName: strings.Clone("صنف مثال " + itoa(i%9000)),
+				TransactionDate: strings.Clone("2026-01-31"), IngestionBatchID: strings.Clone("batch_orig"), SourceFilename: strings.Clone("مثال.xlsx"),
+			}
+		}
+		return facts
+	}
+	heap := func() float64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return float64(m.HeapAlloc)
+	}
+	for _, intern := range []bool{false, true} {
+		name := "plain"
+		if intern {
+			name = "interned"
+		}
+		b.Run(name, func(b *testing.B) {
+			for n := 0; n < b.N; n++ {
+				before := heap()
+				facts := build()
+				if intern {
+					internSellOutFacts(facts)
+				}
+				after := heap()
+				b.ReportMetric((after-before)/rows, "heap-B/row")
+				runtime.KeepAlive(facts)
+			}
+		})
+	}
+}
+
+func itoa(i int) string { return strconv.Itoa(i) }

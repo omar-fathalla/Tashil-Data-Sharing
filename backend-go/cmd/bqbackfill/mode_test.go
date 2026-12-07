@@ -178,3 +178,87 @@ func TestMainDispatchesViaRunBackfillEntry(t *testing.T) {
 		t.Fatalf("main-equivalent legacy opt-in: err=%v called=%q", err, called)
 	}
 }
+
+func competitorFlags() backfillCLIFlags {
+	return backfillCLIFlags{
+		Scope: "competitors", ScopeFlagSet: true, Kind: "sell_out", KindFlagSet: true,
+		Tenant: "tenant-adeco", TenantFlagSet: true, ArchiveID: "arch_x", ArchiveIDFlagSet: true,
+	}
+}
+
+func TestResolveBackfillModeCompetitorsDryRunNeedsOnlyArchiveAndKind(t *testing.T) {
+	mode, err := resolveBackfillMode(competitorFlags())
+	if err != nil || mode != modeCompetitors {
+		t.Fatalf("got mode=%q err=%v", mode, err)
+	}
+
+	f := competitorFlags()
+	f.ArchiveID = " "
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrScopedArchiveIDRequired) {
+		t.Fatalf("blind competitor replay must be refused: %v", err)
+	}
+	f = competitorFlags()
+	f.Kind = "sell_in"
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrCompetitorsKind) {
+		t.Fatalf("competitor scope is sell_out only: %v", err)
+	}
+	f = competitorFlags()
+	f.Scope = "all"
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrUnknownScope) {
+		t.Fatalf("unknown scope: %v", err)
+	}
+	f = competitorFlags()
+	f.LegacyReconcileAll = true
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrLegacyScopedConflict) {
+		t.Fatalf("scope + legacy reconcile conflict: %v", err)
+	}
+}
+
+func TestResolveBackfillModeCompetitorsExecuteGates(t *testing.T) {
+	f := competitorFlags()
+	f.Execute = true
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrCompetitorsDatasetRequired) {
+		t.Fatalf("-execute needs an explicit -dataset: %v", err)
+	}
+	f.Dataset = "tashil_analytics"
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrCompetitorsProdRequiresFlag) {
+		t.Fatalf("production needs -allow-prod: %v", err)
+	}
+	f.Dataset = "TASHIL_ANALYTICS"
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrCompetitorsProdRequiresFlag) {
+		t.Fatalf("the production check is case-insensitive: %v", err)
+	}
+	f.AllowProd = true
+	if mode, err := resolveBackfillMode(f); err != nil || mode != modeCompetitors {
+		t.Fatalf("production with -allow-prod: mode=%q err=%v", mode, err)
+	}
+	f.Dataset, f.AllowProd = "tashil_analytics_staging", false
+	if mode, err := resolveBackfillMode(f); err != nil || mode != modeCompetitors {
+		t.Fatalf("staging dataset needs no -allow-prod: mode=%q err=%v", mode, err)
+	}
+}
+
+func TestRunBackfillEntryCompetitorsCallsOnlyTheCompetitorPath(t *testing.T) {
+	var scoped, legacy, comp bool
+	var got backfillCLIFlags
+	err := runBackfillEntry(competitorFlags(),
+		func(string, string, string, bool) { scoped = true },
+		func(bool) { legacy = true },
+		func(f backfillCLIFlags) { comp, got = true, f },
+	)
+	if err != nil || scoped || legacy || !comp || got.ArchiveID != "arch_x" || got.Execute {
+		t.Fatalf("err=%v scoped=%v legacy=%v comp=%v flags=%+v", err, scoped, legacy, comp, got)
+	}
+
+	f := competitorFlags()
+	f.Execute = true
+	comp = false
+	err = runBackfillEntry(f,
+		func(string, string, string, bool) { scoped = true },
+		func(bool) { legacy = true },
+		func(backfillCLIFlags) { comp = true },
+	)
+	if !errors.Is(err, ErrCompetitorsDatasetRequired) || comp || scoped || legacy {
+		t.Fatalf("a refused -execute must call nothing: err=%v", err)
+	}
+}
