@@ -70,10 +70,10 @@ func legacyBefore(t *testing.T, p *Processor, name string, raw []byte, ingestedA
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := &bqsink.CompetitorArchiveInfo{BatchIDs: []string{"batch_orig"}, WriteModes: []string{"replace_periods"}, IngestedAt: ingestedAt, OwnRows: 3}
+	info := &bqsink.CompetitorArchiveInfo{BatchIDs: []string{"batch_orig"}, ServingBatchIDs: []string{"batch_orig"}, WriteModes: []string{"replace_periods"}, IngestedAt: ingestedAt, OwnRows: 3}
 	for k, a := range aggregateCompetitorFacts(res.PreviewFacts) {
 		info.Months = append(info.Months, bqsink.CompetitorMonthStat{
-			Chain: k[0], Month: k[1], Rows: 2, Revenue: round2(a.rev), Units: a.units, AvgStores: 1,
+			Chain: k[0], Month: k[1], Rows: 2, Revenue: round2(a.rev), UnallocatedRevenue: round2(a.unalloc), Units: a.units, AvgStores: 1,
 		})
 	}
 	if len(info.Months) == 0 {
@@ -176,7 +176,7 @@ func TestReplaySellOutCompetitorsExecuteWritesOnlyBranchCompetitorRows(t *testin
 		t.Fatalf("record ids unique and every branch present: ids=%d facts=%d stores=%v", len(ids), len(sink.lastFacts), stores)
 	}
 
-	empty := &competitorReplaySink{t: t, info: &bqsink.CompetitorArchiveInfo{BatchIDs: []string{"batch_orig"}}}
+	empty := &competitorReplaySink{t: t, info: &bqsink.CompetitorArchiveInfo{BatchIDs: []string{"batch_orig"}, ServingBatchIDs: []string{"batch_orig"}}}
 	p.WithSink(empty)
 	if _, err := p.ReplaySellOutCompetitors(context.Background(), "tenant-adeco", archiveID, true); err == nil || empty.replaced != 0 {
 		t.Fatalf("an archive with no stored competitor rows must not be replayed: %v", err)

@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"strings"
+
+	"github.com/tashil/data-sharing/backend/internal/service/ingestion"
 )
 
 // ErrScopedArchiveIDRequired is returned when scoped sell-in replay is requested
@@ -40,6 +42,9 @@ var ErrCompetitorsProdRequiresFlag = errors.New(
 	"-execute on the production dataset tashil_analytics also needs -allow-prod (staging first; production only after Mohamed's go)",
 )
 
+// ErrCompetitorTotalPolicy is returned for a -competitor-total value other than sheet_total or branch_sum.
+var ErrCompetitorTotalPolicy = errors.New(`unknown -competitor-total (use "sheet_total" or "branch_sum")`)
+
 // ProdDataset is the production BigQuery dataset the competitor replay refuses without -allow-prod.
 const ProdDataset = "tashil_analytics"
 
@@ -67,6 +72,8 @@ type backfillCLIFlags struct {
 	ScopeFlagSet       bool
 	Dataset            string
 	AllowProd          bool
+	// CompetitorTotal is -competitor-total: sheet_total (default) or branch_sum.
+	CompetitorTotal string
 }
 
 // resolveBackfillMode decides CLI mode from which flags were explicitly set.
@@ -88,6 +95,9 @@ func resolveBackfillMode(f backfillCLIFlags) (backfillMode, error) {
 		}
 		if strings.TrimSpace(f.ArchiveID) == "" {
 			return "", ErrScopedArchiveIDRequired
+		}
+		if _, err := ingestion.ParseCompetitorTotalPolicy(f.CompetitorTotal); err != nil {
+			return "", ErrCompetitorTotalPolicy
 		}
 		if f.Execute {
 			if err := validateCompetitorsExecute(f); err != nil {
