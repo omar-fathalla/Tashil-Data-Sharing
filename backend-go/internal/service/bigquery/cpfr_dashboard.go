@@ -184,28 +184,30 @@ func daysInMonth(year, month int) int {
 }
 
 type cpfrSellOutRow struct {
-	chain         string
-	chainKey      string
-	ym            cpfrYM
-	units         int
-	revenue       float64
-	cases         float64
-	upcGuessed    bool
-	famKey        string
-	brand         string
-	sector        string
-	costIncl      float64
-	costExcl      float64
-	hasCost       bool
-	missingReason string
-	itemCode      string
-	barcode       string
-	sku           string
-	rawSKU        string
-	category      string
-	pm            domain.ProductMasterItem
-	pmOk          bool
-	seed          bool
+	chain      string
+	chainKey   string
+	ym         cpfrYM
+	units      int
+	revenue    float64
+	cases      float64
+	upcGuessed bool
+	famKey     string
+	brand      string
+	sector     string
+	costIncl   float64
+	costExcl   float64 // net cost after the off-invoice rebate
+	// costInvoiceExcl is the same units at the invoice price (compares with Sell-In values).
+	costInvoiceExcl float64
+	hasCost         bool
+	missingReason   string
+	itemCode        string
+	barcode         string
+	sku             string
+	rawSKU          string
+	category        string
+	pm              domain.ProductMasterItem
+	pmOk            bool
+	seed            bool
 }
 
 type cpfrSellInRow struct {
@@ -431,19 +433,21 @@ func (c *Client) cpfrSnapshot(normTenant string) *cpfrSnapshot {
 			pe = profEntry{p, ok}
 			profs[ch] = pe
 		}
-		unitCostIncl, _, missingReason := resolveFactoryUnitCostForChain(r.FactoryUnitCost, pm, pmOk, pe.p, pe.ok)
+		terms := chainCostTermsOf(pe.p, pe.ok, pm, pmOk)
+		uc := resolveRealFactoryUnitCost(r.FactoryUnitCost, pm, pmOk, terms, pe.ok)
 		if !domain.PriceListAppliesTo(priceListFrom, r.TransactionDate) {
-			unitCostIncl, missingReason = 0, missingCostReasonBeforePriceList
+			uc = chainUnitCost{missing: missingCostReasonBeforePriceList}
 		}
-		vat := chainVATRate(pe.p, pe.ok, pm, pmOk)
+		qty := float64(r.QuantitySold)
+		costExcl := qty * uc.netExcl
 		brand, sector := inferBrand(r.SKUName, r.Category)
 		fam := hit.fam
 		snap.sellOut = append(snap.sellOut, cpfrSellOutRow{
 			chain: ch, chainKey: canon(ch), ym: cpfrYM{y, m}, units: r.QuantitySold, revenue: r.NetRevenue,
 			cases: float64(r.QuantitySold) / float64(upc), upcGuessed: guessed, famKey: fam,
 			brand: brand, sector: sector,
-			costIncl: float64(r.QuantitySold) * unitCostIncl, costExcl: float64(r.QuantitySold) * unitCostIncl / (1.0 + vat),
-			hasCost: unitCostIncl > 0, missingReason: missingReason,
+			costIncl: terms.WithVAT(costExcl), costExcl: costExcl, costInvoiceExcl: qty * uc.invoiceExcl,
+			hasCost: uc.has(), missingReason: uc.missing,
 			itemCode: r.ItemCode, barcode: r.Barcode, sku: r.SKUName, rawSKU: r.RetailerRawSKUName, category: r.Category,
 			pm: pm, pmOk: pmOk, seed: strings.HasPrefix(r.IngestionBatchID, "batch_seed_"),
 		})
@@ -524,12 +528,31 @@ func (c *Client) GetCPFRDashboard(ctx context.Context, tenantID string, filter C
 	normTenant := normalizeTenantKey(tenantID)
 	snap := c.cpfrSnapshotCached(normTenant)
 	chain := cpfrEffectiveChain(filter)
-	var prof domain.ChainDiscountProfile
-	var hasProf bool
+	p := buildCPFRDashboard(snap, filter, c.chainDiscountProfilesOf(normTenant), time.Now())
+	p.ChainsWithoutDiscountProfile = c.chainsWithoutProfile(normTenant, cpfrViewChains(snap, chain))
+	return p, nil
+}
+
+// cpfrViewChains are the chains a dashboard covers: the selected one, else every chain with data.
+func cpfrViewChains(snap *cpfrSnapshot, chain string) []string {
 	if chain != "" {
-		prof, hasProf = c.chainDiscountProfile(normTenant, chain)
+		return []string{chain}
 	}
-	return buildCPFRDashboard(snap, filter, prof, hasProf, time.Now()), nil
+	seen := map[string]bool{}
+	var out []string
+	add := func(ch string) {
+		if ch != "" && !seen[ch] {
+			seen[ch] = true
+			out = append(out, ch)
+		}
+	}
+	for i := range snap.sellOut {
+		add(snap.sellOut[i].chain)
+	}
+	for i := range snap.sellIn {
+		add(snap.sellIn[i].chain)
+	}
+	return out
 }
 
 func cpfrCleanChain(v string) string {
@@ -617,6 +640,7 @@ func (a *cpfrSellInAcc) add(r *cpfrSellInRow, cls rowClass) {
 type cpfrSellOutAcc struct {
 	units, missingUnits                float64
 	revenue, cases, costIncl, costExcl float64
+	costInvoiceExcl                    float64
 	revWithCost, missingRev            float64
 	seed, upcGuessed                   bool
 }
@@ -627,6 +651,7 @@ func (a *cpfrSellOutAcc) addRow(r *cpfrSellOutRow) {
 	a.cases += r.cases
 	a.costIncl += r.costIncl
 	a.costExcl += r.costExcl
+	a.costInvoiceExcl += r.costInvoiceExcl
 	if r.hasCost {
 		a.revWithCost += r.revenue
 	} else {
@@ -644,6 +669,7 @@ func (a *cpfrSellOutAcc) addScaled(b *cpfrSellOutAcc, share float64) {
 	a.cases += b.cases * share
 	a.costIncl += b.costIncl * share
 	a.costExcl += b.costExcl * share
+	a.costInvoiceExcl += b.costInvoiceExcl * share
 	a.revWithCost += b.revWithCost * share
 	a.missingRev += b.missingRev * share
 	a.seed = a.seed || b.seed
@@ -689,7 +715,8 @@ const (
 	cpfrNoteRep       = "فلتر المندوب بيطبق على التوريد بس؛ مبيعات الكاشير مش متسجلة بالمندوب."
 )
 
-func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.ChainDiscountProfile, poHasProf bool, now time.Time) *domain.CPFRDashboardPayload {
+// profs are the tenant's saved chain profiles by chain key: each chain's PO rows use its own terms.
+func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, profs map[string]domain.ChainDiscountProfile, now time.Time) *domain.CPFRDashboardPayload {
 	chainF := cpfrEffectiveChain(filter)
 	regionF := strings.TrimSpace(filter.ScopeRegion)
 	if regionF == "" && !isAllValue(filter.RegionCode) {
@@ -1035,9 +1062,10 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 				it.SellThroughDefined = true
 			}
 			it.MonthlyNetCases = round2(siM.netCases - soM.cases)
-			// Sell-In minus the Sell-Out at cost is only known when that Sell-Out has a cost.
+			// Sell-In minus the Sell-Out at cost is only known when that Sell-Out has a cost. Sell-In net is
+			// an invoice value, so the Sell-Out units are valued at the invoice price (before the rebate).
 			if !hide && (soM.revWithCost > 0 || soM.revenue == 0) {
-				it.MonthlyNetValueEGP = round2(siM.netEGP - soM.costExcl)
+				it.MonthlyNetValueEGP = round2(siM.netEGP - soM.costInvoiceExcl)
 				it.InventoryGapEGP = it.MonthlyNetValueEGP
 			}
 			runCases += siM.netCases - soM.cases
@@ -1539,7 +1567,7 @@ func buildCPFRDashboard(snap *cpfrSnapshot, filter CPFRFilter, poProf domain.Cha
 	promo.TotalReturnValueEGP = round2(promo.TotalReturnValueEGP)
 
 	// SKU × region replenishment.
-	po := buildCPFRPOItems(snap, base, classes, soFamMatched, soCM, year, windowEnd, regionF, lead, safety, hide, poProf, poHasProf, &notes)
+	po := buildCPFRPOItems(snap, base, classes, soFamMatched, soCM, year, windowEnd, regionF, lead, safety, hide, profs, &notes)
 
 	counts := domain.CPFRStockCounts{OverstockDOIDays: cpfrOverstockDOI(lead, safety)}
 	urgentSKUs, distinctSKUs := map[string]bool{}, map[string]bool{}
