@@ -930,29 +930,32 @@ func (c *Client) ProductMasterEffectiveFrom(tenantID string) string {
 	return c.productMasterEffectiveFromLocked(normalizeTenantKey(tenantID))
 }
 
-// SellOutUnitCostExclVAT is the retailer net unit cost excl. VAT for a Sell-Out item code (0 when the
-// item is not in the price list). loaded is false when the tenant has no price list at all.
-func (c *Client) SellOutUnitCostExclVAT(tenantID, itemCode string) (cost float64, loaded bool) {
+// SellOutUnitCostExclVAT is the retailer net unit cost excl. VAT of a Sell-Out item code sold by a chain,
+// K × (1 − invoice%) × (1 − extra%) with the chain's terms (0 when the item is not in the price list).
+// loaded is false when the tenant has no price list at all.
+func (c *Client) SellOutUnitCostExclVAT(tenantID, chain, itemCode string) (cost float64, loaded bool) {
+	norm := normalizeTenantKey(tenantID)
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	byCode := c.productMasterByCode[normalizeTenantKey(tenantID)]
+	byCode := c.productMasterByCode[norm]
 	if len(byCode) == 0 {
 		return 0, false
 	}
 	if pm, ok := byCode[domain.NormalizeItemCode(itemCode)]; ok {
-		return pm.NetUnitCostExclVAT(), true
+		return c.sellOutUnitCost(norm, chain, pm), true
 	}
 	return 0, true
 }
 
 // SellOutUnitCostsExclVAT maps every priced item code of the tenant's price list to its net unit cost
-// excl. VAT (input for the Sell-Out cost backfill).
-func (c *Client) SellOutUnitCostsExclVAT(tenantID string) map[string]float64 {
+// excl. VAT for a chain ("" = the tenant's own chain); input for the Sell-Out cost backfill.
+func (c *Client) SellOutUnitCostsExclVAT(tenantID, chain string) map[string]float64 {
+	norm := normalizeTenantKey(tenantID)
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := map[string]float64{}
-	for code, pm := range c.productMasterByCode[normalizeTenantKey(tenantID)] {
-		if v := pm.NetUnitCostExclVAT(); v > 0 {
+	for code, pm := range c.productMasterByCode[norm] {
+		if v := c.sellOutUnitCost(norm, chain, pm); v > 0 {
 			out[code] = v
 		}
 	}
@@ -1209,8 +1212,8 @@ func (c *Client) lookupProductMasterKindLocked(tenantID, itemCode, barcode, skuN
 			if disc > 1.0 {
 				disc = disc / 100.0
 			}
-			extra := additionalDiscountPct // set to zero by Mohamed
-			expectedNetExcl := it.CartonPriceExclVAT * (1.0 - disc) * (1.0 - extra)
+			// Invoices carry the invoice discount only (the extra discount is an off-invoice rebate).
+			expectedNetExcl := it.CartonPriceExclVAT * (1.0 - disc)
 			relDiffNet := math.Abs(actualCasePriceExclVAT-expectedNetExcl) / expectedNetExcl
 			relDiffList := math.Abs(actualCasePriceExclVAT-it.CartonPriceExclVAT) / it.CartonPriceExclVAT
 			minRelDiff := math.Min(relDiffNet, relDiffList)
@@ -1285,7 +1288,7 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 			r.UnitsPerCarton = pm.UnitsPerCarton
 		}
 		r.ItemType = pm.ItemType
-		unitCost = pm.NetUnitCostExclVAT()
+		unitCost = c.sellOutUnitCost(normTenant, r.RetailerChain, pm)
 		r.CartonPriceInclVAT = pm.CartonPriceInclVAT
 		r.NetCartonInvoiceCost = pm.NetCartonInvoiceCost
 		r.InvoiceDiscountPct = pm.InvoiceDiscountPct
@@ -1339,7 +1342,6 @@ func (c *Client) enrichPricingItemLocked(item *domain.PricingComplianceItem) {
 		}
 		item.UnitsPerCarton = pm.UnitsPerCarton
 		item.ItemType = pm.ItemType
-		item.FactoryUnitCost = pm.NetUnitInvoiceCost
 		if pm.UnitPriceInclVAT > 0 {
 			item.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
 			if item.ActualPrice > 0 {
@@ -1347,9 +1349,16 @@ func (c *Client) enrichPricingItemLocked(item *domain.PricingComplianceItem) {
 				item.ViolationType = domain.ClassifyPriceViolation(item.PriceDeltaPct)
 			}
 		}
-		if item.ActualPrice > 0 && pm.NetUnitInvoiceCost > 0 {
-			item.RetailerMarginPct = math.Round(((item.ActualPrice-pm.NetUnitInvoiceCost)/item.ActualPrice)*1000) / 10
-		}
+		applyPricingCost(item, c.sellOutUnitCost(normTenant, item.RetailerChain, pm))
+	}
+}
+
+// applyPricingCost sets the Pricing cost and chain margin from the net unit cost excl. VAT (the cashier
+// price is excl. VAT as well).
+func applyPricingCost(item *domain.PricingComplianceItem, unitCostExclVAT float64) {
+	item.FactoryUnitCost, item.RetailerMarginPct = unitCostExclVAT, 0
+	if item.ActualPrice > 0 && unitCostExclVAT > 0 {
+		item.RetailerMarginPct = math.Round(((item.ActualPrice-unitCostExclVAT)/item.ActualPrice)*1000) / 10
 	}
 }
 
@@ -1503,9 +1512,11 @@ func (c *Client) enrichSellInRecordMemoLocked(r *domain.SellInRecord, memo sellI
 	// The chain's saved terms (else the flat 10% / 0% / 14% defaults) are the single source of truth
 	// for VAT and discounts. An unmatched row without saved terms keeps 0% discounts (UI shows "—"):
 	// it has no official price for a discount to apply to.
-	terms := sellInChainTerms(prof, hasProf)
+	// The Product Master per-item discount and VAT columns are not used, so the in-memory path and the
+	// BigQuery totals (bqsink.SellInTotalsSQL) agree.
+	terms := domain.ChainCostTermsFor(prof, hasProf)
 	r.VATRate = terms.VATRate
-	r.InvoiceDiscountPct, r.ExtraDiscountPct = terms.InvoiceDiscountPct, terms.ExtraDiscountPct
+	r.InvoiceDiscountPct, r.ExtraDiscountPct = terms.InvoicePct, terms.ExtraPct
 	if !ok && !hasProf {
 		r.InvoiceDiscountPct, r.ExtraDiscountPct = 0, 0
 	}
@@ -2005,7 +2016,7 @@ func (c *Client) UpsertProductMasterItem(ctx context.Context, tenantID string, i
 	}
 	item.CartonPriceExclVAT = math.Round(item.UnitPriceExclVAT*float64(item.UnitsPerCarton)*100) / 100
 	item.CartonPriceInclVAT = math.Round(item.UnitPriceInclVAT*float64(item.UnitsPerCarton)*100) / 100
-	item.NetUnitInvoiceCost = math.Round(item.UnitPriceInclVAT*(1.0-item.InvoiceDiscountPct)*(1.0-additionalDiscountPct)*1000) / 1000
+	item.NetUnitInvoiceCost = math.Round(item.UnitPriceInclVAT*(1.0-item.InvoiceDiscountPct)*1000) / 1000
 	item.NetCartonInvoiceCost = math.Round(item.NetUnitInvoiceCost*float64(item.UnitsPerCarton)*100) / 100
 	if item.Category == "" {
 		item.Category = domain.InferCategoryFromItemCodeAndName(item.ItemCodePrefix, item.OfficialName)

@@ -46,14 +46,16 @@ func TestResolveFactoryUnitCostForChainUsesChainVAT(t *testing.T) {
 	// List incl 14% = 114 (excl 100). Chain VAT 5%, invoice 10%, extra 20%.
 	pm := domain.ProductMasterItem{VATRate: 0.14, UnitPriceInclVAT: 114, UnitPriceExclVAT: 100, NetUnitInvoiceCost: 102.6}
 	prof := domain.ChainDiscountProfile{Chain: "x", InvoiceDiscountPct: 10, AdditionalDiscountPct: 20, VATRatePct: f64(5)}
-	got, src, _ := resolveFactoryUnitCostForChain(0, pm, true, prof, true)
-	if want := 100 * 1.05 * 0.9 * 0.8; math.Abs(got-want) > 1e-9 || src != costSourceMasterListChainProfile {
-		t.Fatalf("cost incl chain VAT: got %v (%s) want %v", got, src, want)
+	terms := chainCostTermsOf(prof, true, pm, true)
+	u := resolveRealFactoryUnitCost(0, pm, true, terms, true)
+	if got, want := terms.WithVAT(u.netExcl), 100*1.05*0.9*0.8; math.Abs(got-want) > 1e-9 || u.source != costSourceMasterListChainProfile {
+		t.Fatalf("cost incl chain VAT: got %v (%s) want %v", got, u.source, want)
 	}
-	// Same VAT as the master: identical to the old formula (no float drift).
+	// Same VAT as the master: incl. cost is K incl. × 0.9 × 0.8.
 	prof.VATRatePct = nil
-	got, _, _ = resolveFactoryUnitCostForChain(0, pm, true, prof, true)
-	if want := 114 * 0.9 * 0.8; math.Abs(got-want) > 1e-12 {
+	terms = chainCostTermsOf(prof, true, pm, true)
+	u = resolveRealFactoryUnitCost(0, pm, true, terms, true)
+	if got, want := terms.WithVAT(u.netExcl), 114*0.9*0.8; math.Abs(got-want) > 1e-9 {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }

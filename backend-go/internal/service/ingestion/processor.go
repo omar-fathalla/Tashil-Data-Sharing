@@ -161,6 +161,30 @@ type Processor struct {
 	customers      *customers.Registry
 	onUploadIssues func(ctx context.Context, tenantID, filename string, unknown []UnknownBarcode, fileRows int)
 	onCommitted    func(tenantID string)
+
+	chainTerms ChainTermsResolver
+}
+
+// ChainTermsResolver returns a chain's cost terms for one Product Master item (saved chain profile,
+// else defaults). bigquery.Client implements it.
+type ChainTermsResolver interface {
+	SellOutCostTerms(tenantID, chain string, pm domain.ProductMasterItem) domain.ChainCostTerms
+}
+
+// WithChainTerms makes uploaded Sell-Out cost follow the chain's terms, so new uploads store the cost
+// the read path computes. nil keeps the default terms.
+func (p *Processor) WithChainTerms(r ChainTermsResolver) *Processor {
+	p.chainTerms = r
+	return p
+}
+
+// applySellOutChainCost prices a Sell-Out fact from its Product Master item and its chain's terms.
+func (p *Processor) applySellOutChainCost(tenantID string, f *domain.SellOutFact, pm domain.ProductMasterItem) {
+	terms := domain.ChainCostTermsFor(domain.ChainDiscountProfile{}, false)
+	if p.chainTerms != nil {
+		terms = p.chainTerms.SellOutCostTerms(tenantID, f.RetailerChain, pm)
+	}
+	domain.ApplySellOutCost(f, terms.ChainNetUnitCostExclVAT(pm), p.priceListEffectiveFrom(tenantID))
 }
 
 // SetCustomerRegistry enables Sell-In customer quarantine (TOP RULE: exact approved names only).
@@ -669,7 +693,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 				if pm.InvoiceDiscountPct > 0 {
 					fact.InvoiceDiscountPct = math.Round(pm.InvoiceDiscountPct*10000) / 10000
 				}
-				domain.ApplySellOutCost(&fact, pm.NetUnitCostExclVAT(), p.priceListEffectiveFrom(tenantID))
+				p.applySellOutChainCost(tenantID, &fact, pm)
 				if pm.UnitPriceInclVAT > 0 {
 					fact.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
 					cleanRec.RecommendedPrice = fact.RecommendedPrice
@@ -1165,6 +1189,12 @@ func (p *Processor) CommitStagedUpload(ctx context.Context, tenantID, batchID, t
 			staged.ValidFacts[i].StoreName = st.BranchName
 			supplierKey := strings.TrimSpace(staged.ValidFacts[i].Supplier)
 			staged.ValidFacts[i].RecordID = fmt.Sprintf("fact_%s_%s_%s_%s_%s_%s", tenantID, chainToUse, st.ID, supplierKey, staged.ValidFacts[i].Barcode, staged.ValidFacts[i].TransactionDate)
+			// The cost was staged with the detected chain's terms.
+			if f := &staged.ValidFacts[i]; p.bqRepo != nil && f.FactoryUnitCost > 0 {
+				if pm, ok := p.bqRepo.LookupProductMaster(tenantID, f.ItemCode, f.Barcode, f.SKUName); ok {
+					p.applySellOutChainCost(tenantID, f, pm)
+				}
+			}
 		}
 		for i := range staged.DiscoveredStores {
 			staged.DiscoveredStores[i] = gemini.BuildBranchStoreMetadata(chainToUse, staged.DiscoveredStores[i].BranchName)

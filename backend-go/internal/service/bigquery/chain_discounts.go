@@ -75,7 +75,57 @@ func (c *Client) SetChainDiscountProfiles(tenantID string, profiles []domain.Cha
 	// Stored Sell-In rows carry VAT / discount fields derived at enrichment time; refresh them so
 	// the new terms apply on the next load without a re-upload.
 	c.reenrichSellInChains(norm, changed)
+	c.repriceSellOutChains(norm, changed)
 	c.invalidateKPICache() // also bumps the precomputed-layer source version
+}
+
+// repriceSellOutChains re-applies the chain terms to the tenant's in-memory Sell-Out cost and Pricing
+// margin of the given chains.
+func (c *Client) repriceSellOutChains(norm string, changed map[string]struct{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.repriceSellOutCostLocked(norm, func(chainKey string) bool {
+		_, ok := changed[chainKey]
+		return ok
+	})
+}
+
+// repriceSellOutCostLocked recomputes the cost / margin of in-memory Sell-Out and Pricing rows from the
+// current price list and chain terms (item matched by its code; rows without one keep their cost).
+// norm "" covers every tenant; include filters by enrichmentChainKey (nil = every chain).
+// Callers hold c.mu for writing.
+func (c *Client) repriceSellOutCostLocked(norm string, include func(chainKey string) bool) {
+	keep := func(tenant, chain string) (string, bool) {
+		t := normalizeTenantKey(tenant)
+		if norm != "" && t != norm {
+			return t, false
+		}
+		return t, include == nil || include(enrichmentChainKey("", chain, false))
+	}
+	for i := range c.records {
+		r := &c.records[i]
+		t, ok := keep(r.TenantID, r.RetailerChain)
+		if !ok {
+			continue
+		}
+		if pm, found := c.productMasterByCode[t][domain.NormalizeItemCode(r.ItemCode)]; found {
+			domain.ApplySellOutCost(r, c.sellOutUnitCost(t, r.RetailerChain, pm), c.productMasterEffectiveFromLocked(t))
+		}
+	}
+	for i := range c.pricingItems {
+		it := &c.pricingItems[i]
+		tenant := it.TenantID
+		if tenant == "" {
+			tenant = "tenant-adeco"
+		}
+		t, ok := keep(tenant, it.RetailerChain)
+		if !ok {
+			continue
+		}
+		if pm, found := c.productMasterByCode[t][domain.NormalizeItemCode(it.ItemCode)]; found {
+			applyPricingCost(it, c.sellOutUnitCost(t, it.RetailerChain, pm))
+		}
+	}
 }
 
 func sameProfileTerms(a, b domain.ChainDiscountProfile) bool {
@@ -192,6 +242,18 @@ func (c *Client) ChainDiscountProfilesSnapshot(ctx context.Context, tenantID str
 	return out
 }
 
+// chainDiscountProfilesOf is a copy of the tenant's saved profiles keyed by normalized chain.
+func (c *Client) chainDiscountProfilesOf(normTenant string) map[string]domain.ChainDiscountProfile {
+	s := c.chainDiscounts()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]domain.ChainDiscountProfile, len(s.byTenant[normTenant]))
+	for k, p := range s.byTenant[normTenant] {
+		out[k] = p
+	}
+	return out
+}
+
 // chainDiscountProfile returns the profile for a chain, if one is saved.
 func (c *Client) chainDiscountProfile(normTenant, chain string) (domain.ChainDiscountProfile, bool) {
 	s := c.chainDiscounts()
@@ -199,6 +261,31 @@ func (c *Client) chainDiscountProfile(normTenant, chain string) (domain.ChainDis
 	defer s.mu.RUnlock()
 	p, ok := s.byTenant[normTenant][normChainKey(chain)]
 	return p, ok
+}
+
+// ChainsWithoutDiscountProfile returns, sorted and de-duplicated, the chain keys among chains (raw
+// names; "" is the tenant's own chain) that have no saved profile, so their cost and Sell-In terms use
+// the defaults. Pages show these as a visible note instead of silently using the defaults.
+func (c *Client) ChainsWithoutDiscountProfile(tenantID string, chains []string) []string {
+	c.syncChainDiscounts(context.Background(), tenantID)
+	return c.chainsWithoutProfile(normalizeTenantKey(tenantID), chains)
+}
+
+func (c *Client) chainsWithoutProfile(normTenant string, chains []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range chains {
+		k := enrichmentChainKey("", raw, false)
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		if _, ok := c.chainDiscountProfile(normTenant, k); !ok {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // defaultVATRate is the VAT used when neither the chain profile nor the Product Master sets one.
@@ -226,43 +313,30 @@ func chainVATRate(prof domain.ChainDiscountProfile, hasProf bool, pm domain.Prod
 	return productMasterVATRate(pm, pmOk)
 }
 
-// chainTerms are the effective commercial terms applied to one Sell-In row (percent numbers).
-type chainTerms struct {
-	VATRate            float64 // fraction, 0.14
-	InvoiceDiscountPct float64
-	ExtraDiscountPct   float64
-}
-
-// sellInChainTerms resolves the Sell-In waterfall terms for a chain: its saved profile, else the flat
-// defaults (invoice 10%, extra 0%, VAT 14%). The Product Master per-item discount and VAT columns are
-// not used, so the in-memory path and the BigQuery totals (bqsink.SellInTotalsSQL) agree.
-func sellInChainTerms(prof domain.ChainDiscountProfile, hasProf bool) chainTerms {
-	t := chainTerms{
-		VATRate:            defaultVATRate,
-		InvoiceDiscountPct: domain.DefaultChainInvoiceDiscountPct,
-		ExtraDiscountPct:   domain.DefaultChainAdditionalDiscountPct,
-	}
-	if !hasProf {
-		return t
-	}
-	t.InvoiceDiscountPct, t.ExtraDiscountPct = prof.InvoiceDiscountPct, prof.AdditionalDiscountPct
-	if v, ok := prof.VATRate(); ok {
-		t.VATRate = v
-	}
+// chainCostTermsOf is domain.ChainCostTermsFor with the cost VAT precedence of chainVATRate (the
+// chain's saved rate, else the Product Master column, else 14%).
+func chainCostTermsOf(prof domain.ChainDiscountProfile, hasProf bool, pm domain.ProductMasterItem, pmOk bool) domain.ChainCostTerms {
+	t := domain.ChainCostTermsFor(prof, hasProf)
+	t.VATRate = chainVATRate(prof, hasProf, pm, pmOk)
 	return t
 }
 
-// resolveFactoryUnitCostForChain applies a saved chain profile:
-// cost = master list price × (1 − invoice%) × (1 − additional%), incl. the chain's VAT.
-// Without a profile (or without a master list price) it falls back to
-// resolveRealFactoryUnitCost, i.e. the default 10% invoice / 0% additional numbers.
-func resolveFactoryUnitCostForChain(sheetCost float64, pm domain.ProductMasterItem, pmOk bool, prof domain.ChainDiscountProfile, hasProf bool) (float64, string, string) {
-	if hasProf && pmOk && pm.UnitPriceInclVAT > 0 {
-		list := pm.UnitPriceInclVAT
-		if vat, pmVat := chainVATRate(prof, hasProf, pm, pmOk), productMasterVATRate(pm, pmOk); vat != pmVat {
-			list = list / (1.0 + pmVat) * (1.0 + vat)
-		}
-		return list * (1.0 - prof.InvoiceDiscountPct/100.0) * (1.0 - prof.AdditionalDiscountPct/100.0), costSourceMasterListChainProfile, ""
-	}
-	return resolveRealFactoryUnitCost(sheetCost, pm, pmOk)
+// chainCostTerms are the cost terms of one item sold by a chain: the chain's saved profile, else the
+// defaults. chain is a raw chain name ("" = the tenant's own chain, see enrichmentChainKey).
+func (c *Client) chainCostTerms(normTenant, chain string, pm domain.ProductMasterItem, pmOk bool) domain.ChainCostTerms {
+	prof, ok := c.chainDiscountProfile(normTenant, enrichmentChainKey("", chain, false))
+	return chainCostTermsOf(prof, ok, pm, pmOk)
+}
+
+// SellOutCostTerms are a chain's cost terms for one Product Master item, after syncing the shared
+// profile store (ingestion.ChainTermsResolver).
+func (c *Client) SellOutCostTerms(tenantID, chain string, pm domain.ProductMasterItem) domain.ChainCostTerms {
+	c.syncChainDiscounts(context.Background(), tenantID)
+	return c.chainCostTerms(normalizeTenantKey(tenantID), chain, pm, true)
+}
+
+// sellOutUnitCost is the retailer's net unit cost excl. VAT (3 dp) of a Product Master item sold by a
+// chain: K × (1 − invoice%) × (1 − extra%).
+func (c *Client) sellOutUnitCost(normTenant, chain string, pm domain.ProductMasterItem) float64 {
+	return c.chainCostTerms(normTenant, chain, pm, true).ChainNetUnitCostExclVAT(pm)
 }
