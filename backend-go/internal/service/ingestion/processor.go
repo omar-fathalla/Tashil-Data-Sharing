@@ -39,6 +39,10 @@ func sheetOrProductMasterCategory(sheetCategory, pmCategory string) string {
 
 // IngestionResult contains the outcome of an ingestion operation returned to caller.
 type IngestionResult struct {
+	// PreviewFacts and CompetitorLinesMerged are filled only by a preview-only dry run
+	// (WithPreviewOnly): the facts a commit would write, with nothing staged or persisted.
+	PreviewFacts          []domain.SellOutFact `json:"-"`
+	CompetitorLinesMerged int                  `json:"-"`
 	UploadWarnings         []UploadIssue                            `json:"upload_warnings,omitempty"`
 	QuarantinedCustomers   []customers.QuarantinedCustomer          `json:"quarantined_customers,omitempty"`
 	UnknownBarcodes        []UnknownBarcode                         `json:"unknown_barcodes,omitempty"`
@@ -493,6 +497,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	expectedPrefix := chainStorePrefix(payload.RetailerDetected)
 
 	anomalies := newAnomalyTally(payload.AnomaliesDetected)
+	compGroups := competitorBranchGroups(payload.NormalizedRecords)
 	for idx, rec := range payload.NormalizedRecords {
 		rowNum := idx + 1
 		cleanedBarcode := domain.CleanBarcode(rec.Barcode)
@@ -507,7 +512,19 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 		isAnomaly := false
 		unallocatedRecon := gemini.IsUnallocatedBranchName(rec.RawStoreName) &&
 			rec.QuantitySold == 0 && rec.NetRevenue != 0
-		if (rec.NetRevenue < 0 || rec.QuantitySold <= 0) && !unallocatedRecon {
+		if g := compGroups.of(rec); g != nil {
+			// A branch-level competitor row is judged as its product-month: the legacy single row
+			// held the sum of its branches, so a return in one branch must not drop that branch
+			// while the product-month total is valid (the chain total has to stay exact).
+			if math.Round(g.rev*100)/100 < 0 || g.qty <= 0 {
+				anomalies.add(&payload.AnomaliesDetected, domain.IngestionAnomaly{
+					RowNumber:   g.firstRow + 1,
+					IssueType:   "negative_sales",
+					Description: fmt.Sprintf("Negative or zero sales value detected in row %d (Qty: %d, Rev: %.2f)", g.firstRow+1, g.qty, g.rev),
+				})
+				isAnomaly = true
+			}
+		} else if (rec.NetRevenue < 0 || rec.QuantitySold <= 0) && !unallocatedRecon {
 			anomalies.add(&payload.AnomaliesDetected, domain.IngestionAnomaly{
 				RowNumber:   rowNum,
 				IssueType:   "negative_sales",
@@ -618,6 +635,7 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 			Category:         category,
 			Supplier:         rec.Supplier,
 			IsOwnBrand:       rec.IsOwnBrand,
+			CompetitorScope:  competitorScopeOf(rec),
 			QuantitySold:     rec.QuantitySold,
 			NetRevenue:       rec.NetRevenue,
 			UnitPrice:        unitPrice,
@@ -1059,6 +1077,11 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	}
 	attachGuardrails(res, payload.Validation)
 
+	if dryRun && isPreviewOnly(ctx) {
+		res.PreviewFacts = validFacts
+		res.CompetitorLinesMerged = payload.CompetitorLinesMerged
+		return res, nil
+	}
 	if dryRun {
 		p.stagedMu.Lock()
 		p.staged[batchID] = &StagedUpload{
@@ -2099,4 +2122,64 @@ func (t *anomalyTally) add(list *[]domain.IngestionAnomaly, a domain.IngestionAn
 	}
 	t.seen[k] = struct{}{}
 	*list = append(*list, a)
+}
+
+// competitorScopeOf is the CompetitorScope stored for a record: only competitor rows carry it.
+func competitorScopeOf(rec domain.NormalizedRecord) string {
+	if rec.IsOwnBrand || strings.TrimSpace(rec.Supplier) == "" {
+		return ""
+	}
+	if domain.CompetitorRowIsBranch(rec.CompetitorScope) {
+		return domain.CompetitorScopeBranch
+	}
+	return ""
+}
+
+type competitorGroup struct {
+	rev      float64
+	qty      int
+	firstRow int
+}
+
+type competitorGroups map[string]*competitorGroup
+
+func competitorGroupKey(rec domain.NormalizedRecord) string {
+	bc := domain.CleanBarcode(rec.Barcode)
+	if bc == "" {
+		bc = rec.Barcode
+	}
+	return strings.TrimSpace(rec.Supplier) + "\x00" + bc + "\x00" + rec.TransactionDate
+}
+
+// isNamedCompetitorBranchRow is a branch-level competitor row of a real branch (not the
+// unallocated reconciliation row).
+func isNamedCompetitorBranchRow(rec domain.NormalizedRecord) bool {
+	return competitorScopeOf(rec) == domain.CompetitorScopeBranch && !gemini.IsUnallocatedBranchName(rec.RawStoreName)
+}
+
+// competitorBranchGroups sums the named branch-level competitor rows of each product-month.
+func competitorBranchGroups(recs []domain.NormalizedRecord) competitorGroups {
+	g := competitorGroups{}
+	for i, rec := range recs {
+		if !isNamedCompetitorBranchRow(rec) {
+			continue
+		}
+		k := competitorGroupKey(rec)
+		cg := g[k]
+		if cg == nil {
+			cg = &competitorGroup{firstRow: i}
+			g[k] = cg
+		}
+		cg.rev += rec.NetRevenue
+		cg.qty += rec.QuantitySold
+	}
+	return g
+}
+
+// of returns the product-month group of a named branch-level competitor row, nil for any other row.
+func (g competitorGroups) of(rec domain.NormalizedRecord) *competitorGroup {
+	if len(g) == 0 || !isNamedCompetitorBranchRow(rec) {
+		return nil
+	}
+	return g[competitorGroupKey(rec)]
 }

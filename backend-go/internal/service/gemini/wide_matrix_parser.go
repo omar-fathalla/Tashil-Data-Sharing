@@ -1287,6 +1287,7 @@ func buildPayloadFromWideMatrix(
 
 	totalMarketRev := 0.0
 
+	primaryCompetitors := newCompetitorLineSet()
 	for rIdx := 1; rIdx < len(primary.rows); rIdx++ {
 		row := primary.rows[rIdx]
 		if isRowEmpty(row) {
@@ -1343,29 +1344,7 @@ func buildPayloadFromWideMatrix(
 		}
 
 		// Infer Standard Product Price (RRP) as the modal price across named branches (skip unallocated).
-		priceFreq := make(map[float64]int)
-		maxUnitPrice := 0.0
-		for _, obs := range activeObs {
-			if isUnallocatedBranchName(obs.branch.rawBranchName) || obs.unitPrice <= 0 {
-				continue
-			}
-			roundedHalf := math.Round(obs.unitPrice*2) / 2
-			priceFreq[roundedHalf]++
-			if obs.unitPrice > maxUnitPrice {
-				maxUnitPrice = obs.unitPrice
-			}
-		}
-		inferredRRP := maxUnitPrice
-		bestFreq := 0
-		for pVal, freq := range priceFreq {
-			if freq > bestFreq || (freq == bestFreq && pVal > inferredRRP) {
-				bestFreq = freq
-				inferredRRP = pVal
-			}
-		}
-		if inferredRRP <= 0 && rowTotalQty > 0 {
-			inferredRRP = math.Round((rowTotalRev/float64(rowTotalQty))*100) / 100
-		}
+		inferredRRP := inferWideRRP(activeObs, rowTotalRev, rowTotalQty)
 
 		totalMarketRev += rowTotalRev
 		categoryMarketTotals[rawCat] += rowTotalRev
@@ -1459,73 +1438,11 @@ func buildPayloadFromWideMatrix(
 				})
 			}
 		} else {
-			// Competitors: keep one market-intel row for named-branch totals, plus a separate
-			// unallocated row when الاجمالى differs (permanent generic rule).
-			var namedRev float64
-			var namedQty int
-			topBranch := layout.branches[0]
-			bestBRev := -1.0
-			var unallocObs *wideBranchObservation
-			for i := range activeObs {
-				obs := &activeObs[i]
-				if isUnallocatedBranchName(obs.branch.rawBranchName) {
-					unallocObs = obs
-					continue
-				}
-				namedRev += obs.rev
-				namedQty += obs.qty
-				if obs.rev > bestBRev {
-					bestBRev = obs.rev
-					topBranch = obs.branch
-				}
-			}
-			if namedRev != 0 || namedQty != 0 {
-				// Preserve zero / negative aggregated qty on the stored record.
-				uPrice := inferredRRP
-				if uPrice <= 0 && namedRev != 0 {
-					priceQty := namedQty
-					if priceQty == 0 && namedRev > 0 {
-						priceQty = 1 // unit-price only; not stored
-					}
-					if priceQty != 0 {
-						uPrice = math.Round((namedRev/float64(priceQty))*100) / 100
-					}
-				}
-				records = append(records, domain.NormalizedRecord{
-					RawStoreName:     topBranch.displayName,
-					ResolvedStoreID:  topBranch.storeID,
-					Barcode:          cleanedBarcode,
-					SKUName:          rawSKU,
-					Category:         recordCat,
-					Supplier:         rawSup,
-					IsOwnBrand:       false,
-					QuantitySold:     namedQty,
-					NetRevenue:       math.Round(namedRev*100) / 100,
-					UnitPrice:        uPrice,
-					RecommendedPrice: uPrice,
-					TransactionDate:  primary.sheetDate,
-					DateFromFile:     primary.sheetDate != "",
-				})
-			}
-			if unallocObs != nil {
-				records = append(records, domain.NormalizedRecord{
-					RawStoreName:     unallocObs.branch.displayName,
-					ResolvedStoreID:  unallocObs.branch.storeID,
-					Barcode:          cleanedBarcode,
-					SKUName:          rawSKU,
-					Category:         recordCat,
-					Supplier:         rawSup,
-					IsOwnBrand:       false,
-					QuantitySold:     unallocObs.qty,
-					NetRevenue:       unallocObs.rev,
-					UnitPrice:        0,
-					RecommendedPrice: inferredRRP,
-					TransactionDate:  primary.sheetDate,
-					DateFromFile:     primary.sheetDate != "",
-				})
-			}
+			primaryCompetitors.add(rawSup, cleanedBarcode, rawSKU, recordCat, activeObs)
 		}
 	}
+	emitCompetitorBranchRows(primaryCompetitors, &records, primary.sheetDate, true)
+	competitorLinesMerged := primaryCompetitors.merged
 
 	if len(records) == 0 {
 		return nil, false
@@ -1543,6 +1460,7 @@ func buildPayloadFromWideMatrix(
 		}
 		shLayout := sh.layout
 		sheetRecCount := 0
+		sheetCompetitors := newCompetitorLineSet()
 		for rIdx := 1; rIdx < len(sh.rows); rIdx++ {
 			row := sh.rows[rIdx]
 			if isRowEmpty(row) {
@@ -1609,72 +1527,11 @@ func buildPayloadFromWideMatrix(
 					sheetRecCount++
 				}
 			} else if len(shLayout.branches) > 0 {
-				var namedRev float64
-				var namedQty int
-				topBranch := shLayout.branches[0]
-				bestBRev := -1.0
-				var unallocObs *wideBranchObservation
-				for i := range activeObs {
-					obs := &activeObs[i]
-					if isUnallocatedBranchName(obs.branch.rawBranchName) {
-						unallocObs = obs
-						continue
-					}
-					namedRev += obs.rev
-					namedQty += obs.qty
-					if obs.rev > bestBRev {
-						bestBRev = obs.rev
-						topBranch = obs.branch
-					}
-				}
-				if namedRev != 0 || namedQty != 0 {
-					uPrice := 0.0
-					if namedRev != 0 {
-						priceQty := namedQty
-						if priceQty == 0 && namedRev > 0 {
-							priceQty = 1 // unit-price only; not stored
-						}
-						if priceQty != 0 {
-							uPrice = math.Round((namedRev/float64(priceQty))*100) / 100
-						}
-					}
-					records = append(records, domain.NormalizedRecord{
-						RawStoreName:     topBranch.displayName,
-						ResolvedStoreID:  topBranch.storeID,
-						Barcode:          cleanedBarcode,
-						SKUName:          rawSKU,
-						Category:         recordCat,
-						Supplier:         rawSup,
-						IsOwnBrand:       false,
-						QuantitySold:     namedQty,
-						NetRevenue:       math.Round(namedRev*100) / 100,
-						UnitPrice:        uPrice,
-						RecommendedPrice: uPrice,
-						TransactionDate:  sh.sheetDate,
-						DateFromFile:     sh.sheetDate != "",
-					})
-					sheetRecCount++
-				}
-				if unallocObs != nil {
-					records = append(records, domain.NormalizedRecord{
-						RawStoreName:     unallocObs.branch.displayName,
-						ResolvedStoreID:  unallocObs.branch.storeID,
-						Barcode:          cleanedBarcode,
-						SKUName:          rawSKU,
-						Category:         recordCat,
-						Supplier:         rawSup,
-						IsOwnBrand:       false,
-						QuantitySold:     unallocObs.qty,
-						NetRevenue:       unallocObs.rev,
-						UnitPrice:        0,
-						RecommendedPrice: 0,
-						TransactionDate:  sh.sheetDate,
-						DateFromFile:     sh.sheetDate != "",
-					})
-					sheetRecCount++
-				}
+				sheetCompetitors.add(rawSup, cleanedBarcode, rawSKU, recordCat, activeObs)
 			}
 		}
+		sheetRecCount += emitCompetitorBranchRows(sheetCompetitors, &records, sh.sheetDate, false)
+		competitorLinesMerged += sheetCompetitors.merged
 		shKey := strings.ToLower(strings.TrimSpace(sh.sheetName))
 		if shIdx, ok := sheetIdxMap[shKey]; ok {
 			detectedSheets[shIdx].RecordsCount = sheetRecCount
@@ -1872,10 +1729,11 @@ func buildPayloadFromWideMatrix(
 	anomalies = append(anomalies, buildWideMatrixReconAnomalies(reconByMonth)...)
 
 	payload := &domain.NormalizedRetailIngestionPayload{
-		RetailerDetected:     retailer,
-		ReportingPeriodStart: minDate,
-		ReportingPeriodEnd:   maxDate,
-		ConfidenceScore:      0.996,
+		CompetitorLinesMerged: competitorLinesMerged,
+		RetailerDetected:      retailer,
+		ReportingPeriodStart:  minDate,
+		ReportingPeriodEnd:    maxDate,
+		ConfidenceScore:       0.996,
 		ColumnMapping: domain.ColumnMapping{
 			BarcodeColumn:      "الباركود (Col C)",
 			SKUNameColumn:      "الصنف (Col D)",

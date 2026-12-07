@@ -63,10 +63,22 @@ type Plan struct {
 	Table       TableSpec
 	Rows        []map[string]interface{}
 	DeleteWhere string // may reference @tenant_id, @batch_id, @source_file, @keys, @chains and the staging table as `{{staging}}`
+	// ExtraDeleteWhere is an optional extra predicate ANDed onto DeleteWhere. Normal uploads leave it
+	// empty (archiveDeleteWhere is unchanged); the scoped competitor replay uses it so the rows it
+	// deletes are a subset of the archive's rows.
+	ExtraDeleteWhere string
 	Params      []bigquery.QueryParameter
 	// N and RowAt describe rows built lazily (streamed in bounded chunks); used when Rows is nil.
 	N     int
 	RowAt func(i int) map[string]interface{}
+}
+
+// EffectiveDeleteWhere is DeleteWhere narrowed by ExtraDeleteWhere.
+func (p Plan) EffectiveDeleteWhere() string {
+	if strings.TrimSpace(p.ExtraDeleteWhere) == "" {
+		return p.DeleteWhere
+	}
+	return "(" + p.DeleteWhere + ") AND (" + p.ExtraDeleteWhere + ")"
 }
 
 // Len is the number of rows the plan writes.

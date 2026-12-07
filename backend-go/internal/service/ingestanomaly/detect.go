@@ -53,15 +53,64 @@ func Detect(records []domain.NormalizedRecord, existing []domain.IngestionAnomal
 		out = append(out, a)
 	}
 
-	detectNegatives(records, appendAnomaly)
-	detectDuplicates(records, appendAnomaly)
-	detectUnitPriceOutliers(records, appendAnomaly)
-	detectMomSpikes(records, appendAnomaly)
+	// Branch-level competitor rows are judged as the product-month they belong to (the legacy
+	// single chain row), not once per branch: per-branch rows would multiply the anomaly count and
+	// flag normal branch price spread and returns. Row numbers stay indexes into records.
+	records, skip := collapseCompetitorBranchRows(records)
+	detectNegatives(records, skip, appendAnomaly)
+	detectDuplicates(records, skip, appendAnomaly)
+	detectUnitPriceOutliers(records, skip, appendAnomaly)
+	detectMomSpikes(records, skip, appendAnomaly)
 	return out
 }
 
-func detectNegatives(records []domain.NormalizedRecord, appendAnomaly func(domain.IngestionAnomaly)) {
+// collapseCompetitorBranchRows returns a copy of records in which the named branch rows of each
+// competitor product-month are folded into the first of them (summed quantity and revenue, the
+// chain reference price as unit price, a chain-level store key); the other rows are marked in skip.
+func collapseCompetitorBranchRows(records []domain.NormalizedRecord) ([]domain.NormalizedRecord, []bool) {
+	skip := make([]bool, len(records))
+	first := map[string]int{}
+	var out []domain.NormalizedRecord
 	for i, rec := range records {
+		if rec.IsOwnBrand || strings.TrimSpace(rec.Supplier) == "" || !domain.CompetitorRowIsBranch(rec.CompetitorScope) ||
+			domain.IsUnallocatedStore(rec.ResolvedStoreID, rec.RawStoreName) {
+			continue
+		}
+		if out == nil {
+			out = append([]domain.NormalizedRecord(nil), records...)
+		}
+		key := strings.TrimSpace(rec.Supplier) + "\x00" + strings.TrimSpace(rec.Barcode) + "\x00" + rec.TransactionDate
+		j, ok := first[key]
+		if !ok {
+			first[key] = i
+			out[i].ResolvedStoreID = "~chain~"
+			out[i].RawStoreName = "~chain~"
+			continue
+		}
+		skip[i] = true
+		out[j].QuantitySold += rec.QuantitySold
+		out[j].NetRevenue += rec.NetRevenue
+	}
+	if out == nil {
+		return records, skip
+	}
+	for _, i := range first {
+		if ref := out[i].RecommendedPrice; ref > 0 {
+			out[i].UnitPrice = ref
+		} else if out[i].QuantitySold > 0 {
+			out[i].UnitPrice = out[i].NetRevenue / float64(out[i].QuantitySold)
+		} else {
+			out[i].UnitPrice = 0
+		}
+	}
+	return out, skip
+}
+
+func detectNegatives(records []domain.NormalizedRecord, skip []bool, appendAnomaly func(domain.IngestionAnomaly)) {
+	for i, rec := range records {
+		if skip[i] {
+			continue
+		}
 		if rec.NetRevenue >= 0 && rec.QuantitySold >= 0 {
 			continue
 		}
@@ -74,9 +123,12 @@ func detectNegatives(records []domain.NormalizedRecord, appendAnomaly func(domai
 	}
 }
 
-func detectDuplicates(records []domain.NormalizedRecord, appendAnomaly func(domain.IngestionAnomaly)) {
+func detectDuplicates(records []domain.NormalizedRecord, skip []bool, appendAnomaly func(domain.IngestionAnomaly)) {
 	seen := make(map[string]int, len(records)) // key → first 1-based row
 	for i, rec := range records {
+		if skip[i] {
+			continue
+		}
 		key := duplicateKey(rec)
 		row := i + 1
 		if first, ok := seen[key]; ok {
@@ -110,10 +162,13 @@ type pricedSample struct {
 	price float64
 }
 
-func detectUnitPriceOutliers(records []domain.NormalizedRecord, appendAnomaly func(domain.IngestionAnomaly)) {
+func detectUnitPriceOutliers(records []domain.NormalizedRecord, skip []bool, appendAnomaly func(domain.IngestionAnomaly)) {
 	// Group by barcode so products with different normal prices do not flag each other.
 	byProduct := map[string][]pricedSample{}
 	for i, rec := range records {
+		if skip[i] {
+			continue
+		}
 		bc := strings.TrimSpace(rec.Barcode)
 		if bc == "" {
 			continue
@@ -173,7 +228,7 @@ func unitPrice(rec domain.NormalizedRecord) float64 {
 	return 0
 }
 
-func detectMomSpikes(records []domain.NormalizedRecord, appendAnomaly func(domain.IngestionAnomaly)) {
+func detectMomSpikes(records []domain.NormalizedRecord, skip []bool, appendAnomaly func(domain.IngestionAnomaly)) {
 	type monthAgg struct {
 		revenue float64
 		rows    []int // 0-based indexes
@@ -181,6 +236,9 @@ func detectMomSpikes(records []domain.NormalizedRecord, appendAnomaly func(domai
 	// barcode|store → YYYY-MM → agg
 	byKey := map[string]map[string]*monthAgg{}
 	for i, rec := range records {
+		if skip[i] {
+			continue
+		}
 		month := yearMonth(rec.TransactionDate)
 		if month == "" {
 			continue
