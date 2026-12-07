@@ -185,3 +185,45 @@ func TestRecordsFilterSQLBranchFilterNeverShowsLegacyCompetitorRows(t *testing.T
 		t.Errorf("a chain-level query must not reference the new column (it may not exist yet): %s", where)
 	}
 }
+
+// SUM over an INT64 column is INT64 and does not scan into the float64 fields of the BEFORE rows
+// (the production dry run exited on it). Every numeric aggregate of the outer select is cast.
+func TestCompetitorArchiveInfoSQLCastsEveryAggregateToFloat64(t *testing.T) {
+	sql := CompetitorArchiveInfoSQL("`p.d.sell_out_facts`")
+	for _, want := range []string{
+		"CAST(IFNULL(SUM(units), 0) AS FLOAT64) units",
+		"CAST(IFNULL(SUM(rev), 0) AS FLOAT64) rev",
+		"CAST(IFNULL(SUM(unalloc_rev), 0) AS FLOAT64) unalloc_rev",
+		"CAST(IFNULL(AVG(NULLIF(stores, 0)), 0) AS FLOAT64) avg_stores",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("BEFORE query lacks %q:\n%s", want, sql)
+		}
+	}
+	outer := sql[strings.LastIndex(sql, "SELECT batch_id"):]
+	if strings.Contains(outer, "IFNULL(SUM(units), 0) units") && !strings.Contains(outer, "AS FLOAT64) units") {
+		t.Errorf("units must not be selected as a bare INT64 sum:\n%s", outer)
+	}
+	if strings.Contains(strings.ToUpper(sql), "DELETE") || strings.Contains(strings.ToUpper(sql), "INSERT") {
+		t.Errorf("the BEFORE query must be read-only:\n%s", sql)
+	}
+}
+
+func TestCompetitorArchiveBatchSQLReadsTheArchivesServingBatches(t *testing.T) {
+	sql := CompetitorArchiveBatchSQL("`p.d.sell_out_facts`")
+	for _, want := range []string{
+		"SELECT DISTINCT IFNULL(batch_id, '')",
+		"tenant_id = @tenant_id AND archive_id = @archive_id",
+		"IFNULL(write_mode, 'replace_periods') = 'replace_periods'",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("batch query lacks %q:\n%s", want, sql)
+		}
+	}
+	if strings.Contains(sql, CompetitorRowSQL) {
+		t.Errorf("the batch id comes from ALL of the archive's rows, own-brand included:\n%s", sql)
+	}
+	if strings.Contains(strings.ToUpper(sql), "DELETE") || strings.Contains(strings.ToUpper(sql), "INSERT") {
+		t.Errorf("the batch query must be read-only:\n%s", sql)
+	}
+}

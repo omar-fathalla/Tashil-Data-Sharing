@@ -262,3 +262,19 @@ func TestRunBackfillEntryCompetitorsCallsOnlyTheCompetitorPath(t *testing.T) {
 		t.Fatalf("a refused -execute must call nothing: err=%v", err)
 	}
 }
+
+func TestCompetitorTotalPolicyFlagIsValidated(t *testing.T) {
+	base := backfillCLIFlags{ScopeFlagSet: true, Scope: "competitors", Kind: "sell_out", ArchiveID: "arch_1"}
+	for _, ok := range []string{"", "sheet_total", "branch_sum"} {
+		f := base
+		f.CompetitorTotal = ok
+		if mode, err := resolveBackfillMode(f); err != nil || mode != modeCompetitors {
+			t.Errorf("-competitor-total=%q: %v %v", ok, mode, err)
+		}
+	}
+	f := base
+	f.CompetitorTotal = "average"
+	if _, err := resolveBackfillMode(f); !errors.Is(err, ErrCompetitorTotalPolicy) {
+		t.Errorf("an unknown policy must be refused: %v", err)
+	}
+}

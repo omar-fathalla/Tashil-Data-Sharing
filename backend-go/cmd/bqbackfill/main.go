@@ -16,6 +16,10 @@
 //	TASHIL_ARCHIVE_DIR=... PROJECT_ID=... USE_MOCK_SERVICES=true go run ./cmd/bqbackfill \
 //	  -kind=sell_out -scope=competitors -tenant=tenant-adeco -archive-id=<archive id> -dataset=<dataset>
 //
+// -competitor-total=sheet_total (default) keeps the sheet's total column as the truth and books any
+// difference to the branch columns on the product's unallocated gap row; branch_sum keeps the branch
+// sum and writes no gap row. Every such product is listed in the report.
+//
 // It re-parses the archived workbook and replaces only that archive's competitor rows in one atomic
 // DELETE+INSERT. -execute needs an explicit -dataset and, for tashil_analytics, -allow-prod. See
 // docs/TDS10_REINGEST_RUNBOOK.md.
@@ -63,9 +67,11 @@ func parseBackfillFlags() backfillCLIFlags {
 	scope := flag.String("scope", "", `with -kind=sell_out: "competitors" re-parses ONE archive and replaces only its competitor rows (TDS-10)`)
 	dataset := flag.String("dataset", "", "BigQuery dataset for -scope=competitors (required with -execute)")
 	allowProd := flag.Bool("allow-prod", false, "allow -scope=competitors -execute on the production dataset tashil_analytics")
+	competitorTotal := flag.String("competitor-total", "sheet_total", `with -scope=competitors: when a product's branch columns differ from the sheet total column, "sheet_total" (default) keeps the sheet total and books the difference on the unallocated gap row, "branch_sum" keeps the branch sum and writes no gap row`)
 	flag.Parse()
 
 	f := backfillCLIFlags{
+		CompetitorTotal:    *competitorTotal,
 		Scope:              *scope,
 		Dataset:            *dataset,
 		AllowProd:          *allowProd,
@@ -159,7 +165,7 @@ func mainCompetitorReplay(f backfillCLIFlags) {
 	sink := bqsink.New(context.Background(), sinkCfg)
 	p := wireCompetitorReplayProcessor(archDir, f.Execute, bqRepo, fsRepo, agent, sink)
 	fmt.Printf("dataset=%s project=%s execute=%v\n", cfg.BigQueryDataset, cfg.ProjectID, f.Execute)
-	if !runCompetitorReplay(os.Stdout, p, f.Tenant, f.ArchiveID, f.Execute) {
+	if !runCompetitorReplay(os.Stdout, p, f.Tenant, f.ArchiveID, f.Execute, f.CompetitorTotal) {
 		os.Exit(1)
 	}
 }
@@ -183,8 +189,14 @@ func wireCompetitorReplayProcessor(
 
 // runCompetitorReplay prints the report and returns false when the dry run or execute failed
 // (any failed safety check, or an error), which main turns into exit status 1.
-func runCompetitorReplay(w io.Writer, p *ingestion.Processor, tenantID, archiveID string, execute bool) bool {
-	rep, err := p.ReplaySellOutCompetitors(context.Background(), tenantID, archiveID, execute)
+func runCompetitorReplay(w io.Writer, p *ingestion.Processor, tenantID, archiveID string, execute bool, competitorTotal string) bool {
+	policy, err := ingestion.ParseCompetitorTotalPolicy(competitorTotal)
+	if err != nil {
+		fmt.Fprintf(w, "error: %v\n", err)
+		return false
+	}
+	rep, err := p.ReplaySellOutCompetitorsWithOptions(context.Background(), tenantID, archiveID, execute,
+		ingestion.SellOutCompetitorReplayOptions{TotalPolicy: policy})
 	if rep != nil {
 		fmt.Fprint(w, ingestion.FormatSellOutCompetitorReplayDryRun(rep))
 		if execute && rep.Executed {
