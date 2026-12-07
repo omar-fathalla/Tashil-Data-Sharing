@@ -3,6 +3,7 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/widgets/m3_feedback.dart';
+import '../../domain/branch_growth.dart';
 import 'barcode_scanner_dialog.dart';
 import 'sell_table_shared.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
@@ -299,6 +300,14 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
       availableStores = all.isNotEmpty ? all : defaultFathallaStores;
     }
 
+    // «غير موزع على فرع» stays pickable (to inspect unallocated revenue) but
+    // sorts last and is never counted as a branch (matches the KPI card).
+    availableStores = [
+      ...availableStores.where((s) => isRealBranch(s['id'] ?? '', s['name'] ?? '')),
+      ...availableStores.where((s) => !isRealBranch(s['id'] ?? '', s['name'] ?? '')),
+    ];
+    final realStoreCount = realStoreMapCount(availableStores);
+
     final validStoreId = (selectedStoreId != null &&
             availableStores.any((s) => s['id'] == selectedStoreId))
         ? selectedStoreId
@@ -396,7 +405,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
           TashilButtonItem(
             key: const ValueKey('sellout_store_dropdown'),
             label: validStoreId == null
-                ? 'كل الفروع (${availableStores.length})'
+                ? 'كل الفروع ($realStoreCount)'
                 : (storeNameOf(validStoreId) ?? validStoreId),
             icon: AppIcons.storeMatrix,
             kind: validStoreId == null
@@ -408,7 +417,7 @@ class _CascadingFilterToolbarState extends State<CascadingFilterToolbar> {
               choices: [
                 TashilChoice(
                     value: _allValue,
-                    label: 'كل الفروع (${availableStores.length})'),
+                    label: 'كل الفروع ($realStoreCount)'),
                 for (final s in availableStores)
                   TashilChoice(value: s['id']!, label: storeLabel(s)),
               ],
