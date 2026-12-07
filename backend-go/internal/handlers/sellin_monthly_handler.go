@@ -44,7 +44,7 @@ func (h *AnalyticsHandler) HandleSellInMonthly(w http.ResponseWriter, r *http.Re
 	filter := bigquery.SellInRecordFilter{RetailerChain: scopedChain(q.Get("chain"), scopeChain), Year: year}
 	// BigQuery totals have no branch-region filter, so region-scoped callers use memory.
 	if scopeRegion == "" {
-		if res, ok := h.querySellInTotals(r.Context(), tenantID, filter, h.sellInChainProfiles(r.Context(), tenantID)); ok {
+		if res, ok := h.querySellInTotals(r.Context(), tenantID, filter, h.sellInChainProfiles(r.Context(), tenantID), h.sellInPriceListFrom(tenantID)); ok {
 			setRecordsSource(w, "bigquery")
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(SellInMonthlyResponse{Points: sellInMonthlyFromGroups(res.Groups)})

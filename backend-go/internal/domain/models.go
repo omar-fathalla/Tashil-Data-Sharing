@@ -380,6 +380,13 @@ type SellOutFact struct {
 	// SourceFilename is the archive file name. json "source_file" matches the sink meta
 	// column (skipped by SchemaFor) so in-memory purge can fall back by filename.
 	SourceFilename string `json:"source_file,omitempty"`
+
+	// Derived at enrichment time (never stored; bq:"-" keeps them out of the BigQuery schema).
+	// "suggested" = the item was found by a name guess (applied) or a guess was refused (the Suggested*
+	// fields name the unconfirmed candidate and nothing from it is applied).
+	ItemMatchStatus   string `json:"item_match_status,omitempty" bq:"-"`
+	SuggestedItemCode string `json:"suggested_item_code,omitempty" bq:"-"`
+	SuggestedItemName string `json:"suggested_item_name,omitempty" bq:"-"`
 }
 
 // SellOutSKUSummary aggregates full-dataset sell-out performance, official factory pricing, and chain margin for a single SKU across the selected filter scope.

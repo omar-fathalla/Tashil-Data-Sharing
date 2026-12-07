@@ -74,9 +74,32 @@ var chainKeys = map[string]bool{
 	"retailer_chain": true, "chain_name": true, "retailer_detected": true, "active_chains": true,
 }
 
+// seedScopePricingRow adds one Pricing row whose barcode is in Product Master, so it is costed by an
+// identity match. The demo rows carry only a name, and a name guess no longer prices a row.
+func seedScopePricingRow(t *testing.T, bq *bigquery.Client) {
+	t.Helper()
+	for _, it := range bq.GetProductMasterItems(scopeTestTenant) {
+		if it.Barcode == "" || it.UnitPriceInclVAT <= 0 {
+			continue
+		}
+		err := bq.SetTenantWorkbookAnalytics(context.Background(), scopeTestTenant, bigquery.TenantWorkbookAnalytics{
+			PricingItems: []domain.PricingComplianceItem{{
+				TenantID: scopeTestTenant, Barcode: it.Barcode, SKUName: it.OfficialName, RetailerChain: "fathalla",
+				StoreName: "فتح الله سموحة", ActualPrice: it.UnitPriceInclVAT, TransactionDate: "2026-09-10",
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("Product Master has no priced item with a barcode")
+}
+
 func newScopeTestRoutes(t *testing.T) ([]scopedRoute, *middleware.AuthMiddleware) {
 	t.Helper()
 	bq := bigquery.NewClient("test-project", "test-dataset", true)
+	seedScopePricingRow(t, bq)
 	fs := firestore.NewClient("", true)
 	proc := ingestion.NewProcessor(gemini.NewAgent("", "gemini-2.5-flash", true), bq, fs).WithArchiveDir(t.TempDir())
 

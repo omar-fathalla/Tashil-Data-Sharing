@@ -32,6 +32,40 @@ type SellInTotalsQuery struct {
 	Rules []SellInChainRule
 	// Profiles are the saved per-chain terms; they override the stored per-row VAT and discount rates.
 	Profiles []SellInChainProfile
+	// PriceListFromYM is the first month (YYYY-MM) the tenant's price list covers; "" = every month is
+	// covered. The official → expected → execution bridge only sums covered months; the net of earlier
+	// months goes to BeforeListNet. Net, VAT, gross, cases and units always sum every row.
+	PriceListFromYM string
+}
+
+// SellInCovered is the Go twin of the SQL `cov` flag (SellInCoveredSQL) and of
+// domain.PriceListAppliesTo(effectiveFrom, "YYYY-MM") at month granularity: a row is covered when its
+// month is >= the list's month. A row with an unknown month (year or month outside 1..12 / 1..) is
+// uncovered once the tenant has an effective date; with no date every row is covered.
+func SellInCovered(fromYM string, year, month int) bool {
+	if fromYM == "" {
+		return true
+	}
+	if year <= 0 || month < 1 || month > 12 {
+		return false
+	}
+	return fmt.Sprintf("%04d-%02d", year, month) >= fromYM
+}
+
+// SellInCoveredSQL is the per-row coverage predicate over the serving view's year / month_num columns.
+// Parameter @price_list_from_ym is "" when every month is covered (see SellInCovered).
+const SellInCoveredSQL = "(@price_list_from_ym = '' OR (IFNULL(year, 0) > 0 AND IFNULL(month_num, 0) BETWEEN 1 AND 12" +
+	" AND FORMAT('%04d-%02d', year, month_num) >= @price_list_from_ym))"
+
+// PriceListFromYM turns a price list effective date (YYYY-MM-DD) into the first covered month
+// (YYYY-MM); "" (undated, or too short to carry a month) means every month is covered, exactly like
+// domain.PriceListAppliesTo.
+func PriceListFromYM(effectiveFrom string) string {
+	effectiveFrom = strings.TrimSpace(effectiveFrom)
+	if len(effectiveFrom) < 7 {
+		return ""
+	}
+	return effectiveFrom[:7]
 }
 
 // SellInChainProfile is one chain's saved terms (Product Master → chain discounts).
@@ -44,11 +78,13 @@ type SellInChainProfile struct {
 
 // SellInTotals are the Sell-In KPI/waterfall sums, before the handler's rounding.
 type SellInTotals struct {
-	Count       int64   `bigquery:"cnt"`
-	NetValue    float64 `bigquery:"net"`
-	Cases       float64 `bigquery:"cases"`
-	Units       int64   `bigquery:"units"`
-	Tons        float64 `bigquery:"tons"`
+	Count    int64   `bigquery:"cnt"`
+	NetValue float64 `bigquery:"net"`
+	Cases    float64 `bigquery:"cases"`
+	Units    int64   `bigquery:"units"`
+	Tons     float64 `bigquery:"tons"`
+	// Expected, ListExcl, ListIncl, NetWithList, Discount, InvDisc, ExtraDisc, ExpectedNet and UnpricedNet
+	// are sums over the months the price list covers; BeforeListNet is the net of the other months.
 	Expected    float64 `bigquery:"expected"`
 	ListExcl    float64 `bigquery:"list_excl"`
 	ListIncl    float64 `bigquery:"list_incl"`
@@ -58,9 +94,11 @@ type SellInTotals struct {
 	ExtraDisc   float64 `bigquery:"extra_disc"`   // off-invoice rebate: expected invoice × extra%
 	ExpectedNet float64 `bigquery:"expected_net"` // expected invoice: official × (1 − invoice%)
 	UnpricedNet float64 `bigquery:"unpriced_net"` // file net of rows with no official price
-	VAT         float64 `bigquery:"vat"`
-	Gross       float64 `bigquery:"gross"`
-	MatchedSKUs int64   `bigquery:"matched_skus"`
+	// BeforeListNet is the net of rows whose month is before the price list (not in the bridge).
+	BeforeListNet float64 `bigquery:"before_list_net"`
+	VAT           float64 `bigquery:"vat"`
+	Gross         float64 `bigquery:"gross"`
+	MatchedSKUs   int64   `bigquery:"matched_skus"`
 }
 
 // SellInGroupRow is one (year, month, chain, brand) bucket of the same sums.
@@ -79,6 +117,8 @@ type SellInGroupRow struct {
 	ExtraDisc   float64 `bigquery:"extra_disc"`
 	ExpectedNet float64 `bigquery:"expected_net"`
 	UnpricedNet float64 `bigquery:"unpriced_net"`
+	// BeforeListNet: net of the bucket's rows before the price list (the bridge sums skip them).
+	BeforeListNet float64 `bigquery:"before_list_net"`
 }
 
 // SellInTotalsResult carries the totals, the grouped breakdown and the per-job stats.
@@ -141,12 +181,14 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 	params = append([]bigquery.QueryParameter{{Name: "tenant_id", Value: NormalizeTenant(q.TenantID)}}, params...)
 	vatSQL, ipctSQL, epctSQL, profParams := sellInProfileSQL(q.Profiles)
 	params = append(params, profParams...)
+	params = append(params, bigquery.QueryParameter{Name: "price_list_from_ym", Value: q.PriceListFromYM})
 
 	// Mirrors enrichSellInRecordLocked over the stored (write-time enriched) prices.
 	base := "WITH v AS (" + view + ")," +
 		" a AS (SELECT *, " + chainExpr + " AS chain_r," +
 		" IF(IFNULL(units_per_carton, 0) > 0, units_per_carton, 12) AS upc," +
 		" (IFNULL(item_code, '') != '' AND IFNULL(pricing_wave_status, '') != 'unmatched') AS matched," +
+		" " + SellInCoveredSQL + " AS cov," +
 		" " + SignedSellInSQL("net_qty_cases") + " AS q0, " + SignedSellInSQL("net_value_egp") + " AS net0," +
 		" " + SignedSellInSQL("official_list_value_excl_egp") + " AS list0, " + SignedSellInSQL("weight_tons") + " AS tons0," +
 		" " + SignedSellInSQL("expected_value_egp") + " AS exp0," +
@@ -169,18 +211,21 @@ func SellInTotalsSQL(tableRef string, q SellInTotalsQuery) (totals, groups, page
 	// only. extra_disc is the off-invoice rebate on it, (official − invoice) × extra%, reported apart and
 	// never part of the execution difference. Rows without an official price (list_r = 0) add their file
 	// net to unpriced_net.
+	// The price-list dependent sums only see covered rows (cov); net, cases, units, VAT and gross see all.
 	sums := "COUNT(*) AS cnt, IFNULL(SUM(net0), 0) AS net, IFNULL(SUM(q), 0) AS cases, IFNULL(SUM(units_r), 0) AS units," +
-		" IFNULL(SUM(list_r), 0) AS list_excl, IFNULL(SUM(disc_f), 0) AS disc," +
-		" IFNULL(SUM(list_r * ipct / 100), 0) AS inv_disc, IFNULL(SUM((list_r - list_r * ipct / 100) * epct / 100), 0) AS extra_disc," +
-		" IFNULL(SUM(list_r - list_r * ipct / 100), 0) AS expected_net," +
-		" IFNULL(SUM(IF(list_r = 0, net0, 0)), 0) AS unpriced_net"
-	totals = base + " SELECT " + sums + ", IFNULL(SUM(tons0), 0) AS tons, IFNULL(SUM(exp0), 0) AS expected," +
-		" IFNULL(SUM(list_r * (1 + vr)), 0) AS list_incl, IFNULL(SUM(IF(list_r > 0, net0, 0)), 0) AS net_with_list," +
+		" IFNULL(SUM(IF(cov, list_r, 0)), 0) AS list_excl, IFNULL(SUM(IF(cov, disc_f, 0)), 0) AS disc," +
+		" IFNULL(SUM(IF(cov, list_r * ipct / 100, 0)), 0) AS inv_disc," +
+		" IFNULL(SUM(IF(cov, (list_r - list_r * ipct / 100) * epct / 100, 0)), 0) AS extra_disc," +
+		" IFNULL(SUM(IF(cov, list_r - list_r * ipct / 100, 0)), 0) AS expected_net," +
+		" IFNULL(SUM(IF(cov AND list_r = 0, net0, 0)), 0) AS unpriced_net," +
+		" IFNULL(SUM(IF(cov, 0, net0)), 0) AS before_list_net"
+	totals = base + " SELECT " + sums + ", IFNULL(SUM(tons0), 0) AS tons, IFNULL(SUM(IF(cov, exp0, 0)), 0) AS expected," +
+		" IFNULL(SUM(IF(cov, list_r * (1 + vr), 0)), 0) AS list_incl, IFNULL(SUM(IF(cov AND list_r > 0, net0, 0)), 0) AS net_with_list," +
 		" IFNULL(SUM(ROUND(gross_r - net0, 2)), 0) AS vat, IFNULL(SUM(gross_r), 0) AS gross," +
 		" COUNT(DISTINCT IF(IFNULL(item_code, '') != '', IFNULL(item_name, ''), NULL)) AS matched_skus FROM e"
 	groups = base + " SELECT IFNULL(year, 0) AS year, IFNULL(month_num, 0) AS month_num, chain_r AS chain, IFNULL(brand, '') AS brand, " +
 		sums + " FROM e GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4"
-	page = base + " SELECT * EXCEPT(chain_r, upc, matched, q0, net0, list0, tons0, exp0, unit_px, carton_px, pcs, vr, ipct, epct, q, units_r, gross_r, list_r, disc_r, disc_f)" +
+	page = base + " SELECT * EXCEPT(chain_r, upc, matched, cov, q0, net0, list0, tons0, exp0, unit_px, carton_px, pcs, vr, ipct, epct, q, units_r, gross_r, list_r, disc_r, disc_f)" +
 		" FROM e ORDER BY year DESC, month_num DESC, net_value_egp DESC, record_id LIMIT @limit OFFSET @offset"
 	return totals, groups, page, params
 }

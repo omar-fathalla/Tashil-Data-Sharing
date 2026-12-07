@@ -21,6 +21,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 
@@ -1263,6 +1264,34 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                                                         .primary,
                                                               ),
                                                             ),
+                                                            ),
+                                                          if (item.hasUnconfirmedSuggestion ||
+                                                              item.isNameGuess)
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .only(
+                                                                      top: TashilSpacing
+                                                                          .xs),
+                                                              child: Tooltip(
+                                                                message: item
+                                                                        .hasUnconfirmedSuggestion
+                                                                    ? 'مفيش تكلفة ولا هامش للصنف ده: الاسم يشبه «${item.suggestedItemName}» (${item.suggestedItemCode}) بس المطابقة مش مؤكدة ومحتاجة مراجعة'
+                                                                    : 'الصنف اتربط بالاسم مش بالباركود، راجع المطابقة',
+                                                                child:
+                                                                    TashilStatusTag(
+                                                                  key: ValueKey(
+                                                                      'pricing_match_flag_${item.barcode}'),
+                                                                  label: item
+                                                                          .hasUnconfirmedSuggestion
+                                                                      ? 'غير مؤكد'
+                                                                      : 'مطابق بالاسم',
+                                                                  tone: TashilStatusTone
+                                                                      .warning,
+                                                                  icon: Icons
+                                                                      .help_outline_rounded,
+                                                                ),
+                                                              ),
                                                             ),
                                                         ],
                                                       ),

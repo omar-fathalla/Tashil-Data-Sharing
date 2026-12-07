@@ -25,7 +25,7 @@ func signFixture() []domain.SellInRecord {
 }
 
 func TestSellInTotalsSignReturns(t *testing.T) {
-	tot, groups := sellInTotalsAndChainsFromRecords(signFixture())
+	tot, groups := sellInTotalsAndChainsFromRecords(signFixture(), "")
 	// net = 100 − 30 + 80 − 20 = 130; cases = 10 − 3 + 8 − 2 = 13
 	if math.Abs(tot.NetValue-130) > 1e-9 || math.Abs(tot.Cases-13) > 1e-9 {
 		t.Fatalf("net=%v cases=%v, want 130 / 13", tot.NetValue, tot.Cases)

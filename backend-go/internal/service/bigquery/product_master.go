@@ -1273,7 +1273,9 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 	// never re-label it with an Adeco item found by fuzzy name matching.
 	foreign := c.sellOutHasForeignBarcodeLocked(normTenant, r.Barcode) && !c.isProductMasterCodeLocked(normTenant, r.ItemCode)
 	unitCost := r.FactoryUnitCost
-	if pm, ok := c.lookupProductMasterFullLocked(r.TenantID, lookupCode, r.Barcode, lookupName, "", 0, r.UnitPrice); ok && !foreign {
+	att := c.attributeProductMasterLocked(r.TenantID, lookupCode, r.Barcode, lookupName, 0, r.UnitPrice)
+	setSellOutMatchFlags(r, att)
+	if pm, ok := att.Item, att.Applied; ok && !foreign {
 		r.ItemCode = pm.ItemCode
 		if pm.Barcode != "" {
 			_, barStillValid := c.productMasterByBarcode[normTenant][strings.TrimSpace(r.Barcode)]
@@ -1329,7 +1331,9 @@ func (c *Client) enrichPricingItemLocked(item *domain.PricingComplianceItem) {
 			lookupCode = ""
 		}
 	}
-	if pm, ok := c.lookupProductMasterFullLocked(tenantID, lookupCode, item.Barcode, lookupName, "", 0, item.ActualPrice); ok {
+	att := c.attributeProductMasterLocked(tenantID, lookupCode, item.Barcode, lookupName, 0, item.ActualPrice)
+	setPricingMatchFlags(item, att)
+	if pm, ok := att.Item, att.Applied; ok {
 		item.ItemCode = pm.ItemCode
 		if pm.Barcode != "" {
 			_, barStillValid := c.productMasterByBarcode[normTenant][strings.TrimSpace(item.Barcode)]

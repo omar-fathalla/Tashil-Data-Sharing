@@ -6,8 +6,10 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/theme/m3_spacing.dart';
 import '../../../../core/theme/m3_status_colors.dart';
+import '../../../../core/utils/cost_coverage.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// «من السعر الرسمي إلى الفاتورة» for the Sell-In tab, in compact rows:
@@ -16,6 +18,9 @@ import 'package:tashil_web/core/design/tokens.dart';
 ///  * الفعلي: − execution differences + unpriced = net supply (Excel Net V) + VAT = invoices;
 ///  * بعد الفاتورة (متوقع), when the chain has an extra discount: net − the off-invoice rebate =
 ///    net after the rebate. The rebate is never an execution difference.
+///  * When part of the selected months is before the price list (TDS-20), the bridge above only covers
+///    the covered months: الفعلي ends at «صافي الشهور المغطاة بقائمة الأسعار», and one more row adds the
+///    net before the list (قبل قائمة الأسعار — مش محسوب في الفرق) to reach صافي التوريد, + VAT = invoices.
 /// The backend rounds every line so the rows add up to the piastre.
 class SellInPriceWaterfallCard extends StatelessWidget {
   const SellInPriceWaterfallCard({
@@ -33,6 +38,9 @@ class SellInPriceWaterfallCard extends StatelessWidget {
   static const double minChipWidth = 112.0;
   static const double _opWidth = 20.0;
   static const double _rowLabelWidth = 108.0;
+
+  /// Caption under the «قبل قائمة الأسعار» step (TDS-20).
+  static const String beforeListNote = 'قبل قائمة الأسعار — مش محسوب في الفرق';
 
   /// Why the extra discount is not an execution difference.
   static const String rebateExplanation =
@@ -97,61 +105,112 @@ class SellInPriceWaterfallCard extends StatelessWidget {
         tooltip: '${full(expected)}\nالسعر الرسمي × (1 − خصم الفاتورة)',
       ),
     ];
+    final partial = d.hasBeforePriceListNet;
+    final covered = d.coveredNetEgp;
+    final executionStep = _Step(
+      key: 'execution',
+      label: 'فروق التنفيذ',
+      value: execution,
+      badge: expected != 0 ? pct(execution / expected * 100) : null,
+      sub: execution < 0 ? 'أعلى من المتوقع' : 'عروض / انحراف سعر',
+      accent: ac.caution,
+      tooltip: '${full(execution)}\nالفاتورة المتوقعة − صافي الأصناف المسعّرة في الملف'
+          '${partial ? ' (الشهور المغطاة بقائمة الأسعار بس)' : ''}'
+          '${execution < 0 ? '\nسالب: الفعلي أعلى من المتوقع' : ''}',
+    );
+    final unpricedStep = _Step(
+      key: 'unpriced',
+      label: 'بلا سعر رسمي',
+      value: d.totalUnpricedNetEgp,
+      sub: 'أصناف غير مطابقة',
+      accent: ac.neutral,
+      tooltip: '${full(d.totalUnpricedNetEgp)}\nصافي أصناف الملف بدون سعر في قائمة الأسعار',
+    );
+    final netStep = _Step(
+      key: 'net',
+      label: 'صافي التوريد',
+      value: net,
+      sub: '${CurrencyFormatter.formatNumber(d.totalCases.round())} كرتونة',
+      accent: cs.primary,
+      emphasis: true,
+      tooltip:
+          '${full(net)}\n${CurrencyFormatter.formatNumber(d.totalUnitsPieces)} وحدة • بعد المرتجعات، قبل الضريبة',
+    );
+    final vatStep = _Step(
+      key: 'vat',
+      label: 'الضريبة',
+      value: d.totalVat14Egp,
+      badge: _badge(d.vatRatePct),
+      sub: 'على صافي التوريد',
+      accent: cs.secondary,
+      tooltip: [
+        '${full(d.totalVat14Egp)}${averaged ? ' • ${pct(d.vatRatePct)}' : ''}${avgNote('الضريبة')}',
+        if (averaged) _breakdown((t) => pct(t.vatRatePct)),
+      ].whereType<String>().join('\n'),
+    );
+    final invoicesStep = _Step(
+      key: 'invoices',
+      label: 'الفواتير',
+      value: d.totalGrossInclVatEgp,
+      sub: 'شامل الضريبة',
+      accent: ac.tealStrong,
+      emphasis: true,
+      tooltip: full(d.totalGrossInclVatEgp),
+    );
+
+    final beforeListBreakdown = _beforeListByChain(full);
     final actual = <Object>[
       _Op.minus,
-      _Step(
-        key: 'execution',
-        label: 'فروق التنفيذ',
-        value: execution,
-        badge: expected != 0 ? pct(execution / expected * 100) : null,
-        sub: execution < 0 ? 'أعلى من المتوقع' : 'عروض / انحراف سعر',
-        accent: ac.caution,
-        tooltip: '${full(execution)}\nالفاتورة المتوقعة − صافي الأصناف المسعّرة في الملف'
-            '${execution < 0 ? '\nسالب: الفعلي أعلى من المتوقع' : ''}',
-      ),
+      executionStep,
       _Op.plus,
-      _Step(
-        key: 'unpriced',
-        label: 'بلا سعر رسمي',
-        value: d.totalUnpricedNetEgp,
-        sub: 'أصناف غير مطابقة',
-        accent: ac.neutral,
-        tooltip: '${full(d.totalUnpricedNetEgp)}\nصافي أصناف الملف بدون سعر في قائمة الأسعار',
-      ),
+      unpricedStep,
       _Op.equals,
+      if (partial)
+        _Step(
+          key: 'net_covered',
+          label: 'صافي الشهور المغطاة بقائمة الأسعار',
+          value: covered,
+          sub: 'الفرق محسوب عليها بس',
+          accent: cs.primary,
+          emphasis: true,
+          tooltip: '${full(covered)}\nالفاتورة المتوقعة − فروق التنفيذ + بلا سعر رسمي',
+        )
+      else ...[
+        netStep,
+        _Op.plus,
+        vatStep,
+        _Op.equals,
+        invoicesStep,
+      ],
+    ];
+    final beforeList = <Object>[
       _Step(
-        key: 'net',
-        label: 'صافي التوريد',
-        value: net,
-        sub: '${CurrencyFormatter.formatNumber(d.totalCases.round())} كرتونة',
+        key: 'covered_in',
+        label: 'صافي الشهور المغطاة',
+        value: covered,
+        sub: 'بقائمة الأسعار',
         accent: cs.primary,
-        emphasis: true,
-        tooltip:
-            '${full(net)}\n${CurrencyFormatter.formatNumber(d.totalUnitsPieces)} وحدة • بعد المرتجعات، قبل الضريبة',
+        tooltip: full(covered),
       ),
       _Op.plus,
       _Step(
-        key: 'vat',
-        label: 'الضريبة',
-        value: d.totalVat14Egp,
-        badge: _badge(d.vatRatePct),
-        sub: 'على صافي التوريد',
-        accent: cs.secondary,
+        key: 'before_list',
+        label: 'قبل قائمة الأسعار',
+        value: d.totalBeforePriceListNetEgp,
+        sub: 'مش محسوب في الفرق',
+        accent: ac.neutral,
         tooltip: [
-          '${full(d.totalVat14Egp)}${averaged ? ' • ${pct(d.vatRatePct)}' : ''}${avgNote('الضريبة')}',
-          if (averaged) _breakdown((t) => pct(t.vatRatePct)),
-        ].whereType<String>().join('\n'),
+          '${full(d.totalBeforePriceListNetEgp)}\nصافي الشهور اللي قبل تاريخ قائمة الأسعار. '
+              'الرسمي والمتوقع وفروق التنفيذ مش بيتحسبوا عليها.',
+          if (beforeListBreakdown != null) beforeListBreakdown,
+        ].join('\n'),
       ),
       _Op.equals,
-      _Step(
-        key: 'invoices',
-        label: 'الفواتير',
-        value: d.totalGrossInclVatEgp,
-        sub: 'شامل الضريبة',
-        accent: ac.tealStrong,
-        emphasis: true,
-        tooltip: full(d.totalGrossInclVatEgp),
-      ),
+      netStep,
+      _Op.plus,
+      vatStep,
+      _Op.equals,
+      invoicesStep,
     ];
 
     final rebate = d.totalOffInvoiceRebateEgp;
@@ -233,10 +292,21 @@ class SellInPriceWaterfallCard extends StatelessWidget {
           _StepRow(
             key: const ValueKey('sellin_waterfall_row_actual'),
             rowLabel: 'الفعلي',
-            rowHint: 'ملف Sell-In',
+            rowHint: partial ? 'الشهور المغطاة' : 'ملف Sell-In',
             items: actual,
             loading: loading,
           ),
+          if (partial) ...[
+            const SizedBox(height: TashilSpacing.sm),
+            _StepRow(
+              key: const ValueKey('sellin_waterfall_row_before_list'),
+              rowLabel: 'كل الشهور',
+              rowHint: 'قبل القائمة + بعدها',
+              items: beforeList,
+              loading: loading,
+            ),
+            if (!loading) _beforeListNote(context, beforeListBreakdown),
+          ],
           if (showAfterInvoice) ...[
             const SizedBox(height: TashilSpacing.sm),
             _StepRow(
@@ -247,6 +317,63 @@ class SellInPriceWaterfallCard extends StatelessWidget {
               loading: loading,
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// «فتح الله: 79.8M\nكارفور: …» for the chains that have months before the price list.
+  String? _beforeListByChain(String Function(double) full) {
+    final lines = [
+      for (final t in data.chainTerms)
+        if (t.beforePriceListNetEgp != 0) '${chainLabel(t.chain)}: ${full(t.beforePriceListNetEgp)}',
+    ];
+    return lines.isEmpty ? null : lines.join('\n');
+  }
+
+  /// One line under the «قبل قائمة الأسعار» step: why it is outside the difference, the month the
+  /// price list starts from, and (several chains) each chain's share.
+  Widget _beforeListNote(BuildContext context, String? byChain) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final from = priceListFromLabel(data.priceListEffectiveFrom);
+    final perChain = [
+      for (final t in data.chainTerms)
+        if (t.beforePriceListNetEgp != 0)
+          '${chainLabel(t.chain)}: ${CurrencyFormatter.formatCompactEGP(t.beforePriceListNetEgp)}',
+    ];
+    return Padding(
+      key: const ValueKey('sellin_waterfall_before_list_note'),
+      padding: const EdgeInsetsDirectional.only(
+        start: SellInPriceWaterfallCard._rowLabelWidth + TashilSpacing.xs,
+        top: TashilSpacing.xs,
+      ),
+      child: Wrap(
+        spacing: TashilSpacing.sm,
+        runSpacing: TashilSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            SellInPriceWaterfallCard.beforeListNote,
+            key: const ValueKey('sellin_waterfall_before_list_note_text'),
+            style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          if (from.isNotEmpty)
+            TashilStatusTag(
+              key: const ValueKey('sellin_waterfall_price_list_from'),
+              label: from,
+              tone: TashilStatusTone.info,
+              icon: Icons.calendar_month_rounded,
+            ),
+          if (data.chainTerms.length > 1 && perChain.isNotEmpty)
+            Tooltip(
+              message: byChain ?? '',
+              child: Text(
+                'قبل القائمة لكل سلسلة: ${perChain.join(' • ')}',
+                key: const ValueKey('sellin_waterfall_before_list_by_chain'),
+                style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ),
         ],
       ),
     );

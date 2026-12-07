@@ -154,7 +154,19 @@ bool isRealBranch(String storeId, String storeName) =>
 
 /// Number of physical branches in [items]; the pseudo-branch is never counted.
 int realBranchCount(Iterable<StoreBenchmarkItem> items) =>
-    items.where((b) => isRealBranch(b.storeId, b.storeName)).length;
+    countRealBranches<StoreBenchmarkItem>(
+        items, (b) => b.storeId, (b) => b.storeName);
+
+/// [realBranchCount] for any list shape (e.g. the `{id, name}` maps of the
+/// branch picker). Always goes through [isRealBranch].
+int countRealBranches<T>(Iterable<T> items, String Function(T) idOf,
+        String Function(T) nameOf) =>
+    items.where((b) => isRealBranch(idOf(b), nameOf(b))).length;
+
+/// [realBranchCount] over the branch picker's `{id, name}` maps.
+int realStoreMapCount(Iterable<Map<String, String>> stores) =>
+    countRealBranches<Map<String, String>>(
+        stores, (s) => s['id'] ?? '', (s) => s['name'] ?? '');
 
 /// Revenue sitting on the «غير موزع على فرع» pseudo-branch rows of [items].
 double unallocatedBranchRevenue(Iterable<StoreBenchmarkItem> items) => items

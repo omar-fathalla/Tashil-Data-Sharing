@@ -358,6 +358,203 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('TDS-20 price-list coverage', () {
+    // Synthetic: 600,000 official, 10% invoice; 3% execution; months before the list carry 800,000.
+    const covered = DemoChain('fathalla', 600000, saved: true, execution: 16200, unpriced: 4000, beforeList: 800000);
+    SellInExplorerResponse partial({List<DemoChain> chains = const [covered]}) =>
+        demoWaterfallResponse(chains, cases: 40, units: 400, priceListEffectiveFrom: '2026-08-01');
+
+    // First line of a chip's tooltip is the full amount: «1,234.50 ج.م».
+    double amount(WidgetTester tester, String key) {
+      final first = _tooltip(tester, key).split('\n').first;
+      return double.parse(RegExp(r'[\d,]+\.\d+').firstMatch(first)!.group(0)!.replaceAll(',', ''));
+    }
+
+    int cents(double v) => (v * 100).round();
+
+    test('payload parsing: the new fields default to 0 / "" / false on an older backend', () {
+      final old = SellInExplorerResponse.fromJson({'total_net_excl_vat_egp': 100.0});
+      expect(old.totalBeforePriceListNetEgp, 0.0);
+      expect(old.priceListEffectiveFrom, '');
+      expect(old.priceListPartial, isFalse);
+      expect(old.hasBeforePriceListNet, isFalse);
+      expect(old.coveredNetEgp, 100.0);
+      final r = SellInExplorerResponse.fromJson({
+        'total_net_excl_vat_egp': 535.5,
+        'total_before_price_list_net_egp': 230.0,
+        'price_list_effective_from': '2026-08-01',
+        'price_list_partial': true,
+        'chain_terms': [
+          {'chain': 'fathalla', 'before_price_list_net_egp': 230.0},
+          {'chain': 'gomla'},
+        ],
+      });
+      expect(r.totalBeforePriceListNetEgp, 230.0);
+      expect(r.priceListEffectiveFrom, '2026-08-01');
+      expect(r.hasBeforePriceListNet, isTrue);
+      expect(r.coveredNetEgp, 305.5);
+      expect(r.chainTerms.first.beforePriceListNetEgp, 230.0);
+      expect(r.chainTerms.last.beforePriceListNetEgp, 0.0);
+    });
+
+    testWidgets('nothing before the list: the card is the one it always was', (tester) async {
+      await _pumpCard(tester, 1280, demoWaterfallResponse(demoFathalla, priceListEffectiveFrom: '2026-08-01'));
+      expect(find.byKey(const ValueKey('sellin_waterfall_row_before_list')), findsNothing);
+      expect(find.byKey(const ValueKey('sellin_waterfall_before_list_note')), findsNothing);
+      expect(find.byKey(const ValueKey('sellin_waterfall_price_list_from')), findsNothing);
+      expect(find.text('قبل قائمة الأسعار'), findsNothing);
+      expect(find.text(SellInPriceWaterfallCard.beforeListNote), findsNothing);
+      expect(find.byKey(const ValueKey('sellin_waterfall_net_covered')), findsNothing);
+      // صافي التوريد, الضريبة and الفواتير are still in the «الفعلي» row.
+      for (final k in ['net', 'vat', 'invoices']) {
+        expect(
+            find.descendant(
+                of: find.byKey(const ValueKey('sellin_waterfall_row_actual')),
+                matching: find.byKey(ValueKey('sellin_waterfall_$k'))),
+            findsOneWidget,
+            reason: k);
+      }
+      // A backend that flags partial but sends 0 is treated as «nothing before the list».
+      final flaggedZero = SellInExplorerResponse.fromJson({
+        'total_net_excl_vat_egp': 100.0,
+        'price_list_partial': true,
+        'total_before_price_list_net_egp': 0.0,
+      });
+      expect(flaggedZero.hasBeforePriceListNet, isFalse);
+    });
+
+    testWidgets('months before the list: new row, note, covered-from tag, and the sums add up', (tester) async {
+      final data = partial();
+      await _pumpCard(tester, 1280, data);
+
+      // «الفعلي» now ends at the covered net; the all-months row carries net / VAT / invoices.
+      final actual = find.byKey(const ValueKey('sellin_waterfall_row_actual'));
+      final beforeRow = find.byKey(const ValueKey('sellin_waterfall_row_before_list'));
+      expect(beforeRow, findsOneWidget);
+      expect(find.descendant(of: actual, matching: find.byKey(const ValueKey('sellin_waterfall_net_covered'))),
+          findsOneWidget);
+      expect(find.descendant(of: actual, matching: find.text('صافي الشهور المغطاة بقائمة الأسعار')), findsOneWidget);
+      for (final k in ['covered_in', 'before_list', 'net', 'vat', 'invoices']) {
+        expect(find.descendant(of: beforeRow, matching: find.byKey(ValueKey('sellin_waterfall_$k'))), findsOneWidget,
+            reason: '$k belongs to the all-months row');
+      }
+      expect(find.descendant(of: actual, matching: find.byKey(const ValueKey('sellin_waterfall_net'))), findsNothing);
+      expect(find.descendant(of: beforeRow, matching: find.text('قبل قائمة الأسعار')), findsOneWidget);
+      expect(find.descendant(of: beforeRow, matching: find.text('صافي الشهور المغطاة')), findsOneWidget);
+
+      // Note + info tag (design-system TashilStatusTag, info tone).
+      expect(find.text('قبل قائمة الأسعار — مش محسوب في الفرق'), findsOneWidget);
+      final tag = tester.widget<TashilStatusTag>(find.byKey(const ValueKey('sellin_waterfall_price_list_from')));
+      expect(tag.label, 'قائمة الأسعار سارية من أغسطس 2026');
+      expect(tag.tone, TashilStatusTone.info);
+
+      // The numbers on screen add up to the piastre.
+      final expected = amount(tester, 'expected');
+      final execution = amount(tester, 'execution');
+      final unpriced = amount(tester, 'unpriced');
+      final coveredNet = amount(tester, 'net_covered');
+      final coveredIn = amount(tester, 'covered_in');
+      final before = amount(tester, 'before_list');
+      final net = amount(tester, 'net');
+      final vat = amount(tester, 'vat');
+      final invoices = amount(tester, 'invoices');
+      expect(cents(expected) - cents(execution) + cents(unpriced), cents(coveredNet));
+      expect(cents(coveredIn), cents(coveredNet));
+      expect(cents(coveredNet) + cents(before), cents(net));
+      expect(cents(net) + cents(vat), cents(invoices));
+      expect(cents(amount(tester, 'official')) - cents(amount(tester, 'invoice')), cents(expected));
+      expect(net, data.totalNetExclVatEgp);
+      expect(before, 800000.0);
+
+      // The percent is over the covered expected invoice, not over expected + before-list months.
+      expect(_badge(tester, 'execution'), SellInPriceWaterfallCard.pct(execution / expected * 100));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the whole period is before the list: no execution %, the whole net apart', (tester) async {
+      const bayt = DemoChain('beet-elgomla', 0, beforeList: 38879000.93);
+      await _pumpCard(tester, 1280, partial(chains: const [bayt]));
+      expect(find.byKey(const ValueKey('sellin_waterfall_execution_badge')), findsNothing);
+      expect(amount(tester, 'expected'), 0.0);
+      expect(amount(tester, 'execution'), 0.0);
+      expect(amount(tester, 'net_covered'), 0.0);
+      expect(amount(tester, 'before_list'), 38879000.93);
+      expect(amount(tester, 'net'), 38879000.93);
+      expect(find.text(SellInPriceWaterfallCard.beforeListNote), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('several chains: each chain with months before the list is named under the note', (tester) async {
+      const a = DemoChain('fathalla', 100000, saved: true, beforeList: 50000);
+      const b = DemoChain('gomla', 80000, beforeList: 0);
+      const c = DemoChain('carrefour', 60000, saved: true, beforeList: 25000);
+      await _pumpCard(tester, 1280, partial(chains: const [a, b, c]));
+      final line = tester.widget<Text>(find.byKey(const ValueKey('sellin_waterfall_before_list_by_chain'))).data!;
+      // _pumpCard labels a chain by its key.
+      expect(line, contains('fathalla'));
+      expect(line, contains('carrefour'));
+      expect(line, isNot(contains('gomla')), reason: 'a chain with nothing before the list is left out');
+      expect(_tooltip(tester, 'before_list'), contains('fathalla: '));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('one chain: no per-chain caption (it equals the total)', (tester) async {
+      await _pumpCard(tester, 1280, partial());
+      expect(find.byKey(const ValueKey('sellin_waterfall_before_list_by_chain')), findsNothing);
+    });
+
+    testWidgets('loading: skeletons, no note', (tester) async {
+      await _pumpCard(tester, 1280, partial(), loading: true);
+      expect(find.byKey(const ValueKey('sellin_waterfall_row_before_list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sellin_waterfall_before_list_note')), findsNothing);
+      expect(find.byKey(const ValueKey('sell_in_waterfall_skeleton')), findsWidgets);
+    });
+
+    testWidgets('on the Sell-In page the new row renders without errors', (tester) async {
+      await _pump(tester, _WaterfallApi(partial()));
+      expect(find.byKey(const ValueKey('sellin_waterfall_row_before_list')), findsOneWidget);
+      expect(find.text(SellInPriceWaterfallCard.beforeListNote), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    group('layout with the real Cairo font', () {
+      setUpAll(loadOosFonts);
+      const keys = [
+        'official', 'invoice', 'expected', //
+        'execution', 'unpriced', 'net_covered', //
+        'covered_in', 'before_list', 'net', 'vat', 'invoices',
+      ];
+      for (final width in const [1024.0, 1280.0, 1440.0]) {
+        testWidgets('no clipped chip and a one-line note @$width', (tester) async {
+          await _pumpCard(tester, width, partial(chains: const [
+            DemoChain('fathalla', 600000, saved: true, execution: 16200, unpriced: 4000, beforeList: 800000),
+            DemoChain('gomla', 300000, execution: 9000, beforeList: 250000),
+          ]));
+          final stripRect = tester.getRect(find.byKey(const ValueKey('sellin_waterfall_strip')));
+          final rects = <Rect>[];
+          for (final k in keys) {
+            final chip = find.byKey(ValueKey('sellin_waterfall_$k'));
+            final r = tester.getRect(chip);
+            expect(r.left, greaterThanOrEqualTo(stripRect.left - 0.5), reason: '$k clipped');
+            expect(r.right, lessThanOrEqualTo(stripRect.right + 0.5), reason: '$k clipped');
+            for (final other in rects) {
+              expect(r.overlaps(other.deflate(0.5)), isFalse, reason: '$k overlaps another step');
+            }
+            rects.add(r);
+            for (final p in tester.renderObjectList<RenderParagraph>(
+                find.descendant(of: chip, matching: find.byType(RichText)))) {
+              expect(p.didExceedMaxLines, isFalse, reason: '$k: "${p.text.toPlainText()}" ellipsized');
+            }
+          }
+          final note = tester.getRect(find.byKey(const ValueKey('sellin_waterfall_before_list_note')));
+          expect(note.right, lessThanOrEqualTo(stripRect.right + 0.5));
+          expect(note.top, greaterThan(rects.skip(6).map((r) => r.bottom).reduce((a, b) => a > b ? a : b) - 1));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    });
+  });
+
   test('card file follows the M3 conventions', () {
     final src = File('lib/features/sell_out_analytics/presentation/widgets/sell_in_price_waterfall_card.dart').readAsStringSync();
     expect(RegExp(r'(?<![A-Za-z0-9_])Colors\.').hasMatch(src), isFalse);

@@ -34,6 +34,13 @@ func (t *timedQuerier) QuerySellInTotals(ctx context.Context, q bqsink.SellInTot
 	return r, err
 }
 
+func boolFloat(v bool) float64 {
+	if v {
+		return 1
+	}
+	return 0
+}
+
 func TestSellInParityLive(t *testing.T) {
 	if os.Getenv("TASHIL_PRODUCT_MASTER_DIR") == "" {
 		t.Fatal("set TASHIL_PRODUCT_MASTER_DIR to a copy of data/product_master")
@@ -94,7 +101,8 @@ func TestSellInParityLive(t *testing.T) {
 			combos = append(combos, combo{y, 0, c})
 		}
 	}
-	combos = append(combos, combo{2026, 3, "all"}, combo{2025, 11, "all"})
+	// Months on both sides of the price list date (TDS-20): Jan (before), Aug (the list's month), Oct.
+	combos = append(combos, combo{2026, 3, "all"}, combo{2025, 11, "all"}, combo{2026, 1, "all"}, combo{2026, 8, "all"}, combo{2026, 10, "all"})
 	mismatch := 0
 	for _, cb := range combos {
 		url := fmt.Sprintf("/api/v1/analytics/sell-in-records?limit=25&year=%d", cb.year)
@@ -126,6 +134,8 @@ func TestSellInParityLive(t *testing.T) {
 			{"expected_net", m.TotalExpectedNetEGP, b.TotalExpectedNetEGP},
 			{"execution_diff", m.TotalExecutionDiffEGP, b.TotalExecutionDiffEGP},
 			{"unpriced_net", m.TotalUnpricedNetEGP, b.TotalUnpricedNetEGP},
+			{"before_price_list_net", m.TotalBeforePriceListNetEGP, b.TotalBeforePriceListNetEGP},
+			{"price_list_partial", boolFloat(m.PriceListPartial), boolFloat(b.PriceListPartial)},
 			{"eff_disc_pct", m.EffectiveDiscountPct, b.EffectiveDiscountPct},
 			{"vat", m.TotalVAT14EGP, b.TotalVAT14EGP},
 			{"gross", m.TotalGrossInclVATEGP, b.TotalGrossInclVATEGP},
@@ -134,7 +144,11 @@ func TestSellInParityLive(t *testing.T) {
 		for _, f := range fields {
 			d := f.b - f.a
 			flag := ""
-			if math.Abs(d) > 0.05 {
+			if math.Abs(d) > 0.005 && (f.n == "before_price_list_net" || f.n == "unpriced_net" || f.n == "expected_net" || f.n == "execution_diff") {
+				// Bridge fields must agree to the piastre between memory and BigQuery.
+				flag = " ⚠ PIASTRE"
+				mismatch++
+			} else if math.Abs(d) > 0.05 {
 				flag = " ⚠"
 				mismatch++
 			}

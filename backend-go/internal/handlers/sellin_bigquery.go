@@ -45,7 +45,21 @@ type sellInEnricher interface {
 	EnrichSellInRecords(tenantID string, recs []domain.SellInRecord) []domain.SellInRecord
 }
 
-func (h *AnalyticsHandler) querySellInTotals(ctx context.Context, tenantID string, f bigquery.SellInRecordFilter, profiles []bqsink.SellInChainProfile) (*bqsink.SellInTotalsResult, bool) {
+// priceListDateSource exposes the date (YYYY-MM-DD) the tenant's Product Master price list applies from.
+type priceListDateSource interface {
+	ProductMasterEffectiveFrom(tenantID string) string
+}
+
+// sellInPriceListFrom is the tenant's price list effective date, "" when unknown (every month covered).
+func (h *AnalyticsHandler) sellInPriceListFrom(tenantID string) string {
+	src, ok := h.bqRepo.(priceListDateSource)
+	if !ok {
+		return ""
+	}
+	return src.ProductMasterEffectiveFrom(tenantID)
+}
+
+func (h *AnalyticsHandler) querySellInTotals(ctx context.Context, tenantID string, f bigquery.SellInRecordFilter, profiles []bqsink.SellInChainProfile, priceListFrom string) (*bqsink.SellInTotalsResult, bool) {
 	if h.sellIn == nil || sellInFilterNeedsMemory(f) {
 		return nil, false
 	}
@@ -53,8 +67,8 @@ func (h *AnalyticsHandler) querySellInTotals(ctx context.Context, tenantID strin
 	defer cancel()
 	res, err := h.sellIn.QuerySellInTotals(c, bqsink.SellInTotalsQuery{
 		TenantID: tenantID, Chain: f.RetailerChain, Year: f.Year, Month: f.Month, Rules: sellInRules(),
-		Profiles: profiles,
-		Limit:    f.Limit, Offset: f.Offset,
+		Profiles: profiles, PriceListFromYM: bqsink.PriceListFromYM(priceListFrom),
+		Limit: f.Limit, Offset: f.Offset,
 	})
 	if err != nil {
 		log.Printf("WARN [sell-in] BigQuery totals failed, serving from memory: %v", err)
@@ -118,7 +132,8 @@ func (h *AnalyticsHandler) sellInRecordsFromBigQuery(ctx context.Context, tenant
 		return nil, false
 	}
 	profiles := h.sellInChainProfiles(ctx, tenantID)
-	res, ok := h.querySellInTotals(ctx, tenantID, f, profiles)
+	priceListFrom := h.sellInPriceListFrom(tenantID)
+	res, ok := h.querySellInTotals(ctx, tenantID, f, profiles, priceListFrom)
 	if !ok {
 		return nil, false
 	}
@@ -128,6 +143,7 @@ func (h *AnalyticsHandler) sellInRecordsFromBigQuery(ctx context.Context, tenant
 		page = []domain.SellInRecord{}
 	}
 	resp := buildSellInRecordsResponse(res.Totals, page, int(res.Totals.Count), f.Limit, f.Offset)
+	resp.PriceListEffectiveFrom = priceListFrom
 	resp.ByChain, resp.ByBrand = sellInBreakdowns(res.Groups)
 	applySellInChainTerms(&resp, res.Groups, profiles)
 	return &resp, true
@@ -143,17 +159,37 @@ func sellInRowWaterfall(rec domain.SellInRecord) (inv, rebate, expected float64)
 	return inv, rebate, list - inv
 }
 
+// sellInRowCovered is whether the price list (effective from priceListFrom, YYYY-MM-DD) prices the row's
+// month: exactly domain.PriceListAppliesTo at month granularity. Sell-In rows only carry year/month, so
+// "YYYY-MM" stands in for the transaction date; with 2026-08-01 a month is covered when it is >= 2026-08.
+// A row with an unknown month (year <= 0 or month outside 1..12) is not covered once the tenant has an
+// effective date, like PriceListAppliesTo with a short or blank date; with no date every row is covered.
+func sellInRowCovered(priceListFrom string, rec domain.SellInRecord) bool {
+	ym := ""
+	if rec.Year > 0 && rec.MonthNum >= 1 && rec.MonthNum <= 12 {
+		ym = fmt.Sprintf("%04d-%02d", rec.Year, rec.MonthNum)
+	}
+	return domain.PriceListAppliesTo(priceListFrom, ym)
+}
+
 // sellInTotalsFromRecords sums in-memory rows with the same rules as the BigQuery query. Rows without
 // an official list price contribute 0 to the list value (no invented 10% discount) and their file net
-// goes to UnpricedNet.
+// goes to UnpricedNet. Every month counts as covered (no price list date); the handlers call
+// sellInTotalsAndChainsFromRecords with the tenant's date.
 func sellInTotalsFromRecords(records []domain.SellInRecord) bqsink.SellInTotals {
-	t, _ := sellInTotalsAndChainsFromRecords(records)
+	t, _ := sellInTotalsAndChainsFromRecords(records, "")
 	return t
 }
 
 // sellInTotalsAndChainsFromRecords also returns the per-chain waterfall sums (the in-memory
 // counterpart of the BigQuery groups query).
-func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.SellInTotals, []bqsink.SellInGroupRow) {
+//
+// Price-list dependent sums (official, invoice, extra, expected, unpriced, list incl., net with list,
+// discount, stored expected) only see rows of months the price list covers; the net of the other months
+// goes to BeforeListNet. Net, cases, units, tons, VAT and gross always sum every row. With the effective
+// discount % this means: (official − netWithList) / official over covered months, and the effective VAT %
+// (VAT / net) over all rows.
+func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord, priceListFrom string) (bqsink.SellInTotals, []bqsink.SellInGroupRow) {
 	var t bqsink.SellInTotals
 	matched := make(map[string]bool)
 	chains := map[string]*bqsink.SellInGroupRow{}
@@ -166,7 +202,10 @@ func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.Sel
 		t.Cases += domain.SignedSellInCases(rec)
 		t.Units += int64(domain.SignedSellInUnits(rec))
 		t.Tons += domain.SignedSellInAmount(rec, rec.WeightTons)
-		t.Expected += domain.SignedSellInAmount(rec, rec.ExpectedValueEGP)
+		cov := sellInRowCovered(priceListFrom, rec)
+		if cov {
+			t.Expected += domain.SignedSellInAmount(rec, rec.ExpectedValueEGP)
+		}
 		vatRate := rec.VATRate
 		if vatRate <= 0 {
 			vatRate = 0.14
@@ -186,20 +225,27 @@ func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.Sel
 		} else if disc == 0 && listExcl > net && net > 0 {
 			disc = listExcl - net
 		}
-		t.ListExcl += listExcl
 		inv, extra, expected := sellInRowWaterfall(rec)
 		inv, extra, expected = domain.SignedSellInAmount(rec, inv), domain.SignedSellInAmount(rec, extra), domain.SignedSellInAmount(rec, expected)
+		unpriced, beforeList := 0.0, 0.0
+		if !cov {
+			// Before the price list: its net is shown apart and none of its price-list math is summed.
+			beforeList = net
+			listExcl, inv, extra, expected, disc = 0, 0, 0, 0, 0
+		} else if listExcl == 0 {
+			unpriced = net
+		}
+		t.ListExcl += listExcl
 		t.InvDisc += inv
 		t.ExtraDisc += extra
 		t.ExpectedNet += expected
-		unpriced := 0.0
-		if listExcl == 0 {
-			unpriced = net
-		}
 		t.UnpricedNet += unpriced
-		t.ListIncl += listExcl * (1.0 + vatRate)
-		if listExcl > 0 {
-			t.NetWithList += net
+		t.BeforeListNet += beforeList
+		if cov {
+			t.ListIncl += listExcl * (1.0 + vatRate)
+			if listExcl > 0 {
+				t.NetWithList += net
+			}
 		}
 		t.Discount += disc
 		t.VAT += vat
@@ -217,6 +263,7 @@ func sellInTotalsAndChainsFromRecords(records []domain.SellInRecord) (bqsink.Sel
 		g.Count++
 		g.NetValue += net
 		g.Cases += domain.SignedSellInCases(rec)
+		g.BeforeListNet += beforeList
 		g.ListExcl += listExcl
 		g.Discount += disc
 		g.InvDisc += inv
@@ -260,13 +307,16 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 // adds up exactly:
 //
 //	official − invoice = expected (the expected invoice)
-//	expected − execution + unpriced = net (Excel Net V)
+//	expected − execution + unpriced = netCovered (net of the months the price list covers)
+//	netCovered + beforeList = net (Excel Net V; beforeList = net of months before the price list)
 //	net − rebate = netAfterRebate (the extra discount, received off the invoice; informational)
 //	net + VAT = invoices
 //
-// The rebate is never part of the execution difference: invoices carry the invoice discount only.
+// official, invoice, rebate, expected, execution and unpriced are covered months only. Without a price
+// list date (or when every month is covered) beforeList is 0 and netCovered = net. The rebate is never
+// part of the execution difference: invoices carry the invoice discount only.
 type sellInCardTotals struct {
-	official, invoice, rebate, expected, execution, unpriced, net, netAfterRebate, vat, gross float64
+	official, invoice, rebate, expected, execution, unpriced, net, netCovered, beforeList, netAfterRebate, vat, gross float64
 }
 
 func sellInCard(t bqsink.SellInTotals) sellInCardTotals {
@@ -278,9 +328,12 @@ func sellInCard(t bqsink.SellInTotals) sellInCardTotals {
 		net:      round2(t.NetValue),
 		gross:    round2(t.Gross),
 	}
+	c.beforeList = round2(t.BeforeListNet)
+	c.netCovered = round2(c.net - c.beforeList)
 	c.expected = round2(c.official - c.invoice)
-	// Expected invoice minus the file net of the priced rows; negative when rows were invoiced above it.
-	c.execution = round2(c.expected + c.unpriced - c.net)
+	// Expected invoice minus the file net of the priced rows of covered months; negative when rows were
+	// invoiced above it.
+	c.execution = round2(c.expected + c.unpriced - c.netCovered)
 	c.netAfterRebate = round2(c.net - c.rebate)
 	c.vat = round2(c.gross - c.net)
 	return c
@@ -309,6 +362,8 @@ func buildSellInRecordsResponse(t bqsink.SellInTotals, page []domain.SellInRecor
 		TotalExecutionDiffEGP:       card.execution,
 		TotalOtherDifferenceEGP:     card.execution,
 		TotalUnpricedNetEGP:         card.unpriced,
+		TotalBeforePriceListNetEGP:  card.beforeList,
+		PriceListPartial:            card.beforeList != 0,
 		InvoiceDiscountPct:          sellInWeightedInvoicePct(t.ListExcl, t.InvDisc),
 		ExtraDiscountPct:            sellInWeightedExtraPct(t.ListExcl, t.InvDisc, t.ExtraDisc),
 		TermsAveraged:               true,
@@ -349,6 +404,8 @@ type SellInChainTermsItem struct {
 	ExpectedNetEGP         float64 `json:"expected_net_egp"` // expected invoice = official − invoice discount
 	UnpricedNetEGP         float64 `json:"unpriced_net_egp"`
 	NetExclVATEGP          float64 `json:"net_excl_vat_egp"`
+	// Net of the chain's months before the price list; not in the official → expected bridge above.
+	BeforePriceListNetEGP float64 `json:"before_price_list_net_egp"`
 }
 
 // sellInTermsFor resolves a chain's terms like domain.ChainCostTermsFor: saved profile, else defaults.
@@ -384,12 +441,14 @@ func applySellInChainTerms(resp *PaginatedSellInRecordsResponse, groups []bqsink
 		it.ExpectedNetEGP += g.ExpectedNet
 		it.UnpricedNetEGP += g.UnpricedNet
 		it.NetExclVATEGP += g.NetValue
+		it.BeforePriceListNetEGP += g.BeforeListNet
 	}
 	items := make([]SellInChainTermsItem, 0, len(byChain))
 	for _, it := range byChain {
 		it.OfficialListExclVATEGP, it.InvoiceDiscountEGP, it.ExtraDiscountEGP = round2(it.OfficialListExclVATEGP), round2(it.InvoiceDiscountEGP), round2(it.ExtraDiscountEGP)
 		it.OffInvoiceRebateEGP = it.ExtraDiscountEGP
 		it.ExpectedNetEGP, it.UnpricedNetEGP, it.NetExclVATEGP = round2(it.ExpectedNetEGP), round2(it.UnpricedNetEGP), round2(it.NetExclVATEGP)
+		it.BeforePriceListNetEGP = round2(it.BeforePriceListNetEGP)
 		items = append(items, *it)
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -411,6 +470,8 @@ type SellInBreakdownItem struct {
 	NetValueEGP float64 `json:"net_value_egp"`
 	Cases       float64 `json:"cases"`
 	Rows        int64   `json:"rows"`
+	// Net of the bucket's months before the price list (0 when the whole bucket is covered).
+	BeforePriceListNetEGP float64 `json:"before_price_list_net_egp"`
 }
 
 func sellInBreakdowns(groups []bqsink.SellInGroupRow) (byChain, byBrand []SellInBreakdownItem) {
@@ -426,10 +487,12 @@ func sellInBreakdowns(groups []bqsink.SellInGroupRow) (byChain, byBrand []SellIn
 			it.NetValueEGP += g.NetValue
 			it.Cases += g.Cases
 			it.Rows += g.Count
+			it.BeforePriceListNetEGP += g.BeforeListNet
 		}
 		out := make([]SellInBreakdownItem, 0, len(m))
 		for _, it := range m {
 			it.NetValueEGP, it.Cases = round2(it.NetValueEGP), round2(it.Cases)
+			it.BeforePriceListNetEGP = round2(it.BeforePriceListNetEGP)
 			out = append(out, *it)
 		}
 		sort.Slice(out, func(i, j int) bool {

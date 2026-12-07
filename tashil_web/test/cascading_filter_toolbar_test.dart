@@ -218,5 +218,145 @@ void main() {
       expect(searchedBarcode, equals('99069570'));
     });
   });
-}
 
+  group('TDS-19 branch picker counts real branches only', () {
+    const unallocated = {'id': 'fat_unallocated', 'name': 'غير موزع على فرع'};
+
+    List<Map<String, String>> realBranches(int n) => [
+          for (var i = 1; i <= n; i++)
+            {'id': 'syn_branch_$i', 'name': 'فرع اختبار رقم $i'},
+        ];
+
+    Future<void> pump(
+      WidgetTester tester,
+      List<Map<String, String>> stores, {
+      String chain = 'fathalla',
+    }) async {
+      tester.view.physicalSize = const Size(1280, 4000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CascadingFilterToolbar(
+                selectedChain: chain,
+                selectedStoreId: null,
+                selectedCategory: null,
+                selectedDateRange: null,
+                searchQuery: '',
+                chainStoresOverride: {chain: stores},
+                onChainChanged: (_) {},
+                onStoreChanged: (_) {},
+                onCategoryChanged: (_) {},
+                onDateRangeChanged: (_) {},
+                onSearchChanged: (_) {},
+                onExportExcel: () {},
+                onExportPdf: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> openDialog(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('sellout_store_dropdown')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('35 real branches + fat_unallocated: label and dialog say 35, '
+        'pseudo-branch stays selectable and sorts last', (tester) async {
+      // Pseudo-branch deliberately first in the input to prove the sort.
+      await pump(tester, [unallocated, ...realBranches(35)]);
+
+      expect(find.text('كل الفروع (35)'), findsOneWidget);
+      expect(find.text('كل الفروع (36)'), findsNothing);
+
+      await openDialog(tester);
+      expect(find.text('كل الفروع (35)'), findsNWidgets(2),
+          reason: 'button label + dialog «all» row');
+      expect(find.text('كل الفروع (36)'), findsNothing);
+
+      final pseudo =
+          find.byKey(const ValueKey('tashil_choice_fat_unallocated'));
+      expect(pseudo, findsOneWidget, reason: 'row stays in the list');
+      expect(find.text('غير موزع على فرع'), findsOneWidget);
+      final pseudoY = tester.getTopLeft(pseudo).dy;
+      for (var i = 1; i <= 35; i++) {
+        final row = find.byKey(ValueKey('tashil_choice_syn_branch_$i'));
+        expect(row, findsOneWidget);
+        expect(tester.getTopLeft(row).dy, lessThan(pseudoY),
+            reason: 'real branch $i sits above the pseudo-branch');
+      }
+    });
+
+    testWidgets('selecting the pseudo-branch still reports its id',
+        (tester) async {
+      String? picked;
+      tester.view.physicalSize = const Size(1280, 4000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CascadingFilterToolbar(
+                selectedChain: 'fathalla',
+                selectedStoreId: null,
+                selectedCategory: null,
+                selectedDateRange: null,
+                searchQuery: '',
+                chainStoresOverride: {
+                  'fathalla': [...realBranches(35), unallocated],
+                },
+                onChainChanged: (_) {},
+                onStoreChanged: (id) => picked = id,
+                onCategoryChanged: (_) {},
+                onDateRangeChanged: (_) {},
+                onSearchChanged: (_) {},
+                onExportExcel: () {},
+                onExportPdf: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await openDialog(tester);
+      await tester
+          .tap(find.byKey(const ValueKey('tashil_choice_fat_unallocated')));
+      await tester.pumpAndSettle();
+      expect(picked, 'fat_unallocated');
+    });
+
+    testWidgets('no pseudo-branch: count is unchanged (35)', (tester) async {
+      await pump(tester, realBranches(35));
+      expect(find.text('كل الفروع (35)'), findsOneWidget);
+      await openDialog(tester);
+      expect(find.text('كل الفروع (35)'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('tashil_choice_fat_unallocated')),
+          findsNothing);
+    });
+
+    testWidgets('only the pseudo-branch: count 0, no crash', (tester) async {
+      // Another chain than fathalla: that one falls back to the 34 built-in
+      // branches when the override has fewer than 10 stores.
+      await pump(tester, [unallocated], chain: 'carrefour');
+      expect(tester.takeException(), isNull);
+      expect(find.text('كل الفروع (0)'), findsOneWidget);
+      await openDialog(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('كل الفروع (0)'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('tashil_choice_fat_unallocated')),
+          findsOneWidget);
+    });
+  });
+}

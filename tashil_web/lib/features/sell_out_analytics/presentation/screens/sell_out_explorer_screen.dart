@@ -1823,54 +1823,63 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              InkWell(
-                key: const ValueKey('branch_chart_header'),
-                borderRadius: TashilRadius.mediumBorder,
-                onTap: () => setState(
-                    () => _branchChartExpanded = !_branchChartExpanded),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _branchChartExpanded
-                          ? AppIcons.expandLess
-                          : AppIcons.expandMore,
-                      key: const ValueKey('branch_chart_expand_chevron'),
-                      size: 24.0,
-                    ),
-                    const SizedBox(width: 6.0),
-                    Flexible(
-                        child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.bar_chart_rounded,
-                          color: colorScheme.onSurfaceVariant,
-                          size: 20.0,
-                        ),
-                        const SizedBox(width: TashilSpacing.sm),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('ترتيب الفروع حسب المبيعات',
-                                  style: theme.textTheme.titleMedium),
-                              const SizedBox(height: TashilSpacing.xs),
-                              Text(
-                                isLoading
-                                    ? '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • جارٍ التحميل'
-                                    : '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • ${rawBranches.length} فرع • إجمالي السلسلة: ${CurrencyFormatter.formatCompactEGP(totalChainRev)}${chainYoYPct != null ? yoyRankingHeaderSuffixAr(pctText: CurrencyFormatter.formatSignedPct(chainYoYPct), compYear: compYear, matchedMonths: _matchedYoyMonths) : (_selectedYear > 0 ? " (— عن $compYear)" : "")}',
-                                key: const ValueKey('branch_chart_header_subtitle'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
+              // Own semantics container: without it the InkWell's tap action
+              // merges with the sibling chain/year chips into one node that
+              // spans the whole card header row.
+              Semantics(
+                container: true,
+                button: true,
+                expanded: _branchChartExpanded,
+                label: 'ترتيب الفروع حسب المبيعات',
+                child: InkWell(
+                  key: const ValueKey('branch_chart_header'),
+                  borderRadius: TashilRadius.mediumBorder,
+                  onTap: () => setState(
+                      () => _branchChartExpanded = !_branchChartExpanded),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _branchChartExpanded
+                            ? AppIcons.expandLess
+                            : AppIcons.expandMore,
+                        key: const ValueKey('branch_chart_expand_chevron'),
+                        size: 24.0,
+                      ),
+                      const SizedBox(width: 6.0),
+                      Flexible(
+                          child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bar_chart_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                            size: 20.0,
                           ),
-                        ),
-                      ],
-                    )),
-                  ],
+                          const SizedBox(width: TashilSpacing.sm),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('ترتيب الفروع حسب المبيعات',
+                                    style: theme.textTheme.titleMedium),
+                                const SizedBox(height: TashilSpacing.xs),
+                                Text(
+                                  isLoading
+                                      ? '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • جارٍ التحميل'
+                                      : '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • ${rawBranches.length} فرع • إجمالي السلسلة: ${CurrencyFormatter.formatCompactEGP(totalChainRev)}${chainYoYPct != null ? yoyRankingHeaderSuffixAr(pctText: CurrencyFormatter.formatSignedPct(chainYoYPct), compYear: compYear, matchedMonths: _matchedYoyMonths) : (_selectedYear > 0 ? " (— عن $compYear)" : "")}',
+                                  key: const ValueKey('branch_chart_header_subtitle'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )),
+                    ],
+                  ),
                 ),
               ),
               Column(
