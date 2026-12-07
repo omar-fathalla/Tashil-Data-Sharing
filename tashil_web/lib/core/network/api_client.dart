@@ -157,6 +157,10 @@ class SellOutRecordsSummaryModel {
   /// chain-level only.
   final String competitorNoteAr;
 
+  /// Chain keys in view with no saved discount profile (backend
+  /// `chains_without_discount_profile`): their cost uses the default terms.
+  final List<String> chainsWithoutDiscountProfile;
+
   const SellOutRecordsSummaryModel({
     this.totalCount = 0,
     this.totalNetRevenue = 0.0,
@@ -177,6 +181,7 @@ class SellOutRecordsSummaryModel {
     this.costCoverageFrom = '',
     this.costCoverageTo = '',
     this.competitorNoteAr = '',
+    this.chainsWithoutDiscountProfile = const [],
   });
 
   bool get hasCost => totalFactoryCost > 0;
@@ -207,9 +212,17 @@ class SellOutRecordsSummaryModel {
       costCoverageFrom: json['cost_coverage_from'] as String? ?? '',
       costCoverageTo: json['cost_coverage_to'] as String? ?? '',
       competitorNoteAr: json['competitor_note_ar'] as String? ?? '',
+      chainsWithoutDiscountProfile: parseChainsWithoutDiscountProfile(json),
     );
   }
 }
+
+/// Chain keys the backend priced with the default terms (no saved profile).
+List<String> parseChainsWithoutDiscountProfile(Map<dynamic, dynamic> json) =>
+    (json['chains_without_discount_profile'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .where((c) => c.trim().isNotEmpty)
+        .toList(growable: false);
 
 /// Enterprise Tenant Profile Model
 class TenantProfileModel {
@@ -1875,6 +1888,9 @@ class PricingCompliancePageResult {
   final List<MonthlyPriceElasticityPoint> monthlyElasticity;
   final PriceElasticitySummaryModel? elasticitySummary;
 
+  /// Chain keys in view whose cost / margin use the default terms (no saved profile).
+  final List<String> chainsWithoutDiscountProfile;
+
   const PricingCompliancePageResult({
     required this.items,
     required this.totalCount,
@@ -1888,6 +1904,7 @@ class PricingCompliancePageResult {
     required this.availableCategories,
     this.monthlyElasticity = const [],
     this.elasticitySummary,
+    this.chainsWithoutDiscountProfile = const [],
   });
 }
 
@@ -3869,6 +3886,7 @@ class ApiClient {
           costCoverageFrom: body['cost_coverage_from'] as String? ?? '',
           costCoverageTo: body['cost_coverage_to'] as String? ?? '',
           competitorNoteAr: body['competitor_note_ar'] as String? ?? '',
+          chainsWithoutDiscountProfile: parseChainsWithoutDiscountProfile(body),
         );
         return list;
       } else {
@@ -4469,6 +4487,7 @@ class ApiClient {
             availableCategories: dedupedCats,
             monthlyElasticity: elasticityPoints,
             elasticitySummary: elasticitySummary,
+            chainsWithoutDiscountProfile: parseChainsWithoutDiscountProfile(decoded),
           );
           if (totalCount == 0 &&
               effectiveChain != null &&
@@ -9579,9 +9598,15 @@ class SellInRecordItem {
     return lines.join('\n');
   }
 
-  /// سعر الكرتونة المتوقع: list carton price × (1 − invoice%) × (1 − extra%) with this row's chain
-  /// terms; 0 when the item has no official price.
+  /// سعر الكرتونة المتوقع على الفاتورة: list carton price × (1 − invoice%) with this row's chain
+  /// terms; 0 when the item has no official price. The extra discount is not on the invoice.
   double get expectedCartonExclVatEgp => officialCartonExclVatEgp > 0
+      ? _round2(officialCartonExclVatEgp * (1 - invoiceDiscountPct / 100))
+      : 0.0;
+
+  /// The expected invoice carton price less the chain's off-invoice rebate (extra%): the chain's
+  /// net carton cost after the credit note; 0 when the item has no official price.
+  double get expectedNetAfterRebateCartonExclVatEgp => officialCartonExclVatEgp > 0
       ? _round2(officialCartonExclVatEgp * (1 - invoiceDiscountPct / 100) * (1 - extraDiscountPct / 100))
       : 0.0;
 }
@@ -9600,11 +9625,15 @@ class SellInExplorerResponse {
   final double effectiveDiscountPct;
 
   /// «من السعر الرسمي إلى الفاتورة», exact to the piastre:
-  /// official − [totalInvoiceDiscountEgp] − [totalExtraChainDiscountEgp] = [totalExpectedNetEgp];
+  /// official − [totalInvoiceDiscountEgp] = [totalExpectedNetEgp] (the expected invoice);
   /// expected − [totalExecutionDifferenceEgp] + [totalUnpricedNetEgp] = net; net + VAT = invoices.
+  /// The extra discount is an off-invoice rebate, informational:
+  /// net − [totalOffInvoiceRebateEgp] = [totalNetAfterRebateEgp].
   final double totalInvoiceDiscountEgp;
   final double totalExtraChainDiscountEgp;
   final double totalExpectedNetEgp;
+  final double totalOffInvoiceRebateEgp;
+  final double totalNetAfterRebateEgp;
 
   /// Expected net minus the file net of priced rows (فروق التنفيذ); negative when above it.
   final double totalExecutionDifferenceEgp;
@@ -9640,6 +9669,8 @@ class SellInExplorerResponse {
     this.totalInvoiceDiscountEgp = 0.0,
     this.totalExtraChainDiscountEgp = 0.0,
     this.totalExpectedNetEgp = 0.0,
+    this.totalOffInvoiceRebateEgp = 0.0,
+    this.totalNetAfterRebateEgp = 0.0,
     this.totalExecutionDifferenceEgp = 0.0,
     this.totalUnpricedNetEgp = 0.0,
     this.invoiceDiscountPct = 10.0,
@@ -9660,8 +9691,7 @@ class SellInExplorerResponse {
         .toList();
     final totVal = (json['total_value_egp'] as num?)?.toDouble() ?? 0.0;
     final totCases = (json['total_cases'] as num?)?.toDouble() ?? 0.0;
-    final totListExcl = (json['total_official_list_excl_vat_egp'] as num?)?.toDouble() ??
-        (totVal > 0 ? double.parse((totVal / 0.90).toStringAsFixed(2)) : 0.0);
+    final totListExcl = (json['total_official_list_excl_vat_egp'] as num?)?.toDouble() ?? 0.0;
     final totGrossIncl = (json['total_gross_incl_vat_egp'] as num?)?.toDouble() ??
         double.parse((totVal * 1.14).toStringAsFixed(2));
     final totVat = (json['total_vat_14_egp'] as num?)?.toDouble() ??
@@ -9671,7 +9701,8 @@ class SellInExplorerResponse {
     final extraDisc = (json['total_extra_chain_discount_egp'] as num?)?.toDouble() ?? 0.0;
     // Older backends: derive the new lines so the card still adds up.
     final expectedNet = (json['total_expected_net_egp'] as num?)?.toDouble() ??
-        _round2(totListExcl - invDisc - extraDisc);
+        _round2(totListExcl - invDisc);
+    final rebate = (json['total_off_invoice_rebate_egp'] as num?)?.toDouble() ?? extraDisc;
     final execution = (json['total_execution_difference_egp'] as num?)?.toDouble() ??
         (json['total_other_difference_egp'] as num?)?.toDouble() ??
         ((json['total_discount_granted_egp'] as num?)?.toDouble() ?? 0.0);
@@ -9695,6 +9726,9 @@ class SellInExplorerResponse {
       totalInvoiceDiscountEgp: invDisc,
       totalExtraChainDiscountEgp: extraDisc,
       totalExpectedNetEgp: expectedNet,
+      totalOffInvoiceRebateEgp: rebate,
+      totalNetAfterRebateEgp: (json['total_net_after_rebate_egp'] as num?)?.toDouble() ??
+          _round2(netExcl - rebate),
       totalExecutionDifferenceEgp: execution,
       totalUnpricedNetEgp: unpriced,
       invoiceDiscountPct: (json['invoice_discount_pct'] as num?)?.toDouble() ??
@@ -9728,6 +9762,11 @@ class SellInChainTerms {
   final double officialListExclVatEgp;
   final double invoiceDiscountEgp;
   final double extraDiscountEgp;
+
+  /// The extra discount in EGP, received off the invoice (= [extraDiscountEgp]).
+  final double offInvoiceRebateEgp;
+
+  /// Expected invoice: official − invoice discount (the rebate is not on the invoice).
   final double expectedNetEgp;
   final double unpricedNetEgp;
   final double netExclVatEgp;
@@ -9741,6 +9780,7 @@ class SellInChainTerms {
     this.officialListExclVatEgp = 0.0,
     this.invoiceDiscountEgp = 0.0,
     this.extraDiscountEgp = 0.0,
+    this.offInvoiceRebateEgp = 0.0,
     this.expectedNetEgp = 0.0,
     this.unpricedNetEgp = 0.0,
     this.netExclVatEgp = 0.0,
@@ -9755,6 +9795,9 @@ class SellInChainTerms {
         officialListExclVatEgp: (json['official_list_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,
         invoiceDiscountEgp: (json['invoice_discount_egp'] as num?)?.toDouble() ?? 0.0,
         extraDiscountEgp: (json['extra_discount_egp'] as num?)?.toDouble() ?? 0.0,
+        offInvoiceRebateEgp: (json['off_invoice_rebate_egp'] as num?)?.toDouble() ??
+            (json['extra_discount_egp'] as num?)?.toDouble() ??
+            0.0,
         expectedNetEgp: (json['expected_net_egp'] as num?)?.toDouble() ?? 0.0,
         unpricedNetEgp: (json['unpriced_net_egp'] as num?)?.toDouble() ?? 0.0,
         netExclVatEgp: (json['net_excl_vat_egp'] as num?)?.toDouble() ?? 0.0,

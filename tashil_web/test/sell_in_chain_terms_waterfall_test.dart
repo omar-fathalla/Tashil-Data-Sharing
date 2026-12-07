@@ -10,6 +10,7 @@ import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/features/cpfr_replenishment/domain/cpfr_models.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
+import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/sell_in_price_waterfall_card.dart';
 
 import 'oos_m3_support.dart';
@@ -94,26 +95,36 @@ String _tooltip(WidgetTester tester, String key) => tester
 const _labels = [
   'السعر الرسمي',
   'خصم الفاتورة',
-  'خصم إضافي',
-  'الصافي المتوقع',
+  'الفاتورة المتوقعة',
   'فروق التنفيذ',
   'بلا سعر رسمي',
   'صافي التوريد',
   'الضريبة',
   'الفواتير',
+  'الصافي الفعلي',
+  'خصم إضافي',
+  'الصافي بعد الخصم',
+];
+
+const _chipKeys = [
+  'official', 'invoice', 'expected', //
+  'execution', 'unpriced', 'net', 'vat', 'invoices', //
+  'rebate_net', 'extra', 'net_after_rebate',
 ];
 
 void main() {
   setUp(AppCache.clear);
 
-  test('SellInExplorerResponse parses the expected net, execution, unpriced and chain terms', () {
+  test('SellInExplorerResponse parses the expected invoice, off-invoice rebate, execution and chain terms', () {
     final r = SellInExplorerResponse.fromJson({
-      'total_value_egp': 135.5,
-      'total_net_excl_vat_egp': 135.5,
+      'total_value_egp': 140.0,
+      'total_net_excl_vat_egp': 140.0,
       'total_official_list_excl_vat_egp': 100.0,
       'total_invoice_discount_egp': 10.0,
       'total_extra_chain_discount_egp': 4.5,
-      'total_expected_net_egp': 85.5,
+      'total_off_invoice_rebate_egp': 4.5,
+      'total_net_after_rebate_egp': 135.5,
+      'total_expected_net_egp': 90.0,
       'total_execution_difference_egp': 0.0,
       'total_other_difference_egp': 0.0,
       'total_unpriced_net_egp': 50.0,
@@ -122,10 +133,14 @@ void main() {
       'terms_averaged': false,
       'vat_rate_pct': 14.0,
       'chain_terms': [
-        {'chain': 'fathalla', 'saved': true, 'invoice_discount_pct': 10, 'extra_discount_pct': 5, 'vat_rate_pct': 14},
+        {'chain': 'fathalla', 'saved': true, 'invoice_discount_pct': 10, 'extra_discount_pct': 5, 'vat_rate_pct': 14,
+          'off_invoice_rebate_egp': 4.5},
       ],
     });
-    expect(r.totalExpectedNetEgp, 85.5);
+    expect(r.totalExpectedNetEgp, 90.0);
+    expect(r.totalOffInvoiceRebateEgp, 4.5);
+    expect(r.totalNetAfterRebateEgp, 135.5);
+    expect(r.chainTerms.single.offInvoiceRebateEgp, 4.5);
     expect(r.totalUnpricedNetEgp, 50.0);
     expect(r.extraDiscountPct, 5.0);
     expect(r.termsAveraged, isFalse);
@@ -146,18 +161,32 @@ void main() {
     expect(r.invoiceDiscountPct, 0.0);
   });
 
-  test('expected carton price = list × (1 − invoice) × (1 − extra) per row', () {
+  test('older payloads without the rebate keys fall back to the extra discount', () {
+    final r = SellInExplorerResponse.fromJson({
+      'total_net_excl_vat_egp': 90.0,
+      'total_official_list_excl_vat_egp': 100.0,
+      'total_invoice_discount_egp': 10.0,
+      'total_extra_chain_discount_egp': 4.5,
+      'total_expected_net_egp': 90.0,
+    });
+    expect(r.totalOffInvoiceRebateEgp, 4.5);
+    expect(r.totalNetAfterRebateEgp, 85.5);
+  });
+
+  test('expected carton price = list × (1 − invoice) only; the extra discount is after the invoice', () {
     final rows = {for (final r in demoRecords) r.recordId: r};
-    expect(rows['a']!.expectedCartonExclVatEgp, 85.5);
+    expect(rows['a']!.expectedCartonExclVatEgp, 90.0);
+    expect(rows['a']!.expectedNetAfterRebateCartonExclVatEgp, closeTo(85.5, 1e-9));
     expect(rows['f']!.expectedCartonExclVatEgp, 90.0);
+    expect(rows['f']!.expectedNetAfterRebateCartonExclVatEgp, 90.0);
     expect(rows['e']!.expectedCartonExclVatEgp, 0.0);
   });
 
   test('demo fixture reconciles like the backend card', () {
     for (final d in [demoWaterfallResponse(demoAllChains), demoWaterfallResponse(demoFathalla)]) {
       int c(double v) => (v * 100).round();
-      expect(c(d.totalOfficialListExclVatEgp) - c(d.totalInvoiceDiscountEgp) - c(d.totalExtraChainDiscountEgp),
-          c(d.totalExpectedNetEgp));
+      expect(c(d.totalOfficialListExclVatEgp) - c(d.totalInvoiceDiscountEgp), c(d.totalExpectedNetEgp));
+      expect(c(d.totalNetExclVatEgp) - c(d.totalOffInvoiceRebateEgp), c(d.totalNetAfterRebateEgp));
       expect(c(d.totalExpectedNetEgp) - c(d.totalExecutionDifferenceEgp) + c(d.totalUnpricedNetEgp),
           c(d.totalNetExclVatEgp));
       expect(c(d.totalNetExclVatEgp) + c(d.totalVat14Egp), c(d.totalGrossInclVatEgp));
@@ -182,6 +211,7 @@ void main() {
     await _pump(tester, _WaterfallApi(demoWaterfallResponse(demoFathalla)));
     expect(find.byKey(const ValueKey('sellin_waterfall_row_settings')), findsOneWidget);
     expect(find.byKey(const ValueKey('sellin_waterfall_row_actual')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sellin_waterfall_row_after_invoice')), findsOneWidget);
     for (final l in _labels) {
       expect(find.text(l), findsWidgets, reason: 'missing $l');
     }
@@ -194,7 +224,50 @@ void main() {
     // Amounts in M; the full value is in the tooltip.
     expect(_value(tester, 'official'), contains('80'));
     expect(_value(tester, 'official'), contains('M'));
-    expect(_tooltip(tester, 'expected'), contains('68,400,000.00'));
+    expect(_tooltip(tester, 'expected'), contains('72,000,000.00'));
+    expect(_tooltip(tester, 'expected'), isNot(contains('الخصم الإضافي')));
+    expect(_tooltip(tester, 'extra'), contains(SellInPriceWaterfallCard.rebateExplanation));
+    expect(_tooltip(tester, 'extra'), contains('3,600,000.00'));
+    expect(find.text('أعلى من المتوقع'), findsNothing);
+    // Saved terms: no default-terms note.
+    expect(find.byKey(const ValueKey('chain_default_terms_note')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('invoices at K × (1 − invoice) are not an execution difference', (tester) async {
+    await _pump(tester, _WaterfallApi(demoWaterfallResponse(demoFathalla, records: [demoRecords.first], cases: 1, units: 10)));
+    expect(find.text('أعلى من المتوقع'), findsNothing);
+    final diff = tester.widget(find.byKey(const ValueKey('sellin_record_expected_carton_diff')));
+    expect(diff is Text ? diff.data : (diff as TashilStatusTag).label, 'مطابق');
+    if (diff is TashilStatusTag) expect(diff.tone, isNot(TashilStatusTone.error));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no extra discount anywhere: the after-invoice row is hidden', (tester) async {
+    await _pumpCard(tester, 1280, demoWaterfallResponse(const [DemoChain('gomla', 1000, saved: true)]));
+    expect(find.byKey(const ValueKey('sellin_waterfall_row_after_invoice')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a chain with no saved terms shows the default-terms note', (tester) async {
+    await _pump(tester, _WaterfallApi(demoWaterfallResponse(const [DemoChain('gomla', 1000)])));
+    final note = find.byKey(const ValueKey('chain_default_terms_note'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.textContaining('مفيش خصومات متسجلة للسلسلة دي—بنستخدم الافتراضي')),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('two chains with their own saved terms and one without: the note names only the default one',
+      (tester) async {
+    await _pump(tester, _WaterfallApi(demoWaterfallResponse(demoAllChains)));
+    final note = find.byKey(const ValueKey('chain_default_terms_note'));
+    expect(note, findsOneWidget);
+    final text = ChainDefaultTermsNote.messageFor(const ['gomla']);
+    expect(find.descendant(of: note, matching: find.text(text)), findsOneWidget);
+    expect(text, contains('جملة ماركت'));
+    expect(text, isNot(contains('فتح الله')));
+    expect(text, isNot(contains('كارفور')));
     expect(tester.takeException(), isNull);
   });
 
@@ -214,7 +287,7 @@ void main() {
 
   testWidgets('execution differences can be negative (rows invoiced above expected)', (tester) async {
     await _pump(
-        tester, _WaterfallApi(demoWaterfallResponse(const [DemoChain('fathalla', 100, extraPct: 5, saved: true, execution: -19.5)])));
+        tester, _WaterfallApi(demoWaterfallResponse(const [DemoChain('fathalla', 100, extraPct: 5, saved: true, execution: -15)])));
     expect(find.text('أعلى من المتوقع'), findsOneWidget);
     expect(_value(tester, 'execution'), contains('\u2212'));
     expect(_value(tester, 'net'), contains('105'));
@@ -223,7 +296,7 @@ void main() {
 
   testWidgets('loading shows skeletons instead of amounts', (tester) async {
     await _pumpCard(tester, 1280, demoWaterfallResponse(demoFathalla), loading: true);
-    expect(find.byKey(const ValueKey('sell_in_waterfall_skeleton')), findsNWidgets(9));
+    expect(find.byKey(const ValueKey('sell_in_waterfall_skeleton')), findsNWidgets(_chipKeys.length));
     expect(find.byKey(const ValueKey('sellin_waterfall_net_value')), findsNothing);
   });
 
@@ -237,7 +310,7 @@ void main() {
           final strip = find.byKey(const ValueKey('sellin_waterfall_strip'));
           final stripRect = tester.getRect(strip);
           final chipRects = <Rect>[];
-          for (final key in ['official', 'invoice', 'extra', 'expected', 'execution', 'unpriced', 'net', 'vat', 'invoices']) {
+          for (final key in _chipKeys) {
             final chip = find.byKey(ValueKey('sellin_waterfall_$key'));
             final r = tester.getRect(chip);
             expect(r.left, greaterThanOrEqualTo(stripRect.left - 0.5), reason: '$key clipped');
@@ -250,13 +323,14 @@ void main() {
               expect(p.didExceedMaxLines, isFalse, reason: '$key: "${p.text.toPlainText()}" ellipsized');
             }
           }
-          // Wide enough: each row stays on one line, both with the row label beside the chips.
+          // Wide enough: each row stays on one line, all with the row label beside the chips.
           if (width >= 1280) {
-            final top = chipRects.first.top;
-            expect(chipRects.take(4).every((r) => (r.top - top).abs() < 1), isTrue);
-            final top2 = chipRects[4].top;
-            expect(chipRects.skip(4).every((r) => (r.top - top2).abs() < 1), isTrue);
-            expect(chipRects[4].right, closeTo(chipRects[0].right, 1), reason: 'row 2 fell back to stacked label');
+            bool oneLine(Iterable<Rect> rs) => rs.every((r) => (r.top - rs.first.top).abs() < 1);
+            expect(oneLine(chipRects.take(3)), isTrue);
+            expect(oneLine(chipRects.skip(3).take(5)), isTrue);
+            expect(oneLine(chipRects.skip(8)), isTrue);
+            expect(chipRects[3].right, closeTo(chipRects[0].right, 1), reason: 'row 2 fell back to stacked label');
+            expect(chipRects[8].right, closeTo(chipRects[0].right, 1), reason: 'row 3 fell back to stacked label');
           }
           expect(tester.takeException(), isNull);
         });
@@ -274,12 +348,13 @@ void main() {
         .widgetList(find.byKey(const ValueKey('sellin_record_expected_carton_diff')))
         .map((w) => w is Text ? w.data! : (w as TashilStatusTag).label)
         .toList();
-    expect(expected.first, contains('85.50'));
+    expect(expected.first, contains('90.00'));
     expect(expected.contains('—'), isTrue); // unpriced row
     expect(diffs.first, 'مطابق');
-    expect(diffs[1], contains('5.50'));
+    expect(diffs[1], contains('10.00'));
     expect(diffs[1], contains('\u2212'));
-    expect(diffs[3], contains('+19.50'));
+    expect(diffs[2], contains('4.50'));
+    expect(diffs[3], contains('+15.00'));
     expect(tester.takeException(), isNull);
   });
 

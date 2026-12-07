@@ -32,6 +32,7 @@ import '../../../../core/widgets/m3_responsive_tab_bar.dart';
 import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../cpfr_replenishment/domain/cpfr_models.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
+import '../widgets/chain_default_terms_note.dart';
 import '../widgets/sell_in_price_waterfall_card.dart';
 import '../widgets/target_management_panel.dart';
 import '../widgets/sell_table_shared.dart';
@@ -1275,7 +1276,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       _twoLineHeader(context, 'سعر الكرتونة', 'الفعلي / القائمة'),
       Tooltip(
         message:
-            'سعر القائمة × (1 − خصم الفاتورة) × (1 − الخصم الإضافي) بإعدادات سلسلة الصف\nالفرق = الفعلي − المتوقع',
+            'سعر القائمة × (1 − خصم الفاتورة) بإعدادات سلسلة الصف\nالفرق = الفعلي − المتوقع',
         child: Text(
           'السعر المتوقع',
           key: const ValueKey('sellin_expected_carton_header'),
@@ -1760,7 +1761,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           CurrencyFormatter.formatEGP(expected, showDecimals: true),
           key: const ValueKey('sellin_record_expected_carton'),
           tooltip:
-              '${CurrencyFormatter.formatEGP(r.officialCartonExclVatEgp, showDecimals: true)} × (1 − ${SellInPriceWaterfallCard.pct(r.invoiceDiscountPct)}) × (1 − ${SellInPriceWaterfallCard.pct(r.extraDiscountPct)})',
+              '${CurrencyFormatter.formatEGP(r.officialCartonExclVatEgp, showDecimals: true)} × (1 − ${SellInPriceWaterfallCard.pct(r.invoiceDiscountPct)})',
           textAlign: TextAlign.end,
           tabular: true,
           maxLines: 1,
@@ -1901,6 +1902,13 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           chainLabel: _chainNameAr,
           loading: _isLoading,
         ),
+        if (!_isLoading && _data.chainTerms.any((t) => !t.saved)) ...[
+          TashilGap.md,
+          ChainDefaultTermsNote(
+            chains: [for (final t in _data.chainTerms) if (!t.saved) t.chain],
+            singleChainView: _data.chainTerms.length == 1,
+          ),
+        ],
 
         TashilGap.xl,
 
@@ -2301,7 +2309,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               subtitle:
                   '${CurrencyFormatter.formatNumber(displaySellOutCases.round())} كرتونة (${CurrencyFormatter.formatNumber(d.matchedSellOutUnits)} وحدة) • تكلفة المصنع ${CurrencyFormatter.formatCompactEGP(displaySellOutFactoryCostExclVatEgp)}',
               subtitleTooltip:
-                  'تكلفة المصنع بدون ضريبة، بعد خصم الفاتورة والخصم الإضافي للسلسلة',
+                  'تكلفة السلسلة = السعر الرسمي بدون ضريبة × (1 − خصم الفاتورة) × (1 − الخصم الإضافي) — الخصم الإضافي بيتسلّم برا الفاتورة',
               icon: Icons.point_of_sale_rounded,
               color: M3StatusColors.of(context).accents.teal,
             );
@@ -2348,9 +2356,9 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
               titleAr: 'هامش السلسلة',
               titleEn: 'Chain Margin',
               titleTooltip:
-                  'هامش السلسلة = سعر البيع للمستهلك (POS) بدون ضريبة − تكلفة المصنع بدون ضريبة. '
-                  'تكلفة المصنع = السعر الرسمي ÷ (1 + ضريبة السلسلة) × (1 − خصم الفاتورة) × (1 − الخصم الإضافي للسلسلة). '
-                  'الإعدادات من «حاسبة الطلبيات والخصومات والهوامش» في كارتة الأصناف.',
+                  'هامش السلسلة = سعر البيع للمستهلك (POS) بدون ضريبة − تكلفة السلسلة بدون ضريبة. '
+                  'تكلفة السلسلة = السعر الرسمي بدون ضريبة × (1 − خصم الفاتورة) × (1 − الخصم الإضافي) — الخصم الإضافي بيتسلّم برا الفاتورة. '
+                  'الإعدادات من «السلاسل — الضريبة والخصومات» في كارتة الأصناف.',
               value: d.matchedSellOutPosValueEgp > 0 && d.matchedSellOutValueWithCostEgp <= 0
                   ? '—'
                   : CurrencyFormatter.formatMarginSummary(d.matchedChainGrossMarginEgp, d.matchedChainGrossMarginPct),

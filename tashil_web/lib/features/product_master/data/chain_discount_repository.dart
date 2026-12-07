@@ -50,7 +50,8 @@ class ChainDiscountProfileModel {
         if (vatRatePct != null) 'vat_rate_pct': vatRatePct,
       };
 
-  /// Cost per piece = list price × (1 − invoice%) × (1 − additional%) (same VAT basis as the list price).
+  /// Chain net cost per piece = K × (1 − invoice%) × (1 − additional%). [unitPrice] must be excl.
+  /// VAT (K, «سعر العبوه غير شامل الضريبة»); the additional discount is an off-invoice rebate.
   double netUnitCost(double unitPrice) =>
       unitPrice * (1 - invoiceDiscountPct / 100) * (1 - additionalDiscountPct / 100);
 

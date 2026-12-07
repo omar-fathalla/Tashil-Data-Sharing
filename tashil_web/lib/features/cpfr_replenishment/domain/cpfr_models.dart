@@ -1050,6 +1050,9 @@ class CPFRDashboardModel {
   /// Sections whose lists the response carries; empty = every list.
   final List<String> sections;
 
+  /// Chain keys in view with no saved discount profile: their cost uses the default terms.
+  final List<String> chainsWithoutDiscountProfile;
+
   const CPFRDashboardModel({
     this.tenantId = '',
     this.retailerChain = '',
@@ -1142,6 +1145,7 @@ class CPFRDashboardModel {
     this.pendingSellOutMonths = const [],
     this.chainBreakdown = const [],
     this.sections = const [],
+    this.chainsWithoutDiscountProfile = const [],
   });
 
   /// Whether the lists of [section] (reconciliation, stock, forecast, breakdown) are included.
@@ -1158,6 +1162,10 @@ class CPFRDashboardModel {
     return CPFRDashboardModel(
       tenantId: _s(json['tenant_id']),
       retailerChain: _s(json['retailer_chain']),
+      chainsWithoutDiscountProfile: (json['chains_without_discount_profile'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .where((c) => c.trim().isNotEmpty)
+          .toList(growable: false),
       sourceFilename: _s(json['source_filename']),
       totalRecords: _i(json['total_records']),
       activeSkusCount: _i(json['active_skus_count']),

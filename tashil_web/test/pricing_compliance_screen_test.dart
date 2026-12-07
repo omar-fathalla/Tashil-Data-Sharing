@@ -274,12 +274,40 @@ void main() {
       expect(fakeClient.lastRequestedOffset, equals(0));
       expect(find.text('عرض 1-20 من 20'), findsWidgets);
     });
+
+    for (final noProfile in const [<String>[], ['gomla']]) {
+      testWidgets(
+          'default-terms note ${noProfile.isEmpty ? 'hidden when every chain has saved terms' : 'names the chain without saved terms'}',
+          (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1440, 1024);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: PricingComplianceScreen(
+                apiClient: _FakePaginatedComplianceApiClient()..noProfileChains = noProfile),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final note = find.byKey(const ValueKey('chain_default_terms_note'));
+        if (noProfile.isEmpty) {
+          expect(note, findsNothing);
+        } else {
+          expect(note, findsOneWidget);
+          expect(find.descendant(of: note, matching: find.textContaining('جملة ماركت')), findsOneWidget);
+          expect(find.descendant(of: note, matching: find.textContaining('فتح الله')), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }
 
 class _FakePaginatedComplianceApiClient extends ApiClient {
   int? lastRequestedLimit;
   int? lastRequestedOffset;
+  List<String> noProfileChains = const [];
 
   late final List<PricingComplianceItem> _all60Items = List.generate(60, (i) {
     final rawCategories = [
@@ -366,6 +394,7 @@ class _FakePaginatedComplianceApiClient extends ApiClient {
       complianceRatePct: 66.7,
       avgPromoUpliftPct: 18.5,
       availableCategories: cats,
+      chainsWithoutDiscountProfile: noProfileChains,
     );
     return pageItems;
   }

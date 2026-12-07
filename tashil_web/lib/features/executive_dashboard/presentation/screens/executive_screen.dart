@@ -19,6 +19,7 @@ import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
+import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
 
 /// ExecutiveScreen is the primary executive management overview.
 class ExecutiveScreen extends StatefulWidget {
@@ -575,6 +576,14 @@ class _ExecutiveScreenState extends State<ExecutiveScreen>
                             ],
 
                             TashilGap.xl,
+
+                            if (_cpfr?.chainsWithoutDiscountProfile.isNotEmpty ?? false) ...[
+                              ChainDefaultTermsNote(
+                                chains: _cpfr!.chainsWithoutDiscountProfile,
+                                singleChainView: selectedChain != 'all',
+                              ),
+                              TashilGap.xl,
+                            ],
 
                             // Share per SKU / Category, then Sell In vs Sell Out.
                             MarketShareSection(

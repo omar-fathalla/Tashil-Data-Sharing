@@ -19,7 +19,7 @@ class DemoChain {
 
   double get invoice => _r2(official * invoicePct / 100);
   double get extra => _r2((official - official * invoicePct / 100) * extraPct / 100);
-  double get expected => _r2(official - invoice - extra);
+  double get expected => _r2(official - invoice);
   double get net => _r2(expected - execution + unpriced);
 }
 
@@ -30,7 +30,7 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
   final official = sum((c) => c.official);
   final invoice = sum((c) => c.invoice);
   final extra = sum((c) => c.extra);
-  final expected = _r2(official - invoice - extra);
+  final expected = _r2(official - invoice);
   final unpriced = sum((c) => c.unpriced);
   final net = sum((c) => c.net);
   final gross = sum((c) => _r2(c.net * (1 + c.vatPct / 100)));
@@ -49,6 +49,8 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
     totalInvoiceDiscountEgp: invoice,
     totalExtraChainDiscountEgp: extra,
     totalExpectedNetEgp: expected,
+    totalOffInvoiceRebateEgp: extra,
+    totalNetAfterRebateEgp: _r2(net - extra),
     totalExecutionDifferenceEgp: _r2(expected + unpriced - net),
     totalUnpricedNetEgp: unpriced,
     invoiceDiscountPct: averaged ? _r2(invoice / official * 100) : chains.single.invoicePct,
@@ -65,6 +67,7 @@ SellInExplorerResponse demoWaterfallResponse(List<DemoChain> chains,
           officialListExclVatEgp: c.official,
           invoiceDiscountEgp: c.invoice,
           extraDiscountEgp: c.extra,
+          offInvoiceRebateEgp: c.extra,
           expectedNetEgp: c.expected,
           unpricedNetEgp: c.unpriced,
           netExclVatEgp: c.net,
@@ -126,11 +129,12 @@ SellInRecordItem demoRecord(String id, String name, String chain, double cases, 
   );
 }
 
-/// The owner's 100 EGP scenarios (Fathalla invoice 10% / extra 5% → expected 85.50) plus a default chain row.
+/// 100 EGP scenarios (invoice 10% → expected invoice 90.00; the extra 5% is off-invoice) plus a
+/// default chain row.
 final demoRecords = [
-  demoRecord('a', 'صنف تجريبي أ — مطابق للمتوقع', 'fathalla', 1, 85.5, extraPct: 5),
+  demoRecord('a', 'صنف تجريبي أ — مطابق للمتوقع', 'fathalla', 1, 90, extraPct: 5),
   demoRecord('b', 'صنف تجريبي ب — خصم أعمق', 'fathalla', 1, 80, extraPct: 5),
-  demoRecord('c', 'صنف تجريبي ج — بدون الخصم الإضافي', 'fathalla', 1, 90, extraPct: 5),
+  demoRecord('c', 'صنف تجريبي ج — الخصم الإضافي على الفاتورة', 'fathalla', 1, 85.5, extraPct: 5),
   demoRecord('d', 'صنف تجريبي د — أعلى من القائمة', 'fathalla', 1, 105, extraPct: 5),
   demoRecord('e', 'صنف تجريبي هـ — بلا سعر رسمي', 'fathalla', 1, 50, carton: 0),
   demoRecord('f', 'صنف تجريبي و — سلسلة بالافتراضي 10%', 'gomla', 1, 90),
