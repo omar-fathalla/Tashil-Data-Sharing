@@ -31,7 +31,7 @@ func (h *AnalyticsHandler) HandleRecordsExport(w http.ResponseWriter, r *http.Re
 		return
 	}
 	showCost := requestCanSeeCost(r)
-	filter := recordsFilterFromRequest(r, scopeChain)
+	filter := h.recordsFilterFromRequest(r, tenantID, scopeChain)
 	rows, _, err := h.bqRepo.GetSellOutRecords(r.Context(), tenantID, filter)
 	if err != nil {
 		http.Error(w, `{"error":"failed to query sell out records"}`, http.StatusInternalServerError)

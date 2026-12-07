@@ -455,7 +455,7 @@ func toolErrorResponseForModel(err error) map[string]interface{} {
 		return map[string]interface{}{
 			"error":   "branch_competitor_data_unavailable",
 			"message": domain.CompetitorBranchUnavailableAR,
-			"instruction": "هذا ليس عطلًا تقنيًا ولا يُعاد المحاولة فيه. بيانات المنافسين والحصة السوقية متاحة على مستوى السلسلة فقط. " +
+			"instruction": "هذا ليس عطلًا تقنيًا ولا يُعاد المحاولة فيه. بيانات المنافسين والحصة السوقية لهذه الفترة متاحة على مستوى السلسلة فقط (لم تُخزَّن لكل فرع). " +
 				"أبلغ المستخدم بذلك بوضوح (اضبط status على insufficient_data واكتب السبب في refusal_reason_ar) واقترح عرضها على مستوى السلسلة.",
 		}
 	}

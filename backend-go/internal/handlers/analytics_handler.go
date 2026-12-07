@@ -122,7 +122,7 @@ const maxRecordsPageSize = 500
 
 // recordsFilterFromRequest reads the Sell-Out explorer filter (shared by the page and the export).
 // scopeChain (from readScope) replaces any requested chain.
-func recordsFilterFromRequest(r *http.Request, scopeChain string) bigquery.RecordFilter {
+func (h *AnalyticsHandler) recordsFilterFromRequest(r *http.Request, tenantID, scopeChain string) bigquery.RecordFilter {
 	q := r.URL.Query()
 	startDate := q.Get("start_date")
 	endDate := q.Get("end_date")
@@ -142,16 +142,41 @@ func recordsFilterFromRequest(r *http.Request, scopeChain string) bigquery.Recor
 		StartDate:     startDate,
 		EndDate:       endDate,
 	}
-	guardBranchCompetitors(&filter)
+	h.guardBranchCompetitors(tenantID, &filter)
 	return filter
 }
 
-// guardBranchCompetitors keeps competitor / full-market rows out of a branch view. Competitor
-// rows are stored once per product-month on one branch, so a per-branch competitor row would be
-// shown as that branch's data. With a branch filter the supplier filter is narrowed to own-brand
-// rows (full market), or to nothing (a named competitor); the response carries the Arabic note.
-func guardBranchCompetitors(f *bigquery.RecordFilter) {
+// competitorScopeSource is implemented by repositories that know, per chain x month, whether the
+// stored competitor rows are branch-level (bigquery.Client). Without it every period is legacy.
+type competitorScopeSource interface {
+	CompetitorScopeIndex(tenantID string) *domain.CompetitorScopeIndex
+}
+
+// competitorBranchLevel is true when the whole requested period of the filter's chain holds
+// branch-level competitor rows (domain.CompetitorBranchLevel for every chain x month with competitor
+// data). Legacy and mixed periods are false, which keeps the chain-level behaviour.
+func (h *AnalyticsHandler) competitorBranchLevel(tenantID string, f bigquery.RecordFilter) bool {
+	src, ok := h.bqRepo.(competitorScopeSource)
+	if !ok {
+		return false
+	}
+	months := domain.MonthsBetween(f.StartDate, f.EndDate)
+	if months == nil {
+		return false
+	}
+	return src.CompetitorScopeIndex(tenantID).BranchLevelPeriod(f.RetailerChain, months)
+}
+
+// guardBranchCompetitors keeps legacy competitor / full-market rows out of a branch view. A legacy
+// competitor row holds the chain total of a product-month on one branch, so it would be shown as
+// that branch's data. When the requested period is branch-level nothing is hidden. Otherwise, with a
+// branch filter, the supplier filter is narrowed to own-brand rows (full market), or to nothing (a
+// named competitor), and the response carries the Arabic note.
+func (h *AnalyticsHandler) guardBranchCompetitors(tenantID string, f *bigquery.RecordFilter) {
 	if domain.IsAllStoreFilter(f.StoreID) || domain.IsOwnSupplierFilter(f.Supplier) {
+		return
+	}
+	if h.competitorBranchLevel(tenantID, *f) {
 		return
 	}
 	f.CompetitorsHiddenForBranch = true
@@ -194,7 +219,7 @@ func (h *AnalyticsHandler) HandleRecords(w http.ResponseWriter, r *http.Request)
 	if offset < 0 {
 		offset = 0
 	}
-	filter := recordsFilterFromRequest(r, scopeChain)
+	filter := h.recordsFilterFromRequest(r, tenantID, scopeChain)
 
 	// The BigQuery path has no store-region filter, so region-scoped callers use memory.
 	if scopeRegion == "" && !filter.ExcludeAll {

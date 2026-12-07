@@ -81,6 +81,7 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 	}
 	c.mu.Lock()
 	c.records = withoutQATestSellOutRows(st.Records)
+	internSellOutFacts(c.records)
 	c.pricingItems = st.PricingItems
 	c.workbookMeta = st.WorkbookMeta
 	c.sellInRecords = st.SellInRecords

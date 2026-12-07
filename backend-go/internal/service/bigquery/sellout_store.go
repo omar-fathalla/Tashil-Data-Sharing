@@ -40,7 +40,9 @@ func (c *Client) ReplaceSellOutFacts(tenantID string, facts []domain.SellOutFact
 			kept = append(kept, r)
 		}
 	}
-	kept = append(kept, domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)...)
+	loaded := domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)
+	internSellOutFacts(loaded)
+	kept = append(kept, loaded...)
 	c.records = kept
 }
 
