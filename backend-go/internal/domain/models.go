@@ -355,6 +355,10 @@ type SellOutFact struct {
 	Category             string    `json:"category" bigquery:"category"`
 	Supplier             string    `json:"supplier,omitempty" bigquery:"supplier"`
 	IsOwnBrand           bool      `json:"is_own_brand" bigquery:"is_own_brand"`
+	// CompetitorScope is "branch" when a competitor row is one real branch (or the unallocated
+	// gap row of a branch-level file) and empty for legacy rows, where the competitor total of a
+	// product-month sits on the best-selling branch. Own-brand rows leave it empty.
+	CompetitorScope      string    `json:"competitor_scope,omitempty" bigquery:"competitor_scope"`
 	UnitsPerCarton       int       `json:"units_per_carton,omitempty" bigquery:"units_per_carton"`
 	ItemType             string    `json:"item_type,omitempty" bigquery:"item_type"`
 	FactoryUnitCost      float64   `json:"factory_unit_cost,omitempty" bigquery:"factory_unit_cost"`

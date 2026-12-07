@@ -12,14 +12,14 @@ import (
 // Query is one compare-page scope. The same evaluation runs for chain,
 // branch and month scopes; only the fact filter changes.
 type Query struct {
-	Chain      string
-	Store      string
-	Year       int
-	Month      int // 0 = every month of Year («كل الشهور»)
+	Chain    string
+	Store    string
+	Year     int
+	Month    int // 0 = every month of Year («كل الشهور»)
 	Category string
 	Search   string
-	// BranchOnly is accepted for API compatibility and ignored: competitor sales are stored once
-	// per chain (on one branch), so a branch-only competitor set would be wrong.
+	// BranchOnly keeps a branch view to that branch's own competitor sales (no chain fallback). It
+	// only takes effect when the requested period is branch-level; on legacy data it is ignored.
 	BranchOnly bool
 	// AllowedStores limits every scope (own sales, peers and the chain
 	// reference) to these store IDs; nil means no restriction.
@@ -219,13 +219,17 @@ type OutlierItem struct {
 	Rows      int     `json:"rows"`
 }
 
-// BranchCoverage reports a branch's own sales coverage. Competitor coverage is not reported per
-// branch: competitor sales are stored once per chain, so a per-branch count would be misleading.
+// BranchCoverage reports how much competitor data a branch has.
 type BranchCoverage struct {
-	StoreID    string  `json:"store_id"`
-	StoreName  string  `json:"store_name"`
-	OwnSKUs    int     `json:"own_skus"`
-	OwnRevenue float64 `json:"own_revenue"`
+	StoreID   string `json:"store_id"`
+	StoreName string `json:"store_name"`
+	OwnSKUs   int    `json:"own_skus"`
+	// CompetitorSKUs / CompetitorShare are the branch's own competitor coverage. They are filled
+	// only for a branch-level period; legacy competitor rows sit on one branch per product-month,
+	// so a per-branch count would be misleading and they stay 0 (omitted).
+	CompetitorSKUs  int     `json:"competitor_skus,omitempty"`
+	OwnRevenue      float64 `json:"own_revenue"`
+	CompetitorShare float64 `json:"competitor_revenue,omitempty"`
 }
 
 // Quality is the «جودة البيانات» tab.
@@ -251,8 +255,12 @@ type Result struct {
 	Competitors map[string]CompetitorInfo `json:"competitors"`
 	Offers      []OfferRow                `json:"offers"`
 	Quality     Quality                   `json:"quality"`
-	// CompetitorChainOnly is true in a branch view: competitor prices, peers, ladder and quality
-	// counts are chain-level (competitor sales are stored per chain, not per branch).
+	// CompetitorBranchLevel is true when every month of the requested period holds branch-level
+	// competitor rows (domain.CompetitorBranchLevel). It enables branch peers, branch-only and the
+	// per-branch competitor coverage.
+	CompetitorBranchLevel bool `json:"competitor_branch_level"`
+	// CompetitorChainOnly is true in a branch view of a legacy / mixed period: competitor prices,
+	// peers, ladder and quality counts are chain-level (the competitor total sits on one branch).
 	CompetitorChainOnly bool   `json:"competitor_chain_only"`
 	CompetitorNoteAR    string `json:"competitor_note_ar,omitempty"`
 }
@@ -365,6 +373,8 @@ type evaluator struct {
 	leaders   map[string]string
 	packs     map[string]PackSize
 	outliers  map[string]*OutlierItem
+	// branchLevel: every month of the evaluated period holds branch-level competitor rows.
+	branchLevel bool
 }
 
 func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluator {
@@ -375,6 +385,7 @@ func (ds *Dataset) newEvaluator(q Query, opts Options, months []string) *evaluat
 	e := &evaluator{ds: ds, q: q, opts: opts, sa: ds.aggregate(q, set),
 		compByCat: map[string][]string{}, leaders: map[string]string{}, packs: map[string]PackSize{},
 		outliers: map[string]*OutlierItem{}}
+	e.branchLevel = len(months) > 0 && ds.scope.BranchLevelPeriod(q.Chain, months)
 	brandRev := map[string]map[string]float64{}
 	for bc, a := range e.sa.chain {
 		it := ds.Items[bc]
@@ -572,8 +583,18 @@ func (e *evaluator) noteOutliers(ps []Peer, refMedian float64) {
 	}
 }
 
-// competitorScope is where competitor facts are read: always the chain, never one branch.
-func (e *evaluator) competitorScope() map[string]*agg { return e.sa.chain }
+// branchPeers is true when a branch view reads the branch's own competitor sales: a branch is
+// selected and the period is branch-level. Otherwise competitor facts are chain-level.
+func (e *evaluator) branchPeers() bool { return e.q.Store != "" && e.branchLevel }
+
+// competitorScope is where competitor facts are read: the selected branch in a branch-level period,
+// else the chain (legacy competitor rows sit on one branch per product-month).
+func (e *evaluator) competitorScope() map[string]*agg {
+	if e.branchPeers() {
+		return e.sa.store
+	}
+	return e.sa.chain
+}
 
 func (e *evaluator) ownScope() map[string]*agg {
 	if e.q.Store != "" {
@@ -615,10 +636,22 @@ func (e *evaluator) evalSKU(it *Item, a *agg, withPeers bool) SKURow {
 	own := a.revenue / row.Volume
 	row.UnitPrice = ptr(own)
 
-	// Competitor sales exist at chain level only, so the reference is always the chain's, also in
-	// a branch view (the branch's own price is compared with the chain reference).
+	var ps []Peer
 	row.RefSource = RefChain
-	ps := e.peers(it, p, e.sa.chain, false)
+	if e.branchPeers() {
+		row.RefSource = RefBranch
+		ps = e.peers(it, p, e.sa.store, false)
+		if !e.q.BranchOnly && countPeers(ps) < LowCoverageN {
+			chainPeers := e.peers(it, p, e.sa.chain, false)
+			if countPeers(chainPeers) > countPeers(ps) {
+				ps = chainPeers
+				row.RefSource = RefChain
+				row.Fallback = true
+			}
+		}
+	} else {
+		ps = e.peers(it, p, e.sa.chain, false)
+	}
 	r := refsOf(ps)
 	e.noteOutliers(ps, r.med)
 	row.NPeers = r.n
@@ -730,9 +763,9 @@ func (e *evaluator) skuRows(withPeers bool) []SKURow {
 // volumeShare is own kg/L volume over own + competitor volume in the
 // categories of the given SKUs, from the own scope (no chain fallback).
 func (e *evaluator) volumeShare(rows []SKURow) (share *float64, ownVol, compVol float64) {
-	if e.q.Store != "" {
-		// Competitor volume is chain-level only: a branch's own volume over the chain's competitor
-		// volume would be a meaningless share, so none is shown in a branch view.
+	if e.q.Store != "" && !e.branchLevel {
+		// Legacy competitor volume is chain-level only: a branch's own volume over the chain's
+		// competitor volume would be a meaningless share, so none is shown in a branch view.
 		return nil, 0, 0
 	}
 	cats := map[string]bool{}
@@ -801,7 +834,8 @@ func (ds *Dataset) Compute(q Query, opts Options) Result {
 	if si := ds.Stores[q.Store]; si != nil {
 		res.StoreName = si.Name
 	}
-	if q.Store != "" {
+	res.CompetitorBranchLevel = e.branchLevel
+	if q.Store != "" && !e.branchLevel {
 		res.CompetitorChainOnly = true
 		res.CompetitorNoteAR = domain.CompetitorChainOnlyNoteAR
 	}
@@ -1059,22 +1093,26 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 	}
 
 	type cov struct {
-		own    map[string]bool
-		ownRev float64
+		own, comp       map[string]bool
+		ownRev, compRev float64
 	}
 	stores := map[string]*cov{}
 	for bc, a := range e.sa.chain {
 		it := e.ds.Items[bc]
-		if it == nil || !it.IsOwn {
+		if it == nil {
 			continue
 		}
 		for s := range a.stores {
 			c := stores[s]
 			if c == nil {
-				c = &cov{own: map[string]bool{}}
+				c = &cov{own: map[string]bool{}, comp: map[string]bool{}}
 				stores[s] = c
 			}
-			c.own[bc] = true
+			if it.IsOwn {
+				c.own[bc] = true
+			} else if e.branchLevel && e.packOf(it).Confidence.Usable() {
+				c.comp[bc] = true
+			}
 		}
 	}
 	for _, c := range e.ds.cells {
@@ -1085,6 +1123,8 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 		}
 		if it := e.ds.Items[c.barcode]; it != nil && it.IsOwn {
 			sc.ownRev += c.revenue
+		} else if e.branchLevel {
+			sc.compRev += c.revenue
 		}
 	}
 	for id, c := range stores {
@@ -1092,7 +1132,8 @@ func (e *evaluator) quality(rows []SKURow) Quality {
 		if si := e.ds.Stores[id]; si != nil {
 			name = si.Name
 		}
-		q.Branches = append(q.Branches, BranchCoverage{StoreID: id, StoreName: name, OwnSKUs: len(c.own), OwnRevenue: round2(c.ownRev)})
+		q.Branches = append(q.Branches, BranchCoverage{StoreID: id, StoreName: name, OwnSKUs: len(c.own),
+			CompetitorSKUs: len(c.comp), OwnRevenue: round2(c.ownRev), CompetitorShare: round2(c.compRev)})
 	}
 	sort.Slice(q.Branches, func(i, j int) bool {
 		if q.Branches[i].OwnRevenue != q.Branches[j].OwnRevenue {

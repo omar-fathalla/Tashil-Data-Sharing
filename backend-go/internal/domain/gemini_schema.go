@@ -169,6 +169,8 @@ type NormalizedRecord struct {
 	Category         string  `json:"category,omitempty"`
 	Supplier         string  `json:"supplier,omitempty"`
 	IsOwnBrand       bool    `json:"is_own_brand,omitempty"`
+	// CompetitorScope is "branch" for a competitor row stored per branch; empty for legacy rows.
+	CompetitorScope  string  `json:"competitor_scope,omitempty"`
 	QuantitySold     int     `json:"quantity_sold"`
 	NetRevenue       float64 `json:"net_revenue"`
 	UnitPrice        float64 `json:"unit_price,omitempty"`
@@ -220,6 +222,9 @@ type NormalizedRetailIngestionPayload struct {
 	UnitsYoYPct          float64                 `json:"units_yoy_pct,omitempty"`
 	IsWideMatrixWorkbook bool                    `json:"is_wide_matrix_workbook,omitempty"`
 	RawValidRowsCount    int                     `json:"raw_valid_rows_count,omitempty"`
+	// CompetitorLinesMerged counts duplicate competitor sheet lines (same supplier, barcode and
+	// month) the wide-matrix parser folded into one before emitting per-branch rows.
+	CompetitorLinesMerged int `json:"competitor_lines_merged,omitempty"`
 	AiModelUsed          string                  `json:"ai_model_used,omitempty"`
 	AiTierUsed           string                  `json:"ai_tier_used,omitempty"`
 	Tier2Escalated       bool                    `json:"tier2_escalated,omitempty"`

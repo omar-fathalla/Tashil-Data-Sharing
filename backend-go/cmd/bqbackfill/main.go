@@ -11,6 +11,15 @@
 // Pass -execute to replace only that archive's sell_in_records rows and synchronously
 // refresh agg_sell_through (process waits for the mirror write).
 //
+// Sell-Out competitor-row replay (TDS-10, one archive only; dry run by default):
+//
+//	TASHIL_ARCHIVE_DIR=... PROJECT_ID=... USE_MOCK_SERVICES=true go run ./cmd/bqbackfill \
+//	  -kind=sell_out -scope=competitors -tenant=tenant-adeco -archive-id=<archive id> -dataset=<dataset>
+//
+// It re-parses the archived workbook and replaces only that archive's competitor rows in one atomic
+// DELETE+INSERT. -execute needs an explicit -dataset and, for tashil_analytics, -allow-prod. See
+// docs/TDS10_REINGEST_RUNBOOK.md.
+//
 // Unscoped -execute is refused by default (never all-tenant orphan cleanup). The old
 // full-archive reconcile requires explicit opt-in:
 //
@@ -25,8 +34,10 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/tashil/data-sharing/backend/internal/config"
 	"github.com/tashil/data-sharing/backend/internal/service/bigquery"
@@ -38,7 +49,7 @@ import (
 
 func main() {
 	f := parseBackfillFlags()
-	if err := runBackfillEntry(f, mainScopedReplay, mainLegacyReconcile); err != nil {
+	if err := runBackfillEntry(f, mainScopedReplay, mainLegacyReconcile, mainCompetitorReplay); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -49,9 +60,15 @@ func parseBackfillFlags() backfillCLIFlags {
 	archiveID := flag.String("archive-id", "", "force re-parse + replace only this archive id (sell-in month-cycle replay; required for scoped mode)")
 	tenant := flag.String("tenant", "tenant-adeco", "tenant id for scoped sell-in replay (setting this selects scoped mode)")
 	kind := flag.String("kind", "sell_in", "sheet kind for scoped sell-in replay (setting this selects scoped mode; sell_in only)")
+	scope := flag.String("scope", "", `with -kind=sell_out: "competitors" re-parses ONE archive and replaces only its competitor rows (TDS-10)`)
+	dataset := flag.String("dataset", "", "BigQuery dataset for -scope=competitors (required with -execute)")
+	allowProd := flag.Bool("allow-prod", false, "allow -scope=competitors -execute on the production dataset tashil_analytics")
 	flag.Parse()
 
 	f := backfillCLIFlags{
+		Scope:              *scope,
+		Dataset:            *dataset,
+		AllowProd:          *allowProd,
 		Execute:            *execute,
 		LegacyReconcileAll: *legacyAll,
 		ArchiveID:          *archiveID,
@@ -66,6 +83,8 @@ func parseBackfillFlags() backfillCLIFlags {
 			f.TenantFlagSet = true
 		case "kind":
 			f.KindFlagSet = true
+		case "scope":
+			f.ScopeFlagSet = true
 		}
 	})
 	return f
@@ -119,6 +138,64 @@ func mustProcessor(tenantHint string, execute bool) (*ingestion.Processor, *bigq
 func mainScopedReplay(archiveID, tenant, kind string, execute bool) {
 	p, _, _ := mustProcessor(tenant, execute)
 	runScopedSellInReplay(p, tenant, archiveID, kind, execute)
+}
+
+// mainCompetitorReplay runs the scoped Sell-Out competitor replay. Firestore and the agent are always
+// mock: the replay never reads or writes stores, OOS alerts or any other Firestore data.
+func mainCompetitorReplay(f backfillCLIFlags) {
+	cfg := config.Load()
+	if ds := strings.TrimSpace(f.Dataset); ds != "" {
+		cfg.BigQueryDataset = ds
+	}
+	archDir := os.Getenv("TASHIL_ARCHIVE_DIR")
+	if archDir == "" {
+		log.Fatal("TASHIL_ARCHIVE_DIR is required")
+	}
+	bqRepo := bigquery.NewClient(cfg.ProjectID, cfg.BigQueryDataset, true)
+	fsRepo := firestore.NewClient(cfg.FirestoreDatabase, true)
+	agent := gemini.NewAgent(cfg.GeminiAPIKey, cfg.GeminiModel, true)
+	sinkCfg := bqsink.ConfigFromEnv(cfg.ProjectID, cfg.BigQueryDataset)
+	sinkCfg.Enabled = true
+	sink := bqsink.New(context.Background(), sinkCfg)
+	p := wireCompetitorReplayProcessor(archDir, f.Execute, bqRepo, fsRepo, agent, sink)
+	fmt.Printf("dataset=%s project=%s execute=%v\n", cfg.BigQueryDataset, cfg.ProjectID, f.Execute)
+	if !runCompetitorReplay(os.Stdout, p, f.Tenant, f.ArchiveID, f.Execute) {
+		os.Exit(1)
+	}
+}
+
+// wireCompetitorReplayProcessor builds the processor of the competitor replay: no aggregates writer
+// and, for -execute, only the Sell-Out version hook (mock Firestore).
+func wireCompetitorReplayProcessor(
+	archDir string,
+	execute bool,
+	bqRepo *bigquery.Client,
+	fsRepo *firestore.Client,
+	agent gemini.Agent,
+	sink bqsink.Sink,
+) *ingestion.Processor {
+	p := ingestion.NewProcessor(agent, bqRepo, fsRepo).WithArchiveDir(archDir).WithSink(sink)
+	if bqs, ok := sink.(*bqsink.BigQuerySink); ok && execute {
+		p.WithSellOutStore(bqs, fsRepo)
+	}
+	return p
+}
+
+// runCompetitorReplay prints the report and returns false when the dry run or execute failed
+// (any failed safety check, or an error), which main turns into exit status 1.
+func runCompetitorReplay(w io.Writer, p *ingestion.Processor, tenantID, archiveID string, execute bool) bool {
+	rep, err := p.ReplaySellOutCompetitors(context.Background(), tenantID, archiveID, execute)
+	if rep != nil {
+		fmt.Fprint(w, ingestion.FormatSellOutCompetitorReplayDryRun(rep))
+		if execute && rep.Executed {
+			fmt.Fprintf(w, "executed: rows_written=%d sink=%s\n", rep.RowsWritten, rep.SinkStatus)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(w, "error: %v\n", err)
+		return false
+	}
+	return rep.OK()
 }
 
 func mainLegacyReconcile(execute bool) {

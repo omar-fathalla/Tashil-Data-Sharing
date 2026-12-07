@@ -122,6 +122,7 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
   @override
   Widget build(BuildContext context) {
     final q = widget.report.result.quality;
+    final branchLevel = widget.report.scope.competitorBranchLevel;
     final x = q.exclusions;
     final loading = widget.isLoading;
     return Column(
@@ -183,7 +184,11 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
         TashilDataTable(
           key: const ValueKey('compare_branches_table'),
           title: 'تغطية الفروع',
-          subtitle: loading ? 'جارٍ التحميل' : 'عدد أصناف أدكو المباعة في كل فرع في الفترة دي. بيانات المنافسين على مستوى السلسلة بس',
+          subtitle: loading
+              ? 'جارٍ التحميل'
+              : branchLevel
+                  ? 'عدد أصناف أدكو والمنافسين المباعة في كل فرع في الفترة دي'
+                  : 'عدد أصناف أدكو المباعة في كل فرع في الفترة دي. بيانات المنافسين على مستوى السلسلة بس',
           isLoading: loading,
           density: TashilTableDensity.compact,
           columnSpacing: compareTableColumnSpacing,
@@ -196,6 +201,7 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
           columns: [
             TashilTableCells.column('الفرع'),
             TashilTableCells.column('أصناف أدكو', numeric: true),
+            if (branchLevel) TashilTableCells.column('أصناف المنافسين', numeric: true),
             TashilTableCells.column('مبيعات أدكو', numeric: true),
           ],
           rows: [
@@ -205,6 +211,7 @@ class _CompareQualityPanelState extends State<CompareQualityPanel> {
                 cells: [
                   TashilTableCells.text(b.storeName.isEmpty ? b.storeId : b.storeName),
                   TashilTableCells.number('${b.ownSkus}'),
+                  if (branchLevel) TashilTableCells.number('${b.competitorSkus}'),
                   TashilTableCells.money(b.ownRevenue, display: TashilMoneyStyle.compact),
                 ],
               ),

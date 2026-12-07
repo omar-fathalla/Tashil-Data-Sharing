@@ -110,6 +110,10 @@ func NotQATestSQL(cols ...string) string {
 	return "(" + strings.Join(parts, " AND ") + ")"
 }
 
+// CompetitorBranchRowSQL keeps own rows and branch-level competitor rows (competitor_scope = 'branch'),
+// and drops legacy chain-total competitor rows.
+const CompetitorBranchRowSQL = "(IFNULL(is_own_brand, FALSE) OR TRIM(IFNULL(supplier, '')) = '' OR IFNULL(competitor_scope, '') = '" + domain.CompetitorScopeBranch + "')"
+
 // StoreFilterSQL mirrors domain.StoreFilterMatches: the branch is selected by its exact ID (or exact
 // name), never by a substring, so a branch whose ID/name is contained in another's is not widened.
 func StoreFilterSQL(idCol, nameCol, param string) string {
@@ -141,6 +145,11 @@ func RecordsFilterSQL(q RecordsQuery) (string, []bigquery.QueryParameter) {
 	if !isAllValue(q.Store) {
 		conds = append(conds, StoreFilterSQL("store_id", "store_name", "@store"))
 		params = append(params, bigquery.QueryParameter{Name: "store", Value: strings.TrimSpace(q.Store)})
+		if !(sup == "" || strings.EqualFold(sup, "own") || sup == "أصناف الشركة فقط") {
+			// A legacy competitor row holds the chain total on its best-selling branch: it is never
+			// presented as that branch's data.
+			conds = append(conds, CompetitorBranchRowSQL)
+		}
 	}
 	if !isAllValue(q.Category) {
 		cats := domain.ProductCategoryMatchValues(q.Category)

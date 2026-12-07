@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/tashil/data-sharing/backend/internal/domain"
 )
 
 // Spec constants (docs/design-system/phase3-pages.md «المقارنة»).
@@ -35,9 +37,11 @@ type Row struct {
 	IngestedAt  string
 	IsOwn       bool
 	Unallocated bool
-	Units       float64
-	Revenue     float64
-	UnitPrice   float64
+	// CompetitorBranch marks a competitor row stored per branch (domain.CompetitorScopeBranch).
+	CompetitorBranch bool
+	Units            float64
+	Revenue          float64
+	UnitPrice        float64
 }
 
 // ExclusionStats counts the rows Prepare dropped, by reason.
@@ -90,6 +94,20 @@ type Dataset struct {
 	Stores      map[string]*StoreInfo
 	ChainLabels map[string]string
 	Exclusions  ExclusionStats
+	// scope is the per chain x month competitor-scope index, built once in Prepare from the raw
+	// rows (the unallocated gap rows included).
+	scope domain.CompetitorScopeIndex
+}
+
+// CompetitorBranchLevel reports whether the chain-month holds branch-level competitor rows only.
+func (ds *Dataset) CompetitorBranchLevel(chain, month string) bool {
+	return ds.scope.BranchLevel(chain, month)
+}
+
+// CompetitorBranchLevelPeriod is true when every month of the period that holds competitor rows is
+// branch-level (and at least one does).
+func (ds *Dataset) CompetitorBranchLevelPeriod(chain string, months []string) bool {
+	return ds.scope.BranchLevelPeriod(chain, months)
 }
 
 // Prepare drops unallocated / non-positive / price-mismatch rows, keeps the
@@ -102,6 +120,9 @@ func Prepare(rows []Row) *Dataset {
 	type key struct{ barcode, store, date string }
 	latest := make(map[key]int, len(rows))
 	for i, r := range rows {
+		if !r.IsOwn && len(r.Date) >= 7 {
+			ds.scope.Note(r.Chain, r.Date[:7], r.CompetitorBranch)
+		}
 		k := key{strings.TrimSpace(r.Barcode), strings.TrimSpace(r.StoreID), r.Date}
 		if j, ok := latest[k]; ok {
 			ds.Exclusions.Duplicates++

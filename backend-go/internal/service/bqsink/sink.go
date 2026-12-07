@@ -292,7 +292,7 @@ func (s *BigQuerySink) replace(ctx context.Context, plan Plan) error {
 			return fmt.Errorf("load staging rows %d-%d: %w", c[0], c[1], err)
 		}
 	}
-	sql := BuildReplaceSQL(s.ref(plan.Table.Name), s.ref(stagingName), plan.Table.Schema, plan.DeleteWhere)
+	sql := BuildReplaceSQL(s.ref(plan.Table.Name), s.ref(stagingName), plan.Table.Schema, plan.EffectiveDeleteWhere())
 	var err error
 	for attempt := 1; attempt <= 4; attempt++ {
 		err = s.runQuery(ctx, sql, plan.Params)

@@ -15,7 +15,7 @@ List<String> _ls(Object? v) => v is List ? [for (final e in v) if (e is String) 
 
 const compareNoValue = '—';
 
-/// Competitor and market data is stored once per chain, never per branch.
+/// Shown for periods whose competitor data is still stored once per chain (legacy rows).
 const compareCompetitorChainOnlyNote = 'بيانات المنافسين متاحة على مستوى السلسلة فقط';
 
 const _monthNames = [
@@ -145,7 +145,10 @@ class UnitIndexStoreOption {
   final String id;
   final String name;
   final int ownSkus;
-  const UnitIndexStoreOption({required this.id, required this.name, this.ownSkus = 0});
+
+  /// Competitor SKUs sold in the branch; 0 unless the period is branch-level.
+  final int competitorSkus;
+  const UnitIndexStoreOption({required this.id, required this.name, this.ownSkus = 0, this.competitorSkus = 0});
 }
 
 class UnitIndexScope {
@@ -163,9 +166,14 @@ class UnitIndexScope {
   final bool isDefault;
   final String category;
   final String search;
+  final bool branchOnly;
 
-  /// A branch is selected: own sales are that branch's, but competitor and market
-  /// numbers exist at chain level only (they are stored once per chain).
+  /// Every month of the period holds competitor sales stored per branch: a branch view can use the
+  /// branch's own competitor prices («الفرع فقط») and its coverage. False for legacy or mixed periods.
+  final bool competitorBranchLevel;
+
+  /// A branch is selected on a legacy period: own sales are that branch's, but competitor and
+  /// market numbers exist at chain level only.
   final bool competitorChainOnly;
   final String competitorNoteAr;
 
@@ -180,6 +188,8 @@ class UnitIndexScope {
     this.isDefault = false,
     this.category = '',
     this.search = '',
+    this.branchOnly = false,
+    this.competitorBranchLevel = false,
     this.competitorChainOnly = false,
     this.competitorNoteAr = '',
   });
@@ -195,6 +205,8 @@ class UnitIndexScope {
         isDefault: _b(j['is_default']),
         category: _s(j['category']),
         search: _s(j['search']),
+        branchOnly: _b(j['branch_only']),
+        competitorBranchLevel: _b(j['competitor_branch_level']),
         competitorChainOnly: _b(j['competitor_chain_only']),
         competitorNoteAr: _s(j['competitor_note_ar']),
       );
@@ -232,6 +244,7 @@ class UnitIndexOptions {
               id: _s(s['id']),
               name: _s(s['name']),
               ownSkus: _i(s['own_skus']),
+              competitorSkus: _i(s['competitor_skus']),
             ),
         ],
         categories: _ls(j['categories']),
@@ -826,20 +839,26 @@ class UnitIndexBranchCoverage {
   final String storeId;
   final String storeName;
   final int ownSkus;
+  final int competitorSkus;
   final double ownRevenue;
+  final double competitorRevenue;
 
   const UnitIndexBranchCoverage({
     required this.storeId,
     this.storeName = '',
     this.ownSkus = 0,
+    this.competitorSkus = 0,
     this.ownRevenue = 0,
+    this.competitorRevenue = 0,
   });
 
   factory UnitIndexBranchCoverage.fromJson(Map<String, dynamic> j) => UnitIndexBranchCoverage(
         storeId: _s(j['store_id']),
         storeName: _s(j['store_name']),
         ownSkus: _i(j['own_skus']),
+        competitorSkus: _i(j['competitor_skus']),
         ownRevenue: _d0(j['own_revenue']),
+        competitorRevenue: _d0(j['competitor_revenue']),
       );
 }
 

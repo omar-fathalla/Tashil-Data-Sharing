@@ -142,6 +142,46 @@ func qaVisibleSQL(view string, cols ...string) string {
 // costFromArg is set by the runner (never by the model): the tenant's price-list effective month.
 const costFromArg = "_cost_from"
 
+// competitorBranchLevelArg is set by the runner (never by the model) after it verified that the
+// requested chain x period holds branch-level competitor rows. Without it a branch is refused.
+const competitorBranchLevelArg = "_competitor_branch_level"
+
+// competitorBranchArg is the branch the model asked for ("" = chain level).
+func competitorBranchArg(args map[string]interface{}) string {
+	for _, k := range []string{"store", "branch"} {
+		if v := argString(args, k); !domain.IsAllStoreFilter(v) {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// competitorPeriodSQL is the Sell-Out competitor rows of the requested chain and period; the
+// runner uses it to learn whether the period is branch-level before answering for a branch.
+const competitorPeriodSQL = " WHERE NOT (IFNULL(is_own_brand, FALSE) OR TRIM(IFNULL(supplier, '')) = '')" +
+	" AND (@chain = '' OR LOWER(IFNULL(retailer_chain, '')) = @chain)" +
+	" AND (@start_date = '' OR transaction_date >= @start_date)" +
+	" AND (@end_date = '' OR transaction_date <= @end_date)"
+
+// competitorScopeProbeSQL returns one row: the competitor row count of the requested chain and
+// period and how many of them are branch-level. A chain x month is branch-level only when all of its
+// competitor rows are, so "no legacy row and at least one branch row" is the same test over the
+// whole period.
+func competitorScopeProbeSQL(soRef string) string {
+	return "SELECT COUNT(*) AS n, COUNTIF(IFNULL(competitor_scope, '') = '" + domain.CompetitorScopeBranch + "') AS branch_n" +
+		" FROM (" + sellOutServingView(soRef) + ")" + competitorPeriodSQL + " LIMIT @limit"
+}
+
+// branchLevelFromProbe applies domain.CompetitorBranchLevel semantics to the probe row: at least one
+// competitor row and every competitor row branch-level.
+func branchLevelFromProbe(rows []map[string]interface{}) bool {
+	if len(rows) == 0 {
+		return false
+	}
+	n, b := toFloat64(rows[0]["n"]), toFloat64(rows[0]["branch_n"])
+	return n > 0 && b == n
+}
+
 // costedRowSQL is TRUE for Sell-Out rows with a real cost: a stored cost > 0 in a month the price
 // list covers (@cost_from, YYYY-MM; '' = every month). Other rows are left out of cost and profit.
 const costedRowSQL = "(IFNULL(total_factory_cost, 0) > 0 AND (@cost_from = '' OR SUBSTR(IFNULL(transaction_date, ''), 1, 7) >= @cost_from))"
@@ -972,13 +1012,13 @@ func toolCategoryCompetitorSpec() ToolSpec {
 	return ToolSpec{
 		Name:          ToolCategoryCompetitor,
 		TitleAR:       "حصص الفئات والمنافسين",
-		DescriptionAR: "يقارن مبيعات الشركة بإجمالي السوق والمنافسين داخل كل فئة من بيانات الكاشير، على مستوى السلسلة فقط (لا توجد بيانات منافسين لفرع بعينه).",
-		DescriptionEN: "Computes own-brand vs total category market revenue, market share %, units, competitor count, and leading competitor supplier per category. Chain-level only: competitor data is not available per branch.",
+		DescriptionAR: "يقارن مبيعات الشركة بإجمالي السوق والمنافسين داخل كل فئة من بيانات الكاشير، على مستوى السلسلة، وعلى مستوى فرع بعينه فقط عندما تكون بيانات المنافسين للفترة مخزّنة لكل فرع.",
+		DescriptionEN: "Computes own-brand vs total category market revenue, market share %, units, competitor count, and leading competitor supplier per category. Chain-level by default; a branch is answered only when the requested period holds branch-level competitor data, otherwise the call returns branch_competitor_data_unavailable.",
 		Tables:        []string{bqsink.TableSellOut},
 		Params: []ToolParamDoc{
 			{Name: "chain", Type: "string", Description: "Optional retail chain code."},
 			{Name: "category", Type: "string", Description: "Optional category filter."},
-			{Name: "store", Type: "string", Description: "Do NOT use for competitor or market-share questions about one branch: competitor data exists at chain level only, so passing a branch returns branch_competitor_data_unavailable."},
+			{Name: "store", Type: "string", Description: "Optional branch ID or exact branch name. Competitor and market-share numbers for one branch exist only for periods whose competitor data is stored per branch; for other periods passing a branch returns branch_competitor_data_unavailable (retry at chain level)."},
 			{Name: "start_date", Type: "string", Description: "Optional start date YYYY-MM-DD."},
 			{Name: "end_date", Type: "string", Description: "Optional end date YYYY-MM-DD."},
 			{Name: "limit", Type: "integer", Description: "Max categories (1..30, default 15)."},
@@ -992,7 +1032,8 @@ func toolCategoryCompetitorSpec() ToolSpec {
 			if err != nil {
 				return BuiltQuery{}, err
 			}
-			if !domain.IsAllStoreFilter(argString(args, "store")) || !domain.IsAllStoreFilter(argString(args, "branch")) {
+			store := competitorBranchArg(args)
+			if store != "" && !argBool(args, competitorBranchLevelArg, false) {
 				return BuiltQuery{}, ErrBranchCompetitorUnavailable
 			}
 			chain := cleanChainArg(argString(args, "chain"))
@@ -1014,6 +1055,7 @@ func toolCategoryCompetitorSpec() ToolSpec {
 				{Name: "start_date", Value: startDate},
 				{Name: "end_date", Value: endDate},
 				{Name: "limit", Value: limit},
+				{Name: "store", Value: store},
 			}
 
 			sql := "WITH m AS (" +
@@ -1023,6 +1065,7 @@ func toolCategoryCompetitorSpec() ToolSpec {
 				" AND (@category = '' OR LOWER(IFNULL(category, '')) = LOWER(@category) OR STRPOS(LOWER(IFNULL(category, '')), LOWER(@category)) > 0)" +
 				" AND (@start_date = '' OR transaction_date >= @start_date)" +
 				" AND (@end_date = '' OR transaction_date <= @end_date)" +
+				" AND (@store = '' OR " + bqsink.StoreFilterSQL("store_id", "store_name", "@store") + ")" +
 				")," +
 				" comp AS (" +
 				" SELECT IFNULL(NULLIF(category, ''), 'غير مصنف') AS category, TRIM(IFNULL(supplier, '')) AS sup, SUM(IFNULL(net_revenue, 0)) AS rev" +
@@ -1049,7 +1092,7 @@ func toolCategoryCompetitorSpec() ToolSpec {
 				" ORDER BY c.own_revenue DESC, c.market_revenue DESC LIMIT @limit"
 
 			cleanArgs := map[string]interface{}{"limit": limit}
-			for k, v := range map[string]string{"chain": chain, "category": category, "start_date": startDate, "end_date": endDate} {
+			for k, v := range map[string]string{"chain": chain, "category": category, "store": store, "start_date": startDate, "end_date": endDate} {
 				if v != "" {
 					cleanArgs[k] = v
 				}
@@ -1685,6 +1728,14 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 	if r.costFrom != nil {
 		scoped[costFromArg] = r.costFrom(tenantID)
 	}
+	delete(scoped, competitorBranchLevelArg)
+	if toolName == ToolCategoryCompetitor && competitorBranchArg(scoped) != "" {
+		level, err := r.competitorBranchLevel(ctx, tenantID, scoped)
+		if err != nil {
+			return nil, err
+		}
+		scoped[competitorBranchLevelArg] = level
+	}
 	built, err := spec.Build(r.projectID, r.dataset, tenantID, scoped)
 	if err != nil {
 		return nil, err
@@ -1768,6 +1819,45 @@ func (r *BigQueryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName
 	}, nil
 }
 
+// competitorBranchLevel asks BigQuery whether the requested chain x period holds branch-level
+// competitor rows only. A missing table or column means legacy data (the column appears with the
+// first branch-level ingest).
+func (r *BigQueryToolRunner) competitorBranchLevel(ctx context.Context, tenantID string, args map[string]interface{}) (bool, error) {
+	soRef, err := QualifiedTableRef(r.projectID, r.dataset, bqsink.TableSellOut)
+	if err != nil {
+		return false, err
+	}
+	startDate, err := cleanDateArg(argString(args, "start_date"))
+	if err != nil {
+		return false, err
+	}
+	endDate, err := cleanDateArg(argString(args, "end_date"))
+	if err != nil {
+		return false, err
+	}
+	params := []bigquery.QueryParameter{
+		{Name: "tenant_id", Value: bqsink.NormalizeTenant(tenantID)},
+		{Name: "chain", Value: cleanChainArg(argString(args, "chain"))},
+		{Name: "start_date", Value: startDate},
+		{Name: "end_date", Value: endDate},
+		{Name: "limit", Value: 1},
+	}
+	sql := competitorScopeProbeSQL(soRef)
+	if err := ValidateReadOnlyParameterizedSQL(sql, r.projectID, r.dataset, params); err != nil {
+		return false, err
+	}
+	qctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
+	defer cancel()
+	rows, _, err := r.client.Query(qctx, sql, params, r.maxBytesPerQuery)
+	if err != nil {
+		if isMissingBQTableErr(err) || strings.Contains(strings.ToLower(err.Error()), "unrecognized name") {
+			return false, nil
+		}
+		return false, fmt.Errorf("%w: competitor scope probe: %w", ErrBigQueryExecution, err)
+	}
+	return branchLevelFromProbe(rows), nil
+}
+
 func emptyToolResult(built BuiltQuery, dataset string, now time.Time) *ToolExecutionResult {
 	qualTables := make([]string, len(built.Tables))
 	for i, t := range built.Tables {
@@ -1816,6 +1906,16 @@ func toFloat64(v interface{}) float64 {
 	return 0
 }
 
+func withoutCompetitorBranchLevel(args map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(args))
+	for k, v := range args {
+		if k != competitorBranchLevelArg {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // ExtendedDataReader optionally enriches local mock mode when bqRepo implements full read methods.
 type ExtendedDataReader interface {
 	DataReader
@@ -1844,6 +1944,9 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 	if !ok {
 		return nil, fmt.Errorf("disallowed tool %q", toolName)
 	}
+	// The local memory runner only has chain-level competitor aggregates, so it never answers a
+	// competitor question for one branch: the capability argument is never set here.
+	args = withoutCompetitorBranchLevel(args)
 	built, err := spec.Build("local-project", m.dataset, tenantID, args)
 	if err != nil {
 		return nil, err
@@ -2059,6 +2162,7 @@ func (m *MemoryToolRunner) ExecuteTool(ctx context.Context, tenantID, toolName s
 }
 
 // ErrBranchCompetitorUnavailable is returned when a tool is asked for competitor or market-share
-// numbers of one branch. Competitor sales are stored once per chain (on one branch), so the only
-// honest answer is that branch-level competitor data does not exist.
+// numbers of one branch for a period whose competitor rows are legacy (one chain-total row on the
+// best-selling branch). The only honest answer is that branch-level competitor data does not exist
+// for that period; branch-level periods are answered normally.
 var ErrBranchCompetitorUnavailable = errors.New(domain.CompetitorBranchUnavailableAR)

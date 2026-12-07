@@ -265,6 +265,7 @@ type Client struct {
 
 	unitIdxMu sync.Mutex
 	unitIdx   map[string]unitIndexEntry // normTenant -> prepared compare dataset at a source version
+	compScope map[string]compScopeEntry // normTenant -> competitor-scope index at a source version
 
 	returnsCacheMu    sync.RWMutex
 	returnsCache      map[string]sellInReturnsCacheEntry
@@ -2326,6 +2327,11 @@ func (c *Client) GetSellOutRecords(ctx context.Context, tenantID string, filter 
 			}
 		}
 		if !domain.StoreFilterMatches(filter.StoreID, r.StoreID, r.StoreName) {
+			continue
+		}
+		// A legacy competitor row holds the chain total on its best-selling branch: a branch filter
+		// never presents it as that branch's data.
+		if !domain.IsAllStoreFilter(filter.StoreID) && domain.IsCompetitorFact(r) && !domain.CompetitorRowIsBranch(r.CompetitorScope) {
 			continue
 		}
 		if filter.StartDate != "" && r.TransactionDate < filter.StartDate {
