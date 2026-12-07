@@ -229,6 +229,9 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
   /// Calendar months compared like-for-like (present in both years); empty when unknown.
   List<int> _matchedYoyMonths = const [];
 
+  /// Calendar months with data in the selected year (from the matrix period); empty when unknown.
+  List<int> _selectedYearMonths = const [];
+
   // Tab 1: Performance & Branch Analytics State
   String _perfChain = 'all';
   String _perfBrand = 'all';
@@ -346,6 +349,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         _yoyCurrentBranchMap = const {};
         _yoyCurrentTotalChainRevenue = 0.0;
         _matchedYoyMonths = const [];
+        _selectedYearMonths = const [];
       });
       // clearSnackBars after the first frame — initState's first load cannot depend on
       // ScaffoldMessenger yet.
@@ -409,10 +413,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
           totalNetRevenue:
               res.fold<double>(0.0, (acc, r) => acc + r.netRevenue),
           totalUnitsSold: res.fold<int>(0, (acc, r) => acc + r.quantitySold),
-          activeStoresCount: res
-              .map((r) => r.storeId.isNotEmpty ? r.storeId : r.storeName)
-              .toSet()
-              .length,
+          activeStoresCount: _distinctRealBranchCount(res),
           activeSkusCount: res
               .map((r) => r.barcode.isNotEmpty ? r.barcode : r.skuName)
               .toSet()
@@ -447,6 +448,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         _yoyCurrentBranchMap = yoyCurMap;
         _yoyCurrentTotalChainRevenue = yoyCurRev;
         _matchedYoyMonths = data.matchedMonths;
+        _selectedYearMonths = data.selectedYearMonths;
         if (_availableCategories.isEmpty || _chainStores.isEmpty) {
           final cats = <String>{};
           final storesByChain = <String, List<Map<String, String>>>{};
@@ -1148,10 +1150,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     final int fallbackUnits = (!hasSubFilters && branchMatrixTotalUnits > 0)
         ? branchMatrixTotalUnits
         : records.fold<int>(0, (acc, r) => acc + r.quantitySold);
-    final int fallbackStores = records
-        .map((r) => r.storeId.isNotEmpty ? r.storeId : r.storeName)
-        .toSet()
-        .length;
+    final int fallbackStores = _distinctRealBranchCount(records);
     final int fallbackSkus = records
         .map((r) => r.barcode.isNotEmpty ? r.barcode : r.skuName)
         .toSet()
@@ -1169,7 +1168,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     final int activeStoresCount = _recordsSummary.activeStoresCount > 0
         ? _recordsSummary.activeStoresCount
         : (_branchChartItems.isNotEmpty
-            ? _branchChartItems.length
+            ? realBranchCount(_branchChartItems)
             : fallbackStores);
     final int activeSkusCount = _recordsSummary.activeSkusCount > 0
         ? _recordsSummary.activeSkusCount
@@ -1180,14 +1179,22 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     // Displayed revenue stays full-period; YoY uses like-for-like months only
     // (intersection of months present in both years — same rule as GetExecutiveKPIs).
     String yoySubtitleSuffix = '';
+    String? partialPriorYearLabel;
     if (_selectedYear == _currentYear) {
       final yoyPct = likeForLikeYoyPct(
         _yoyCurrentTotalChainRevenue,
         _prevYearTotalChainRevenue,
       );
       if (yoyPct != null) {
-        yoySubtitleSuffix =
-            ' • نمو ${CurrencyFormatter.formatSignedPct(yoyPct)} مقارنة بالعام السابق';
+        yoySubtitleSuffix = yoyKpiSubtitleSuffixAr(
+          pctText: CurrencyFormatter.formatSignedPct(yoyPct),
+          year: _selectedYear,
+          matchedMonths: _matchedYoyMonths,
+        );
+        partialPriorYearLabel = partialPriorYearLabelAr(
+          matchedMonths: _matchedYoyMonths,
+          selectedYearMonthCount: _selectedYearMonths.length,
+        );
       } else if (totalNetRevenue > 0 || _branchChartItems.isNotEmpty) {
         yoySubtitleSuffix = ' • — · لا توجد بيانات للعام السابق';
       }
@@ -1212,6 +1219,16 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               subtitle: '$shortYearAr$yoySubtitleSuffix',
               icon: AppIcons.money,
               color: colorScheme.primary,
+              isLoading: isLoading,
+              loadingKey: const ValueKey('sellout_kpi_skeleton_net_sales'),
+              footer: partialPriorYearLabel == null
+                  ? null
+                  : TashilStatusTag(
+                      key: const ValueKey('yoy_partial_prior_year_tag'),
+                      label: partialPriorYearLabel,
+                      tone: TashilStatusTone.warning,
+                      icon: Icons.warning_rounded,
+                    ),
             );
             final card2 = _buildSummaryCard(
               context,
@@ -1225,6 +1242,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               color: Color.lerp(
                       colorScheme.primary, colorScheme.secondary, 0.30) ??
                   colorScheme.primary,
+              isLoading: isLoading,
+              loadingKey: const ValueKey('sellout_kpi_skeleton_units'),
             );
             final card3 = _buildSummaryCard(
               context,
@@ -1237,6 +1256,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               color:
                   Color.lerp(colorScheme.primary, colorScheme.tertiary, 0.40) ??
                       colorScheme.primary,
+              isLoading: isLoading,
+              loadingKey: const ValueKey('sellout_kpi_skeleton_skus'),
             );
             final card4 = _buildSummaryCard(
               context,
@@ -1248,6 +1269,8 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               subtitleKey: const ValueKey('kpi_subtitle_Active Stores'),
               icon: AppIcons.storeMatrix,
               color: colorScheme.secondary,
+              isLoading: isLoading,
+              loadingKey: const ValueKey('sellout_kpi_skeleton_stores'),
             );
 
             return _buildFourCardResponsiveLayout(
@@ -1711,6 +1734,16 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     return _storeDisplay[raw] ?? raw;
   }
 
+  /// Distinct physical branches in [rows] (the pseudo-branch is never counted).
+  static int _distinctRealBranchCount(Iterable<SellOutRecordModel> rows) {
+    final keys = <String>{};
+    for (final r in rows) {
+      if (!isRealBranch(r.storeId, r.storeName)) continue;
+      keys.add(r.storeId.isNotEmpty ? r.storeId : r.storeName);
+    }
+    return keys.length;
+  }
+
   Widget _buildFullWidthBranchSalesChart(
     BuildContext context,
     ThemeData theme,
@@ -1720,10 +1753,20 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         ? selectedChain!
         : _chartChain;
 
-    // Build branch list from _branchChartItems (full backend store matrix for active chain & year)
-    final List<StoreBenchmarkItem> rawBranches = _branchChartItems.isNotEmpty
-        ? List<StoreBenchmarkItem>.from(_branchChartItems)
-        : [];
+    // Ranked list = physical branches only. The «غير موزع على فرع» pseudo-branch
+    // stays in إجمالي السلسلة (below) but is never counted, ranked or averaged.
+    final List<StoreBenchmarkItem> rawBranches = [
+      for (final b in _branchChartItems)
+        if (isRealBranch(b.storeId, b.storeName)) b,
+    ];
+    final double unallocatedRev = unallocatedBranchRevenue(_branchChartItems);
+    // Backend ranks include the pseudo-branch row; close the gaps it leaves.
+    final List<int> unallocatedRanks = [
+      for (final b in _branchChartItems)
+        if (!isRealBranch(b.storeId, b.storeName)) b.rank,
+    ];
+    int displayRank(StoreBenchmarkItem b) =>
+        b.rank - unallocatedRanks.where((r) => r < b.rank).length;
 
     // Sort descending (High to Low) or ascending (Low to High)
     rawBranches.sort((a, b) => _chartSortAscending
@@ -1731,7 +1774,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         : b.totalRevenue.compareTo(a.totalRevenue));
 
     final double totalChainRev =
-        rawBranches.fold<double>(0.0, (acc, b) => acc + b.totalRevenue);
+        _branchChartItems.fold<double>(0.0, (acc, b) => acc + b.totalRevenue);
     final double maxBranchRev = rawBranches.isNotEmpty
         ? rawBranches.map((b) => b.totalRevenue).reduce(math.max)
         : 1.0;
@@ -1803,7 +1846,10 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                                   style: theme.textTheme.titleMedium),
                               const SizedBox(height: TashilSpacing.xs),
                               Text(
-                                '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • ${rawBranches.length} فرع • إجمالي السلسلة: ${CurrencyFormatter.formatCompactEGP(totalChainRev)}${chainYoYPct != null ? " (${CurrencyFormatter.formatSignedPct(chainYoYPct)} عن $compYear)" : (_selectedYear > 0 ? " (— عن $compYear)" : "")}',
+                                isLoading
+                                    ? '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • جارٍ التحميل'
+                                    : '${_formatChainDisplayAr(activeChainCode)} • ${_selectedYear > 0 ? "سنة $_selectedYear" : "كل السنوات"} • ${rawBranches.length} فرع • إجمالي السلسلة: ${CurrencyFormatter.formatCompactEGP(totalChainRev)}${chainYoYPct != null ? yoyRankingHeaderSuffixAr(pctText: CurrencyFormatter.formatSignedPct(chainYoYPct), compYear: compYear, matchedMonths: _matchedYoyMonths) : (_selectedYear > 0 ? " (— عن $compYear)" : "")}',
+                                key: const ValueKey('branch_chart_header_subtitle'),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colorScheme.onSurfaceVariant,
                                 ),
@@ -1907,8 +1953,19 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
 
           TashilGap.lg,
 
+          if (!isLoading && unallocatedRev > 0) ...[
+            TashilBanner(
+              key: const ValueKey('sell_out_unallocated_note'),
+              tone: TashilStatusTone.info,
+              message:
+                  'منها ${CurrencyFormatter.formatCompactEGP(unallocatedRev)} غير موزع على فرع. '
+                  'المبلغ ده محسوب في إجمالي السلسلة بس خارج الترتيب وعدد الفروع.',
+            ),
+            TashilGap.lg,
+          ],
+
           // 2. Quick Executive Branch Highlights Strip (4 Single-Line Cards on One Row + Theme-Derived Palette)
-          if (_branchChartExpanded && rawBranches.isNotEmpty) ...[
+          if (_branchChartExpanded && !isLoading && rawBranches.isNotEmpty) ...[
             LayoutBuilder(
               builder: (context, badgeConstraints) {
                 // First 3 cards derive their color directly from the unified Theme primary color
@@ -2035,6 +2092,18 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
           // 3. All Branches Visual Chart Area (Split Across Two Rows for Maximum Clarity & Breathing Room)
           if (!_branchChartExpanded)
             const SizedBox.shrink()
+          else if (isLoading)
+            const Column(
+              key: ValueKey('branch_chart_loading_skeleton'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TashilSkeleton(height: 28.0),
+                TashilGap.sm,
+                TashilSkeleton(height: 28.0),
+                TashilGap.sm,
+                TashilSkeleton(height: 28.0),
+              ],
+            )
           else if (rawBranches.isEmpty)
             const TashilEmptyState(
               icon: Icons.storefront_rounded,
@@ -2071,7 +2140,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                       (selectedStoreId == b.storeId ||
                           selectedStoreId == b.storeName);
 
-                  final Color barColor = b.rank <= 3
+                  final Color barColor = displayRank(b) <= 3
                       ? colorScheme.primary
                       : (b.totalRevenue >= avgBranchRev
                           ? Color.lerp(
@@ -2110,13 +2179,13 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                           SizedBox(
                             width: 34.0,
                             child: Text(
-                              '#${b.rank}',
+                              '#${displayRank(b)}',
                               style: Theme.of(context)
                                   .textTheme
                                   .labelMedium
                                   ?.copyWith(
                                       fontWeight: FontWeight.w500,
-                                      color: b.rank <= 3
+                                      color: displayRank(b) <= 3
                                           ? colorScheme.primary
                                           : colorScheme.onSurfaceVariant),
                             ),
@@ -2303,6 +2372,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
         _yoyCurrentBranchMap = const {};
         _yoyCurrentTotalChainRevenue = 0.0;
         _matchedYoyMonths = const [];
+        _selectedYearMonths = const [];
       });
     }
     final effectiveYear =
@@ -2363,6 +2433,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
       _yoyCurrentBranchMap = yoyCurMap;
       _yoyCurrentTotalChainRevenue = yoyCurRev;
       _matchedYoyMonths = data.matchedMonths;
+      _selectedYearMonths = data.selectedYearMonths;
       _isPerfBrandMatrixLoading = false;
     });
   }
@@ -2449,6 +2520,16 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     }
     final branchList = branchMap.values.toList()
       ..sort((a, b) => b.revenue.compareTo(a.revenue));
+    // Physical branches only: the «غير موزع على فرع» pseudo-branch keeps its
+    // revenue in the totals (branchList) but is never counted, ranked or averaged.
+    final realBranchList = [
+      for (final b in branchList)
+        if (isRealBranch(b.storeId, b.storeName)) b,
+    ];
+    final int realBranchesTotal = realBranchList.length;
+    final double unallocatedPerfRevenue = branchList
+        .where((b) => !isRealBranch(b.storeId, b.storeName))
+        .fold<double>(0.0, (sum, b) => sum + b.revenue);
 
     final int compYear = (_selectedYear > 0 ? _selectedYear : _currentYear) - 1;
     final int currYearLabel = _selectedYear > 0 ? _selectedYear : _currentYear;
@@ -2457,7 +2538,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     // YoY % all use the SAME matched-month window (see buildBranchGrowthRows).
     final branchGrowthMatrix = buildBranchGrowthRows(
       branches: [
-        for (final b in branchList)
+        for (final b in realBranchList)
           BranchGrowthBase(
             storeId: b.storeId,
             storeName: b.storeName,
@@ -2524,13 +2605,13 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     final paretoSharePct = pareto.sharePct;
 
     final topSku = sortedByRev.isNotEmpty ? sortedByRev.first : null;
-    final topBranch = branchList.isNotEmpty ? branchList.first : null;
+    final topBranch = realBranchList.isNotEmpty ? realBranchList.first : null;
     final branchTotalRevenueAll =
         branchList.fold<double>(0.0, (sum, b) => sum + b.revenue);
     final effectiveChainTotalRev =
         branchTotalRevenueAll > 0 ? branchTotalRevenueAll : totalRevenueAll;
-    final avgBranchRevenue = branchList.isNotEmpty
-        ? (effectiveChainTotalRev / branchList.length)
+    final avgBranchRevenue = realBranchesTotal > 0
+        ? (effectiveChainTotalRev / realBranchesTotal)
         : 0.0;
     final unbrandedRem = _perfBrand == 'all'
         ? unbrandedRevenueRemainder(chainRecords, availableBrands)
@@ -2625,7 +2706,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               titleAr: 'متوسط مبيعات الفرع',
               titleEn: 'Avg. Sales per Store',
               value: CurrencyFormatter.formatCompactEGP(avgBranchRevenue),
-              subtitle: '${branchList.length} فرع نشط • $perfPeriodBadgeAr',
+              subtitle: '$realBranchesTotal فرع نشط • $perfPeriodBadgeAr',
               icon: Icons.speed_rounded,
               color: colorScheme.secondary,
               isLoading: _isPerfBrandMatrixLoading,
@@ -2849,7 +2930,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                             metadata: {
                               'إجمالي المبيعات':
                                   CurrencyFormatter.formatEGP(totalRevenueAll),
-                              'عدد الفروع': '${branchList.length}',
+                              'عدد الفروع': '$realBranchesTotal',
                             },
                           );
                           final fn =
@@ -2890,8 +2971,10 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
             title: 'أداء الفروع',
             subtitle: [
               _perfBrand == 'all'
-                  ? '${branchList.length} فرع نشط'
-                  : '${branchList.length} فرع • $_perfBrand',
+                  ? '$realBranchesTotal فرع نشط'
+                  : '$realBranchesTotal فرع • $_perfBrand',
+              if (unallocatedPerfRevenue > 0)
+                'منها ${CurrencyFormatter.formatCompactEGP(unallocatedPerfRevenue)} غير موزع على فرع',
               if (_perfBrand == 'all' && unbrandedRem > 0.5)
                 'متبقي بدون علامة تجارية معروفة: ${CurrencyFormatter.formatCompactEGP(unbrandedRem)}',
             ].join(' • '),
@@ -2909,7 +2992,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               TashilTableCells.column('صافي المبيعات (ج.م)', numeric: true),
               TashilTableCells.column('حصة المبيعات %', numeric: true),
             ],
-            rows: branchList.asMap().entries.map((entry) {
+            rows: realBranchList.asMap().entries.map((entry) {
               final idx = entry.key + 1;
               final b = entry.value;
               final sharePct = branchTotalRevenueAll > 0
@@ -3774,6 +3857,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
     bool isLoading = false,
     Key? subtitleKey,
     Key? loadingKey,
+    Widget? footer,
   }) {
     // Arabic-only title; [titleEn] is kept as the stable key id.
     return _SellOutKpiCard(
@@ -3789,6 +3873,7 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
       textValue: textValue,
       singleLineValue: singleLineValue,
       isLoading: isLoading,
+      footer: footer,
     );
   }
 }
@@ -3808,6 +3893,7 @@ class _SellOutKpiCard extends StatelessWidget {
     this.valueKey,
     this.subtitleKey,
     this.loadingKey,
+    this.footer,
   });
 
   final String title;
@@ -3821,6 +3907,9 @@ class _SellOutKpiCard extends StatelessWidget {
   final Key? valueKey;
   final Key? subtitleKey;
   final Key? loadingKey;
+
+  /// Optional row under the detail line (e.g. a status tag).
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -3875,6 +3964,17 @@ class _SellOutKpiCard extends StatelessWidget {
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
+              if (footer != null) ...[
+                TashilGap.sm,
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: footer!,
+                  ),
+                ),
+              ],
             ],
           ],
         ),

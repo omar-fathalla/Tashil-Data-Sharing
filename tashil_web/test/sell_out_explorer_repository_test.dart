@@ -55,6 +55,50 @@ void main() {
     }, () => server(log));
   });
 
+  test('selectedYearMonths comes from the current-year matrix period (no extra request)', () async {
+    final log = <Uri>[];
+    final client = MockClient((req) async {
+      log.add(req.url);
+      final p = req.url.path;
+      final q = req.url.queryParameters;
+      Object body = {'records': [], 'total_count': 0};
+      if (p.endsWith('/store-matrix/matched-months')) {
+        body = {'year': 2026, 'comp_year': 2025, 'months': [1, 2, 3, 4]};
+      } else if (p.endsWith('/store-matrix')) {
+        body = {
+          'stores': <Object>[],
+          'period': {
+            'year': int.parse(q['year'] ?? '0'),
+            'months': [
+              for (var m = 1; m <= 11; m++) '${q['year']}-${m.toString().padLeft(2, '0')}',
+            ],
+          },
+        };
+      } else if (p.contains('store')) {
+        body = <Object>[];
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    });
+    await http.runWithClient(() async {
+      final repo = SellOutExplorerRepository(api());
+      final r = await repo.load(const SellOutExplorerQuery(year: 2026, matrixYear: 2026, compYear: 2025));
+      final data = r.valueOrNull!;
+      expect(data.matchedMonths, [1, 2, 3, 4]);
+      expect(data.selectedYearMonths, [for (var m = 1; m <= 11; m++) m]);
+      expect(log.where((u) => u.path.endsWith('/store-matrix/matched-months')), hasLength(1));
+
+      // A pinned month has no like-for-like window and no month count.
+      final pinned = await repo.load(const SellOutExplorerQuery(year: 2026, month: 3, matrixYear: 2026, compYear: 2025));
+      expect(pinned.valueOrNull!.matchedMonths, isEmpty);
+      expect(pinned.valueOrNull!.selectedYearMonths, isEmpty);
+    }, () => client);
+  });
+
+  test('monthsOfYearFromPeriod keeps only the year\'s valid months, sorted', () {
+    expect(monthsOfYearFromPeriod(['2026-03', '2025-12', '2026-01', '2026-03', '2026-13', 'x'], 2026), [1, 3]);
+    expect(monthsOfYearFromPeriod(const [], 2026), isEmpty);
+  });
+
   test('network failure yields Failure', () async {
     await http.runWithClient(() async {
       final r = await SellOutExplorerRepository(api())

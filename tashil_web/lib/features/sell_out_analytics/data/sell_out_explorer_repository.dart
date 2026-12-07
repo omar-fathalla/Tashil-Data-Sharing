@@ -27,6 +27,11 @@ class SellOutExplorerData {
   /// when a month/date range pins the period, or when the lookup failed.
   final List<int> matchedMonths;
 
+  /// Calendar months (1..12) with data in the selected year, from the `period`
+  /// of the current-year matrix response. Empty when unknown (a month / date
+  /// range pins the period, or the response carried no period).
+  final List<int> selectedYearMonths;
+
   const SellOutExplorerData({
     required this.records,
     required this.summary,
@@ -35,12 +40,26 @@ class SellOutExplorerData {
     required this.prevBranchMatrix,
     required this.yoyCurrentBranchMatrix,
     this.matchedMonths = const [],
+    this.selectedYearMonths = const [],
     this.sideError,
   });
 
   /// Set when a side request (stores / branch matrix) failed. The records table is
   /// still shown; only the widgets fed by the failed request render empty.
   final Object? sideError;
+}
+
+/// Calendar months (1..12) of [year] found in a store-matrix `period.months`
+/// list of `YYYY-MM` strings, ascending and de-duplicated.
+List<int> monthsOfYearFromPeriod(List<String> periodMonths, int year) {
+  final prefix = '${year.toString().padLeft(4, '0')}-';
+  final out = <int>{};
+  for (final m in periodMonths) {
+    if (!m.startsWith(prefix) || m.length < 7) continue;
+    final n = int.tryParse(m.substring(5, 7));
+    if (n != null && n >= 1 && n <= 12) out.add(n);
+  }
+  return out.toList()..sort();
 }
 
 /// Shifts a 'YYYY-MM-DD' date by [years] (29 Feb becomes 28 Feb). Null or
@@ -156,6 +175,7 @@ class SellOutExplorerRepository {
           );
           final refYearForPrev = q.matrixYear ?? (q.compYear + 1);
           final brand = q.matrixBrand;
+          StoreMatrixPeriod? currentPeriod;
           final results = await Future.wait([
             side<Object>(api.getStores(), const <Map<String, dynamic>>[]),
             side<Object>(
@@ -166,6 +186,7 @@ class SellOutExplorerRepository {
                 month: q.month,
                 startDate: q.startDate,
                 endDate: q.endDate,
+                onPeriod: (p) => currentPeriod = p,
               ),
               const <StoreBenchmarkItem>[],
             ),
@@ -221,6 +242,9 @@ class SellOutExplorerRepository {
             prevBranchMatrix: results[2] as List<StoreBenchmarkItem>,
             yoyCurrentBranchMatrix: intersect ? yoyCurrentRaw : current,
             matchedMonths: results[4] as List<int>,
+            selectedYearMonths: intersect && q.matrixYear != null && q.matrixYear! > 0 && currentPeriod != null
+                ? monthsOfYearFromPeriod(currentPeriod!.months, q.matrixYear!)
+                : const <int>[],
             sideError: sideError,
           );
         }));

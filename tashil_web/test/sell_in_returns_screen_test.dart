@@ -113,6 +113,26 @@ void main() {
     expect(_pivotOrder(tester), ['smouha', 'mansheya', 'kafr']);
   });
 
+  testWidgets('pivot subtitle counts supply accounts («55 حساب توريد»), not branches', (tester) async {
+    final repo = ReturnsFixtureRepo(rows: [
+      for (var i = 0; i < 55; i++)
+        RetRow(
+          year: 2026,
+          month: 3,
+          branch: 'acc$i',
+          branchName: 'حساب ${i + 1}',
+          gross: 1000.0 + i,
+          returns: 10,
+          qty: 1,
+        ),
+    ]);
+    await _pump(tester, repo: repo);
+    final pivot = find.byKey(const ValueKey('returns_pivot_table'));
+    expect(find.descendant(of: pivot, matching: find.textContaining('55 حساب توريد')), findsOneWidget);
+    expect(find.descendant(of: pivot, matching: find.textContaining('55 فرع')), findsNothing);
+    expect(find.descendant(of: pivot, matching: find.textContaining('55 فروع')), findsNothing);
+  });
+
   testWidgets('first load asks for the latest year; years and months come from the data', (tester) async {
     final repo = await _pump(tester);
     expect(repo.calls, hasLength(1), reason: 'no fallback-year request racing the real one');
