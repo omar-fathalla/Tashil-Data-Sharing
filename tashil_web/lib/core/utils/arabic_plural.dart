@@ -70,6 +70,16 @@ String countSheets(int n) => arabicCount(n,
 String countBranches(int n) => arabicCount(n,
     one: 'فرع واحد', two: 'فرعان', few: 'فروع', many: 'فرعًا', hundred: 'فرع');
 
+/// "حساب توريد واحد" / "حسابا توريد" / "5 حسابات توريد" / "55 حساب توريد".
+///
+/// Sell-In customer accounts (`customer_branch_code`), not physical branches.
+String countSupplyAccounts(int n) => arabicCount(n,
+    one: 'حساب توريد واحد',
+    two: 'حسابا توريد',
+    few: 'حسابات توريد',
+    many: 'حساب توريد',
+    hundred: 'حساب توريد');
+
 /// "شهر واحد" / "شهران" / "5 شهور" / "12 شهرًا" / "100 شهر".
 String countMonths(int n) => arabicCount(n,
     one: 'شهر واحد', two: 'شهران', few: 'شهور', many: 'شهرًا', hundred: 'شهر');

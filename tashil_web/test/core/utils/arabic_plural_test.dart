@@ -26,6 +26,18 @@ void main() {
     expect(countBranches(100), '100 فرع');
   });
 
+  test('countSupplyAccounts counts Sell-In accounts, never «فرع»', () {
+    expect(countSupplyAccounts(0), '0 حسابات توريد');
+    expect(countSupplyAccounts(1), 'حساب توريد واحد');
+    expect(countSupplyAccounts(2), 'حسابا توريد');
+    expect(countSupplyAccounts(5), '5 حسابات توريد');
+    expect(countSupplyAccounts(55), '55 حساب توريد');
+    expect(countSupplyAccounts(100), '100 حساب توريد');
+    for (final n in [0, 1, 2, 5, 55, 100]) {
+      expect(countSupplyAccounts(n), isNot(contains('فرع')));
+    }
+  });
+
   test('countDay uses the Arabic counted-noun rules', () {
     expect(countDay(0), '0 أيام');
     expect(countDay(1), 'يوم واحد');

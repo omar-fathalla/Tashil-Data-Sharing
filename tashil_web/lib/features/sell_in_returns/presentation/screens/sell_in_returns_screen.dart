@@ -889,7 +889,7 @@ class _SellInReturnsScreenState extends State<SellInReturnsScreen> with DataRefr
         });
     final subtitle = _isLoading
         ? 'جارٍ التحميل'
-        : '${countBranches(r.branches.length)} · $_periodLabel · '
+        : '${countSupplyAccounts(r.branches.length)} · $_periodLabel · '
             '${_pivotPct ? 'نسبة المرتجع من التوريد' : 'قيمة المرتجعات'} · '
             'تحت الملاحظة من ${_warn.toStringAsFixed(0)}% وعالية من ${_err.toStringAsFixed(0)}%';
     return TashilDataTable(

@@ -145,3 +145,56 @@ String matchedMonthsLabelAr(List<int> months) {
   }
   return sorted.map((m) => _monthNamesAr[m]!).join('، ');
 }
+
+/// True for a physical branch; false for the «غير موزع على فرع» pseudo-branch
+/// (same rule as backend `domain.IsUnallocatedStore`). The single place the
+/// Sell-Out page decides what counts as a branch.
+bool isRealBranch(String storeId, String storeName) =>
+    !isUnallocatedStoreMatrixRow(storeId, storeName);
+
+/// Number of physical branches in [items]; the pseudo-branch is never counted.
+int realBranchCount(Iterable<StoreBenchmarkItem> items) =>
+    items.where((b) => isRealBranch(b.storeId, b.storeName)).length;
+
+/// Revenue sitting on the «غير موزع على فرع» pseudo-branch rows of [items].
+double unallocatedBranchRevenue(Iterable<StoreBenchmarkItem> items) => items
+    .where((b) => !isRealBranch(b.storeId, b.storeName))
+    .fold<double>(0.0, (sum, b) => sum + b.totalRevenue);
+
+/// «السنة السابقة جزئية: 4 من 11 شهر» when the like-for-like window
+/// ([matchedMonths]) is smaller than the months with data in the selected year
+/// ([selectedYearMonthCount]); null when the window is full, empty, or the
+/// selected year's month count is unknown (0).
+String? partialPriorYearLabelAr({
+  required List<int> matchedMonths,
+  required int selectedYearMonthCount,
+}) {
+  final matched = matchedMonths.toSet().length;
+  if (matched == 0 || selectedYearMonthCount <= 0) return null;
+  if (matched >= selectedYearMonthCount) return null;
+  return 'السنة السابقة جزئية: $matched من $selectedYearMonthCount شهر';
+}
+
+/// Suffix of the «صافي المبيعات» KPI subtitle. With a matched-month window the
+/// period is named on both sides; otherwise the original wording is kept.
+String yoyKpiSubtitleSuffixAr({
+  required String pctText,
+  required int year,
+  required List<int> matchedMonths,
+}) {
+  final window = matchedMonthsLabelAr(matchedMonths);
+  if (window.isEmpty) return ' • نمو $pctText مقارنة بالعام السابق';
+  return ' • نمو $pctText ($window $year مقابل $window ${year - 1})';
+}
+
+/// «(+26.1% عن 2025، يناير–أبريل)» next to «إجمالي السلسلة»; without a window
+/// the original «(+26.1% عن 2025)».
+String yoyRankingHeaderSuffixAr({
+  required String pctText,
+  required int compYear,
+  required List<int> matchedMonths,
+}) {
+  final window = matchedMonthsLabelAr(matchedMonths);
+  if (window.isEmpty) return ' ($pctText عن $compYear)';
+  return ' ($pctText عن $compYear، $window)';
+}

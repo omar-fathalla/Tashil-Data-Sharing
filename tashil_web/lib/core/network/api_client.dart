@@ -4176,6 +4176,8 @@ class ApiClient {
     // With no month: keep only the calendar months that have data in this
     // year (previous-year matrix compared on the same months).
     int? sameMonthsAs,
+    // Receives the response's `period` (read-only; no extra request).
+    void Function(StoreMatrixPeriod period)? onPeriod,
   }) async {
     final scope = _storeMatrixScope(chain, region);
     final effectiveChain = scope.chain;
@@ -4198,6 +4200,7 @@ class ApiClient {
         isServerOnline.value = true;
         lastConnectionError = null;
         final res = StoreMatrixResponse.fromDecoded(jsonDecode(resp.body));
+        onPeriod?.call(res.period);
         var items = <StoreBenchmarkItem>[
           ...res.stores,
           for (final (i, u) in res.unallocated.items.indexed)
