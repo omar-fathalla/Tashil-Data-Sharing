@@ -17,19 +17,43 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
 
 ### Web caching (firebase.json)
 
-- `no-cache` (browser keeps a copy but must revalidate with the ETag, a 304 costs one round trip):
-  everything by default, explicitly `index.html`, `flutter_bootstrap.js`, `main.dart.js`,
-  `version.json`, `flutter_service_worker.js`, the asset manifests and `MaterialIcons-Regular.otf`
-  (tree-shaken per build, same file name).
+- `public, max-age=31536000, immutable`: `/main.*.dart.js`. `scripts/flutter_web_postprocess.py`
+  copies the dart2js bundle to `main.<sha256[:16]>.dart.js` and rewrites `mainJsPath` in
+  `flutter_bootstrap.js`'s `buildConfig` to it (the build fails if that entry is missing). A new
+  build gets a new name, so returning users never re-download the ~1.2 MB (Brotli) bundle unless
+  it changed, and a deploy can never serve a stale one (TDS-38).
+- `public, max-age=0, must-revalidate, s-maxage=600`: `/`, `index.html`, `flutter_bootstrap.js`,
+  `version.json`, `flutter_service_worker.js` and the un-hashed `main.dart.js` (kept as a fallback).
+  The browser revalidates on every load; `public` + `s-maxage` let the Firebase CDN store them so it
+  can answer `If-None-Match` / `If-Modified-Since` with `304`. **Do not use `no-cache` or `private`
+  here:** Firebase Hosting does not cache those at the edge and then returns `200` with the full
+  body for every conditional request (that was TDS-38). Every deploy purges the Hosting CDN, so the
+  `s-maxage` never serves an old release.
+- `no-cache`: everything else by default (SPA deep links such as `/dashboard`, the asset manifests,
+  `MaterialIcons-Regular.otf` which is tree-shaken per build under the same name). The catch-all
+  `**` also covers `/api/**`, so never make it `public`.
 - `public, max-age=86400`: `canvaskit/**`, other fonts under `assets/`, `icons/**`, favicons,
-  `apple-touch-icon.png`, `email/**`. Flutter web does not content-hash any file name, so nothing
-  gets `immutable` / one year. If a Flutter upgrade changes the engine, set `canvaskit/**` to
-  `no-cache` for that deploy (main.dart.js and canvaskit.wasm must come from the same engine).
+  `apple-touch-icon.png`, `email/**`. These are not content-hashed, so no `immutable`. If a Flutter
+  upgrade changes the engine, set `canvaskit/**` to `no-cache` for that deploy (main.dart.js and
+  canvaskit.wasm must come from the same engine).
+- Header rules are applied in order and later matches win: keep `/main.*.dart.js` last.
 - `index.html` no longer unregisters service workers or clears Cache Storage on every load. It does
   that once, only when an old worker is still registered, and reloads once if `version.json`
   `app_version` differs from the version stamped into the page. The build must therefore stay
   `--pwa-strategy=none` (use `scripts/flutter_build_web.sh`, as deploy.yml does).
-- Check after a deploy: `curl -sI https://www.data.sw-point.com/main.dart.js | grep -i cache-control`.
+- Check after a deploy (expect `304` and an empty body on the second request of each pair):
+
+  ```bash
+  U=https://data.sw-point.com
+  B=$(curl -s --compressed $U/flutter_bootstrap.js | grep -o '"mainJsPath":"[^"]*"' | cut -d'"' -f4)
+  curl -sI -H 'Accept-Encoding: br' "$U/$B" | grep -i cache-control   # immutable
+  for p in / /index.html /flutter_bootstrap.js; do
+    E=$(curl -sI -H 'Accept-Encoding: br' "$U$p" | grep -i '^etag' | cut -d' ' -f2- | tr -d '\r')
+    curl -s -o /dev/null -w "$p %{http_code} %{size_download}\n" -H 'Accept-Encoding: br' -H "If-None-Match: $E" "$U$p"
+  done
+  ```
+
+  The first request after a deploy may be a CDN `MISS` (`200`); repeat it to see the `304`.
 
 Docs-only changes (`**.md`, `docs/**`) do not deploy. Runs are serialized (`deploy-production`
 concurrency group, never cancelled mid-deploy). It can also be started by hand (workflow_dispatch).
