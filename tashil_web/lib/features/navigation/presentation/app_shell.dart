@@ -16,21 +16,34 @@ import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/theme/m3_motion.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/data_sharing_logo.dart';
-import '../../data_ingestion/presentation/screens/upload_portal_screen.dart';
+import '../../../../core/widgets/deferred_screen_loader.dart';
+import '../../data_ingestion/presentation/screens/upload_portal_screen.dart'
+    deferred as upload_lib;
 import '../../executive_dashboard/presentation/screens/executive_screen.dart';
-import '../../oos_monitor/presentation/screens/oos_dashboard_screen.dart';
-import '../../sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
-import '../../sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart';
-import '../../sell_in_returns/presentation/screens/sell_in_returns_screen.dart';
+import '../../oos_monitor/presentation/screens/oos_dashboard_screen.dart'
+    deferred as oos_lib;
+import '../../sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart'
+    deferred as sell_in_lib;
+import '../../sell_out_analytics/presentation/screens/sell_out_explorer_screen.dart'
+    deferred as sell_out_lib;
+import '../../sell_in_returns/presentation/screens/sell_in_returns_screen.dart'
+    deferred as returns_lib;
 import '../../auth/presentation/widgets/user_profile_dialog.dart';
-import '../../competitor_comparison/presentation/screens/competitor_comparison_screen.dart';
+import '../../competitor_comparison/presentation/screens/competitor_comparison_screen.dart'
+    deferred as compare_lib;
 import '../../competitor_comparison/data/unit_index_repository.dart';
-import '../../pricing_compliance/presentation/screens/pricing_compliance_screen.dart';
-import '../../store_benchmark/presentation/screens/store_matrix_screen.dart';
-import '../../cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart';
-import '../../product_master/presentation/screens/product_master_screen.dart';
-import '../../data_quality/presentation/screens/data_quality_screen.dart';
-import '../../trade_marketing/presentation/screens/trade_marketing_roi_screen.dart';
+import '../../pricing_compliance/presentation/screens/pricing_compliance_screen.dart'
+    deferred as pricing_lib;
+import '../../store_benchmark/presentation/screens/store_matrix_screen.dart'
+    deferred as store_matrix_lib;
+import '../../cpfr_replenishment/presentation/screens/cpfr_dashboard_screen.dart'
+    deferred as cpfr_lib;
+import '../../product_master/presentation/screens/product_master_screen.dart'
+    deferred as product_master_lib;
+import '../../data_quality/presentation/screens/data_quality_screen.dart'
+    deferred as data_quality_lib;
+import '../../trade_marketing/presentation/screens/trade_marketing_roi_screen.dart'
+    deferred as trade_roi_lib;
 import 'desktop_sidebar.dart';
 import 'narrow_sidebar.dart';
 import 'not_found_page.dart';
@@ -342,64 +355,135 @@ class _AppShellState extends State<AppShell> {
     final roleKey =
         '${user?.role ?? 'default'}_${user?.assignedChain ?? ''}_${user?.assignedRegion ?? ''}';
     final stateKey = '${tenantKey}_$roleKey';
-    final screens = [
-      ExecutiveScreen(
-        key: ValueKey('exec_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      SellOutExplorerScreen(
-        key: ValueKey('sellout_$stateKey'),
-        apiClient: widget.apiClient,
-        initialTab: _sellOutInitialTab,
-      ),
-      SellInExplorerScreen(
-        key: ValueKey('sellin_$stateKey'),
-        apiClient: widget.apiClient,
-        onOpenSellOutTargets: () => _selectPage(1, sellOutTab: 2),
-      ),
-      SellInReturnsScreen(
-        key: ValueKey('returns_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      OOSDashboardScreen(
-        key: ValueKey('oos_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      StoreMatrixScreen(
-        key: ValueKey('matrix_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      PricingComplianceScreen(
-        key: ValueKey('pricing_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      CompetitorComparisonScreen(
-        key: ValueKey('compare_$stateKey'),
-        apiClient: widget.apiClient,
-        repository: widget.compareRepository,
-      ),
-      TradeMarketingRoiScreen(
-        key: ValueKey('trade_roi_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      CPFRDashboardScreen(
-        key: ValueKey('cpfr_$stateKey'),
-        apiClient: widget.apiClient,
-        onOpenUpload: () => _selectPage(10),
-      ),
-      UploadPortalScreen(
-        key: ValueKey('upload_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      ProductMasterScreen(
-        key: ValueKey('product_master_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-      DataQualityScreen(
-        key: ValueKey('data_quality_$stateKey'),
-        apiClient: widget.apiClient,
-      ),
-    ];
+
+    // Only build the active destination; secondary screens load lazily via
+    // Dart deferred libraries so they stay out of the initial main.dart.js (TDS-36).
+    Widget buildSelectedScreen() {
+      switch (_selectedIndex) {
+        case 0:
+          return ExecutiveScreen(
+            key: ValueKey('exec_$stateKey'),
+            apiClient: widget.apiClient,
+          );
+        case 1:
+          return DeferredScreenLoader(
+            key: ValueKey('sellout_$stateKey'),
+            libraryKey: 'sell_out_explorer',
+            loadLibrary: sell_out_lib.loadLibrary,
+            builder: (_) => sell_out_lib.SellOutExplorerScreen(
+              apiClient: widget.apiClient,
+              initialTab: _sellOutInitialTab,
+            ),
+          );
+        case 2:
+          return DeferredScreenLoader(
+            key: ValueKey('sellin_$stateKey'),
+            libraryKey: 'sell_in_explorer',
+            loadLibrary: sell_in_lib.loadLibrary,
+            builder: (_) => sell_in_lib.SellInExplorerScreen(
+              apiClient: widget.apiClient,
+              onOpenSellOutTargets: () => _selectPage(1, sellOutTab: 2),
+            ),
+          );
+        case 3:
+          return DeferredScreenLoader(
+            key: ValueKey('returns_$stateKey'),
+            libraryKey: 'sell_in_returns',
+            loadLibrary: returns_lib.loadLibrary,
+            builder: (_) => returns_lib.SellInReturnsScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 4:
+          return DeferredScreenLoader(
+            key: ValueKey('oos_$stateKey'),
+            libraryKey: 'oos_dashboard',
+            loadLibrary: oos_lib.loadLibrary,
+            builder: (_) => oos_lib.OOSDashboardScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 5:
+          return DeferredScreenLoader(
+            key: ValueKey('matrix_$stateKey'),
+            libraryKey: 'store_matrix',
+            loadLibrary: store_matrix_lib.loadLibrary,
+            builder: (_) => store_matrix_lib.StoreMatrixScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 6:
+          return DeferredScreenLoader(
+            key: ValueKey('pricing_$stateKey'),
+            libraryKey: 'pricing_compliance',
+            loadLibrary: pricing_lib.loadLibrary,
+            builder: (_) => pricing_lib.PricingComplianceScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 7:
+          return DeferredScreenLoader(
+            key: ValueKey('compare_$stateKey'),
+            libraryKey: 'competitor_comparison',
+            loadLibrary: compare_lib.loadLibrary,
+            builder: (_) => compare_lib.CompetitorComparisonScreen(
+              apiClient: widget.apiClient,
+              repository: widget.compareRepository,
+            ),
+          );
+        case 8:
+          return DeferredScreenLoader(
+            key: ValueKey('trade_roi_$stateKey'),
+            libraryKey: 'trade_marketing_roi',
+            loadLibrary: trade_roi_lib.loadLibrary,
+            builder: (_) => trade_roi_lib.TradeMarketingRoiScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 9:
+          return DeferredScreenLoader(
+            key: ValueKey('cpfr_$stateKey'),
+            libraryKey: 'cpfr_dashboard',
+            loadLibrary: cpfr_lib.loadLibrary,
+            builder: (_) => cpfr_lib.CPFRDashboardScreen(
+              apiClient: widget.apiClient,
+              onOpenUpload: () => _selectPage(10),
+            ),
+          );
+        case 10:
+          return DeferredScreenLoader(
+            key: ValueKey('upload_$stateKey'),
+            libraryKey: 'upload_portal',
+            loadLibrary: upload_lib.loadLibrary,
+            builder: (_) => upload_lib.UploadPortalScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 11:
+          return DeferredScreenLoader(
+            key: ValueKey('product_master_$stateKey'),
+            libraryKey: 'product_master',
+            loadLibrary: product_master_lib.loadLibrary,
+            builder: (_) => product_master_lib.ProductMasterScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        case 12:
+          return DeferredScreenLoader(
+            key: ValueKey('data_quality_$stateKey'),
+            libraryKey: 'data_quality',
+            loadLibrary: data_quality_lib.loadLibrary,
+            builder: (_) => data_quality_lib.DataQualityScreen(
+              apiClient: widget.apiClient,
+            ),
+          );
+        default:
+          return ExecutiveScreen(
+            key: ValueKey('exec_$stateKey'),
+            apiClient: widget.apiClient,
+          );
+      }
+    }
 
     // The outgoing page leaves at once and the new one fades in alone: a
     // cross-fade would keep the old page header visible over the new page.
@@ -419,7 +503,7 @@ class _AppShellState extends State<AppShell> {
                 attemptedSlug: _unknownSlug,
                 onBackToDashboard: () => _selectPage(0),
               )
-            : screens[_selectedIndex],
+            : buildSelectedScreen(),
       ),
     );
 
