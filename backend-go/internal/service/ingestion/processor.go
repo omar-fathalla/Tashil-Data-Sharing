@@ -154,6 +154,8 @@ type Processor struct {
 	sellIn              *durableSync
 	sellOut             *durableSync
 	replaying           atomic.Bool
+	heavyMu             sync.Mutex // serializes memory-heavy replay, archive-sync writes, and snapshot export
+	rebuilding          atomic.Bool
 	snap                snapshotConfig
 	onRebuilt           func()
 	// aggRefresher optionally overrides bqRepo for post-write analytics materialization
@@ -495,8 +497,9 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	now := time.Now()
 
 	var validFacts []domain.SellOutFact
+	keepValidNormalized := dryRun || len(payload.NormalizedRecords) <= 120
 	var validNormalizedRecords []domain.NormalizedRecord
-	factIndexByID := make(map[string]int)
+	factIndexByID := make(map[string]int, len(payload.NormalizedRecords))
 	var totalRevenue float64
 	var totalQuantity int
 	var latestDate string
@@ -739,21 +742,32 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 				if fact.QuantitySold > 0 {
 					fact.UnitPrice = math.Round((fact.NetRevenue/float64(fact.QuantitySold))*100) / 100
 				}
-				cleanRec.QuantitySold = fact.QuantitySold
-				cleanRec.NetRevenue = fact.NetRevenue
-				cleanRec.UnitPrice = fact.UnitPrice
+				if keepValidNormalized {
+					cleanRec.QuantitySold = fact.QuantitySold
+					cleanRec.NetRevenue = fact.NetRevenue
+					cleanRec.UnitPrice = fact.UnitPrice
+				}
 			}
 			validFacts[existingIdx] = fact
-			validNormalizedRecords[existingIdx] = cleanRec
+			if keepValidNormalized {
+				validNormalizedRecords[existingIdx] = cleanRec
+			}
 		} else {
 			factIndexByID[deterministicID] = len(validFacts)
 			validFacts = append(validFacts, fact)
-			validNormalizedRecords = append(validNormalizedRecords, cleanRec)
+			if keepValidNormalized {
+				validNormalizedRecords = append(validNormalizedRecords, cleanRec)
+			}
 		}
 		if !payload.IsWideMatrixWorkbook {
 			totalRevenue += rec.NetRevenue
 			totalQuantity += rec.QuantitySold
 		}
+	}
+	factIndexByID = nil
+	if !dryRun {
+		// Release the full parsed NormalizedRecords slice before ReplaceTenantFacts / archiving.
+		payload.NormalizedRecords = nil
 	}
 
 	// Build discovered branches and categories lists
@@ -996,7 +1010,9 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 
 	// Keep HTTP response sample records compact for large workbooks
 	sampleRecords := validNormalizedRecords
-	if len(sampleRecords) > 120 {
+	if !keepValidNormalized {
+		sampleRecords = sampleRecordsFromFacts(validFacts, latestDate, 120)
+	} else if len(sampleRecords) > 120 {
 		var ownSample []domain.NormalizedRecord
 		for _, r := range validNormalizedRecords {
 			if (r.IsOwnBrand || r.Supplier == "") && r.TransactionDate == latestDate {
@@ -1021,7 +1037,9 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	}
 	respPayload.AnomaliesDetected = listedAnomalies
 	respPayload.AnomaliesTotal = anomalyTotal
-	if len(respPayload.NormalizedRecords) > 120 {
+	// Non-dry-run uploads released payload.NormalizedRecords above, so always fall back to the
+	// valid-record sample there (otherwise small commits would return a nil Payload.NormalizedRecords).
+	if !dryRun || !keepValidNormalized || len(respPayload.NormalizedRecords) > 120 {
 		respPayload.NormalizedRecords = sampleRecords
 	}
 
@@ -2221,4 +2239,48 @@ func (g competitorGroups) of(rec domain.NormalizedRecord) *competitorGroup {
 		return nil
 	}
 	return g[competitorGroupKey(rec)]
+}
+
+func sampleRecordsFromFacts(facts []domain.SellOutFact, latestDate string, limit int) []domain.NormalizedRecord {
+	if len(facts) == 0 || limit <= 0 {
+		return nil
+	}
+	toRec := func(f domain.SellOutFact) domain.NormalizedRecord {
+		return domain.NormalizedRecord{
+			RawStoreName:     f.StoreName,
+			ResolvedStoreID:  f.StoreID,
+			ItemCode:         f.ItemCode,
+			Barcode:          f.Barcode,
+			SKUName:          f.SKUName,
+			Category:         f.Category,
+			Supplier:         f.Supplier,
+			IsOwnBrand:       f.IsOwnBrand,
+			QuantitySold:     f.QuantitySold,
+			NetRevenue:       f.NetRevenue,
+			UnitPrice:        f.UnitPrice,
+			RecommendedPrice: f.RecommendedPrice,
+			TransactionDate:  f.TransactionDate,
+		}
+	}
+	var own []domain.NormalizedRecord
+	for _, f := range facts {
+		if (f.IsOwnBrand || f.Supplier == "") && (latestDate == "" || f.TransactionDate == latestDate) {
+			own = append(own, toRec(f))
+			if len(own) >= limit {
+				return own
+			}
+		}
+	}
+	if len(own) > 0 {
+		return own
+	}
+	n := len(facts)
+	if n > limit {
+		n = limit
+	}
+	out := make([]domain.NormalizedRecord, n)
+	for i := 0; i < n; i++ {
+		out[i] = toRec(facts[i])
+	}
+	return out
 }

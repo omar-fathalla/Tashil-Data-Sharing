@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
 )
@@ -49,9 +50,7 @@ func (c *Client) liveSnapshotStateLocked() *snapshotState {
 	}
 }
 
-// ExportSnapshot serialises the in-memory dataset. The encoding is verified by
-// decoding it again and comparing it with the live state; if anything would not
-// survive the round trip exactly, an error is returned and no snapshot is made.
+// ExportSnapshot serialises the in-memory dataset as JSON bytes.
 func (c *Client) ExportSnapshot() ([]byte, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -60,27 +59,89 @@ func (c *Client) ExportSnapshot() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bigquery snapshot encode: %w", err)
 	}
-	var back snapshotState
-	if err := json.Unmarshal(raw, &back); err != nil {
-		return nil, fmt.Errorf("bigquery snapshot verify decode: %w", err)
-	}
-	// Fixed-point check: re-encoding the decoded copy must reproduce the exact
-	// same bytes, otherwise some value would not survive the round trip.
-	again, err := json.Marshal(&back)
-	if err != nil || !bytes.Equal(raw, again) {
-		return nil, fmt.Errorf("bigquery snapshot verify: round trip is not lossless")
-	}
 	return raw, nil
+}
+
+// StreamSnapshot encodes the in-memory dataset as JSON straight to w. It avoids the old
+// export round-trip copies and the full compressed buffer, but encoding/json still builds the
+// encoded value in one internal buffer before writing it, so peak memory includes one encoded copy.
+func (c *Client) StreamSnapshot(w io.Writer) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	live := c.liveSnapshotStateLocked()
+	if err := json.NewEncoder(w).Encode(live); err != nil {
+		return fmt.Errorf("bigquery snapshot stream: %w", err)
+	}
+	return nil
 }
 
 // ImportSnapshot replaces the in-memory dataset with a snapshot produced by ExportSnapshot.
 func (c *Client) ImportSnapshot(raw []byte) error {
+	return c.ImportSnapshotFromDecoder(json.NewDecoder(bytes.NewReader(raw)))
+}
+
+// ImportSnapshotFromDecoder replaces the in-memory dataset by streaming JSON directly from dec.
+func (c *Client) ImportSnapshotFromDecoder(dec *json.Decoder) error {
 	var st snapshotState
-	if err := json.Unmarshal(raw, &st); err != nil {
+	if err := dec.Decode(&st); err != nil {
 		return fmt.Errorf("bigquery snapshot decode: %w", err)
 	}
+	c.applySnapshotState(&st)
+	return nil
+}
+
+// AdoptSnapshotFrom transfers rebuilt state directly from src without a JSON serialize/decode round-trip.
+func (c *Client) AdoptSnapshotFrom(src any) error {
+	other, ok := src.(*Client)
+	if !ok || other == nil {
+		return fmt.Errorf("bigquery snapshot adopt: unexpected source type %T", src)
+	}
+	if other == c {
+		return nil
+	}
+	other.mu.Lock()
+	st := snapshotState{
+		Records:                          other.records,
+		PricingItems:                     other.pricingItems,
+		WorkbookMeta:                     other.workbookMeta,
+		SellInRecords:                    other.sellInRecords,
+		SellInFilename:                   other.sellInFilename,
+		SellInPlanRecords:                other.sellInPlanRecords,
+		Targets:                          other.targets,
+		ProductMaster:                    other.productMaster,
+		BaselineProductMaster:            other.baselineProductMaster,
+		ProductMasterByCode:              other.productMasterByCode,
+		ProductMasterByBarcode:           other.productMasterByBarcode,
+		ProductMasterByBarcodeCandidates: other.productMasterByBarcodeCandidates,
+		ProductMasterByName:              other.productMasterByName,
+		CleanedTenants:                   other.cleanedTenants,
+	}
+	// Release source references immediately so GC can collect anything not retained.
+	other.records = nil
+	other.pricingItems = nil
+	other.workbookMeta = nil
+	other.sellInRecords = nil
+	other.sellInFilename = nil
+	other.sellInPlanRecords = nil
+	other.targets = nil
+	other.productMaster = nil
+	other.baselineProductMaster = nil
+	other.productMasterByCode = nil
+	other.productMasterByBarcode = nil
+	other.productMasterByBarcodeCandidates = nil
+	other.productMasterByName = nil
+	other.cleanedTenants = nil
+	other.mu.Unlock()
+	other.clearDerivedCaches()
+
+	c.applySnapshotState(&st)
+	return nil
+}
+
+func (c *Client) applySnapshotState(st *snapshotState) {
 	c.mu.Lock()
 	c.records = withoutQATestSellOutRows(st.Records)
+	st.Records = nil
 	internSellOutFacts(c.records)
 	c.pricingItems = st.PricingItems
 	c.workbookMeta = st.WorkbookMeta
@@ -107,9 +168,41 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 	// A snapshot may hold cost columns from an older formula.
 	c.repriceSellOutCostLocked("", nil)
 	c.noteSellInDataChanged()
-	c.mu.Unlock()
 	c.invalidateKPICache()
-	return nil
+	c.mu.Unlock()
+
+	c.clearDerivedCaches()
+}
+
+// clearDerivedCaches drops rebuildable analytics/lookup caches under their own locks (never held with c.mu).
+func (c *Client) clearDerivedCaches() {
+	c.cpfrSnapMu.Lock()
+	c.cpfrSnaps = nil
+	c.cpfrSnapMu.Unlock()
+
+	c.unitIdxMu.Lock()
+	c.unitIdx = nil
+	c.compScope = nil
+	c.unitIdxMu.Unlock()
+
+	c.knownChainsMu.Lock()
+	c.knownChainsCache = nil
+	c.knownChainsMu.Unlock()
+
+	c.pmTok.mu.Lock()
+	c.pmTok.byTenant = nil
+	c.pmTok.mu.Unlock()
+
+	c.derivedSI.mu.Lock()
+	c.derivedSI.cache = nil
+	c.derivedSI.slugs = nil
+	c.derivedSI.mu.Unlock()
+
+	c.precompute.mu.Lock()
+	c.precompute.aggregates = nil
+	c.precompute.payloads = nil
+	c.precompute.payloadLRU = nil
+	c.precompute.mu.Unlock()
 }
 
 func (c *Client) ensureSnapshotMapsLocked() {

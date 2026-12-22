@@ -664,11 +664,14 @@ func (p *Processor) SaveArchivedFile(
 	}
 
 	var storagePath string
+	var diskSaved bool
 	if p.archiveDir != "" {
 		tenantDir := filepath.Join(p.archiveDir, normTenant)
 		if err := os.MkdirAll(tenantDir, 0o755); err == nil {
 			storagePath = filepath.Join(tenantDir, fmt.Sprintf("%s_%s", archiveID, safeFile))
-			_ = os.WriteFile(storagePath, fileBytes, 0o644)
+			if err := writeFileIfChanged(storagePath, fileBytes, 0o644); err == nil {
+				diskSaved = true
+			}
 		}
 	}
 
@@ -702,10 +705,15 @@ func (p *Processor) SaveArchivedFile(
 		StoragePath:     storagePath,
 	}
 
-	bytesCopy := make([]byte, len(fileBytes))
-	copy(bytesCopy, fileBytes)
 	p.archivedFiles[archiveID] = entry
-	p.archivedBytes[archiveID] = bytesCopy
+	if diskSaved {
+		// Disk-backed archives are read lazily via archivedBytesLocked instead of pinning every workbook in RAM.
+		delete(p.archivedBytes, archiveID)
+	} else {
+		bytesCopy := make([]byte, len(fileBytes))
+		copy(bytesCopy, fileBytes)
+		p.archivedBytes[archiveID] = bytesCopy
+	}
 
 	// Durable unmark: clear name tombs in memory/Firestore and strip filenames from shared disk tombs
 	// so peers' list refresh cannot re-hide this new id. OLD deleted archive ids stay tombstoned.
@@ -1591,11 +1599,27 @@ func (p *Processor) replayFiles(ctx context.Context, files []*ArchivedFile, writ
 			_, _ = p.ProcessUpload(gemini.WithReplay(ctx), f.TenantID, f.FileName, raw, f.RetailChain)
 		}
 		p.markArchiveApplied(f.StoragePath)
+		if f.StoragePath != "" {
+			p.archiveMu.Lock()
+			delete(p.archivedBytes, f.ID)
+			p.archiveMu.Unlock()
+		}
 		// Release the parsed workbook before the next one so peak memory stays near one file.
 		raw = nil
 		runtime.GC()
 		debug.FreeOSMemory()
 	}
+}
+
+// writeFileIfChanged writes data to path only when its bytes differ (preserving mtime on replay).
+func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
+	// Compare sizes first so a changed workbook does not allocate a second full copy just to diff.
+	if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() && st.Size() == int64(len(data)) {
+		if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
+			return nil
+		}
+	}
+	return os.WriteFile(path, data, perm)
 }
 
 // archivedBytesLocked returns an archived file's bytes from the in-memory cache, or

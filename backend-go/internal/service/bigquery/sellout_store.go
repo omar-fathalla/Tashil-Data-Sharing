@@ -34,16 +34,27 @@ func (c *Client) ReplaceSellOutFacts(tenantID string, facts []domain.SellOutFact
 	if c.cleanedTenants != nil && slug != "" {
 		c.cleanedTenants[slug] = true // never auto-seed demo data over durable data
 	}
-	kept := make([]domain.SellOutFact, 0, len(c.records)+len(facts))
+	otherCount := 0
 	for _, r := range c.records {
 		if !matchTenant(r.TenantID, tenantID) {
-			kept = append(kept, r)
+			otherCount++
 		}
 	}
 	loaded := domain.WithoutQATestSellOut(normalizeTenantKey(tenantID), facts)
 	internSellOutFacts(loaded)
-	kept = append(kept, loaded...)
-	c.records = kept
+	if otherCount == 0 {
+		c.records = loaded
+	} else {
+		kept := make([]domain.SellOutFact, 0, otherCount+len(loaded))
+		for _, r := range c.records {
+			if !matchTenant(r.TenantID, tenantID) {
+				kept = append(kept, r)
+			}
+		}
+		c.records = nil
+		kept = append(kept, loaded...)
+		c.records = kept
+	}
 	c.repriceSellOutCostLocked(normalizeTenantKey(tenantID), nil)
 }
 
