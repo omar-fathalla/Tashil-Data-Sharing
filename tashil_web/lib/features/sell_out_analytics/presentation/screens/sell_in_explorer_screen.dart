@@ -204,18 +204,31 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
   @override
   void didUpdateWidget(covariant SellInExplorerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.apiClient != widget.apiClient ||
-        _lastTenantId != widget.apiClient.tenantId) {
-      _lastTenantId = widget.apiClient.tenantId;
-      _repo = widget.repository ?? SellInExplorerRepository(widget.apiClient);
+    final prevTenant = ApiClient.normalizeDataTenantSlug(_lastTenantId);
+    final nextTenant =
+        ApiClient.normalizeDataTenantSlug(widget.apiClient.tenantId);
+    final tenantChanged = prevTenant != nextTenant;
+    final clientChanged = oldWidget.apiClient != widget.apiClient ||
+        oldWidget.repository != widget.repository;
+
+    if (!tenantChanged && !clientChanged) return;
+
+    _lastTenantId = widget.apiClient.tenantId;
+    _repo = widget.repository ?? SellInExplorerRepository(widget.apiClient);
+
+    // TDS-23: only reset filters when the tenant actually changed. Rebuilding
+    // with a refreshed ApiClient (or equivalent slug spelling) for the same
+    // tenant must keep the user's selected chain chip.
+    if (tenantChanged) {
       _selectedChain = 'all';
       _selectedYear = AvailableYears.current.defaultYear;
       _yearTouched = false;
       _selectedMonth = 0;
       _searchQuery = '';
       _recordsPageIndex = 0;
-      _loadAllData();
+      _loadChains();
     }
+    _loadAllData();
   }
 
   Future<void> _loadAllData({bool forceRefresh = false, int recordsPage = 0}) async {
@@ -905,12 +918,25 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       );
 
   /// Chain chips from the tenant chains list (rendered only; the list source is loaded elsewhere).
-  List<TashilChipOption<String>> _chainChipOptions({bool registeredOnly = false, bool withAll = false}) => [
-        if (withAll) const TashilChipOption('all', 'كل السلاسل'),
-        for (final c in _chains)
-          if (isExplicitChain(c.code) && (!registeredOnly || c.registered))
-            TashilChipOption(c.code, _chainNameAr(c.displayName.isNotEmpty ? c.displayName : c.code)),
-      ];
+  List<TashilChipOption<String>> _chainChipOptions({
+    bool registeredOnly = false,
+    bool withAll = false,
+  }) {
+    final seen = <String>{};
+    final out = <TashilChipOption<String>>[
+      if (withAll) const TashilChipOption('all', 'كل السلاسل'),
+    ];
+    for (final c in _chains) {
+      final code = c.code.trim().toLowerCase();
+      if (!isExplicitChain(code) || (registeredOnly && !c.registered)) continue;
+      if (!seen.add(code)) continue;
+      out.add(TashilChipOption(
+        code,
+        _chainNameAr(c.displayName.isNotEmpty ? c.displayName : code),
+      ));
+    }
+    return out;
+  }
 
   Widget _yearFilter(ThemeData theme, {required ValueChanged<int> onChanged}) {
     final years = AvailableYears.current.including(_selectedYear).toList();
@@ -1974,7 +2000,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   selected: {_selectedChain},
                   onChanged: (s) {
                     setState(() {
-                      _selectedChain = s.first;
+                      _selectedChain = s.first.trim().toLowerCase();
                       _resetRecordsPage();
                     });
                     _loadSellInRecords();
@@ -2443,7 +2469,7 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   options: _chainChipOptions(withAll: true),
                   selected: {_selectedChain},
                   onChanged: (s) {
-                    setState(() => _selectedChain = s.first);
+                    setState(() => _selectedChain = s.first.trim().toLowerCase());
                     _loadStockReconciliationReport();
                     _loadSellInRecords();
                   },
