@@ -437,15 +437,18 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
       );
     }
 
-    return Scaffold(
-      key: const ValueKey('super_admin_dashboard'),
-      body: DeferredScreenLoader(
-        libraryKey: 'super_admin_screen',
-        loadLibrary: super_admin_lib.loadLibrary,
-        builder: (_) => super_admin_lib.SuperAdminScreen(
-          apiClient: _apiClient,
-          onSwitchToPortal: _switchToPortal,
-          onLogout: _logout,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        key: const ValueKey('super_admin_dashboard'),
+        body: DeferredScreenLoader(
+          libraryKey: 'super_admin_screen',
+          loadLibrary: super_admin_lib.loadLibrary,
+          builder: (_) => super_admin_lib.SuperAdminScreen(
+            apiClient: _apiClient,
+            onSwitchToPortal: _switchToPortal,
+            onLogout: _logout,
+          ),
         ),
       ),
     );

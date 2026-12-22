@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/widgets/deferred_screen_loader.dart';
 
 void main() {
@@ -27,8 +28,12 @@ void main() {
       ),
     ));
 
-    // Slow connection: loading indicator + Arabic label visible while pending.
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // Slow connection: design-system TashilLoadingState in RTL while pending.
+    expect(find.byType(TashilLoadingState), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.byType(TashilLoadingState))),
+      TextDirection.rtl,
+    );
     expect(find.text('جارٍ تحميل الصفحة…'), findsOneWidget);
     expect(find.text('Loaded Screen'), findsNothing);
     expect(loadCalls, 1);
@@ -37,7 +42,7 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('Loaded Screen'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(TashilLoadingState), findsNothing);
 
     // Subsequent mount uses cached completion synchronously (no second loadLibrary call).
     await tester.pumpWidget(MaterialApp(
@@ -75,6 +80,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    expect(find.byType(TashilErrorState), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.byType(TashilErrorState))),
+      TextDirection.rtl,
+    );
     expect(find.text('إعادة المحاولة'), findsOneWidget);
     expect(find.text('Recovered Screen'), findsNothing);
 

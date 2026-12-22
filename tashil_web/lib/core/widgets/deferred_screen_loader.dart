@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design/components/tashil_states.dart';
+
 /// Loads a Dart `deferred as` library on demand (TDS-36) while showing a
 /// loading indicator on first visit, caching completion so subsequent builds
 /// render synchronously with no flicker, and offering a retry button on error.
@@ -84,41 +86,18 @@ class _DeferredScreenLoaderState extends State<DeferredScreenLoader> {
       return widget.builder(context);
     }
     if (_error != null) {
-      final theme = Theme.of(context);
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.cloud_off_rounded,
-                  size: 40, color: theme.colorScheme.error),
-              const SizedBox(height: 12),
-              Text(
-                'تعذر تحميل الصفحة. تأكد من الاتصال وحاول مرة أخرى.',
-                style: theme.textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _retry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ),
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: TashilErrorState(
+          title: 'تعذر تحميل الصفحة',
+          message: 'تأكد من الاتصال وحاول مرة أخرى.',
+          onRetry: _retry,
         ),
       );
     }
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 12),
-          Text('جارٍ تحميل الصفحة…'),
-        ],
-      ),
+    return const Directionality(
+      textDirection: TextDirection.rtl,
+      child: TashilLoadingState(message: 'جارٍ تحميل الصفحة…'),
     );
   }
 }
