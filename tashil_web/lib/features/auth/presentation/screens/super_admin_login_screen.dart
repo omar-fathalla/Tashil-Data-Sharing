@@ -7,7 +7,6 @@ import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_status_tag.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/security/zero_trust_digest.dart';
 import '../../../../main.dart';
 import '../widgets/auth_form_parts.dart';
 import '../widgets/auth_split_layout.dart';
@@ -107,25 +106,7 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
     final password = _passwordCtrl.text;
 
     try {
-      // Client-side Zero-Trust SHA-256 cryptographic digest pre-verification
-      // Email only: a password set through "forgot password" no longer matches the
-      // build-time digest, so the server is the authority on the password.
-      final isDigestValid = ZeroTrustDigest.isSuperAdminEmail(email);
-      if (!isDigestValid) {
-        _failedAttempts++;
-        if (_failedAttempts >= 5) {
-          _triggerLockout();
-          throw Exception(_t(
-            'تم إيقاف المحاولات مؤقتًا لمدة 30 ثانية لحماية البوابة من محاولات التخمين المتكررة.',
-            'Sign-in is paused for 30 seconds to protect the portal from repeated guessing.',
-          ));
-        }
-        throw Exception(_t(
-          'رفض الوصول: البريد الإلكتروني أو كلمة المرور غير مصرح لهما بدخول بوابة الإدارة المركزية.',
-          'Access denied: this e-mail or password is not authorised for the central admin portal.',
-        ));
-      }
-
+      // Super Admin identity and credentials are verified exclusively on the server (TDS-32).
       final res = await widget.apiClient.login(
         tenantId: 'system',
         email: email,
@@ -133,6 +114,8 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
       );
 
       if (!res.user.isSuperAdmin) {
+        widget.apiClient.authToken = '';
+        widget.apiClient.currentUser = null;
         throw Exception(_t(
           'رفض الوصول: هذا الحساب لا يملك صلاحيات مدير النظام.',
           'Access denied: this account does not have Super Admin rights.',
@@ -143,9 +126,19 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen> {
       _failedAttempts = 0;
       widget.onLoginSuccess(res);
     } catch (e) {
+      _failedAttempts++;
+      if (_failedAttempts >= 5) {
+        _triggerLockout();
+      }
       if (!mounted) return;
+      final msg = _failedAttempts >= 5
+          ? _t(
+              'تم إيقاف المحاولات مؤقتًا لمدة 30 ثانية لحماية البوابة من محاولات التخمين المتكررة.',
+              'Sign-in is paused for 30 seconds to protect the portal from repeated guessing.',
+            )
+          : e.toString().replaceAll('Exception: ', '');
       setState(() {
-        _errorMsg = e.toString().replaceAll('Exception: ', '');
+        _errorMsg = msg;
       });
     } finally {
       if (mounted) {

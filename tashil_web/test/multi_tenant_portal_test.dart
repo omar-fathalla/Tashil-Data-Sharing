@@ -411,18 +411,21 @@ void main() {
       expect(find.text('Super Admin Security Gate'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
 
-      // 1. Wrong password attempt is rejected
-      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'superadmin@tashil.io');
-      await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'WrongPass123!');
-      await tester.tap(find.text('Sign In'));
-      await tester.pumpAndSettle();
+      // 1. Server-rejected credentials fail on the Super Admin gate (no client-side email digest).
+      await http.runWithClient(() async {
+        await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'superadmin@tashil.io');
+        await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'WrongPass123!');
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
 
-      expect(authResult, isNull);
-      expect(find.textContaining('Access denied'), findsWidgets);
+        expect(authResult, isNull);
+        expect(find.textContaining('invalid credentials'), findsWidgets);
+      }, () => MockClient((_) async => http.Response('{"error":"invalid credentials"}', 401,
+          headers: {'content-type': 'application/json'})));
 
       // 2. Without a reachable backend there is no offline/demo session:
       // even valid-looking credentials must not authenticate locally.
-      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'support@sw-point.com');
+      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'admin@example.com');
       await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'AnyPassword123!');
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
