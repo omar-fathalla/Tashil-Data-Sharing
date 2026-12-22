@@ -1867,7 +1867,7 @@ class _UploadPortalScreenState extends State<UploadPortalScreen>
           TashilSearchField(
             key: const ValueKey('archive_search_field'),
             controller: _archiveSearchController,
-            hintText: 'ابحث باسم الملف أو السلسلة (مثال: 40-Adco أو Book1)',
+            hintText: 'ابحث باسم الملف أو السلسلة',
             onDebouncedChanged: (v) {
               if (v == _archiveSearchQuery) return;
               setState(() => _archiveSearchQuery = v);

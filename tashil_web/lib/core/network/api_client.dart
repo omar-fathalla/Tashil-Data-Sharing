@@ -2726,6 +2726,10 @@ class ApiClient {
   /// >0 while a login request is in flight: 401s then belong to old requests.
   static int _loginsInProgress = 0;
 
+  /// Compile-time flag: in release web builds, dart2js constant-folds and
+  /// tree-shakes all seeded client/demo fixtures out of main.dart.js (TDS-35).
+  static const bool _stripProdWebSeedData = kReleaseMode && kIsWeb;
+
   /// When false (strictly enforced in web and production mode),
   /// any connection failure or server outage immediately raises [ServerConnectionException]
   /// so that the UI displays the Server Disconnected state with the technical support prompt,
@@ -3551,6 +3555,9 @@ class ApiClient {
       }
     } catch (e) {
       debugPrint('[ApiClient] Fallback loadRealAdcoExcel: $e');
+    }
+    if (_stripProdWebSeedData) {
+      throw Exception('تعذر تحميل ملف البيانات من الخادم');
     }
     return IngestionResultModel(
       batchId: 'batch_adco_${DateTime.now().millisecondsSinceEpoch}',
@@ -4703,6 +4710,10 @@ class ApiClient {
 
   void _ensureLocalArchiveSeeded(String cleanSlug) {
     if (_localArchiveByTenant.containsKey(cleanSlug)) return;
+    if (_stripProdWebSeedData) {
+      _localArchiveByTenant[cleanSlug] = <ArchivedExcelFileModel>[];
+      return;
+    }
     if (cleanSlug == 'adeco') {
       const fatEntry = ArchivedExcelFileModel(
         id: 'arch_adeco_fathalla_2026',
@@ -6405,37 +6416,42 @@ class ApiClient {
   TenantUserModel? currentUser;
   TenantProfileModel? currentTenantProfile;
 
-  static final List<TenantProfileModel> _inMemoryTenants = [
-    TenantProfileModel(
-      tenantId: 'adeco',
-      displayName: 'شركة ادكو للصناعات الغذائية (Adeco)',
-      slug: 'adeco',
-      portalUrl: buildPortalUrl('adeco'),
-      brandSeedColor: '#35A211',
-      adminEmail: 'admin@adeco-retail.com',
-      activeChains: ['fathalla', 'gomla', 'beet-elgomla'],
-    ),
-    TenantProfileModel(
-      tenantId: 'unilever',
-      displayName: 'شركة يونيليفر مشرق (Unilever)',
-      slug: 'unilever',
-      portalUrl: buildPortalUrl('unilever'),
-      brandSeedColor: '#0D9488',
-      adminEmail: 'admin@unilever-retail.com',
-      activeChains: ['carrefour', 'spinneys'],
-    ),
-    TenantProfileModel(
-      tenantId: 'pepsi',
-      displayName: 'شركة بيبسي كولا مصر (PepsiCo)',
-      slug: 'pepsi',
-      portalUrl: buildPortalUrl('pepsi'),
-      brandSeedColor: '#B91C1C',
-      adminEmail: 'admin@pepsico-retail.com',
-      activeChains: ['carrefour', 'fathalla', 'gomla'],
-    ),
-  ];
+  static final List<TenantProfileModel> _inMemoryTenants = _stripProdWebSeedData
+      ? <TenantProfileModel>[]
+      : [
+          TenantProfileModel(
+            tenantId: 'adeco',
+            displayName: 'شركة ادكو للصناعات الغذائية (Adeco)',
+            slug: 'adeco',
+            portalUrl: buildPortalUrl('adeco'),
+            brandSeedColor: '#35A211',
+            adminEmail: 'admin@adeco-retail.com',
+            activeChains: ['fathalla', 'gomla', 'beet-elgomla'],
+          ),
+          TenantProfileModel(
+            tenantId: 'unilever',
+            displayName: 'شركة يونيليفر مشرق (Unilever)',
+            slug: 'unilever',
+            portalUrl: buildPortalUrl('unilever'),
+            brandSeedColor: '#0D9488',
+            adminEmail: 'admin@unilever-retail.com',
+            activeChains: ['carrefour', 'spinneys'],
+          ),
+          TenantProfileModel(
+            tenantId: 'pepsi',
+            displayName: 'شركة بيبسي كولا مصر (PepsiCo)',
+            slug: 'pepsi',
+            portalUrl: buildPortalUrl('pepsi'),
+            brandSeedColor: '#B91C1C',
+            adminEmail: 'admin@pepsico-retail.com',
+            activeChains: ['carrefour', 'fathalla', 'gomla'],
+          ),
+        ];
 
-  static final Map<String, List<RetailChainModel>> _inMemoryChainsByTenant = {
+  static final Map<String, List<RetailChainModel>> _inMemoryChainsByTenant =
+      _stripProdWebSeedData
+          ? <String, List<RetailChainModel>>{}
+          : {
     'adeco': [
       RetailChainModel(
         chainId: 'fathalla',
@@ -7362,6 +7378,7 @@ class ApiClient {
       _buildInitialAuditLogs();
 
   static List<AuditLogEntryModel> _buildInitialAuditLogs() {
+    if (_stripProdWebSeedData) return <AuditLogEntryModel>[];
     final base = <AuditLogEntryModel>[
       const AuditLogEntryModel(
         logId: 'aud_001',
@@ -7371,7 +7388,7 @@ class ApiClient {
         actorRole: 'vendor_admin',
         action: 'AUTH_LOGIN',
         resource: '/portal/adeco',
-        ipAddress: '197.55.142.18',
+        ipAddress: '',
         status: 'SUCCESS',
         details: 'تسجيل دخول مدير الشركة إلى البوابة المخصصة (ادكو)',
       ),
@@ -7395,7 +7412,7 @@ class ApiClient {
         actorRole: 'vendor_admin',
         action: 'INGEST_UPLOAD',
         resource: 'carrefour_march_week1.xlsx',
-        ipAddress: '197.55.142.18',
+        ipAddress: '',
         status: 'SUCCESS',
         details: 'رفع ومعالجة ملف مبيعات التجزئة عبر محرك Gemini 3.8 Flash بنجاح',
       ),
@@ -7492,7 +7509,7 @@ class ApiClient {
       actorRole: actorRole,
       action: action,
       resource: resource,
-      ipAddress: '197.55.142.18',
+      ipAddress: '',
       status: status,
       details: details,
     );

@@ -317,7 +317,7 @@ void main() {
     expect(find.byKey(const ValueKey('archive_search_field')), findsOneWidget);
     expect(find.byType(TashilSearchField), findsOneWidget);
     expect(
-      find.text('ابحث باسم الملف أو السلسلة (مثال: 40-Adco أو Book1)'),
+      find.text('ابحث باسم الملف أو السلسلة'),
       findsOneWidget,
     );
   });
