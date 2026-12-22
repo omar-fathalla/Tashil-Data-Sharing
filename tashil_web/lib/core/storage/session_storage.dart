@@ -58,12 +58,58 @@ class SessionStorage {
   static const String _provisionedTenantsKey = 'tashil_provisioned_tenants_v1';
   static const String _deletedTenantsKey = 'tashil_deleted_tenants_v1';
 
+  // TDS-31: where the session (incl. the auth token) is kept.
+  //  - Default: the tab's sessionStorage. The token is gone when the tab closes, is not
+  //    shared with other tabs and does not survive a browser restart.
+  //  - "Remember me" (backend issues a 30-day token): localStorage, so the session survives
+  //    restarts as the user asked.
+  // Neither store is readable from other origins; injected script is blocked by the CSP in
+  // firebase.json. An httpOnly cookie needs the API on the same site first (TDS-33).
+  static bool _rememberSession = false;
+
+  /// True when the current session is kept across browser restarts ("Remember me").
+  static bool get rememberSession => _rememberSession;
+
+  /// Chooses where the session is stored and moves an existing session there.
+  static void setRememberSession(bool remember) {
+    final raw = _readSessionRaw();
+    _rememberSession = remember;
+    if (raw != null) _writeSessionRaw(raw);
+  }
+
+  static String? _readSessionRaw() {
+    final tab = platformTabStorageGet(_sessionKey);
+    if (tab != null && tab.isNotEmpty) return tab;
+    final persistent = platformStorageGet(_sessionKey);
+    if (persistent != null && persistent.isNotEmpty) return persistent;
+    return null;
+  }
+
+  static void _writeSessionRaw(String raw) {
+    if (_rememberSession) {
+      platformStorageSet(_sessionKey, raw);
+      platformTabStorageRemove(_sessionKey);
+    } else {
+      platformTabStorageSet(_sessionKey, raw);
+      platformStorageRemove(_sessionKey);
+    }
+  }
+
   static void saveSession(SavedSessionState state) {
-    platformStorageSet(_sessionKey, jsonEncode(state.toJson()));
+    _writeSessionRaw(jsonEncode(state.toJson()));
   }
 
   static SavedSessionState? loadSession() {
-    final raw = platformStorageGet(_sessionKey);
+    final tab = platformTabStorageGet(_sessionKey);
+    final String? raw;
+    if (tab != null && tab.isNotEmpty) {
+      raw = tab;
+    } else {
+      raw = platformStorageGet(_sessionKey);
+      // A session in localStorage is a remembered one (or saved by an older build):
+      // keep it there so this load does not log the user out.
+      if (raw != null && raw.isNotEmpty) _rememberSession = true;
+    }
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -79,6 +125,8 @@ class SessionStorage {
 
   static void clearSession() {
     platformStorageRemove(_sessionKey);
+    platformTabStorageRemove(_sessionKey);
+    _rememberSession = false;
   }
 
   /// Email kept by "Remember Me" (never the password). Survives logout so the

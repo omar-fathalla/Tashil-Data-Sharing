@@ -12,6 +12,19 @@ void platformStorageRemove(String key) {
 
 void platformStorageClear() {
   _memoryStore.clear();
+  _memoryTabStore.clear();
+}
+
+final Map<String, String> _memoryTabStore = <String, String>{};
+
+String? platformTabStorageGet(String key) => _memoryTabStore[key];
+
+void platformTabStorageSet(String key, String value) {
+  _memoryTabStore[key] = value;
+}
+
+void platformTabStorageRemove(String key) {
+  _memoryTabStore.remove(key);
 }
 
 void platformUpdateUrl(String path) {}

@@ -6656,6 +6656,8 @@ class ApiClient {
 
     if (resp.statusCode == 200) {
       final res = LoginResultModel.fromJson(jsonDecode(resp.body) as Map<String, dynamic>);
+      // TDS-31: tab-scoped session unless the user asked to be remembered (30-day token).
+      SessionStorage.setRememberSession(rememberMe);
       authToken = res.token;
       final respSlug = normalizeTenantSlug(res.tenant.tenantId);
       if (respSlug == 'system' || respSlug == 'admin' || respSlug == 'superadmin') {
