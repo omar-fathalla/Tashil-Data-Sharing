@@ -81,6 +81,10 @@ jobs:
               - 'scripts/ci_runner_env.sh'
               - 'scripts/ci_pub_cache_isolation_test.sh'
               - 'scripts/wait_mac_heavy_free.sh'
+              - 'scripts/flutter_build_web.sh'
+              - 'scripts/flutter_web_postprocess.py'
+              - 'scripts/flutter_web_postprocess_test.py'
+              - 'firebase.json'
               - '.github/workflows/**'
             pin:
               - '.github/workflows/**'
@@ -409,6 +413,12 @@ jobs:
           chmod +x scripts/ci_pub_cache_isolation_test.sh
           bash scripts/ci_pub_cache_isolation_test.sh --assert
           bash scripts/ci_pub_cache_isolation_test.sh
+
+      # Web build postprocess (hashed main.dart.js) + firebase.json cache contract (TDS-38).
+      - name: Web postprocess & hosting cache tests
+        if: matrix.shard == 0
+        working-directory: .
+        run: python3 scripts/flutter_web_postprocess_test.py -v
 
       - name: Acquire Mac resource lock
         id: mac_lock

@@ -34,9 +34,11 @@
   <!-- Persistent #tashil-file-input is created by WebFileHelper.ensureMounted after first frame. -->
   <script>
     // Deploy freshness without wiping caches on every load:
-    //  1. index.html, flutter_bootstrap.js, main.dart.js and version.json are served `no-cache`
-    //     (firebase.json), so the browser revalidates them with an ETag on every visit and a new
-    //     build is picked up immediately; heavy static files (canvaskit, fonts, icons) stay cached.
+    //  1. index.html, flutter_bootstrap.js and version.json are served `max-age=0, must-revalidate`
+    //     with a short CDN `s-maxage` (firebase.json), so the browser revalidates them on every visit
+    //     (the edge answers 304) and a new build is picked up immediately. The build copies the
+    //     dart2js bundle to a content-hashed main.<hash>.dart.js that flutter_bootstrap.js loads and
+    //     that is cached `immutable` for a year (TDS-38); canvaskit, fonts and icons stay cached.
     //  2. Safety net: compare the version stamped into this page with the live version.json and
     //     reload once if they differ (page served by a stale intermediary or an old tab).
     //  3. One-time cleanup of service workers / Flutter caches left by older builds. It only acts
