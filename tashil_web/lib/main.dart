@@ -15,6 +15,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/m3_color_roles.dart';
 import 'core/theme/m3_motion.dart';
 import 'core/utils/web_file_helper.dart';
+import 'core/widgets/deferred_screen_loader.dart';
 import 'features/auth/presentation/screens/forgot_password_screen.dart';
 import 'features/auth/presentation/screens/reset_password_screen.dart';
 import 'features/auth/presentation/screens/super_admin_login_screen.dart';
@@ -22,7 +23,8 @@ import 'features/auth/presentation/screens/tenant_login_screen.dart';
 import 'features/auth/presentation/widgets/security_guard.dart';
 import 'features/navigation/app_page_route.dart';
 import 'features/navigation/presentation/app_shell.dart';
-import 'features/super_admin/presentation/screens/super_admin_screen.dart';
+import 'features/super_admin/presentation/screens/super_admin_screen.dart'
+    deferred as super_admin_lib;
 
 final ValueNotifier<Locale> appLocaleNotifier = ValueNotifier<Locale>(
   const Locale('en'),
@@ -435,11 +437,20 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
       );
     }
 
-    return SuperAdminScreen(
-      key: const ValueKey('super_admin_dashboard'),
-      apiClient: _apiClient,
-      onSwitchToPortal: _switchToPortal,
-      onLogout: _logout,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        key: const ValueKey('super_admin_dashboard'),
+        body: DeferredScreenLoader(
+          libraryKey: 'super_admin_screen',
+          loadLibrary: super_admin_lib.loadLibrary,
+          builder: (_) => super_admin_lib.SuperAdminScreen(
+            apiClient: _apiClient,
+            onSwitchToPortal: _switchToPortal,
+            onLogout: _logout,
+          ),
+        ),
+      ),
     );
   }
 
