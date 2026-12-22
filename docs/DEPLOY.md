@@ -55,6 +55,19 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
 
   The first request after a deploy may be a CDN `MISS` (`200`); repeat it to see the `304`.
 
+### Canonical host & same-origin `/api/**` (TDS-33)
+
+- Hosted web builds route all API calls to the page's own origin (`https://www.data.sw-point.com/api/**`),
+  which `firebase.json` rewrites to the `tashil-backend` Cloud Run service in `europe-west1`. Local dev
+  (`localhost` / `127.0.0.1`) and native builds keep `cloudBackendUrl`, and `--dart-define=BACKEND_URL=...`
+  always overrides.
+- Canonical host is `https://www.data.sw-point.com` (matching `DefaultPublicBaseURL` in the backend).
+  `tashil_web/web/tashil_boot.js` immediately redirects `data.sw-point.com` -> `www.data.sw-point.com`
+  (preserving path, query, and hash) before Flutter boots.
+- **Edge HTTP 301 redirect (Firebase Console, one-time infra step):** Firebase Hosting `firebase.json`
+  cannot match hostnames in `redirects`. To issue an edge HTTP `301` before HTML is served, configure
+  **Firebase Console → Hosting → Custom domains → `data.sw-point.com` → Redirect to `www.data.sw-point.com`**.
+
 Docs-only changes (`**.md`, `docs/**`) do not deploy. Runs are serialized (`deploy-production`
 concurrency group, never cancelled mid-deploy). It can also be started by hand (workflow_dispatch).
 
