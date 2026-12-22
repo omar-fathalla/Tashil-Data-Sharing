@@ -9,6 +9,7 @@ import '../../features/cpfr_replenishment/domain/cpfr_models.dart';
 import '../../features/sell_in_returns/domain/sell_in_returns_models.dart';
 import '../../features/sell_out_analytics/data/share_target_models.dart';
 export '../../features/sell_out_analytics/data/share_target_models.dart';
+import '../security/secure_password_generator.dart';
 import '../utils/date_range.dart';
 import '../storage/session_storage.dart';
 import '../theme/m3_color_roles.dart';
@@ -7150,7 +7151,10 @@ class ApiClient {
     final cleanSlug = normalizeTenantSlug(slug);
     final chains = activeChains ?? <String>[];
     _inMemoryChainsByTenant.putIfAbsent(cleanSlug, () => <RetailChainModel>[]);
-    final tempPass = adminPassword ?? 'TashilPass2026!';
+    final tempPass =
+        (adminPassword != null && adminPassword.trim().isNotEmpty)
+            ? adminPassword
+            : SecurePasswordGenerator.generate();
     final portalUrl = buildPortalUrl(cleanSlug);
 
     http.Response? resp;
