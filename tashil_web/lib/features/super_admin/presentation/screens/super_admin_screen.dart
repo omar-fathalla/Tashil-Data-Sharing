@@ -1455,14 +1455,23 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
 
   Future<void> _performReset() async {
     setState(() => _isLoading = true);
-    final pass =
-        await widget.apiClient.adminResetTenantPassword(widget.tenant.tenantId);
-    if (mounted) {
+    try {
+      // Only a server-confirmed password is shown; failures surface the real reason (TDS-30).
+      final pass = await widget.apiClient
+          .adminResetTenantPassword(widget.tenant.tenantId);
+      if (!mounted) return;
       setState(() {
         _newPassword = pass;
         _isLoading = false;
       });
       showAdminNotice(context, 'تم إعادة تعيين كلمة المرور بنجاح');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _newPassword = null;
+        _isLoading = false;
+      });
+      showAdminNotice(context, '$e', error: true);
     }
   }
 
