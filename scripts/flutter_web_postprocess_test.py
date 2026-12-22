@@ -200,6 +200,22 @@ class FirebaseCacheHeadersTest(unittest.TestCase):
             self.assertEqual(m.group(2).strip(), "")
         self.assertNotRegex(html, r"\son[a-z]+\s*=", "inline event handlers are blocked by the CSP")
 
+    def test_same_origin_api_rewrite_and_canonical_host_redirect(self):
+        """TDS-33: /api/** rewrites to Cloud Run and tashil_boot.js unifies data.sw-point.com."""
+        cfg = json.loads((REPO / "firebase.json").read_text(encoding="utf-8"))
+        rewrites = cfg["hosting"]["rewrites"]
+        api_rewrites = [r for r in rewrites if r.get("source") == "/api/**"]
+        self.assertEqual(len(api_rewrites), 1)
+        self.assertEqual(api_rewrites[0]["run"]["serviceId"], "tashil-backend")
+
+        boot = (REPO / "tashil_web" / "web" / "tashil_boot.js").read_text(encoding="utf-8")
+        self.assertIn("data.sw-point.com", boot)
+        self.assertIn("https://www.data.sw-point.com", boot)
+        self.assertIn("window.location.replace", boot)
+        self.assertIn("window.location.pathname", boot)
+        self.assertIn("window.location.search", boot)
+        self.assertIn("window.location.hash", boot)
+
     def test_hashed_bundle_is_immutable_and_last(self):
         self.assertEqual(self._cache_control("/main.*.dart.js"), "public, max-age=31536000, immutable")
         # Later rules win in Firebase Hosting; keep the immutable rule after the catch-all ones.

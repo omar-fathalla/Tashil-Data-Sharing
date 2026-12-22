@@ -11,6 +11,18 @@
 //  3. One-time cleanup of service workers / Flutter caches left by older builds. It only acts
 //     when a worker is actually registered, so normal visits do no cache work.
 (function () {
+  // TDS-33: unify data.sw-point.com onto canonical www.data.sw-point.com before
+  // Flutter boots so sessionStorage/localStorage are never split across two origins.
+  // Pair with a Firebase Hosting Custom Domain 301 redirect in the Firebase Console.
+  if (window.location && window.location.hostname === 'data.sw-point.com') {
+    var target = 'https://www.data.sw-point.com' +
+      (window.location.pathname || '/') +
+      (window.location.search || '') +
+      (window.location.hash || '');
+    window.location.replace(target);
+    return;
+  }
+
   var baked = document.documentElement.getAttribute('data-app-version') || '';
   // The build stamps a number into data-app-version; anything else (placeholder, dev) disables the check.
   // Do not spell the placeholder here: the postprocess step replaces every occurrence in this file.

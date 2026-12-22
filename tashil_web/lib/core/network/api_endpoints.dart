@@ -1,26 +1,64 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+
 class ApiEndpoints {
   ApiEndpoints._();
 
-  /// Unified Cloud Run production backend URL (Single Source of Truth across
-  /// Web custom domains like data.sw-com, Firebase Hosting, Antigravity IDE localhost, and Android APK).
+  /// Unified Cloud Run production backend URL, used by native/mobile builds and
+  /// local `flutter run` dev servers when no `BACKEND_URL` override is given.
   static const String cloudBackendUrl =
       'https://tashil-backend-564362209163.europe-west1.run.app';
 
-  static String get baseUrl {
-    const envUrl = String.fromEnvironment('BACKEND_URL');
-    if (envUrl.isNotEmpty) {
-      return envUrl;
+  /// Resolves the API origin for the current runtime (TDS-33).
+  ///
+  /// On hosted web builds (Firebase Hosting / custom domains), returns the
+  /// page's own origin (e.g. `https://www.data.sw-point.com`) so all `/api/**`
+  /// calls stay same-origin via the `firebase.json` Cloud Run rewrite.
+  /// `BACKEND_URL` always wins as an explicit override, tests default to
+  /// `http://localhost:8080`, and native or local dev hosts fall back to
+  /// [cloudBackendUrl].
+  @visibleForTesting
+  static String resolveBaseUrl({
+    required String envUrl,
+    required bool inTestZone,
+    required bool isWeb,
+    Uri? webBaseUri,
+  }) {
+    final trimmedEnv = envUrl.trim();
+    if (trimmedEnv.isNotEmpty) {
+      return trimmedEnv.endsWith('/')
+          ? trimmedEnv.substring(0, trimmedEnv.length - 1)
+          : trimmedEnv;
     }
-    if (Zone.current[#test.invoker] != null) {
+    if (inTestZone) {
       return 'http://localhost:8080';
+    }
+    if (isWeb &&
+        webBaseUri != null &&
+        (webBaseUri.scheme == 'https' || webBaseUri.scheme == 'http')) {
+      final host = webBaseUri.host.toLowerCase();
+      final isLocalDevHost = host.isEmpty ||
+          host == 'localhost' ||
+          host == '127.0.0.1' ||
+          host == '::1';
+      if (!isLocalDevHost) {
+        return webBaseUri.origin;
+      }
     }
     return cloudBackendUrl;
   }
 
-  // Prefer /livez or /api/v1/health — Cloud Run reserves /healthz for its own probes.
-  static String get health => '$baseUrl/livez';
+  static String get baseUrl => resolveBaseUrl(
+        envUrl: const String.fromEnvironment('BACKEND_URL'),
+        inTestZone: Zone.current[#test.invoker] != null,
+        isWeb: kIsWeb,
+        webBaseUri: kIsWeb ? Uri.base : null,
+      );
+
+  // Use /api/v1/health so same-origin /api/** Hosting rewrites reach Cloud Run
+  // (/livez is not under /api/**; /healthz is reserved by Cloud Run).
+  static String get health => '$baseUrl/api/v1/health';
   static String get upload => '$baseUrl/api/v1/ingest/upload';
   static String get ingestPrecheck => '$baseUrl/api/v1/ingest/precheck';
   static String get ingestCommit => '$baseUrl/api/v1/ingest/commit';
