@@ -9,7 +9,6 @@ import '../../features/cpfr_replenishment/domain/cpfr_models.dart';
 import '../../features/sell_in_returns/domain/sell_in_returns_models.dart';
 import '../../features/sell_out_analytics/data/share_target_models.dart';
 export '../../features/sell_out_analytics/data/share_target_models.dart';
-import '../security/zero_trust_digest.dart';
 import '../utils/date_range.dart';
 import '../storage/session_storage.dart';
 import '../theme/m3_color_roles.dart';
@@ -6616,12 +6615,10 @@ class ApiClient {
     bool rememberMe = false,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
-    final isSuperAdminEmail = ZeroTrustDigest.isSuperAdminEmail(normalizedEmail);
     final rawSlug = normalizeTenantSlug(tenantId);
-    final isSuperTarget = isSuperAdminEmail ||
-        rawSlug == 'admin' ||
-        rawSlug == 'system' ||
-        rawSlug == 'superadmin';
+    // Super Admin identity is resolved on the server regardless of tenant_id (TDS-32).
+    final isSuperTarget =
+        rawSlug == 'admin' || rawSlug == 'system' || rawSlug == 'superadmin';
 
     final effectiveTenant = isSuperTarget
         ? 'system'

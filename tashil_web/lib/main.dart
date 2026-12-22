@@ -125,7 +125,6 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
 
     final hasValidSuperAdminSession = savedUser != null &&
         savedUser.isSuperAdmin &&
-        ZeroTrustDigest.isSuperAdminEmail(savedUser.email) &&
         ZeroTrustDigest.isVerifiedSuperAdminToken(savedToken);
 
     if (isAdminRoute) {
@@ -294,8 +293,6 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
     setState(() {
       _isAdminMode = true;
       final isVerified = _apiClient.currentUser?.isSuperAdmin == true &&
-          ZeroTrustDigest.isSuperAdminEmail(
-              _apiClient.currentUser?.email ?? '') &&
           ZeroTrustDigest.isVerifiedSuperAdminToken(_apiClient.authToken);
       if (!isVerified) {
         _isLoginMode = true;
@@ -418,8 +415,6 @@ class _TashilDataSharingAppState extends State<TashilDataSharingApp> {
   Widget _buildAdminGateOrScreen() {
     final isAuthenticatedSuperAdmin =
         _apiClient.currentUser?.isSuperAdmin == true &&
-            ZeroTrustDigest.isSuperAdminEmail(
-                _apiClient.currentUser?.email ?? '') &&
             ZeroTrustDigest.isVerifiedSuperAdminToken(_apiClient.authToken);
 
     if (!isAuthenticatedSuperAdmin) {
