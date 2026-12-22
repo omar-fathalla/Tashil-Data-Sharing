@@ -100,30 +100,41 @@ void main() {
     testWidgets('Admin Reset Password modal opens and generates new password', (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(seedColor: TenantBrandSeeds.adminSeed),
-          home: SuperAdminScreen(apiClient: apiClient),
-        ),
-      );
-      await tester.pumpAndSettle();
+      // The server confirms the reset with a temporary password (TDS-30: no local fallback).
+      final server = MockClient((req) async {
+        if (req.url.path.endsWith('/reset-password')) {
+          return http.Response('{"temporary_password":"Srv!Temp-9x2"}', 200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response('', 404);
+      });
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(seedColor: TenantBrandSeeds.adminSeed),
+            home: SuperAdminScreen(apiClient: apiClient),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Find first per-company "Reset Key" action
-      final resetButtons = find.text('كلمة مرور جديدة');
-      expect(resetButtons, findsWidgets);
+        // Find first per-company "Reset Key" action
+        final resetButtons = find.text('كلمة مرور جديدة');
+        expect(resetButtons, findsWidgets);
 
-      await tester.ensureVisible(resetButtons.first);
-      await tester.pumpAndSettle();
-      await tester.tap(resetButtons.first);
-      await tester.pumpAndSettle();
+        await tester.ensureVisible(resetButtons.first);
+        await tester.pumpAndSettle();
+        await tester.tap(resetButtons.first);
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('إعادة تعيين كلمة المرور:'), findsOneWidget);
-      expect(find.text('توليد كلمة مرور'), findsOneWidget);
+        expect(find.textContaining('إعادة تعيين كلمة المرور:'), findsOneWidget);
+        expect(find.text('توليد كلمة مرور'), findsOneWidget);
 
-      await tester.tap(find.text('توليد كلمة مرور'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('توليد كلمة مرور'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('كلمة المرور الجديدة:'), findsOneWidget);
+        expect(find.text('كلمة المرور الجديدة:'), findsOneWidget);
+        expect(find.text('Srv!Temp-9x2'), findsOneWidget);
+      }, () => server);
     });
   });
 
@@ -400,18 +411,21 @@ void main() {
       expect(find.text('Super Admin Security Gate'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
 
-      // 1. Wrong password attempt is rejected
-      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'superadmin@tashil.io');
-      await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'WrongPass123!');
-      await tester.tap(find.text('Sign In'));
-      await tester.pumpAndSettle();
+      // 1. Server-rejected credentials fail on the Super Admin gate (no client-side email digest).
+      await http.runWithClient(() async {
+        await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'superadmin@tashil.io');
+        await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'WrongPass123!');
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
 
-      expect(authResult, isNull);
-      expect(find.textContaining('Access denied'), findsWidgets);
+        expect(authResult, isNull);
+        expect(find.textContaining('invalid credentials'), findsWidgets);
+      }, () => MockClient((_) async => http.Response('{"error":"invalid credentials"}', 401,
+          headers: {'content-type': 'application/json'})));
 
       // 2. Without a reachable backend there is no offline/demo session:
       // even valid-looking credentials must not authenticate locally.
-      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'support@sw-point.com');
+      await tester.enterText(find.byKey(const ValueKey('super_admin_email_field')), 'admin@example.com');
       await tester.enterText(find.byKey(const ValueKey('super_admin_password_field')), 'AnyPassword123!');
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();

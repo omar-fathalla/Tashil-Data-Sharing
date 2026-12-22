@@ -11,6 +11,7 @@ import '../../../../core/design/semantic_colors.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/typography.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/security/secure_password_generator.dart';
 import '../../../../core/theme/m3_color_roles.dart';
 import '../../../../core/utils/web_file_helper.dart';
 import '../../../../core/widgets/data_sharing_logo.dart';
@@ -1061,8 +1062,7 @@ class _TenantProvisionWizardDialogState
   @override
   void initState() {
     super.initState();
-    _passwordController.text =
-        'Tsh!${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}Pass#';
+    _passwordController.text = SecurePasswordGenerator.generate();
   }
 
   @override
@@ -1326,7 +1326,7 @@ class _TenantProvisionWizardDialogState
                 onPressed: () {
                   setState(() {
                     _passwordController.text =
-                        'Tsh!${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}Pass#';
+                        SecurePasswordGenerator.generate();
                   });
                 },
               ),
@@ -1455,14 +1455,23 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
 
   Future<void> _performReset() async {
     setState(() => _isLoading = true);
-    final pass =
-        await widget.apiClient.adminResetTenantPassword(widget.tenant.tenantId);
-    if (mounted) {
+    try {
+      // Only a server-confirmed password is shown; failures surface the real reason (TDS-30).
+      final pass = await widget.apiClient
+          .adminResetTenantPassword(widget.tenant.tenantId);
+      if (!mounted) return;
       setState(() {
         _newPassword = pass;
         _isLoading = false;
       });
       showAdminNotice(context, 'تم إعادة تعيين كلمة المرور بنجاح');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _newPassword = null;
+        _isLoading = false;
+      });
+      showAdminNotice(context, '$e', error: true);
     }
   }
 

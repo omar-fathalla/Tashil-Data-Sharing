@@ -248,12 +248,14 @@ func (p *Processor) ReconcileArchivesToSink(ctx context.Context, tenantID string
 	if len(toWrite) > 0 {
 		sortArchiveReplayOrder(toWrite)
 		log.Printf("[archive-sync] tenant=%s writing %d archived file(s) to BigQuery", rep.TenantID, len(toWrite))
-		// One file at a time (replayFiles frees each workbook before the next), so peak memory is one file.
-		for _, e := range toWrite {
-			start := time.Now()
-			p.replayFiles(ctx, []*ArchivedFile{e}, true)
-			log.Printf("[archive-sync] tenant=%s wrote %q in %s", rep.TenantID, e.FileName, time.Since(start).Round(time.Millisecond))
-		}
+		// One file at a time under heavyMu so archive-sync writes never overlap snapshot export or rebuild.
+		p.withHeavy(func() {
+			for _, e := range toWrite {
+				start := time.Now()
+				p.replayFiles(ctx, []*ArchivedFile{e}, true)
+				log.Printf("[archive-sync] tenant=%s wrote %q in %s", rep.TenantID, e.FileName, time.Since(start).Round(time.Millisecond))
+			}
+		})
 	}
 
 	after, err := rec.ArchiveRowCounts(ctx, tenantID)

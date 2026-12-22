@@ -17,7 +17,10 @@ type Options struct {
 	// Generator, when set and UseMock is false, may produce an AI narrative.
 	// Failures or ungrounded text fall back to the deterministic narrative.
 	Generator TextGenerator
-	Model        string
+	Model     string
+	// Cache, when set, makes AttachScoped serve the deterministic narrative immediately and
+	// generate the AI narrative in the background (see cache.go). Attach/Build stay synchronous.
+	Cache        *Cache
 	UseMock      bool // force deterministic path; mapping_source stays "deterministic" (honest)
 	ForceMockSrc bool // tests only: label mapping_source as mock while still using deterministic text
 }
@@ -34,49 +37,97 @@ func Attach(ctx context.Context, kpis *domain.ExecutiveKPIs, opts Options) *doma
 }
 
 // Build returns a monthly summary without requiring a mutable KPI pointer attach.
+// It calls the generator synchronously when one is configured.
 func Build(ctx context.Context, kpis *domain.ExecutiveKPIs, opts Options) *domain.MonthlySummaryNarrative {
+	out, agg := buildDeterministic(kpis, opts)
+	if !opts.aiEnabled() {
+		return out
+	}
+	if ai, ok := generateAI(ctx, agg, opts); ok {
+		applyAI(out, ai, opts.Model)
+	}
+	return out
+}
+
+// AttachScoped is Attach for request paths: with Options.Cache set it never waits for the model.
+// It returns the cached AI narrative when one exists for (scope, aggregates, model); otherwise the
+// deterministic narrative, and the AI narrative is generated in the background for the next load.
+// scope must identify tenant + filters. Without a Cache it behaves exactly like Attach.
+func AttachScoped(ctx context.Context, kpis *domain.ExecutiveKPIs, opts Options, scope string) *domain.MonthlySummaryNarrative {
+	if kpis == nil {
+		return nil
+	}
+	if opts.Cache == nil {
+		return Attach(ctx, kpis, opts)
+	}
+	out, agg := buildDeterministic(kpis, opts)
+	kpis.MonthlySummary = out
+	if !opts.aiEnabled() {
+		return out
+	}
+	key := cacheKey(scope, opts.Model, agg)
+	if ai, found := opts.Cache.lookup(key); found {
+		if ai.narrativeAR != "" {
+			applyAI(out, ai, opts.Model)
+		}
+		return out
+	}
+	opts.Cache.fill(key, func(bg context.Context) (aiNarrative, bool) {
+		return generateAI(bg, agg, opts)
+	})
+	return out
+}
+
+func (o Options) aiEnabled() bool {
+	return !o.UseMock && o.Generator != nil && strings.TrimSpace(o.Model) != ""
+}
+
+func buildDeterministic(kpis *domain.ExecutiveKPIs, opts Options) (*domain.MonthlySummaryNarrative, domain.MonthlySummaryAggregates) {
 	agg := BuildAggregates(kpis)
 	det := DeterministicNarrateAR(agg)
-	conf := Confidence(agg)
-
 	out := &domain.MonthlySummaryNarrative{
 		NarrativeAR:   det,
 		Aggregates:    agg,
 		MappingSource: SourceDeterministic,
-		Confidence:    conf,
+		Confidence:    Confidence(agg),
 		Grounded:      Grounded(det, agg),
 	}
 	if opts.ForceMockSrc {
 		out.MappingSource = SourceMock
 	}
+	return out, agg
+}
 
-	if opts.UseMock || opts.Generator == nil || strings.TrimSpace(opts.Model) == "" {
-		return out
-	}
+// aiNarrative is a validated, claims-built narrative (never raw model prose).
+type aiNarrative struct {
+	narrativeAR string
+}
 
-	prompt := buildGeminiPrompt(agg)
-	raw, err := opts.Generator(ctx, opts.Model, prompt)
+// generateAI asks the model and returns a narrative only when it passes the grounding checks.
+func generateAI(ctx context.Context, agg domain.MonthlySummaryAggregates, opts Options) (aiNarrative, bool) {
+	raw, err := opts.Generator(ctx, opts.Model, buildGeminiPrompt(agg))
 	if err != nil || strings.TrimSpace(raw) == "" {
-		return out
+		return aiNarrative{}, false
 	}
 	payload, err := ParseAIPayload(raw)
 	if err != nil {
 		// Free-form prose without structured claims → deterministic only.
-		return out
+		return aiNarrative{}, false
 	}
 	if !AcceptAIClaims(payload.NarrativeAR, payload.Claims, agg) {
 		// Honesty: fabricated claim keys OR fabricated numbers in narrative_ar
 		// (even when claims are valid) → deterministic fallback.
-		return out
+		return aiNarrative{}, false
 	}
 	// Ship narrative rebuilt ONLY from validated claims — never model prose.
-	built := NarrateFromClaims(payload.Claims, agg)
-	out.NarrativeAR = built
+	return aiNarrative{narrativeAR: NarrateFromClaims(payload.Claims, agg)}, true
+}
+
+func applyAI(out *domain.MonthlySummaryNarrative, ai aiNarrative, model string) {
+	out.NarrativeAR = ai.narrativeAR
 	out.MappingSource = SourceAI
-	out.ModelUsed = opts.Model
+	out.ModelUsed = model
 	out.Grounded = true
-	out.Confidence = conf
-	return out
 }
 
 func buildGeminiPrompt(agg domain.MonthlySummaryAggregates) string {

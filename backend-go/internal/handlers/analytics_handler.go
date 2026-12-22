@@ -80,7 +80,10 @@ func (h *AnalyticsHandler) HandleExecutiveSummary(w http.ResponseWriter, r *http
 
 	// Phase C: attach Arabic monthly narrative grounded only in the KPI numbers above.
 	// Runs after chain scoping so other chains are not narrated for Chain KAM.
-	monthlysummary.Attach(r.Context(), kpis, h.monthlySummaryOpts)
+	// With a narrative cache configured this never waits for Gemini: it serves the cached AI text or
+	// the deterministic text and fills the cache in the background.
+	scope := strings.Join([]string{tenantID, period, startDate, endDate, chain, scopeChain}, "|")
+	monthlysummary.AttachScoped(r.Context(), kpis, h.monthlySummaryOpts, scope)
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(kpis)

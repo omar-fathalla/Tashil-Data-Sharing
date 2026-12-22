@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
 )
@@ -34,7 +35,7 @@ func (c *Client) liveSnapshotStateLocked() *snapshotState {
 	}
 }
 
-// ExportSnapshot serialises the replay-derived entities and verifies the round trip is lossless.
+// ExportSnapshot serialises the replay-derived entities as JSON bytes.
 func (c *Client) ExportSnapshot() ([]byte, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -43,25 +44,58 @@ func (c *Client) ExportSnapshot() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("firestore snapshot encode: %w", err)
 	}
-	var back snapshotState
-	if err := json.Unmarshal(raw, &back); err != nil {
-		return nil, fmt.Errorf("firestore snapshot verify decode: %w", err)
-	}
-	// Fixed-point check: re-encoding the decoded copy must reproduce the exact
-	// same bytes, otherwise some value would not survive the round trip.
-	again, err := json.Marshal(&back)
-	if err != nil || !bytes.Equal(raw, again) {
-		return nil, fmt.Errorf("firestore snapshot verify: round trip is not lossless")
-	}
 	return raw, nil
+}
+
+// StreamSnapshot encodes the replay-derived entities as JSON straight to w. encoding/json still
+// builds the encoded value in one internal buffer before writing it.
+func (c *Client) StreamSnapshot(w io.Writer) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	live := c.liveSnapshotStateLocked()
+	if err := json.NewEncoder(w).Encode(live); err != nil {
+		return fmt.Errorf("firestore snapshot stream: %w", err)
+	}
+	return nil
 }
 
 // ImportSnapshot restores entities produced by ExportSnapshot.
 func (c *Client) ImportSnapshot(raw []byte) error {
+	return c.ImportSnapshotFromDecoder(json.NewDecoder(bytes.NewReader(raw)))
+}
+
+// ImportSnapshotFromDecoder restores entities by streaming JSON directly from dec.
+func (c *Client) ImportSnapshotFromDecoder(dec *json.Decoder) error {
 	var st snapshotState
-	if err := json.Unmarshal(raw, &st); err != nil {
+	if err := dec.Decode(&st); err != nil {
 		return fmt.Errorf("firestore snapshot decode: %w", err)
 	}
+	c.applySnapshotState(&st)
+	return nil
+}
+
+// AdoptSnapshotFrom transfers rebuilt state directly from src without a JSON round-trip.
+func (c *Client) AdoptSnapshotFrom(src any) error {
+	other, ok := src.(*Client)
+	if !ok || other == nil {
+		return fmt.Errorf("firestore snapshot adopt: unexpected source type %T", src)
+	}
+	if other == c {
+		return nil
+	}
+	other.mu.Lock()
+	st := other.liveSnapshotStateLocked()
+	other.stores = nil
+	other.alerts = nil
+	other.batches = nil
+	other.cleanedTenants = nil
+	other.mu.Unlock()
+
+	c.applySnapshotState(st)
+	return nil
+}
+
+func (c *Client) applySnapshotState(st *snapshotState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stores = st.Stores
@@ -80,5 +114,4 @@ func (c *Client) ImportSnapshot(raw []byte) error {
 			c.retailChains[k] = rc
 		}
 	}
-	return nil
 }

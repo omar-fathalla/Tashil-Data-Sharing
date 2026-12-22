@@ -1498,6 +1498,14 @@ func parseFullTabularPayload(filename string, rawContent []byte) (*domain.Normal
 		})
 	}
 
+	// Release the raw [][]string sheet matrix and transient lookup caches before downstream aggregation.
+	rows = nil
+	dataRows = nil
+	consolidatedIdx = nil
+	barcodeCache = nil
+	storeCache = nil
+	dateCache = nil
+
 	if len(records) == 0 {
 		return nil, false
 	}

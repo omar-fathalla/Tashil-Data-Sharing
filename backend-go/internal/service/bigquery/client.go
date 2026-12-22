@@ -1197,6 +1197,7 @@ func (c *Client) InsertSellOutFacts(ctx context.Context, facts []domain.SellOutF
 	defer c.mu.Unlock()
 	c.invalidateKPICache()
 	facts = withoutQATestSellOutRows(facts)
+	internSellOutFacts(facts)
 
 	hasRealBatch := len(facts) >= 500
 	if !hasRealBatch {
@@ -1277,30 +1278,47 @@ func (c *Client) ReplaceTenantFacts(ctx context.Context, tenantID string, facts 
 		}
 	}
 
-	var kept []domain.SellOutFact
-	for _, r := range c.records {
+	shouldKeep := func(r domain.SellOutFact) bool {
 		if !matchTenant(r.TenantID, tenantID) {
-			kept = append(kept, r)
-			continue
+			return true
 		}
 		// Always purge synthetic seed facts when a real workbook is committed
 		if strings.HasPrefix(r.IngestionBatchID, "batch_seed_") {
-			continue
+			return false
 		}
 		// Preserve real ingested facts belonging to other retail chains (e.g., Gomla vs Fathalla)
 		rChain := strings.ToLower(strings.TrimSpace(r.RetailerChain))
 		if len(chainsInFacts) > 0 && rChain != "" && !chainsInFacts[rChain] {
-			kept = append(kept, r)
-			continue
+			return true
 		}
 		// Preserve already-uploaded months/years of rChain that are not overwritten by this upload
 		if rChain != "" && len(r.TransactionDate) >= 7 {
 			rMonthKey := r.TransactionDate[:7]
 			if !chainMonthsInFacts[rChain+"|"+rMonthKey] {
-				kept = append(kept, r)
+				return true
 			}
 		}
+		return false
 	}
+
+	internSellOutFacts(facts)
+	keptCount := 0
+	for _, r := range c.records {
+		if shouldKeep(r) {
+			keptCount++
+		}
+	}
+	if keptCount == 0 {
+		c.records = facts
+		return nil
+	}
+	kept := make([]domain.SellOutFact, 0, keptCount+len(facts))
+	for _, r := range c.records {
+		if shouldKeep(r) {
+			kept = append(kept, r)
+		}
+	}
+	c.records = nil
 	kept = append(kept, facts...)
 	c.records = kept
 	return nil

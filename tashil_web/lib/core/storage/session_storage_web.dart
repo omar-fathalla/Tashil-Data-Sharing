@@ -28,6 +28,27 @@ void platformStorageClear() {
   } catch (_) {}
 }
 
+// Tab-scoped storage (window.sessionStorage), used for the login session (TDS-31).
+String? platformTabStorageGet(String key) {
+  try {
+    return html.window.sessionStorage[key];
+  } catch (_) {
+    return null;
+  }
+}
+
+void platformTabStorageSet(String key, String value) {
+  try {
+    html.window.sessionStorage[key] = value;
+  } catch (_) {}
+}
+
+void platformTabStorageRemove(String key) {
+  try {
+    html.window.sessionStorage.remove(key);
+  } catch (_) {}
+}
+
 void platformUpdateUrl(String path) {
   try {
     html.window.history.pushState(null, '', path);

@@ -34,10 +34,10 @@ import (
 )
 
 func main() {
-	// Keep the Go heap well under the 2Gi Cloud Run limit so a full archive replay triggers
+	// Keep the Go heap well under the container memory limit so a full archive replay triggers
 	// garbage collection instead of an out-of-memory kill. GOMEMLIMIT, when set, wins.
 	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetMemoryLimit(1536 << 20)
+		debug.SetMemoryLimit(goMemoryLimit(readCgroupMemoryMax()))
 	}
 	cfg := config.Load()
 	// Cloud Run sets K_SERVICE; ENVIRONMENT must be explicit so production never invents mock samples.
@@ -145,9 +145,14 @@ func main() {
 		"/app/data/cpfr_seed/Adco_Fathalla_Sell_In_Plan_2026_Clean.xlsx",
 	})
 
+	// Data loading runs after the HTTP server starts listening (see step 7). Until it finishes,
+	// data endpoints wait (up to dataReadyWait) instead of seeing a half-loaded dataset.
+	dataReady := make(chan struct{})
+
 	// When the snapshot is outdated (new parser version, or files deleted), serve it right away and
-	// replay the archive into separate in-memory stores in the background, then swap the result in.
-	ingestProcessor.WithBackgroundRebuild(func(ctx context.Context) ([]byte, []byte, error) {
+	// replay the archive into separate in-memory stores in the background (after startup loadData
+	// passes /readyz so durable sync and rebuild never overlap), then swap the result in directly.
+	ingestProcessor.WithBackgroundRebuildStores(func(ctx context.Context) (ingestion.SnapshotStore, ingestion.SnapshotStore, error) {
 		tbq := bigquery.NewClient(cfg.ProjectID, cfg.BigQueryDataset, true)
 		tfs := firestore.NewClient(cfg.FirestoreDatabase, true)
 		tp := ingestion.NewProcessor(geminiAgent, tbq, tfs).WithArchiveDir(archDir)
@@ -156,13 +161,8 @@ func main() {
 		if err := tp.ReplayArchivedFilesToDatabase(ctx); err != nil {
 			return nil, nil, err
 		}
-		b, err := tbq.ExportSnapshot()
-		if err != nil {
-			return nil, nil, err
-		}
-		f, err := tfs.ExportSnapshot()
-		return b, f, err
-	}).OnRebuilt(func() {
+		return tbq, tfs, nil
+	}).WithBackgroundRebuildAfter(dataReady).OnRebuilt(func() {
 		// Background rebuild swaps archive-replayed state (pre-merge spellings). Converge on
 		// BigQuery, then re-apply recorded alias_of decisions before warming caches — otherwise
 		// a successful startup remap is wiped and Returns shows both كفر الدوار 2 spellings again.
@@ -175,9 +175,6 @@ func main() {
 		dqService.OnSourceChanged()
 	})
 
-	// Data loading runs after the HTTP server starts listening (see step 7). Until it finishes,
-	// data endpoints wait (up to dataReadyWait) instead of seeing a half-loaded dataset.
-	dataReady := make(chan struct{})
 	// archiveReady closes once the upload archive is restored (seconds after boot). The uploaded-files
 	// list only needs the archive index + BigQuery row counts, so it must not wait minutes for the
 	// durable sync / cache warm-up below (that held it past the web client's timeout after a deploy).
@@ -253,7 +250,10 @@ func main() {
 	uploadHandler := handlers.NewUploadHandler(ingestProcessor)
 	// Phase C monthly narrative: deterministic facts from executive KPIs; optional Gemini
 	// rewrite only when a live key is present and UseMockServices is false. Ungrounded AI falls back.
+	narrativeCache := monthlysummary.NewCache(0, 0, 0)
+	bqRepo.OnSourceChange(narrativeCache.Invalidate)
 	analyticsHandler := handlers.NewAnalyticsHandler(bqRepo).WithMonthlySummary(monthlysummary.Options{
+		Cache:     narrativeCache,
 		Generator: monthlysummary.NewGeminiGenerator(cfg.GeminiAPIKey, "", nil),
 		Model:     cfg.GeminiModel,
 		UseMock:   cfg.UseMockServices || strings.TrimSpace(cfg.GeminiAPIKey) == "",
@@ -531,10 +531,11 @@ func main() {
 	mux.HandleFunc("POST /api/v1/competitors/suggestions/approve", competitorSuggestionsHandler.HandleApproveSuggestion)
 	mux.HandleFunc("POST /api/v1/competitors/suggestions/reject", competitorSuggestionsHandler.HandleRejectSuggestion)
 
-	// 6. Wrap Middleware Chain: CORS -> ingest rate limit -> Data-ready gate -> Auth -> Snapshot hook -> Router
+	// 6. Wrap Middleware Chain: CORS -> ingest rate limit -> Data-ready gate -> Gzip -> Auth -> ETag -> Snapshot hook -> Router
+	// Gzip sits outside ETag (hash over the plain body, then compress) and inside CORS (headers survive).
 	// Ingest rate limit sits inside CORS so 429s keep Access-Control-* headers for Flutter Web.
 	// OPTIONS is answered by CORS (and also exempt inside the limiter) so preflights never 429.
-	protectedHandler := authMiddleware.Handler(middleware.ETag(newAsyncJobs(archDir).wrap(snapshotOnMutation(mux, ingestProcessor))))
+	protectedHandler := middleware.Gzip(authMiddleware.Handler(middleware.ETag(newAsyncJobs(archDir).wrap(snapshotOnMutation(mux, ingestProcessor)))))
 	gated := waitForData(protectedHandler, dataReady, archiveReady)
 	corsHandler := middleware.CORS(middleware.NewIngestRateLimiter().Handler(gated), cfg.CORSExtraOrigins...)
 

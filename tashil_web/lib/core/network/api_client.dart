@@ -9,7 +9,7 @@ import '../../features/cpfr_replenishment/domain/cpfr_models.dart';
 import '../../features/sell_in_returns/domain/sell_in_returns_models.dart';
 import '../../features/sell_out_analytics/data/share_target_models.dart';
 export '../../features/sell_out_analytics/data/share_target_models.dart';
-import '../security/zero_trust_digest.dart';
+import '../security/secure_password_generator.dart';
 import '../utils/date_range.dart';
 import '../storage/session_storage.dart';
 import '../theme/m3_color_roles.dart';
@@ -6616,12 +6616,10 @@ class ApiClient {
     bool rememberMe = false,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
-    final isSuperAdminEmail = ZeroTrustDigest.isSuperAdminEmail(normalizedEmail);
     final rawSlug = normalizeTenantSlug(tenantId);
-    final isSuperTarget = isSuperAdminEmail ||
-        rawSlug == 'admin' ||
-        rawSlug == 'system' ||
-        rawSlug == 'superadmin';
+    // Super Admin identity is resolved on the server regardless of tenant_id (TDS-32).
+    final isSuperTarget =
+        rawSlug == 'admin' || rawSlug == 'system' || rawSlug == 'superadmin';
 
     final effectiveTenant = isSuperTarget
         ? 'system'
@@ -6656,6 +6654,8 @@ class ApiClient {
 
     if (resp.statusCode == 200) {
       final res = LoginResultModel.fromJson(jsonDecode(resp.body) as Map<String, dynamic>);
+      // TDS-31: tab-scoped session unless the user asked to be remembered (30-day token).
+      SessionStorage.setRememberSession(rememberMe);
       authToken = res.token;
       final respSlug = normalizeTenantSlug(res.tenant.tenantId);
       if (respSlug == 'system' || respSlug == 'admin' || respSlug == 'superadmin') {
@@ -6734,39 +6734,69 @@ class ApiClient {
     );
   }
 
-  /// Change password for authenticated session
-  Future<String> changePassword({required String oldPassword, required String newPassword}) async {
-    http.Response? resp;
+  /// Password writes wait longer than reads: the server hashes the new password, and giving up
+  /// early would report a failure for a change that may still land on the server.
+  /// Non-final only so tests can shorten it.
+  static Duration passwordWriteTimeout = const Duration(seconds: 20);
+
+  /// Sends a password write and returns the 200 response, or throws [PasswordWriteException]
+  /// with the real reason. There is no local/offline fallback (TDS-30): a password is only
+  /// reported as changed when the server confirms it.
+  Future<http.Response> _postPasswordWrite(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Object body,
+    required String failureMessage,
+  }) async {
+    final http.Response resp;
     try {
-      final uri = Uri.parse(ApiEndpoints.authChangePassword);
-      resp = await BackendHttp.post(
-        uri,
-        headers: _headers,
-        body: jsonEncode({'old_password': oldPassword, 'new_password': newPassword}),
-      ).timeout(const Duration(seconds: 4));
+      resp = await BackendHttp.post(uri, headers: headers, body: jsonEncode(body))
+          .timeout(passwordWriteTimeout);
+    } on TimeoutException {
+      throw PasswordWriteException(
+        '$failureMessage: انتهت مهلة الاتصال بالخادم. تأكد من الاتصال وحاول مرة أخرى.',
+      );
     } catch (e) {
-      debugPrint('[ApiClient] Fallback change password: $e');
+      debugPrint('[ApiClient] password write network error: $e');
+      throw PasswordWriteException(
+        '$failureMessage: تعذر الاتصال بالخادم. تأكد من الاتصال وحاول مرة أخرى.',
+      );
     }
+    if (resp.statusCode != 200) {
+      throw PasswordWriteException(
+        _extractBackendError(resp, '$failureMessage (HTTP ${resp.statusCode})'),
+        statusCode: resp.statusCode,
+      );
+    }
+    return resp;
+  }
 
-    if (resp != null && resp.statusCode == 200) {
-      final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      // The server revokes tokens issued before the change, including ours.
-      final freshToken = (body['token'] as String? ?? '').trim();
-      if (freshToken.isNotEmpty) {
-        authToken = freshToken;
-        persistSession();
-      }
-      return body['message'] as String? ?? 'تم تعديل كلمة المرور بنجاح';
-    } else if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
-      throw Exception(_extractBackendError(resp, 'فشل تعديل كلمة المرور'));
-    }
+  static Map<String, dynamic> _decodeObject(http.Response resp) {
+    try {
+      final decoded = jsonDecode(resp.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return const <String, dynamic>{};
+  }
 
-    if (oldPassword.trim().isEmpty ||
-        oldPassword.toLowerCase().contains('wrong') ||
-        !PasswordPolicy.isValid(newPassword)) {
-      throw Exception('فشل تعديل كلمة المرور: تحقق من كلمة المرور الحالية وشروط الجديدة');
+  /// Change password for authenticated session. Throws [PasswordWriteException] unless the
+  /// server confirms the change.
+  Future<String> changePassword({required String oldPassword, required String newPassword}) async {
+    const failure = 'فشل تعديل كلمة المرور';
+    final resp = await _postPasswordWrite(
+      Uri.parse(ApiEndpoints.authChangePassword),
+      headers: _headers,
+      body: {'old_password': oldPassword, 'new_password': newPassword},
+      failureMessage: failure,
+    );
+    final body = _decodeObject(resp);
+    // The server revokes tokens issued before the change, including ours.
+    final freshToken = (body['token'] as String? ?? '').trim();
+    if (freshToken.isNotEmpty) {
+      authToken = freshToken;
+      persistSession();
     }
-    return 'تم تعديل كلمة المرور بنجاح';
+    return body['message'] as String? ?? 'تم تعديل كلمة المرور بنجاح';
   }
 
   /// Fetch portal metadata (branding, colors) by tenant slug
@@ -7121,7 +7151,10 @@ class ApiClient {
     final cleanSlug = normalizeTenantSlug(slug);
     final chains = activeChains ?? <String>[];
     _inMemoryChainsByTenant.putIfAbsent(cleanSlug, () => <RetailChainModel>[]);
-    final tempPass = adminPassword ?? 'TashilPass2026!';
+    final tempPass =
+        (adminPassword != null && adminPassword.trim().isNotEmpty)
+            ? adminPassword
+            : SecurePasswordGenerator.generate();
     final portalUrl = buildPortalUrl(cleanSlug);
 
     http.Response? resp;
@@ -7302,33 +7335,27 @@ class ApiClient {
     );
   }
 
-  /// Super Admin: Force reset company admin password
+  /// Super Admin: force reset a company admin password. Returns the password the server set
+  /// (`temporary_password`); throws [PasswordWriteException] on any network error, timeout,
+  /// non-200 status, or a 200 without a password. Never returns a fixed/local password.
   Future<String> adminResetTenantPassword(String tenantId, {String? newPassword}) async {
-    http.Response? resp;
-    try {
-      final uri = Uri.parse(ApiEndpoints.adminResetPassword(tenantId));
-      final headers = Map<String, String>.from(_headers);
-      if (currentUser?.isSuperAdmin == true) {
-        headers['X-Tenant-ID'] = 'system';
-        headers['X-Simulated-Role'] = 'super_admin';
-      }
-      resp = await BackendHttp.post(
-        uri,
-        headers: headers,
-        body: jsonEncode({'new_password': newPassword ?? ''}),
-      ).timeout(const Duration(seconds: 4));
-    } catch (e) {
-      debugPrint('[ApiClient] Fallback adminResetTenantPassword: $e');
+    const failure = 'فشل إعادة تعيين كلمة المرور';
+    final headers = Map<String, String>.from(_headers);
+    if (currentUser?.isSuperAdmin == true) {
+      headers['X-Tenant-ID'] = 'system';
+      headers['X-Simulated-Role'] = 'super_admin';
     }
-
-    if (resp != null && resp.statusCode == 200) {
-      final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      return body['temporary_password'] as String? ?? 'Tsh!Reset2026';
-    } else if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
-      throw Exception(_extractBackendError(resp, 'فشل إعادة تعيين كلمة المرور'));
+    final resp = await _postPasswordWrite(
+      Uri.parse(ApiEndpoints.adminResetPassword(tenantId)),
+      headers: headers,
+      body: {'new_password': newPassword ?? ''},
+      failureMessage: failure,
+    );
+    final temp = (_decodeObject(resp)['temporary_password'] as String? ?? '').trim();
+    if (temp.isEmpty) {
+      throw const PasswordWriteException('$failure: لم يُرجع الخادم كلمة المرور الجديدة.', statusCode: 200);
     }
-
-    return newPassword ?? 'Tsh!Reset2026';
+    return temp;
   }
 
   static final List<AuditLogEntryModel> _inMemoryAuditLogs =
