@@ -2730,6 +2730,14 @@ class ApiClient {
   /// tree-shakes all seeded client/demo fixtures out of main.dart.js (TDS-35).
   static const bool _stripProdWebSeedData = kReleaseMode && kIsWeb;
 
+  /// Debug-only logger (TDS-37): guarded by [kDebugMode] so release builds emit
+  /// no `[ApiClient]` console output and dart2js tree-shakes the log strings.
+  static void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint(message);
+    }
+  }
+
   /// When false (strictly enforced in web and production mode),
   /// any connection failure or server outage immediately raises [ServerConnectionException]
   /// so that the UI displays the Server Disconnected state with the technical support prompt,
@@ -3190,18 +3198,30 @@ class ApiClient {
     'ادوات نظافة',
   ];
 
-  /// Dynamically builds the accessible portal URL based on current browser origin & port.
-  /// If running on Chrome dev server (e.g. http://localhost:54428), it returns http://localhost:54428/#/portal/<slug>.
-  /// If running in production (e.g. https://data.tashil.com), it returns https://data.tashil.com/#/portal/<slug>.
-  static String buildPortalUrl(String rawSlug) {
+  /// Canonical production web origin used whenever the runtime has no HTTP(S)
+  /// browser origin (matches `DefaultPublicBaseURL` in the Go backend, TDS-37).
+  static const String canonicalPublicOrigin = 'https://www.data.sw-point.com';
+
+  /// Resolves the origin used for generated portal links (never a local dev fallback).
+  @visibleForTesting
+  static String resolvePortalOrigin({Uri? baseUri}) {
+    final uri = baseUri ?? Uri.base;
+    if (uri.hasAuthority &&
+        uri.host.isNotEmpty &&
+        (uri.scheme == 'http' || uri.scheme == 'https')) {
+      return uri.origin;
+    }
+    return canonicalPublicOrigin;
+  }
+
+  /// Dynamically builds the accessible portal URL based on the current browser
+  /// origin, falling back to [canonicalPublicOrigin] when no HTTP(S) origin is
+  /// available (TDS-37).
+  static String buildPortalUrl(String rawSlug, {Uri? baseUri}) {
     final cleanSlug = normalizeDataTenantSlug(rawSlug);
-    String origin = 'http://localhost:3000';
+    String origin = canonicalPublicOrigin;
     try {
-      if (Uri.base.hasAuthority &&
-          Uri.base.host.isNotEmpty &&
-          (Uri.base.scheme == 'http' || Uri.base.scheme == 'https')) {
-        origin = Uri.base.origin;
-      }
+      origin = resolvePortalOrigin(baseUri: baseUri);
     } catch (_) {}
     return '$origin/#/portal/$cleanSlug';
   }
@@ -3227,7 +3247,7 @@ class ApiClient {
           : formatBrandTitle(slug),
       slug: slug,
       portalUrl: (profile.portalUrl.isNotEmpty &&
-              !profile.portalUrl.contains('localhost:3000'))
+              !profile.portalUrl.contains('localhost:'))
           ? profile.portalUrl
           : buildPortalUrl(slug),
       brandSeedColor: profile.brandSeedColor,
@@ -3528,7 +3548,7 @@ class ApiClient {
       );
       await BackendHttp.post(uri, headers: _headers).timeout(const Duration(seconds: 6));
     } catch (e) {
-      debugPrint('[ApiClient] Offline clearTenantData applied locally: $e');
+      _debugLog('[ApiClient] Offline clearTenantData applied locally: $e');
     }
   }
 
@@ -3554,7 +3574,7 @@ class ApiClient {
             jsonDecode(resp.body) as Map<String, dynamic>);
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback loadRealAdcoExcel: $e');
+      _debugLog('[ApiClient] Fallback loadRealAdcoExcel: $e');
     }
     if (_stripProdWebSeedData) {
       throw Exception('تعذر تحميل ملف البيانات من الخادم');
@@ -3628,7 +3648,7 @@ class ApiClient {
         }
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getStores: $e');
+      _debugLog('[ApiClient] Fallback getStores: $e');
     }
     if (isCurrentTenantCleared) return [];
     if (cleanSlug == 'adeco') {
@@ -3680,7 +3700,7 @@ class ApiClient {
       try {
         resp = await once();
       } on TimeoutException catch (firstTimeout) {
-        debugPrint('[ApiClient] getExecutiveKPIs timed out; retrying once: $firstTimeout');
+        _debugLog('[ApiClient] getExecutiveKPIs timed out; retrying once: $firstTimeout');
         resp = await once();
       }
 
@@ -3696,7 +3716,7 @@ class ApiClient {
       }
     } catch (e) {
       failureError = e;
-      debugPrint('[ApiClient] Server connection issue: $e');
+      _debugLog('[ApiClient] Server connection issue: $e');
     }
 
     final mocks = _mocks;
@@ -3924,7 +3944,7 @@ class ApiClient {
     } catch (e) {
       lastSellOutSummary = const SellOutRecordsSummaryModel();
       failureError = e;
-      debugPrint('[ApiClient] Fallback to mock records: $e');
+      _debugLog('[ApiClient] Fallback to mock records: $e');
     }
 
     final mocks = (allowMockRecords ?? allowMockFallback) ? mockFallbacks : null;
@@ -4002,7 +4022,7 @@ class ApiClient {
       }
     } catch (e) {
       failureError = e;
-      debugPrint('[ApiClient] Fallback to mock alerts: $e');
+      _debugLog('[ApiClient] Fallback to mock alerts: $e');
     }
 
     final mocks = _mocks;
@@ -4059,7 +4079,7 @@ class ApiClient {
       }
     } catch (e) {
       failureError = e;
-      debugPrint('[ApiClient] Fallback to mock OOS report: $e');
+      _debugLog('[ApiClient] Fallback to mock OOS report: $e');
     }
 
     final mocks = _mocks;
@@ -4284,7 +4304,7 @@ class ApiClient {
     } on ServerConnectionException {
       rethrow;
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getStoreBenchmarkMatrix: $e');
+      _debugLog('[ApiClient] Fallback getStoreBenchmarkMatrix: $e');
       if (_mocks == null) {
         isServerOnline.value = false;
         lastConnectionError = e.toString();
@@ -4544,7 +4564,7 @@ class ApiClient {
         failureError = 'HTTP ${resp.statusCode}: ${resp.body}';
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getPricingCompliance: $e');
+      _debugLog('[ApiClient] Fallback getPricingCompliance: $e');
       failureError = e;
     }
     if (_mocks == null) {
@@ -4961,7 +4981,7 @@ class ApiClient {
         body: bytes,
       ).timeout(const Duration(seconds: 60));
       if (precheckFailureShouldContinue(resp.statusCode)) {
-        debugPrint(
+        _debugLog(
           '[ApiClient] precheck soft-fail status=${resp.statusCode}; continuing to dry-run',
         );
         return null;
@@ -4969,7 +4989,7 @@ class ApiClient {
       final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
       return PreuploadCheckReport.fromJson(decoded);
     } catch (e) {
-      debugPrint('[ApiClient] precheck soft-fail: $e; continuing to dry-run');
+      _debugLog('[ApiClient] precheck soft-fail: $e; continuing to dry-run');
       return null;
     }
   }
@@ -5075,7 +5095,7 @@ class ApiClient {
     } on UploadConfirmationRequiredException {
       rethrow;
     } catch (e) {
-      debugPrint('[ApiClient] Fallback to mock ingestion result: $e');
+      _debugLog('[ApiClient] Fallback to mock ingestion result: $e');
     }
 
     final parsedCsv = _tryParseUploadedCsv(
@@ -5272,7 +5292,7 @@ class ApiClient {
     } on UploadConfirmationRequiredException {
       rethrow;
     } catch (e) {
-      debugPrint('[ApiClient] Fallback commitStagedUpload: $e');
+      _debugLog('[ApiClient] Fallback commitStagedUpload: $e');
       if (!allowMockFallback) rethrow;
     }
 
@@ -5332,7 +5352,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 15));
     } catch (e) {
-      debugPrint('[ApiClient] Discard staged upload fallback: $e');
+      _debugLog('[ApiClient] Discard staged upload fallback: $e');
     }
   }
 
@@ -5370,13 +5390,13 @@ class ApiClient {
         final resp = await BackendHttp.get(uri, headers: headers)
             .timeout(attemptTimeout ?? archiveAttemptTimeout);
         if (!isTransientHttpStatus(resp.statusCode) || last) return resp;
-        debugPrint('[ApiClient] transient HTTP ${resp.statusCode} for ${uri.path}; retry ${attempt + 1}');
+        _debugLog('[ApiClient] transient HTTP ${resp.statusCode} for ${uri.path}; retry ${attempt + 1}');
       } on TimeoutException {
         if (last) rethrow;
-        debugPrint('[ApiClient] timeout for ${uri.path}; retry ${attempt + 1}');
+        _debugLog('[ApiClient] timeout for ${uri.path}; retry ${attempt + 1}');
       } on http.ClientException catch (e) {
         if (last) rethrow;
-        debugPrint('[ApiClient] network error for ${uri.path} ($e); retry ${attempt + 1}');
+        _debugLog('[ApiClient] network error for ${uri.path} ($e); retry ${attempt + 1}');
       }
       await Future<void>.delayed(waits[attempt]);
     }
@@ -5470,7 +5490,7 @@ class ApiClient {
         throw ArchiveLoadException('HTTP ${resp.statusCode}');
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getUploadedFilesArchive: $e');
+      _debugLog('[ApiClient] Fallback getUploadedFilesArchive: $e');
       if (!allowMockFallback) {
         // Production: never show the local demo archive (other chains' files). Keep the last
         // successful answer for the same filter, or let the screen show "couldn't load" + retry.
@@ -5558,7 +5578,7 @@ class ApiClient {
         }
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback downloadArchivedFile: $e');
+      _debugLog('[ApiClient] Fallback downloadArchivedFile: $e');
     }
 
     downloadedBytes ??= _localArchiveBytesById[file.id] ??
@@ -5626,7 +5646,7 @@ class ApiClient {
         },
       ).timeout(const Duration(seconds: 30));
     } catch (e) {
-      debugPrint('[ApiClient] deleteArchivedFile network call error: $e');
+      _debugLog('[ApiClient] deleteArchivedFile network call error: $e');
       throw ArchiveDeleteException(
         statusCode: 0,
         message: 'تعذر الاتصال بالخادم أثناء حذف الملف: $e',
@@ -6662,7 +6682,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Login request failed: $e');
+      _debugLog('[ApiClient] Login request failed: $e');
       throw Exception('تعذر الاتصال بالخادم لتسجيل الدخول. تحقق من الاتصال وحاول مرة أخرى.');
     } finally {
       _loginsInProgress--;
@@ -6705,7 +6725,7 @@ class ApiClient {
         body: jsonEncode({'tenant_id': tenantId, 'email': email.trim()}),
       ).timeout(const Duration(seconds: 15));
     } catch (e) {
-      debugPrint('[ApiClient] Forgot password request failed: $e');
+      _debugLog('[ApiClient] Forgot password request failed: $e');
       throw Exception('تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.');
     }
     if (resp.statusCode == 200) {
@@ -6727,7 +6747,7 @@ class ApiClient {
         body: jsonEncode({'token': token, 'new_password': newPassword}),
       ).timeout(const Duration(seconds: 15));
     } catch (e) {
-      debugPrint('[ApiClient] Reset password request failed: $e');
+      _debugLog('[ApiClient] Reset password request failed: $e');
       throw const PasswordResetException(
         'network',
         'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.',
@@ -6773,7 +6793,7 @@ class ApiClient {
         '$failureMessage: انتهت مهلة الاتصال بالخادم. تأكد من الاتصال وحاول مرة أخرى.',
       );
     } catch (e) {
-      debugPrint('[ApiClient] password write network error: $e');
+      _debugLog('[ApiClient] password write network error: $e');
       throw PasswordWriteException(
         '$failureMessage: تعذر الاتصال بالخادم. تأكد من الاتصال وحاول مرة أخرى.',
       );
@@ -6827,7 +6847,7 @@ class ApiClient {
         return profile;
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getPortalMeta: $e');
+      _debugLog('[ApiClient] Fallback getPortalMeta: $e');
     }
 
     final cached = getTenantProfileBySlug(cleanSlug);
@@ -6860,7 +6880,7 @@ class ApiClient {
         return List.from(_inMemoryTenants);
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getAdminTenants: $e');
+      _debugLog('[ApiClient] Fallback getAdminTenants: $e');
     }
     return List.from(_inMemoryTenants);
   }
@@ -6895,7 +6915,7 @@ class ApiClient {
         return List.from(tenantChains);
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getRetailChains ($cleanTenant): $e');
+      _debugLog('[ApiClient] Fallback getRetailChains ($cleanTenant): $e');
     }
     return List.from(
       tenantChains.where((c) =>
@@ -6929,7 +6949,7 @@ class ApiClient {
             .toList();
       }
     } catch (e) {
-      debugPrint('[ApiClient] getRetailChainsWithReferenced ($cleanTenant): $e');
+      _debugLog('[ApiClient] getRetailChainsWithReferenced ($cleanTenant): $e');
     }
     return getRetailChains(targetTenant: targetTenant);
   }
@@ -7009,7 +7029,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback createRetailChain ($cleanTenant): $e');
+      _debugLog('[ApiClient] Fallback createRetailChain ($cleanTenant): $e');
     }
 
     if (resp != null && (resp.statusCode == 201 || resp.statusCode == 200)) {
@@ -7078,7 +7098,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback updateRetailChain ($cleanTenant): $e');
+      _debugLog('[ApiClient] Fallback updateRetailChain ($cleanTenant): $e');
     }
 
     if (resp != null && (resp.statusCode == 200 || resp.statusCode == 201)) {
@@ -7135,7 +7155,7 @@ class ApiClient {
       }
       resp = await BackendHttp.delete(uri, headers: headers).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback deleteRetailChain ($cleanTenant): $e');
+      _debugLog('[ApiClient] Fallback deleteRetailChain ($cleanTenant): $e');
     }
 
     if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
@@ -7195,7 +7215,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 5));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback provisionTenant: $e');
+      _debugLog('[ApiClient] Fallback provisionTenant: $e');
     }
 
     if (resp != null && (resp.statusCode == 201 || resp.statusCode == 200)) {
@@ -7272,7 +7292,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback updateTenant: $e');
+      _debugLog('[ApiClient] Fallback updateTenant: $e');
     }
 
     if (resp != null && (resp.statusCode == 200 || resp.statusCode == 201)) {
@@ -7332,7 +7352,7 @@ class ApiClient {
       }
       resp = await BackendHttp.delete(uri, headers: headers).timeout(const Duration(seconds: 4));
     } catch (e) {
-      debugPrint('[ApiClient] Fallback deleteTenant: $e');
+      _debugLog('[ApiClient] Fallback deleteTenant: $e');
     }
 
     if (resp != null && resp.statusCode >= 400 && resp.body.trim().isNotEmpty) {
@@ -7567,7 +7587,7 @@ class ApiClient {
       failure = 'HTTP ${resp.statusCode}';
     } catch (e) {
       failure = e;
-      debugPrint('[ApiClient] getAuditLogs failed: $e');
+      _debugLog('[ApiClient] getAuditLogs failed: $e');
     }
 
     if (!allowMockFallback) {
@@ -7655,7 +7675,7 @@ class ApiClient {
         }
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback recordAuditLog: $e');
+      _debugLog('[ApiClient] Fallback recordAuditLog: $e');
     }
 
     return localEntry;
@@ -8386,7 +8406,7 @@ class ApiClient {
         );
       }
     } catch (e) {
-      debugPrint('[ApiClient] Fallback getProductMaster: $e');
+      _debugLog('[ApiClient] Fallback getProductMaster: $e');
       if (e is ServerConnectionException) rethrow;
       if (_mocks == null) {
         isServerOnline.value = false;
@@ -8480,7 +8500,7 @@ class ApiClient {
       }
     } catch (e) {
       if (!allowMockFallback) rethrow;
-      debugPrint('[ApiClient] Fallback updateProductMasterItem: $e');
+      _debugLog('[ApiClient] Fallback updateProductMasterItem: $e');
     }
 
     final current = _localProductMaster();
@@ -8623,7 +8643,7 @@ class ApiClient {
       }
     } catch (e) {
       if (!allowMockFallback) rethrow;
-      debugPrint('[ApiClient] Fallback uploadProductMasterFile: $e');
+      _debugLog('[ApiClient] Fallback uploadProductMasterFile: $e');
     }
 
     final prevSummary = _localProductMaster();
