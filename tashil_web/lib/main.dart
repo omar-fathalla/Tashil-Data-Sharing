@@ -38,6 +38,11 @@ void toggleAppLocale() {
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // TDS-37: silence debugPrint in release builds so internal API/error details
+  // never leak to the production browser console.
+  if (kReleaseMode) {
+    debugPrint = (String? message, {int? wrapWidth}) {};
+  }
   // Prefer the hosted stamp over a stale dart-define (partial web deploys).
   AppVersion.hydrateFromDocument();
   if (kIsWeb) {
