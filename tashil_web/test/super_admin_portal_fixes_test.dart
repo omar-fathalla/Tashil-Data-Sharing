@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/core/network/password_reset.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/theme/m3_color_roles.dart';
 import 'package:tashil_web/features/super_admin/presentation/screens/super_admin_screen.dart';
@@ -38,6 +39,22 @@ class _AuditApi extends ApiClient {
       ];
 }
 
+/// Server stub for the admin reset (TDS-30: no local fallback password any more).
+class _ResetApi extends ApiClient {
+  _ResetApi({this.fail = false}) : super(tenantId: 'tenant-adeco');
+  final bool fail;
+
+  @override
+  Future<String> adminResetTenantPassword(String tenantId,
+      {String? newPassword}) async {
+    if (fail) {
+      throw const PasswordWriteException('server refused the reset',
+          statusCode: 500);
+    }
+    return 'Srv!Temp-9x2';
+  }
+}
+
 Future<void> _pumpAdmin(WidgetTester tester, ApiClient api,
     {Size size = const Size(1280, 800)}) async {
   await tester.binding.setSurfaceSize(size);
@@ -57,8 +74,8 @@ void main() {
       final title = find.text('بوابة مدير النظام');
       expect(Directionality.of(tester.element(title)), TextDirection.rtl);
 
-      final logout = tester.getRect(
-          find.byKey(const ValueKey('super_admin_sign_out')));
+      final logout =
+          tester.getRect(find.byKey(const ValueKey('super_admin_sign_out')));
       final refresh =
           tester.getRect(find.byKey(const ValueKey('super_admin_refresh')));
       expect(logout.center.dy, moreOrLessEquals(refresh.center.dy, epsilon: 1));
@@ -121,14 +138,14 @@ void main() {
 
       final box = find.byKey(const ValueKey('super_admin_temp_password'));
       expect(box, findsOneWidget);
-      final value = find.descendant(
-          of: box, matching: find.byType(SelectableText));
+      final value =
+          find.descendant(of: box, matching: find.byType(SelectableText));
       expect(Directionality.of(tester.element(value)), TextDirection.ltr);
     });
 
     testWidgets('reset password shows the new password in an LTR box',
         (tester) async {
-      await _pumpAdmin(tester, ApiClient(tenantId: 'tenant-adeco'));
+      await _pumpAdmin(tester, _ResetApi());
       final reset = find.text('كلمة مرور جديدة').first;
       await tester.ensureVisible(reset);
       await tester.pumpAndSettle();
@@ -139,11 +156,31 @@ void main() {
 
       final box = find.byKey(const ValueKey('super_admin_new_password'));
       expect(box, findsOneWidget);
-      final value = find.descendant(
-          of: box, matching: find.byType(SelectableText));
+      final value =
+          find.descendant(of: box, matching: find.byType(SelectableText));
       expect(Directionality.of(tester.element(value)), TextDirection.ltr);
       // The admin e-mail inside the Arabic sentence is isolated.
       expect(find.textContaining('\u2066'), findsWidgets);
+    });
+
+    testWidgets('failed reset shows the server error and no password (TDS-30)',
+        (tester) async {
+      await _pumpAdmin(tester, _ResetApi(fail: true));
+      final reset = find.text('كلمة مرور جديدة').first;
+      await tester.ensureVisible(reset);
+      await tester.pumpAndSettle();
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('توليد كلمة مرور'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.byKey(const ValueKey('super_admin_new_password')), findsNothing);
+      expect(find.text('server refused the reset'), findsOneWidget);
+      expect(find.text('تم إعادة تعيين كلمة المرور بنجاح'), findsNothing);
+      expect(find.textContaining('Tsh!Reset2026'), findsNothing);
+      // The generate button stays available to retry.
+      expect(find.text('توليد كلمة مرور'), findsOneWidget);
     });
   });
 

@@ -6,6 +6,18 @@ class PasswordResetResult {
   final String portal;
 }
 
+/// A password change / admin reset the server did not confirm (TDS-30). [message] is the
+/// user-facing reason (server error text when it sent one); [statusCode] is null for network
+/// errors and timeouts.
+class PasswordWriteException implements Exception {
+  const PasswordWriteException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
 /// A rejected reset. [code] is stable: `token_invalid`, `token_expired`, `weak_password`,
 /// `missing_fields`, `rate_limited`, `network`, `error`.
 class PasswordResetException implements Exception {

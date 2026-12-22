@@ -100,30 +100,41 @@ void main() {
     testWidgets('Admin Reset Password modal opens and generates new password', (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(seedColor: TenantBrandSeeds.adminSeed),
-          home: SuperAdminScreen(apiClient: apiClient),
-        ),
-      );
-      await tester.pumpAndSettle();
+      // The server confirms the reset with a temporary password (TDS-30: no local fallback).
+      final server = MockClient((req) async {
+        if (req.url.path.endsWith('/reset-password')) {
+          return http.Response('{"temporary_password":"Srv!Temp-9x2"}', 200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response('', 404);
+      });
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(seedColor: TenantBrandSeeds.adminSeed),
+            home: SuperAdminScreen(apiClient: apiClient),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Find first per-company "Reset Key" action
-      final resetButtons = find.text('كلمة مرور جديدة');
-      expect(resetButtons, findsWidgets);
+        // Find first per-company "Reset Key" action
+        final resetButtons = find.text('كلمة مرور جديدة');
+        expect(resetButtons, findsWidgets);
 
-      await tester.ensureVisible(resetButtons.first);
-      await tester.pumpAndSettle();
-      await tester.tap(resetButtons.first);
-      await tester.pumpAndSettle();
+        await tester.ensureVisible(resetButtons.first);
+        await tester.pumpAndSettle();
+        await tester.tap(resetButtons.first);
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('إعادة تعيين كلمة المرور:'), findsOneWidget);
-      expect(find.text('توليد كلمة مرور'), findsOneWidget);
+        expect(find.textContaining('إعادة تعيين كلمة المرور:'), findsOneWidget);
+        expect(find.text('توليد كلمة مرور'), findsOneWidget);
 
-      await tester.tap(find.text('توليد كلمة مرور'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('توليد كلمة مرور'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('كلمة المرور الجديدة:'), findsOneWidget);
+        expect(find.text('كلمة المرور الجديدة:'), findsOneWidget);
+        expect(find.text('Srv!Temp-9x2'), findsOneWidget);
+      }, () => server);
     });
   });
 

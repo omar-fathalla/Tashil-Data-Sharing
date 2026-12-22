@@ -334,8 +334,12 @@ class _UserProfileDialogState extends State<UserProfileDialog> {
       debugPrint('changePassword failed: $e');
       if (mounted) {
         setState(() => _isLoading = false);
-        M3Feedback.showError(context,
-            'تعذر تغيير كلمة المرور. اتأكد من كلمة المرور الحالية وجرّب تاني.');
+        // Show the server's reason (e.g. wrong current password) or the network/timeout reason.
+        M3Feedback.showError(
+            context,
+            e is PasswordWriteException
+                ? e.message
+                : 'تعذر تغيير كلمة المرور. اتأكد من كلمة المرور الحالية وجرّب تاني.');
       }
     }
   }
