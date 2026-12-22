@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -147,13 +148,65 @@ class FirebaseCacheHeadersTest(unittest.TestCase):
         self.assertEqual(len(values), 1, f"expected one Cache-Control rule for {source}")
         return values[0]
 
+    def _global_header(self, key):
+        values = [
+            h["value"]
+            for r in self.rules
+            if r["source"] == "**"
+            for h in r["headers"]
+            if h["key"].lower() == key.lower()
+        ]
+        self.assertEqual(len(values), 1, f"expected one global {key} header")
+        return values[0]
+
+    def test_security_headers_on_every_response(self):
+        """TDS-31: hardened headers on every Hosting response."""
+        self.assertEqual(self._global_header("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(self._global_header("X-Frame-Options"), "DENY")
+        self.assertEqual(self._global_header("Referrer-Policy"), "strict-origin-when-cross-origin")
+        pp = self._global_header("Permissions-Policy")
+        for feature in ("camera=()", "microphone=()", "geolocation=()"):
+            self.assertIn(feature, pp)
+        hsts = self._global_header("Strict-Transport-Security")
+        self.assertIn("includeSubDomains", hsts)
+        self.assertRegex(hsts, r"max-age=(\d{8,})")
+
+    def test_csp_blocks_inline_script_and_allows_flutter(self):
+        csp = self._global_header("Content-Security-Policy")
+        directives = {
+            d.strip().split()[0]: d.strip().split()[1:]
+            for d in csp.split(";")
+            if d.strip()
+        }
+        script = directives["script-src"]
+        # No inline / eval script: the boot logic lives in web/tashil_boot.js.
+        self.assertNotIn("'unsafe-inline'", script)
+        self.assertNotIn("'unsafe-eval'", script)
+        # CanvasKit: wasm compile + engine files from gstatic.
+        self.assertIn("'wasm-unsafe-eval'", script)
+        self.assertIn("https://www.gstatic.com", script)
+        self.assertIn("https://fonts.gstatic.com", directives["font-src"])
+        self.assertIn("https://fonts.googleapis.com", directives["style-src"])
+        # API (Cloud Run, different origin) + fonts/canvaskit fetches + tenant logos.
+        self.assertIn("https:", directives["connect-src"])
+        self.assertEqual(directives["frame-ancestors"], ["'none'"])
+        self.assertEqual(directives["object-src"], ["'none'"])
+        self.assertEqual(directives["base-uri"], ["'self'"])
+
+    def test_index_html_has_no_inline_script(self):
+        html = (REPO / "tashil_web" / "web" / "index.html").read_text(encoding="utf-8")
+        for m in re.finditer(r"<script\b([^>]*)>(.*?)</script>", html, flags=re.S | re.I):
+            self.assertIn("src=", m.group(1), "inline <script> would be blocked by the CSP")
+            self.assertEqual(m.group(2).strip(), "")
+        self.assertNotRegex(html, r"\son[a-z]+\s*=", "inline event handlers are blocked by the CSP")
+
     def test_hashed_bundle_is_immutable_and_last(self):
         self.assertEqual(self._cache_control("/main.*.dart.js"), "public, max-age=31536000, immutable")
         # Later rules win in Firebase Hosting; keep the immutable rule after the catch-all ones.
         self.assertEqual(self.rules[-1]["source"], "/main.*.dart.js")
 
     def test_entry_files_revalidate_and_are_edge_cacheable(self):
-        for source in ("/", "/@(index.html|flutter_bootstrap.js|main.dart.js|version.json|flutter_service_worker.js)"):
+        for source in ("/", "/@(index.html|flutter_bootstrap.js|tashil_boot.js|main.dart.js|version.json|flutter_service_worker.js)"):
             cc = self._cache_control(source)
             # Browser revalidates on every load (new deploys picked up immediately)...
             self.assertIn("max-age=0", cc)
