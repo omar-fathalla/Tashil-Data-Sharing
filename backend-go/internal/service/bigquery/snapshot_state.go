@@ -62,7 +62,9 @@ func (c *Client) ExportSnapshot() ([]byte, error) {
 	return raw, nil
 }
 
-// StreamSnapshot writes the in-memory dataset JSON directly to w without buffering a full copy.
+// StreamSnapshot encodes the in-memory dataset as JSON straight to w. It avoids the old
+// export round-trip copies and the full compressed buffer, but encoding/json still builds the
+// encoded value in one internal buffer before writing it, so peak memory includes one encoded copy.
 func (c *Client) StreamSnapshot(w io.Writer) error {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

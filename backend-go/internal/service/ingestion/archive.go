@@ -1613,8 +1613,11 @@ func (p *Processor) replayFiles(ctx context.Context, files []*ArchivedFile, writ
 
 // writeFileIfChanged writes data to path only when its bytes differ (preserving mtime on replay).
 func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
-	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
-		return nil
+	// Compare sizes first so a changed workbook does not allocate a second full copy just to diff.
+	if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() && st.Size() == int64(len(data)) {
+		if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
+			return nil
+		}
 	}
 	return os.WriteFile(path, data, perm)
 }

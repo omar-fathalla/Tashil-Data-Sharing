@@ -1037,7 +1037,9 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 	}
 	respPayload.AnomaliesDetected = listedAnomalies
 	respPayload.AnomaliesTotal = anomalyTotal
-	if !keepValidNormalized || len(respPayload.NormalizedRecords) > 120 {
+	// Non-dry-run uploads released payload.NormalizedRecords above, so always fall back to the
+	// valid-record sample there (otherwise small commits would return a nil Payload.NormalizedRecords).
+	if !dryRun || !keepValidNormalized || len(respPayload.NormalizedRecords) > 120 {
 		respPayload.NormalizedRecords = sampleRecords
 	}
 

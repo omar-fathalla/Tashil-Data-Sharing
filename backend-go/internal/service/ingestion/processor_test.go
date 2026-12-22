@@ -1002,3 +1002,35 @@ func TestProcessorReportsTrueAnomalyCountBeyondListCap(t *testing.T) {
 		t.Fatalf("TotalRows = %d, want valid %d + %d anomalies", res.TotalRows, res.ValidRows, bad)
 	}
 }
+
+// TDS-29 review: non-dry-run uploads release payload.NormalizedRecords early to save memory;
+// the HTTP response payload must still carry the valid-record sample for small (<= 120 row) files.
+func TestProcessUploadCommitKeepsResponsePayloadRecordsForSmallFiles(t *testing.T) {
+	ctx := context.Background()
+	agent := gemini.NewAgent("", "gemini-3.8-flash", true)
+	bqRepo := bigquery.NewClient("test-proj", "test-dataset", true)
+	fsRepo := firestore.NewClient("test-db", true)
+	processor := NewProcessor(agent, bqRepo, fsRepo)
+
+	csvContent := []byte(
+		"Store_Code_Branch,Barcode,Item_Description,Category,Sales_Units,Net_Val_EGP,Transaction_Date\n" +
+			"Carrefour Maadi City Center,6221155001234,Adeco Olive Oil 500ml,زيوت طعام,100,25000.0,2026-03-07\n" +
+			"Carrefour Dandy Mall,6221155001241,Adeco Sunflower Oil 1L,زيوت طعام,50,5500.0,2026-03-07\n",
+	)
+	res, err := processor.ProcessUpload(ctx, "tenant-tds29-small-commit", "carrefour_small_commit.csv", csvContent)
+	if err != nil {
+		t.Fatalf("ProcessUpload failed: %v", err)
+	}
+	if !res.IsCommitted {
+		t.Fatalf("expected a committed (non-dry-run) upload")
+	}
+	if res.Payload == nil {
+		t.Fatalf("expected response Payload")
+	}
+	if len(res.SampleRecords) != 2 {
+		t.Fatalf("expected 2 sample records, got %d", len(res.SampleRecords))
+	}
+	if got := len(res.Payload.NormalizedRecords); got != len(res.SampleRecords) {
+		t.Fatalf("expected Payload.NormalizedRecords to carry the %d sample records, got %d", len(res.SampleRecords), got)
+	}
+}

@@ -47,7 +47,8 @@ func (c *Client) ExportSnapshot() ([]byte, error) {
 	return raw, nil
 }
 
-// StreamSnapshot writes the replay-derived entities JSON directly to w.
+// StreamSnapshot encodes the replay-derived entities as JSON straight to w. encoding/json still
+// builds the encoded value in one internal buffer before writing it.
 func (c *Client) StreamSnapshot(w io.Writer) error {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
