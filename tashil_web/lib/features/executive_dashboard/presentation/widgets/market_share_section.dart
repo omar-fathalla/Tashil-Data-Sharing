@@ -657,11 +657,10 @@ class _CategoryTile extends StatelessWidget {
             ],
           ),
     ];
-    return Card.filled(
+    return TashilCard.filled(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: TashilInsets.allXl,
-        child: Column(
+      padding: TashilInsets.allXl,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -713,7 +712,6 @@ class _CategoryTile extends StatelessWidget {
             ...competitors,
           ],
         ),
-      ),
     );
   }
 }
@@ -873,12 +871,11 @@ class _StockCard extends StatelessWidget {
             overflow: TextOverflow.clip,
           ),
         );
-    return Card.outlined(
+    return TashilCard.outlined(
       key: const ValueKey('stock_per_sku_table'),
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: TashilInsets.allXl,
-        child: Column(
+      padding: TashilInsets.allXl,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _CardHeader(
@@ -1028,7 +1025,6 @@ class _StockCard extends StatelessWidget {
               ),
           ],
         ),
-      ),
     );
   }
 
@@ -1166,12 +1162,11 @@ class _MonthlyBarsCard extends StatelessWidget {
       unit: 'شهور',
       badgeKey: const ValueKey('sell_in_vs_out_badge'),
     );
-    return Card.outlined(
+    return TashilCard.outlined(
       key: const ValueKey('sell_in_vs_out_chart'),
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: TashilInsets.allXl,
-        child: Column(
+      padding: TashilInsets.allXl,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
@@ -1237,7 +1232,6 @@ class _MonthlyBarsCard extends StatelessWidget {
             ],
           ],
         ),
-      ),
     );
   }
 

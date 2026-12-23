@@ -264,7 +264,8 @@ class _SelloutTrendChartState extends State<SelloutTrendChart> {
     final colorScheme = theme.colorScheme;
 
     if (widget.trends.isEmpty) {
-      return Card.outlined(
+      return TashilCard.outlined(
+        padding: EdgeInsets.zero,
         child: Container(
           width: double.infinity,
           height: 320.0,
