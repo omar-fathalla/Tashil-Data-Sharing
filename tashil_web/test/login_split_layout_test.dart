@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/network/api_client.dart';
 import 'package:tashil_web/core/storage/session_storage.dart';
+import 'package:tashil_web/core/testing/test_semantics.dart';
 import 'package:tashil_web/core/theme/app_theme.dart';
 import 'package:tashil_web/core/theme/m3_color_roles.dart';
 import 'package:tashil_web/features/auth/presentation/screens/super_admin_login_screen.dart';
@@ -187,6 +189,50 @@ void main() {
 
       expect(find.text('Please enter email'), findsOneWidget);
       expect(find.text('Please enter password'), findsOneWidget);
+    });
+
+    testWidgets(
+        'uses TashilTextField with autofillHints, TestIds, LTR direction, and password toggle',
+        (tester) async {
+      await _pump(tester, _tenantLogin(), const Size(1280, 800));
+
+      expect(find.byType(AutofillGroup), findsOneWidget);
+      expect(find.byType(TashilTextField), findsNWidgets(2));
+
+      final emailFinder =
+          find.bySemanticsIdentifier(TestIds.loginEmail);
+      final passwordFinder =
+          find.bySemanticsIdentifier(TestIds.loginPassword);
+      expect(emailFinder, findsOneWidget);
+      expect(passwordFinder, findsOneWidget);
+
+      final emailField = tester.widget<TextField>(find.descendant(
+        of: emailFinder,
+        matching: find.byType(TextField),
+      ));
+      expect(emailField.autofillHints, const [AutofillHints.email]);
+      expect(emailField.textDirection, TextDirection.ltr);
+      expect(emailField.autocorrect, isFalse);
+      expect(emailField.enableSuggestions, isFalse);
+
+      final passwordFieldBefore = tester.widget<TextField>(find.descendant(
+        of: passwordFinder,
+        matching: find.byType(TextField),
+      ));
+      expect(
+          passwordFieldBefore.autofillHints, const [AutofillHints.password]);
+      expect(passwordFieldBefore.textDirection, TextDirection.ltr);
+      expect(passwordFieldBefore.obscureText, isTrue);
+
+      await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+      await tester.pump();
+
+      final passwordFieldAfter = tester.widget<TextField>(find.descendant(
+        of: passwordFinder,
+        matching: find.byType(TextField),
+      ));
+      expect(passwordFieldAfter.obscureText, isFalse);
+      expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
     });
 
     testWidgets('language toggle switches copy and direction', (tester) async {

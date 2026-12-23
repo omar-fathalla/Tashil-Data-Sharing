@@ -8,6 +8,7 @@ import '../../../../main.dart';
 import '../widgets/auth_form_parts.dart';
 import '../widgets/auth_split_layout.dart';
 import 'forgot_password_screen.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 
 /// TenantLoginScreen provides unified Material Design 3 login experience
@@ -315,7 +316,8 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
               identifier: TestIds.loginEmail,
               label: isArabic ? 'البريد الإلكتروني' : 'Email',
               textField: true,
-              child: TextFormField(
+              child: TashilTextField(
+                label: isArabic ? 'البريد الإلكتروني' : 'Email',
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -347,14 +349,15 @@ class _TenantLoginScreenState extends State<TenantLoginScreen>
               identifier: TestIds.loginPassword,
               label: isArabic ? 'كلمة المرور' : 'Password',
               textField: true,
-              child: TextFormField(
+              child: TashilTextField(
+                label: isArabic ? 'كلمة المرور' : 'Password',
                 controller: _passwordController,
                 keyboardType: TextInputType.visiblePassword,
                 textInputAction: TextInputAction.done,
                 autocorrect: false,
                 enableSuggestions: false,
                 autofillHints: const [AutofillHints.password],
-                onFieldSubmitted: (_) => _handleLogin(),
+                onSubmitted: (_) => _handleLogin(),
                 textDirection: TextDirection.ltr,
                 obscureText: _obscurePassword,
                 style: textTheme.bodyLarge?.copyWith(

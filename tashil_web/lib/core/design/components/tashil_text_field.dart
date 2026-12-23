@@ -61,6 +61,11 @@ class TashilTextField extends StatelessWidget {
     this.focusNode,
     this.autofocus = false,
     this.autovalidateMode,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.textDirection,
+    this.style,
+    this.decoration,
     this.semanticsIdentifier,
   }) : assert(controller == null || initialValue == null);
 
@@ -98,6 +103,14 @@ class TashilTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final AutovalidateMode? autovalidateMode;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextDirection? textDirection;
+  final TextStyle? style;
+
+  /// Optional full decoration override (e.g. `authInputDecoration` on login
+  /// screens). When null, uses the standard M3 outlined decoration.
+  final InputDecoration? decoration;
   final String? semanticsIdentifier;
 
   @override
@@ -123,21 +136,26 @@ class TashilTextField extends StatelessWidget {
       maxLines: lines,
       maxLength: maxLength,
       autofillHints: autofillHints,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      textDirection: textDirection,
+      style: style,
       inputFormatters: [
         if (normalizeDigits) const TashilDigitsFormatter(),
         ...?inputFormatters,
       ],
-      decoration: InputDecoration(
-        labelText: required ? '$label *' : label,
-        hintText: hint,
-        helperText: readOnly ? (helper ?? readOnlyNote) : helper,
-        helperMaxLines: 2,
-        errorMaxLines: 3,
-        counterText: maxLength == null ? null : '',
-        prefixIcon: leadingIcon == null ? null : Icon(leadingIcon),
-        suffixIcon: trailing,
-        suffixText: suffixText,
-      ),
+      decoration: decoration ??
+          InputDecoration(
+            labelText: required ? '$label *' : label,
+            hintText: hint,
+            helperText: readOnly ? (helper ?? readOnlyNote) : helper,
+            helperMaxLines: 2,
+            errorMaxLines: 3,
+            counterText: maxLength == null ? null : '',
+            prefixIcon: leadingIcon == null ? null : Icon(leadingIcon),
+            suffixIcon: trailing,
+            suffixText: suffixText,
+          ),
       errorBuilder: (context, message) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
