@@ -30,7 +30,6 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/archive_actions_group.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_responsive_tab_bar.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../cpfr_replenishment/domain/cpfr_models.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
 import '../widgets/chain_default_terms_note.dart';
@@ -2602,21 +2601,21 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                 ],
               ),
               const SizedBox(height: 14.0),
-              TableScrollContainer(
+              TashilDataTable(
+                tableKey: const ValueKey('sellin_monthly_table'),
                 controller: _monthlyLedgerScrollController,
                 // Extra width follows each column's content (status chip widest).
                 columnFlex: const [0.8, 0.9, 0.85, 0.85, 0.95, 0.85, 0.85, 0.8, 1.1],
                 showSwipeHint: true,
-                child: DataTable(
-                  key: const ValueKey('sellin_monthly_table'),
-                  // Compact spacing + compact money so all columns fit 1030dp.
-                  columnSpacing: TashilSpacing.sm,
-                  horizontalMargin: TashilSpacing.sm,
-                  dataRowMinHeight: 64.0,
-                  dataRowMaxHeight: 128.0,
-                  headingRowColor: WidgetStatePropertyAll(
-                    colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                  ),
+                showBorder: false,
+                // Compact spacing + compact money so all columns fit 1030dp.
+                columnSpacing: TashilSpacing.sm,
+                horizontalMargin: TashilSpacing.sm,
+                rowMinHeight: 64.0,
+                rowMaxHeight: 128.0,
+                headingRowColor: WidgetStatePropertyAll(
+                  colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
+                ),
                   columns: const [
                     DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الشهر / السنة')),
                     DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('رصيد أول الشهر'), numeric: true),
@@ -2806,7 +2805,6 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                       ],
                     );
                   }).toList(),
-                ),
               ),
             ],
           ),
@@ -3038,24 +3036,24 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                   const SizedBox(height: 14.0),
 
                   // Table with Column Sorting and Double Click Support
-                  TableScrollContainer(
+                  TashilDataTable(
+                    tableKey: const ValueKey('sellin_sku_table'),
                     controller: _skuStockScrollController,
                     showSwipeHint: true,
                     columnFlex: const [1.0, 1.0, 1.0, 1.0, 0.95, 1.1, 1.0],
                     // SKU column pinned; compact columns so the main ones fit 1030dp.
                     pinnedStart: _buildSkuPinnedColumn(context, currentSkuPageItems),
-                    child: DataTable(
-                      key: const ValueKey('sellin_sku_table'),
-                      sortColumnIndex: _skuSortColumnIndex > 0 ? _skuSortColumnIndex - 1 : null,
-                      sortAscending: _skuSortAscending,
-                      columnSpacing: TashilSpacing.sm,
-                      horizontalMargin: TashilSpacing.sm,
-                      headingRowHeight: _skuHeadingHeight,
-                      dataRowMinHeight: _skuRowHeight,
-                      dataRowMaxHeight: _skuRowHeight,
-                      headingRowColor: WidgetStatePropertyAll(
-                        colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                      ),
+                    showBorder: false,
+                    sortColumnIndex: _skuSortColumnIndex > 0 ? _skuSortColumnIndex - 1 : null,
+                    sortAscending: _skuSortAscending,
+                    columnSpacing: TashilSpacing.sm,
+                    horizontalMargin: TashilSpacing.sm,
+                    headingRowHeight: _skuHeadingHeight,
+                    rowMinHeight: _skuRowHeight,
+                    rowMaxHeight: _skuRowHeight,
+                    headingRowColor: WidgetStatePropertyAll(
+                      colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
+                    ),
                       columns: [
                         DataColumn(headingRowAlignment: MainAxisAlignment.center, 
                           label: Padding(
@@ -3255,7 +3253,6 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                           ],
                         );
                       }).toList(),
-                    ),
                   ),
 
                   const SizedBox(height: 14.0),
@@ -3525,7 +3522,8 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                           icon: Icons.folder_off_rounded,
                         ),
                       )
-                    : TableScrollContainer(
+                    : TashilDataTable(
+                        tableKey: const ValueKey('sellin_uploaded_files_table'),
                         controller: _archiveSheetsScrollController,
                         // File name and net revenue are the widest columns.
                         columnFlex: const [1.05, 0.95, 0.9, 0.95, 0.95, 1.15, 0.95, 0.95],
@@ -3533,16 +3531,15 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                         // Actions pinned at the row end (same as Sell-Out) so
                         // they stay on screen at 1280dp without scrolling.
                         pinnedEnd: _buildArchiveActionsColumn(context),
-                        child: DataTable(
-                          key: const ValueKey('sellin_uploaded_files_table'),
-                          columnSpacing: TashilSpacing.lg,
-                          horizontalMargin: TashilSpacing.lg,
-                          headingRowHeight: _archiveHeadingHeight,
-                          dataRowMinHeight: _archiveRowHeight,
-                          dataRowMaxHeight: _archiveRowHeight,
-                          headingRowColor: WidgetStatePropertyAll(
-                            colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                          ),
+                        showBorder: false,
+                        columnSpacing: TashilSpacing.lg,
+                        horizontalMargin: TashilSpacing.lg,
+                        headingRowHeight: _archiveHeadingHeight,
+                        rowMinHeight: _archiveRowHeight,
+                        rowMaxHeight: _archiveRowHeight,
+                        headingRowColor: WidgetStatePropertyAll(
+                          colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
+                        ),
                           columns: [
                             const DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('الملف')),
                             const DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('السلسلة')),
@@ -3659,7 +3656,6 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
                               ],
                             );
                           }).toList(),
-                        ),
                       ),
           ),
         ),

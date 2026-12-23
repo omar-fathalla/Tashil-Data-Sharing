@@ -40,6 +40,13 @@ class TashilDataTable extends StatelessWidget {
     super.key,
     required this.columns,
     required this.rows,
+    this.tableKey,
+    this.scrollKey,
+    this.controller,
+    this.columnFlex,
+    this.showSwipeHint = true,
+    this.pinnedStart,
+    this.pinnedEnd,
     this.title,
     this.subtitle,
     this.trailing,
@@ -53,10 +60,23 @@ class TashilDataTable extends StatelessWidget {
     this.backgroundColor,
     this.columnSpacing,
     this.horizontalMargin,
+    this.rowMinHeight,
     this.rowMaxHeight,
+    this.headingRowHeight,
+    this.headingRowColor,
+    this.headingTextStyle,
+    this.dataTextStyle,
+    this.showBorder = true,
     this.totalsRow,
   });
 
+  final Key? tableKey;
+  final Key? scrollKey;
+  final ScrollController? controller;
+  final List<double>? columnFlex;
+  final bool showSwipeHint;
+  final Widget? pinnedStart;
+  final Widget? pinnedEnd;
   final List<DataColumn> columns;
   final List<DataRow> rows;
   final String? title;
@@ -75,12 +95,19 @@ class TashilDataTable extends StatelessWidget {
   /// must fit a 1030dp content width pass a smaller one.
   final double? columnSpacing;
 
+  /// Shortest a row may be; null keeps the density's default.
+  final double? rowMinHeight;
+
   /// Tallest a row may grow; null keeps the density's default. Rows with stacked
   /// content (a name with tags under it) raise it, other rows stay compact.
   final double? rowMaxHeight;
 
-  /// Inset before the first and after the last column; null keeps the default.
   final double? horizontalMargin;
+  final double? headingRowHeight;
+  final WidgetStateProperty<Color?>? headingRowColor;
+  final TextStyle? headingTextStyle;
+  final TextStyle? dataTextStyle;
+  final bool showBorder;
 
   /// Cells of a highlighted totals row drawn after [rows].
   final List<DataCell>? totalsRow;
@@ -134,7 +161,7 @@ class TashilDataTable extends StatelessWidget {
           ],
         ),
       );
-    } else {
+    } else if (showBorder) {
       // Clipped so the heading and totals fills follow the rounded corners;
       // the border is painted on top so those fills cannot cover it.
       surface = DecoratedBox(
@@ -148,6 +175,8 @@ class TashilDataTable extends StatelessWidget {
           child: _scrollContainer(context, hasHeader, report, compact),
         ),
       );
+    } else {
+      surface = _scrollContainer(context, hasHeader, report, compact);
     }
     if (semanticsLabel == null) return surface;
     return Semantics(
@@ -162,15 +191,24 @@ class TashilDataTable extends StatelessWidget {
       BuildContext context, bool hasHeader, bool report, bool compact) {
     final cs = Theme.of(context).colorScheme;
     return TableScrollContainer(
+        key: scrollKey,
+        controller: controller,
+        columnFlex: columnFlex,
+        showSwipeHint: showSwipeHint,
+        pinnedStart: pinnedStart,
+        pinnedEnd: pinnedEnd,
         title: title,
         subtitle: subtitle,
         trailing: trailing,
-        decoration: BoxDecoration(color: backgroundColor ?? cs.surface),
+        decoration: showBorder
+            ? BoxDecoration(color: backgroundColor ?? cs.surface)
+            : null,
         headerPadding: hasHeader
             ? const EdgeInsetsDirectional.fromSTEB(TashilSpacing.lg,
                 TashilSpacing.lg, TashilSpacing.lg, TashilSpacing.md)
             : const EdgeInsetsDirectional.all(TashilSpacing.sm),
         child: DataTable(
+          key: tableKey,
           columns: columns,
           rows: [
             ...rows,
@@ -184,23 +222,27 @@ class TashilDataTable extends StatelessWidget {
           sortColumnIndex: sortColumnIndex,
           sortAscending: sortAscending,
           showCheckboxColumn: showCheckboxColumn,
-          dataRowMinHeight: report
-              ? reportRowHeight
-              : (compact ? compactMinRowHeight : null),
+          dataRowMinHeight: rowMinHeight ??
+              (report
+                  ? reportRowHeight
+                  : (compact ? compactMinRowHeight : null)),
           dataRowMaxHeight: rowMaxHeight ??
               (report
                   ? reportRowHeight
                   : (compact ? compactMaxRowHeight : null)),
-          headingRowHeight: report
-              ? reportHeadingHeight
-              : (compact ? compactHeadingHeight : null),
-          headingRowColor:
-              report ? WidgetStatePropertyAll(cs.surfaceContainerHigh) : null,
-          headingTextStyle: report
-              ? TashilType.emphasized(
-                      Theme.of(context).textTheme, TashilTextRole.titleSmall)
-                  .copyWith(color: cs.onSurface)
-              : null,
+          headingRowHeight: headingRowHeight ??
+              (report
+                  ? reportHeadingHeight
+                  : (compact ? compactHeadingHeight : null)),
+          headingRowColor: headingRowColor ??
+              (report ? WidgetStatePropertyAll(cs.surfaceContainerHigh) : null),
+          headingTextStyle: headingTextStyle ??
+              (report
+                  ? TashilType.emphasized(
+                          Theme.of(context).textTheme, TashilTextRole.titleSmall)
+                      .copyWith(color: cs.onSurface)
+                  : null),
+          dataTextStyle: dataTextStyle,
           columnSpacing:
               columnSpacing ?? (report ? reportCellPadding * 2 : null),
           horizontalMargin:
