@@ -111,7 +111,8 @@ void main() {
 
   testWidgets('Sell-In explorer text styles are unchanged', (tester) async {
     await _pump(tester, SellInExplorerScreen(apiClient: _OfflineCpfrApi()));
-    await _check(tester, 'sell_in_tab0');
+    await _check(tester, 'sell_in_tab0',
+        exclude: const [ValueKey('sellin_pre_aug_2026_note')]);
     await _tab(tester, RegExp('^المخزون وإعادة الطلب\$'));
     await _check(tester, 'sell_in_stock');
     await _tab(tester, RegExp('^المستهدفات\$'));

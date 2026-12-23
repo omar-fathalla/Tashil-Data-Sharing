@@ -37,8 +37,15 @@ String costCoverageLabel(String from, String to) {
 
 /// «قائمة الأسعار سارية من أغسطس 2026» from the backend's `price_list_effective_from` (YYYY-MM-DD).
 /// Empty when the date is unknown.
-String priceListFromLabel(String effectiveFrom) {
+/// Month-and-year Arabic label (e.g. `أغسطس 2026`) for an effective-from date.
+String priceListMonthYearLabel(String effectiveFrom) {
   final f = _parseYM(effectiveFrom.trim());
   if (f == null) return '';
-  return 'قائمة الأسعار سارية من ${_arabicMonths[f.month - 1]} ${f.year}';
+  return '${_arabicMonths[f.month - 1]} ${f.year}';
+}
+
+String priceListFromLabel(String effectiveFrom) {
+  final my = priceListMonthYearLabel(effectiveFrom);
+  if (my.isEmpty) return '';
+  return 'قائمة الأسعار سارية من $my';
 }

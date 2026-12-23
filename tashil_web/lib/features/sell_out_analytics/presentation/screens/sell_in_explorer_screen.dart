@@ -20,6 +20,7 @@ import '../../../../core/network/backend_http.dart';
 import '../../domain/archive_delete_copy.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/cost_coverage.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
@@ -43,6 +44,7 @@ import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../customer_registry/presentation/pending_customers_screen.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
@@ -101,6 +103,25 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       ...?_stockDashboard?.inventoryAndPoItems.map((i) => i.governorate),
     }..removeWhere((n) => n.trim().isEmpty);
     return displayNamesWithoutSharedPrefix(names);
+  }
+
+  /// True when the active period includes months before 1 August 2026 (the
+  /// earliest available Product Master price list) or the backend reports
+  /// pre-price-list rows (TDS-17).
+  bool get _includesPreAugust2026 {
+    if (_data.hasBeforePriceListNet) return true;
+    if (_selectedYear == 0) return true;
+    if (_selectedYear < 2026) return true;
+    if (_selectedYear == 2026 && _selectedMonth < 8) return true;
+    return false;
+  }
+
+  /// Human-readable active price list label, falling back to 1 August 2026.
+  String get _effectivePriceListLabel {
+    final monthYear = priceListMonthYearLabel(_data.priceListEffectiveFrom);
+    return monthYear.isNotEmpty
+        ? 'قائمة أسعار $monthYear'
+        : 'قائمة أسعار 1 أغسطس 2026';
   }
 
   String _displayLocation(String raw) => _locationDisplay[raw] ?? raw;
@@ -1933,6 +1954,19 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           ChainDefaultTermsNote(
             chains: [for (final t in _data.chainTerms) if (!t.saved) t.chain],
             singleChainView: _data.chainTerms.length == 1,
+          ),
+        ],
+        if (!_isLoading && _includesPreAugust2026) ...[
+          TashilGap.md,
+          TashilBanner(
+            key: const ValueKey('sellin_pre_aug_2026_note'),
+            tone: TashilStatusTone.info,
+            title: _data.hasBeforePriceListNet
+                ? 'ملاحظة أسعار ما قبل القائمة السارية'
+                : 'ملاحظة أسعار ما قبل أغسطس 2026',
+            message: _data.hasBeforePriceListNet
+                ? 'قوائم الأسعار التاريخية قبل $_effectivePriceListLabel غير متوفرة، لذا تُعرض الشهور السابقة بشكل منفصل تحت «قبل قائمة الأسعار» وتُستبعد من حساب الفاتورة المتوقعة وفروق التنفيذ.'
+                : 'السعر المتوقع وفروق التنفيذ لفترات ما قبل 1 أغسطس 2026 محسوبان باستخدام $_effectivePriceListLabel لعدم توفر قوائم أسعار تاريخية، لذا فإن الفرق الظاهر لا يمثل فرق تنفيذ فعلي.',
           ),
         ],
 
