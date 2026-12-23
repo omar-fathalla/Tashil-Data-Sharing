@@ -12,6 +12,9 @@ import '../../../core/widgets/m3_feedback.dart';
 import '../data/customer_registry_repository.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 
 /// "عملاء محتاجين تأكيد": Sell-In customer names held out of all totals until an admin decides.
 /// Rule: a customer's rows are never attributed to another customer by guessing. Suggestions are shown
@@ -90,33 +93,27 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
 
   Future<void> _approve(RegistryEntry e) async {
     final chainCtl = TextEditingController(text: e.chain);
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('approve_customer_dialog'),
-        icon: const Icon(AppIcons.verified),
-        title: Text('تأكيد العميل "${e.name}"'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('الصفوف هتدخل الإجماليات فوراً باسمه هو بس، ومش هتتدمج مع أي عميل تاني.'),
-              const SizedBox(height: TashilSpacing.lg),
-              TextField(
-                key: const Key('approve_chain_field'),
-                controller: chainCtl,
-                decoration: InputDecoration(
-                  labelText: 'السلسلة (اختياري)',
-                  helperText: e.uploadChain.isEmpty
-                      ? 'سيبها فاضية عشان تفضل على سلسلة الرفع'
-                      : 'سيبها فاضية عشان تفضل على "${e.uploadChain}"',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
+        icon: AppIcons.verified,
+        title: 'تأكيد العميل "${e.name}"',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('الصفوف هتدخل الإجماليات فوراً باسمه هو بس، ومش هتتدمج مع أي عميل تاني.'),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const Key('approve_chain_field'),
+              controller: chainCtl,
+              label: 'السلسلة (اختياري)',
+              helper: e.uploadChain.isEmpty
+                  ? 'سيبها فاضية عشان تفضل على سلسلة الرفع'
+                  : 'سيبها فاضية عشان تفضل على "${e.uploadChain}"',
+            ),
+          ],
         ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
@@ -230,15 +227,10 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
+                  TashilSearchField(
                     key: const Key('merge_picker_search'),
                     autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'دور باسم العميل',
-                      hintText: 'دور باسم العميل',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.search_rounded),
-                    ),
+                    hintText: 'دور باسم العميل',
                     onChanged: (v) => query.value = v,
                   ),
                   const SizedBox(height: TashilSpacing.lg),
@@ -328,14 +320,9 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
               if (_status == 'live' || _entries.length > 8)
                 Padding(
                   padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
-                  child: TextField(
+                  child: TashilSearchField(
                     key: const Key('registry_live_search'),
-                    decoration: const InputDecoration(
-                      labelText: 'دور باسم العميل',
-                      hintText: 'دور باسم العميل',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.search_rounded),
-                    ),
+                    hintText: 'دور باسم العميل',
                     onChanged: (v) => setState(() => _query = v),
                   ),
                 ),

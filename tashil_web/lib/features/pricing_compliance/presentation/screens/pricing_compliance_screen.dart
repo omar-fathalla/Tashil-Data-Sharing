@@ -12,7 +12,6 @@ import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/widgets/m3_button.dart';
 import '../../../../core/widgets/m3_chip_surface.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
-import '../../../../core/widgets/m3_search_field.dart';
 import '../../../../core/widgets/m3_section_title.dart';
 import '../../../../core/widgets/m3_segmented_button_group.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
@@ -22,6 +21,7 @@ import '../../../product_master/presentation/screens/product_master_screen.dart'
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_search_field.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
@@ -551,66 +551,21 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                       const Divider(height: 20.0),
 
                       // Search Bar by Item Code (كود الصنف), Barcode (الباركود), SKU Name, or Branch
-                      M3SearchFieldWidth(
+                      TashilSearchField(
+                        key: const ValueKey('pricing_compliance_search_input'),
+                        controller: _searchController,
                         hintText:
                             'ابحث بكود الصنف (FGCL-0550-0001 / FGSL) أو الباركود (6221133...) أو اسم الصنف أو الفرع...',
-                        child: TextField(
-                          key:
-                              const ValueKey('pricing_compliance_search_input'),
-                          controller: _searchController,
-                          onSubmitted: (_) {
+                        onSubmitted: (_) {
+                          setState(() => _currentPage = 0);
+                          _loadPricingCompliance();
+                        },
+                        onChanged: (val) {
+                          if (val.isEmpty) {
                             setState(() => _currentPage = 0);
                             _loadPricingCompliance();
-                          },
-                          onChanged: (val) {
-                            if (val.isEmpty) {
-                              setState(() => _currentPage = 0);
-                              _loadPricingCompliance();
-                            } else {
-                              setState(() {});
-                            }
-                          },
-                          decoration: InputDecoration(
-                            prefixIcon:
-                                const Icon(Icons.search_rounded, size: 20.0),
-                            suffixIcon: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_searchController.text.isNotEmpty)
-                                  IconButton(
-                                    icon: const Icon(Icons.clear_rounded,
-                                        size: 18.0),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _currentPage = 0);
-                                      _loadPricingCompliance();
-                                    },
-                                  ),
-                                IconButton(
-                                  icon: const Icon(Icons.arrow_back_rounded,
-                                      size: 18.0),
-                                  tooltip: 'بحث',
-                                  onPressed: () {
-                                    setState(() => _currentPage = 0);
-                                    _loadPricingCompliance();
-                                  },
-                                ),
-                              ],
-                            ),
-                            hintText:
-                                'ابحث بكود الصنف (FGCL-0550-0001 / FGSL) أو الباركود (6221133...) أو اسم الصنف أو الفرع...',
-                            isDense: true,
-                            filled: true,
-                            fillColor: colorScheme.surface,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14.0,
-                              vertical: 10.0,
-                            ),
-                            border: const OutlineInputBorder(
-                              borderRadius: M3Shape.radiusMd,
-                            ),
-                          ),
-                        ),
+                          }
+                        },
                       ),
                       const SizedBox(height: TashilSpacing.lg),
 
