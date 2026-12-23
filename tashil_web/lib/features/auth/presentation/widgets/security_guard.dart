@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/m3_shape.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/m3_button.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
 
 /// TenantSecurityGuard enforces strict Zero Cross-Tenant Leakage.
 /// If an authenticated user from 'adeco' attempts to access 'unilever' data,
@@ -50,22 +50,15 @@ class TenantSecurityGuard extends StatelessWidget {
             padding: TashilInsets.allXxl,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500.0),
-              child: Card(
-                elevation: 0,
-                color: colorScheme.errorContainer.withOpacity(0.4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: M3Shape.radiusLg,
-                  side: BorderSide(color: colorScheme.error),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(TashilSpacing.xxl),
-                  child: Column(
+              child: TashilCard.outlined(
+                padding: const EdgeInsets.all(TashilSpacing.xxl),
+                child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(TashilSpacing.lg),
                         decoration: BoxDecoration(
-                          color: colorScheme.error.withOpacity(0.15),
+                          color: colorScheme.surface,
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
@@ -105,7 +98,6 @@ class TenantSecurityGuard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
               ),
             ),
           ),

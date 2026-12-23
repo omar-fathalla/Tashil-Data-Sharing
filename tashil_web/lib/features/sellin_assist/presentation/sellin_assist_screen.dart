@@ -8,6 +8,9 @@ import '../../../core/widgets/m3_feedback.dart';
 import '../data/sellin_assist_repository.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 
 /// Arabic approval UI for Sell-In Gemini assist:
 /// layout suggestions + SELLIN_CUSTOMER_CHAIN_MAP customer→chain proposals.
@@ -73,32 +76,27 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
 
   Future<void> _promptSuggestChains() async {
     final ctl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('sellin_assist_suggest_chains_dialog'),
-        title: const Text('اقتراح ربط عميل ← سلسلة'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'الصق أسماء العملاء (سطر لكل اسم). الاقتراحات للتأكيد فقط ومش هتتضاف لـ SELLIN_CUSTOMER_CHAIN_MAP غير بعد موافقتك.',
-              ),
-              const SizedBox(height: TashilSpacing.lg),
-              TextField(
-                key: const Key('sellin_assist_customers_field'),
-                controller: ctl,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: 'فرع فتح الله - كيه اتش جمله ماركت',
-                ),
-              ),
-            ],
-          ),
+        title: 'اقتراح ربط عميل ← سلسلة',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'الصق أسماء العملاء (سطر لكل اسم). الاقتراحات للتأكيد فقط ومش هتتضاف لـ SELLIN_CUSTOMER_CHAIN_MAP غير بعد موافقتك.',
+            ),
+            const SizedBox(height: TashilSpacing.lg),
+            TashilTextField(
+              key: const Key('sellin_assist_customers_field'),
+              controller: ctl,
+              label: 'أسماء العملاء',
+              maxLines: 4,
+              hint: 'فرع فتح الله - كيه اتش جمله ماركت',
+            ),
+          ],
         ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
@@ -281,11 +279,10 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
         ? '${_kindLabels[s.kind]} • ${s.filename.isEmpty ? 'ملف' : s.filename}'
         : '${_kindLabels[s.kind]} • ${s.customerNeedle} → ${s.suggestedChain}';
 
-    return Card.outlined(
+    return TashilCard.outlined(
       key: Key('sellin_assist_${s.id}'),
-      child: Padding(
-        padding: const EdgeInsets.all(TashilSpacing.lg),
-        child: Column(
+      padding: const EdgeInsets.all(TashilSpacing.lg),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -337,7 +334,6 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
               ),
           ],
         ),
-      ),
     );
   }
 }

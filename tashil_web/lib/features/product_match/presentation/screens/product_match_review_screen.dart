@@ -8,6 +8,7 @@ import '../../../../core/widgets/m3_feedback.dart';
 import '../../data/product_match_repository.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 
 /// "مراجعة مطابقة الأصناف": uncertain / unmatched Sell-In items vs Product Master.
 /// Phase B: prioritized by business impact + bulk approve for eligible suggestions.
@@ -141,13 +142,10 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
             children: [
               Text('سيتم اعتماد ${ids.length} صنفاً باستخدام باركود كارتة الأصناف المقترح فقط. لن يتم اختراع باركود.'),
               const SizedBox(height: TashilSpacing.lg),
-              TextField(
+              TashilTextField(
                 key: const Key('bulk_approve_match_reason'),
                 controller: reasonCtl,
-                decoration: const InputDecoration(
-                  labelText: 'سبب الاعتماد الجماعي (اختياري)',
-                  border: OutlineInputBorder(),
-                ),
+                label: 'سبب الاعتماد الجماعي (اختياري)',
               ),
             ],
           ),
@@ -236,13 +234,10 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
                       ] else
                         Text('كود مقترح: ${chosenCode.isEmpty ? '—' : chosenCode}'),
                       const SizedBox(height: TashilSpacing.lg),
-                      TextField(
+                      TashilTextField(
                         key: const Key('approve_match_reason'),
                         controller: reasonCtl,
-                        decoration: const InputDecoration(
-                          labelText: 'سبب الاعتماد (اختياري)',
-                          border: OutlineInputBorder(),
-                        ),
+                        label: 'سبب الاعتماد (اختياري)',
                       ),
                     ],
                   ),
@@ -273,13 +268,10 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
       builder: (ctx) => AlertDialog(
         key: const Key('reject_product_match_dialog'),
         title: const Text('رفض المطابقة'),
-        content: TextField(
+        content: TashilTextField(
           key: const Key('reject_match_reason'),
           controller: reasonCtl,
-          decoration: const InputDecoration(
-            labelText: 'السبب',
-            border: OutlineInputBorder(),
-          ),
+          label: 'السبب',
         ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),

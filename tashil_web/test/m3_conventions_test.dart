@@ -69,15 +69,7 @@ void main() {
     // never add to it. Sell-In / Sell-Out / Targets are already clean.
     const legacy = <String>[
       'lib/core/widgets/m3_responsive_tab_bar.dart',
-      'lib/features/auth/presentation/screens/tenant_login_screen.dart',
-      'lib/features/data_ingestion/presentation/screens/upload_portal_screen.dart',
-      'lib/features/data_ingestion/presentation/widgets/ai_analysis_progress_card.dart',
-      'lib/features/data_ingestion/presentation/widgets/anomaly_resolution_table.dart',
       'lib/features/pricing_compliance/presentation/screens/pricing_compliance_screen.dart',
-      'lib/features/product_master/presentation/screens/product_master_screen.dart',
-      'lib/features/sell_out_analytics/presentation/widgets/barcode_scanner_dialog.dart',
-      'lib/features/sell_out_analytics/presentation/widgets/virtualized_sku_table.dart',
-      'lib/features/trade_marketing/presentation/screens/trade_marketing_roi_screen.dart',
     ];
     final bad = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
@@ -321,5 +313,26 @@ void main() {
       }
     }
     expect(violations, isEmpty, reason: violations.join('\n'));
+  });
+
+  test('no raw TextField in lib/features outside OOS and playground (TDS-2)', () {
+    final featureFiles = Directory('lib/features')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .where((f) {
+      final p = f.path.replaceAll('\\', '/');
+      return !p.startsWith('lib/features/oos_chat/') &&
+          !p.startsWith('lib/features/playground/');
+    }).toList();
+    final bad = <String>[];
+    final re = RegExp(r'(?<![A-Za-z0-9_])TextField\(');
+    for (final f in featureFiles) {
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (re.hasMatch(lines[i])) bad.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+      }
+    }
+    expect(bad, isEmpty, reason: bad.join('\n'));
   });
 }
