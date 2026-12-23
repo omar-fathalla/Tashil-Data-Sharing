@@ -1570,25 +1570,22 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
               message: 'مفيش أصناف مطابقة للفلتر ده.',
             )
           else
-            // Left on TableScrollContainer + DataTable: the 11-column matrix
-            // needs per-column shares and 4dp gutters to fit 1030dp without a
-            // horizontal scrollbar, which TashilDataTable cannot express.
-            TableScrollContainer(
-              key: const ValueKey('price_matrix_table'),
+            TashilDataTable(
+              scrollKey: const ValueKey('price_matrix_table'),
               showSwipeHint: false,
               columnFlex: _priceMatrixFlex,
-              child: DataTable(
-                headingRowHeight: 48.0,
-                // Name <=2 lines + nested item code = <=3 lines total.
-                dataRowMinHeight: 52.0,
-                dataRowMaxHeight: 80.0,
-                columnSpacing: TashilSpacing.xs,
-                horizontalMargin: TashilSpacing.xs,
-                headingTextStyle: theme.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-                dataTextStyle: cellStyle,
+              showBorder: false,
+              headingRowHeight: 48.0,
+              // Name <=2 lines + nested item code = <=3 lines total.
+              rowMinHeight: 52.0,
+              rowMaxHeight: 80.0,
+              columnSpacing: TashilSpacing.xs,
+              horizontalMargin: TashilSpacing.xs,
+              headingTextStyle: theme.textTheme.labelMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+              dataTextStyle: cellStyle,
                 columns: _priceMatrixColumns,
                 rows: centerCellsUnderCenteredHeadings(
                     _priceMatrixColumns,
@@ -1717,7 +1714,6 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                         ],
                       );
                     }).toList()),
-              ),
             ),
         ],
       ),
@@ -3487,28 +3483,20 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
       // Left on TableScrollContainer + DataTable: the actions column is
       // pinned at the row end (pinnedEnd) and the file column takes the
       // widest share, neither of which TashilDataTable can express.
-      table = Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: TashilRadius.mediumBorder,
-          border: Border.all(color: colorScheme.outlineVariant),
+      table = TashilDataTable(
+        tableKey: const ValueKey('uploaded_files_table'),
+        controller: _archiveSheetsScrollController,
+        showSwipeHint: true,
+        columnFlex: const [1.3, 0.95, 0.85, 0.85, 0.95, 0.95, 1.2],
+        pinnedEnd: _buildArchiveActionsColumn(context),
+        columnSpacing: TashilSpacing.lg,
+        horizontalMargin: TashilSpacing.lg,
+        headingRowHeight: _archiveHeadingHeight,
+        rowMinHeight: _archiveRowHeight,
+        rowMaxHeight: _archiveRowHeight,
+        headingRowColor: WidgetStatePropertyAll(
+          colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: TableScrollContainer(
-          controller: _archiveSheetsScrollController,
-          showSwipeHint: true,
-          columnFlex: const [1.3, 0.95, 0.85, 0.85, 0.95, 0.95, 1.2],
-          pinnedEnd: _buildArchiveActionsColumn(context),
-          child: DataTable(
-            key: const ValueKey('uploaded_files_table'),
-            columnSpacing: TashilSpacing.lg,
-            horizontalMargin: TashilSpacing.lg,
-            headingRowHeight: _archiveHeadingHeight,
-            dataRowMinHeight: _archiveRowHeight,
-            dataRowMaxHeight: _archiveRowHeight,
-            headingRowColor: WidgetStatePropertyAll(
-              colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-            ),
             columns: [
               const DataColumn(
                   headingRowAlignment: MainAxisAlignment.center,
@@ -3645,8 +3633,6 @@ class _SellOutExplorerScreenState extends State<SellOutExplorerScreen>
                 ],
               );
             }).toList(),
-          ),
-        ),
       );
     }
 

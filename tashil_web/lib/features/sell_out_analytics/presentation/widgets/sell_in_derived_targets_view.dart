@@ -10,7 +10,6 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_table_text.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../../data/target_repository.dart';
 import '../utils/sell_in_chain_label.dart';
 import '../../domain/sell_in_targets_export.dart';
@@ -18,6 +17,7 @@ import '../../domain/target_table_format.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
@@ -654,28 +654,27 @@ class _SellInDerivedTargetsViewState extends State<SellInDerivedTargetsView> {
   }) {
     final cs = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    return TableScrollContainer(
-      key: key,
+    return TashilDataTable(
+      scrollKey: key,
       showSwipeHint: true,
       columnFlex: caps,
-      child: DataTable(
-        showCheckboxColumn: false,
-        headingRowColor: WidgetStatePropertyAll(
-            cs.surfaceContainerHigh.withValues(alpha: 0.5)),
-        columnSpacing: TashilSpacing.xs,
-        horizontalMargin: TashilSpacing.xs,
-        headingRowHeight: 48,
-        dataRowMinHeight: 40,
-        dataRowMaxHeight: 56,
-        headingTextStyle: theme.textTheme.labelMedium
-            ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w500),
-        dataTextStyle:
-            theme.textTheme.bodyMedium?.copyWith(color: cs.onSurface),
-        columns: [
-          for (final (i, h) in headers.indexed) _col(caps, i, h),
-        ],
-        rows: rows,
-      ),
+      showBorder: false,
+      showCheckboxColumn: false,
+      headingRowColor: WidgetStatePropertyAll(
+          cs.surfaceContainerHigh.withValues(alpha: 0.5)),
+      columnSpacing: TashilSpacing.xs,
+      horizontalMargin: TashilSpacing.xs,
+      headingRowHeight: 48,
+      rowMinHeight: 40,
+      rowMaxHeight: 56,
+      headingTextStyle: theme.textTheme.labelMedium
+          ?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w500),
+      dataTextStyle:
+          theme.textTheme.bodyMedium?.copyWith(color: cs.onSurface),
+      columns: [
+        for (final (i, h) in headers.indexed) _col(caps, i, h),
+      ],
+      rows: rows,
     );
   }
 

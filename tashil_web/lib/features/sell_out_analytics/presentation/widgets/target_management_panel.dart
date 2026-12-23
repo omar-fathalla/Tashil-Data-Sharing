@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 import 'package:tashil_web/core/design/components/tashil_filter_chip_group.dart';
 import 'package:tashil_web/core/design/components/tashil_states.dart';
@@ -21,7 +22,6 @@ import '../../../../core/utils/shared_display_prefix.dart';
 import '../../../../core/widgets/m3_equal_height_grid.dart';
 import '../../../../core/widgets/m3_feedback.dart';
 import '../../../../core/widgets/m3_table_text.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../../data/target_repository.dart';
 import '../../domain/target_achievement_status.dart';
 import '../../domain/target_kpi.dart';
@@ -1186,36 +1186,32 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
               ],
             ),
           ),
-          // Left as a raw DataTable: the 9 columns are capped to fit the live
-          // 1280 shell without horizontal scroll, which TashilDataTable (no
-          // column spacing / flex control) cannot do.
-          TableScrollContainer(
-            key: const ValueKey('targets_main_table'),
+          TashilDataTable(
+            scrollKey: const ValueKey('targets_main_table'),
             showSwipeHint: true,
             columnFlex: _sellOutColMax,
-            child: DataTable(
-              showCheckboxColumn: false,
-              headingRowColor: WidgetStatePropertyAll(
-                colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-              ),
-              columnSpacing: TashilSpacing.xs,
-              horizontalMargin: TashilSpacing.xs,
-              headingRowHeight: 40,
-              dataRowMinHeight: 40,
-              dataRowMaxHeight: 64,
-              headingTextStyle: theme.textTheme.labelMedium
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
-              dataTextStyle: theme.textTheme.bodyMedium
-                  ?.copyWith(color: colorScheme.onSurface),
-              columns: [
-                for (final (i, h) in headers.indexed)
-                  DataColumn(
-                    headingRowAlignment: M3TableText.headingAlignment,
-                    label: _sellOutCap(i, M3TableText(h, maxLines: 1)),
-                  ),
-              ],
-              rows: [for (final item in items) rowFor(item)],
+            showBorder: false,
+            showCheckboxColumn: false,
+            headingRowColor: WidgetStatePropertyAll(
+              colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
             ),
+            columnSpacing: TashilSpacing.xs,
+            horizontalMargin: TashilSpacing.xs,
+            headingRowHeight: 40,
+            rowMinHeight: 40,
+            rowMaxHeight: 64,
+            headingTextStyle: theme.textTheme.labelMedium
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
+            dataTextStyle: theme.textTheme.bodyMedium
+                ?.copyWith(color: colorScheme.onSurface),
+            columns: [
+              for (final (i, h) in headers.indexed)
+                DataColumn(
+                  headingRowAlignment: M3TableText.headingAlignment,
+                  label: _sellOutCap(i, M3TableText(h, maxLines: 1)),
+                ),
+            ],
+            rows: [for (final item in items) rowFor(item)],
           ),
         ],
       );

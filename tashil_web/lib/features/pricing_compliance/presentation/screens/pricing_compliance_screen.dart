@@ -16,11 +16,11 @@ import '../../../../core/widgets/m3_section_title.dart';
 import '../../../../core/widgets/m3_segmented_button_group.dart';
 import '../../../../core/widgets/m3_summary_kpi_card.dart';
 import '../../../../core/widgets/m3_toolbar_button.dart';
-import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
+import 'package:tashil_web/core/design/components/tashil_data_table.dart';
 import 'package:tashil_web/core/design/components/tashil_search_field.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
@@ -987,25 +987,25 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
 
                                       return SizedBox(
                                         width: availableWidth,
-                                        child: TableScrollContainer(
-                                          key: const ValueKey(
+                                        child: TashilDataTable(
+                                          scrollKey: const ValueKey(
                                               'pricing_table_scroll'),
+                                          tableKey: const ValueKey(
+                                              'pricing_compliance_table'),
                                           showSwipeHint: true,
                                           columnFlex: flex,
-                                          child: DataTable(
-                                            key: const ValueKey(
-                                                'pricing_compliance_table'),
-                                            columnSpacing: spacing,
-                                            horizontalMargin: margin,
-                                            dataRowMinHeight: 52.0,
-                                            dataRowMaxHeight: double.infinity,
-                                            headingRowHeight: 72.0,
-                                            headingRowColor:
-                                                WidgetStateProperty.all(
-                                              colorScheme
-                                                  .surfaceContainerHighest
-                                                  .withOpacity(0.4),
-                                            ),
+                                          showBorder: false,
+                                          columnSpacing: spacing,
+                                          horizontalMargin: margin,
+                                          rowMinHeight: 52.0,
+                                          rowMaxHeight: double.infinity,
+                                          headingRowHeight: 72.0,
+                                          headingRowColor:
+                                              WidgetStateProperty.all(
+                                            colorScheme
+                                                .surfaceContainerHighest
+                                                .withOpacity(0.4),
+                                          ),
                                             columns: [
                                               DataColumn(
                                                   headingRowAlignment:
@@ -1334,7 +1334,6 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                                               );
                                             }).toList(),
                                           ),
-                                        ),
                                       );
                                     },
                                   ),
