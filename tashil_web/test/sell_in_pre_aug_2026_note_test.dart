@@ -65,11 +65,22 @@ Future<void> _pumpSellIn(WidgetTester tester, ApiClient api) async {
 void main() {
   testWidgets('shows fallback pre-Aug-2026 note when hasBeforePriceListNet is false and hides for Aug 2026+',
       (tester) async {
-    await _pumpSellIn(tester, _PreAugApi());
+    await _pumpSellIn(tester, _PreAugApi(effectiveFrom: '2026-08-01'));
 
     // Default year=2026, month=0 (all months, includes Jan-Jul 2026) -> fallback note visible.
-    expect(find.byKey(const ValueKey('sellin_pre_aug_2026_note')), findsOneWidget);
-    expect(find.textContaining('قائمة أسعار 1 أغسطس 2026'), findsOneWidget);
+    final banner = find.byKey(const ValueKey('sellin_pre_aug_2026_note'));
+    expect(banner, findsOneWidget);
+    expect(
+      find.descendant(
+        of: banner,
+        matching: find.textContaining('باستخدام قائمة أسعار أغسطس 2026'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: banner, matching: find.textContaining('سارية من')),
+      findsNothing,
+    );
     expect(find.textContaining('تُستبعد من حساب الفاتورة المتوقعة'), findsNothing);
 
     // Select August (month 8) -> note is hidden.
@@ -95,8 +106,18 @@ void main() {
     final banner = find.byKey(const ValueKey('sellin_pre_aug_2026_note'));
     expect(banner, findsOneWidget);
     expect(
-      find.descendant(of: banner, matching: find.textContaining('سبتمبر 2026')),
+      find.descendant(
+        of: banner,
+        matching: find.textContaining('قبل قائمة أسعار سبتمبر 2026'),
+      ),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: banner,
+        matching: find.textContaining('قبل قائمة الأسعار سارية من'),
+      ),
+      findsNothing,
     );
     expect(
       find.descendant(

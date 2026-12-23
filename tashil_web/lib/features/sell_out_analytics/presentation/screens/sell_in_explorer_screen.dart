@@ -118,8 +118,10 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
 
   /// Human-readable active price list label, falling back to 1 August 2026.
   String get _effectivePriceListLabel {
-    final label = priceListFromLabel(_data.priceListEffectiveFrom);
-    return label.isNotEmpty ? label : 'قائمة أسعار 1 أغسطس 2026';
+    final monthYear = priceListMonthYearLabel(_data.priceListEffectiveFrom);
+    return monthYear.isNotEmpty
+        ? 'قائمة أسعار $monthYear'
+        : 'قائمة أسعار 1 أغسطس 2026';
   }
 
   String _displayLocation(String raw) => _locationDisplay[raw] ?? raw;
