@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/components/tashil_button_group.dart';
 import '../../../../core/design/components/tashil_card.dart';
 import '../../../../core/design/components/tashil_data_table.dart';
+import '../../../../core/design/components/tashil_dialogs.dart';
 import '../../../../core/design/components/tashil_filter_chip_group.dart';
 import '../../../../core/design/components/tashil_search_field.dart';
 import '../../../../core/design/components/tashil_states.dart';
@@ -103,41 +104,39 @@ class AuditLogsPanel extends StatefulWidget {
     BuildContext context,
     ApiClient apiClient,
   ) {
-    return showDialog<void>(
+    return showTashilDialog<void>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Dialog(
-          insetPadding: const EdgeInsets.all(TashilSpacing.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 780),
-            child: Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(TashilSpacing.lg),
-                    child: AuditLogsPanel(apiClient: apiClient),
+      maxWidth: 1120,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(TashilSpacing.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 780),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(TashilSpacing.lg),
+                  child: AuditLogsPanel(apiClient: apiClient),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.lg),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TashilButtonGroup(
+                    items: [
+                      TashilButtonItem(
+                        label: 'إغلاق',
+                        icon: Icons.close_rounded,
+                        kind: TashilButtonKind.filled,
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                      TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.lg),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TashilButtonGroup(
-                      items: [
-                        TashilButtonItem(
-                          label: 'إغلاق',
-                          icon: Icons.close_rounded,
-                          kind: TashilButtonKind.filled,
-                          onPressed: () => Navigator.of(ctx).pop(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

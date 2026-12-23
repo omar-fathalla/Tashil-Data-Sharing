@@ -182,12 +182,13 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
     setState(() => _busyName = null);
 
     final query = ValueNotifier('');
-    final picked = await showDialog<RegistryEntry>(
+    final picked = await showTashilDialog<RegistryEntry>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('merge_picker_dialog'),
-        icon: const Icon(AppIcons.merge),
-        title: const Text('اختار العميل اللي هنضمّ عليه'),
+        icon: AppIcons.merge,
+        iconColor: Theme.of(ctx).colorScheme.primary,
+        title: 'اختار العميل اللي هنضمّ عليه',
         content: SizedBox(
           width: 460,
           height: 420,
@@ -248,12 +249,13 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
     query.dispose();
     if (picked == null || !mounted) return;
 
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('merge_confirm_dialog'),
-        icon: const Icon(AppIcons.merge),
-        title: const Text('تأكيد دمج العملاء'),
+        icon: AppIcons.merge,
+        iconColor: Theme.of(ctx).colorScheme.primary,
+        title: 'تأكيد دمج العملاء',
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Text(

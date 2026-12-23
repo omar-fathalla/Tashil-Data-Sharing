@@ -14,6 +14,7 @@ Future<T?> showTashilDialog<T>({
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   String? barrierLabel,
+  double maxWidth = kTashilDialogMaxWidth,
 }) {
   // The root navigator sits above the shell's RTL Directionality.
   final direction = Directionality.maybeOf(context) ?? TextDirection.rtl;
@@ -25,7 +26,7 @@ Future<T?> showTashilDialog<T>({
       textDirection: direction,
       child: Align(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kTashilDialogMaxWidth),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Builder(builder: builder),
         ),
       ),

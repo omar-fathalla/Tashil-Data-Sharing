@@ -109,8 +109,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   void _openProvisionWizard() {
-    showDialog(
+    showTashilDialog<void>(
       context: context,
+      maxWidth: 600,
       barrierDismissible: false,
       builder: (ctx) => _TenantProvisionWizardDialog(
         apiClient: widget.apiClient,
@@ -126,8 +127,9 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   void _openEditTenantDialog(TenantProfileModel tenant) {
-    showDialog(
+    showTashilDialog<void>(
       context: context,
+      maxWidth: 580,
       barrierDismissible: false,
       builder: (ctx) => _EditTenantDialog(
         apiClient: widget.apiClient,
@@ -181,7 +183,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   }
 
   void _openResetPasswordModal(TenantProfileModel tenant) {
-    showDialog(
+    showTashilDialog<void>(
       context: context,
       builder: (ctx) => _AdminResetPasswordModal(
         apiClient: widget.apiClient,
@@ -1480,22 +1482,10 @@ class _AdminResetPasswordModalState extends State<_AdminResetPasswordModal> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return AlertDialog(
-      shape:
-          const RoundedRectangleBorder(borderRadius: TashilRadius.largeBorder),
-      title: Row(
-        children: [
-          Icon(Icons.lock_reset_rounded, color: colorScheme.error),
-          TashilGap.hLg,
-          Expanded(
-            child: Text(
-              'إعادة تعيين كلمة المرور: ${widget.tenant.displayName}',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+    return TashilDialog(
+      icon: Icons.lock_reset_rounded,
+      iconColor: colorScheme.error,
+      title: 'إعادة تعيين كلمة المرور: ${widget.tenant.displayName}',
       content: SizedBox(
         width: 450.0,
         child: Column(
