@@ -16,6 +16,7 @@ class TashilCard extends StatelessWidget {
     required this.child,
     this.variant = TashilCardVariant.outlined,
     this.padding = const EdgeInsets.all(TashilSpacing.lg),
+    this.margin,
     this.onTap,
     this.clip = Clip.antiAlias,
     this.semanticsLabel,
@@ -25,6 +26,7 @@ class TashilCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(TashilSpacing.lg),
+    this.margin,
     this.onTap,
     this.clip = Clip.antiAlias,
     this.semanticsLabel,
@@ -34,6 +36,7 @@ class TashilCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(TashilSpacing.lg),
+    this.margin,
     this.onTap,
     this.clip = Clip.antiAlias,
     this.semanticsLabel,
@@ -42,6 +45,7 @@ class TashilCard extends StatelessWidget {
   final Widget child;
   final TashilCardVariant variant;
   final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
   final Clip clip;
 
@@ -63,6 +67,7 @@ class TashilCard extends StatelessWidget {
       TashilCardVariant.filled => Card.filled(
           color: scheme.surfaceContainerHighest,
           shape: TashilRadius.mediumShape,
+          margin: margin,
           clipBehavior: clip,
           child: content,
         ),
@@ -70,10 +75,12 @@ class TashilCard extends StatelessWidget {
           elevation: 1.0,
           color: scheme.surfaceContainerLow,
           shape: TashilRadius.mediumShape,
+          margin: margin,
           clipBehavior: clip,
           child: content,
         ),
       TashilCardVariant.outlined => Card.outlined(
+          margin: margin,
           clipBehavior: clip,
           child: content,
         ),

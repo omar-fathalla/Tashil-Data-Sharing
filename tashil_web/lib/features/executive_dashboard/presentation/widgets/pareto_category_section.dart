@@ -237,11 +237,10 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
     final hasOthers =
         !_showAll && (remainingRevenue > 1000.0 || remainingSharePct > 0.05);
 
-    return Card.filled(
+    return TashilCard.filled(
       key: const ValueKey('supplier_market_share_card'),
-      child: Padding(
-        padding: TashilInsets.allXl,
-        child: Column(
+      padding: TashilInsets.allXl,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
@@ -741,7 +740,6 @@ class _SupplierMarketShareCardState extends State<_SupplierMarketShareCard> {
               ),
           ],
         ),
-      ),
     );
   }
 }
