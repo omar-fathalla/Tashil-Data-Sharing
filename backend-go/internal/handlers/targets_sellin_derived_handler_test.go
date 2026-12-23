@@ -190,8 +190,8 @@ func TestSellOutWritesMaterializeDerivedSellInRecords(t *testing.T) {
 	}
 
 	body := `{"targets":[` +
-		`{"target_type":"sell_out","retailer_chain":"fathalla","year":2026,"month":4,"target_units":300,"target_revenue_egp":6000},` +
-		`{"target_type":"sell_out","retailer_chain":"fathalla","year":2026,"month":5,"target_units":200,"target_revenue_egp":4000}]}`
+		`{"target_type":"sell_out","retailer_chain":"fathalla","year":2027,"month":4,"target_units":300,"target_revenue_egp":6000},` +
+		`{"target_type":"sell_out","retailer_chain":"fathalla","year":2028,"month":5,"target_units":200,"target_revenue_egp":4000}]}`
 	rec := httptest.NewRecorder()
 	h.HandleTargets(rec, ownerRequest(http.MethodPost, "/api/v1/analytics/targets?target_type=sell_out", []byte(body), "application/json"))
 	if rec.Code != http.StatusOK {

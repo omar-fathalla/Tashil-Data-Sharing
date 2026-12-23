@@ -2,6 +2,7 @@ package bigquery
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -266,6 +267,10 @@ func (c *Client) inferChainUnitPriceAndTonsLocked(normTenant, targetType, chain 
 	return avgPrice, 0.001
 }
 
+// ErrTargetYearExists is returned when creating (or re-targeting) a Sell-Out target for a
+// (tenant, retailer_chain, year) that already has a different target (TDS-9).
+var ErrTargetYearExists = errors.New("a target already exists for this chain and year")
+
 // UpsertTarget creates or updates a Sell-Out target for a tenant and persists it to disk together with its
 // derived (materialized) Sell-In target. Sell-In targets cannot be written directly.
 func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domain.TargetRecord) (*domain.TargetRecord, error) {
@@ -288,25 +293,36 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.bumpSourceVersion()
 
 	existing := c.targets[normTenant]
-	updated := false
-	for i := range existing {
-		if existing[i].ID == target.ID ||
-			(existing[i].TargetType == target.TargetType &&
-				strings.EqualFold(existing[i].RetailerChain, target.RetailerChain) &&
-				existing[i].Year == target.Year &&
-				existing[i].Month == target.Month &&
-				strings.EqualFold(existing[i].BranchName, target.BranchName) &&
-				strings.EqualFold(existing[i].Category, target.Category)) {
-			target.ID = existing[i].ID
-			existing[i] = target
-			updated = true
-			break
+	editIdx := -1
+	if target.ID != "" {
+		for i := range existing {
+			if existing[i].ID == target.ID {
+				editIdx = i
+				break
+			}
 		}
 	}
-	if !updated {
+
+	// Single-target-per-year rule (TDS-9): prevent more than one Sell-Out target
+	// for the same (tenant, target_type, retailer_chain, year) unless editing
+	// that exact target ID.
+	for i := range existing {
+		if i == editIdx {
+			continue
+		}
+		if strings.EqualFold(existing[i].TargetType, target.TargetType) &&
+			strings.EqualFold(existing[i].RetailerChain, target.RetailerChain) &&
+			existing[i].Year == target.Year {
+			return nil, ErrTargetYearExists
+		}
+	}
+
+	c.bumpSourceVersion()
+	if editIdx >= 0 {
+		existing[editIdx] = target
+	} else {
 		existing = append(existing, target)
 	}
 	c.targets[normTenant] = existing

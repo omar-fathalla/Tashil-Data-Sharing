@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/middleware"
+	"github.com/tashil/data-sharing/backend/internal/service/bigquery"
 	"github.com/tashil/data-sharing/backend/internal/service/sharetarget"
 )
 
@@ -260,6 +262,11 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 		})
 	}
 
+	if existing, err := h.bqRepo.GetTargetsSummary(r.Context(), tenantID, "sell_out", chain, year); err == nil && existing != nil && len(existing.Items) > 0 {
+		writeTargetYearConflict(w)
+		return
+	}
+
 	notes := strings.TrimSpace(req.Notes)
 	if notes == "" {
 		notes = "مستهدف بالحصة السوقية"
@@ -279,6 +286,10 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 		ShareMeta:        meta,
 	})
 	if err != nil {
+		if errors.Is(err, bigquery.ErrTargetYearExists) {
+			writeTargetYearConflict(w)
+			return
+		}
 		http.Error(w, `{"error":"failed to save target"}`, http.StatusInternalServerError)
 		return
 	}

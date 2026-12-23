@@ -54,12 +54,15 @@ func newLargeDerivedFixture(tb testing.TB) (*Client, time.Duration) {
 	if err := c.InsertSellOutFacts(ctx, facts); err != nil {
 		tb.Fatal(err)
 	}
+	c.mu.Lock()
 	for m := 0; m <= 12; m++ {
-		if _, err := c.UpsertTarget(ctx, perfTenant, domain.TargetRecord{
-			TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: m, TargetUnits: float64(20000 + m*100), TargetRevenueEGP: 500000,
-		}); err != nil {
-			tb.Fatal(err)
-		}
+		c.targets[perfTenant] = append(c.targets[perfTenant], domain.TargetRecord{
+			ID: fmt.Sprintf("perf-so-%d", m), TenantID: perfTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: m, TargetUnits: float64(20000 + m*100), TargetRevenueEGP: 500000,
+		})
+	}
+	c.mu.Unlock()
+	if err := c.MaterializeDerivedSellInTargets(ctx, perfTenant); err != nil {
+		tb.Fatal(err)
 	}
 
 	rows := make([]domain.SellInRecord, 50000)

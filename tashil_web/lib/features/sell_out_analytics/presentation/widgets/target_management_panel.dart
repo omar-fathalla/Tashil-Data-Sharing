@@ -13,6 +13,7 @@ import 'package:tashil_web/core/theme/m3_status_colors.dart';
 
 import '../../../../core/data/result.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/password_reset.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/excel_export_service.dart';
@@ -364,6 +365,21 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
         child: Text(label, style: theme.textTheme.labelLarge),
       );
 
+  TargetComparisonModel? _findYearConflict(
+    String chain,
+    int year, {
+    String? editingId,
+  }) {
+    final normChain = chain.trim().toLowerCase();
+    for (final t in _summary?.items ?? const <TargetComparisonModel>[]) {
+      if (t.id == editingId) continue;
+      if (t.retailerChain.trim().toLowerCase() == normChain && t.year == year) {
+        return t;
+      }
+    }
+    return null;
+  }
+
   Future<void> _openTargetFormDialog({
     TargetComparisonModel? existing,
   }) async {
@@ -415,8 +431,17 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
         child: StatefulBuilder(
           builder: (ctx, setDialogState) {
             final theme = Theme.of(ctx);
+            final conflict =
+                _findYearConflict(chain, year, editingId: existing?.id);
             return TashilFormColumn(
               children: [
+                if (conflict != null)
+                  const TashilBanner(
+                    key: ValueKey('target_dialog_year_conflict'),
+                    tone: TashilStatusTone.error,
+                    title: 'يوجد مستهدف بالفعل لهذه السنة',
+                    message: TargetYearConflictException.defaultMessage,
+                  ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -507,6 +532,17 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
         ),
       ),
       onSubmit: () async {
+        final conflict =
+            _findYearConflict(chain, year, editingId: existing?.id);
+        if (conflict != null) {
+          if (mounted) {
+            M3Feedback.showError(
+              context,
+              TargetYearConflictException.defaultMessage,
+            );
+          }
+          return false;
+        }
         final rev = parse(revCtrl);
         final units = parse(unitsCtrl);
         if (rev <= 0 && units <= 0) return false;
@@ -531,7 +567,12 @@ class _TargetManagementPanelState extends State<TargetManagementPanel> {
         } catch (e) {
           debugPrint('Target save failed: $e');
           if (mounted) {
-            M3Feedback.showError(context, 'تعذّر حفظ المستهدف. جرّب تاني.');
+            M3Feedback.showError(
+              context,
+              e is TargetYearConflictException
+                  ? e.message
+                  : 'تعذّر حفظ المستهدف. جرّب تاني.',
+            );
           }
           return false;
         }

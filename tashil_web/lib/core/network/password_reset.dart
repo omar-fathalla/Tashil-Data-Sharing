@@ -18,6 +18,20 @@ class PasswordWriteException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when the backend rejects creating/moving a Sell-Out target because
+/// another target already exists for the same (chain, year) (TDS-9).
+class TargetYearConflictException implements Exception {
+  const TargetYearConflictException(this.message);
+
+  static const String defaultMessage =
+      'يوجد مستهدف مسجّل بالفعل لهذه السنة. احذف المستهدف الحالي أولاً قبل إنشاء مستهدف جديد.';
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// A rejected reset. [code] is stable: `token_invalid`, `token_expired`, `weak_password`,
 /// `missing_fields`, `rate_limited`, `network`, `error`.
 class PasswordResetException implements Exception {

@@ -186,6 +186,18 @@ func writeSellInTargetsDerived(w http.ResponseWriter) {
 	})
 }
 
+const targetYearConflictMsg = "يوجد مستهدف مسجّل بالفعل لهذه السنة. احذف المستهدف الحالي أولاً قبل إنشاء مستهدف جديد."
+
+func writeTargetYearConflict(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error":    targetYearConflictMsg,
+		"error_ar": targetYearConflictMsg,
+		"code":     "target_year_exists",
+	})
+}
+
 // requestedSellInBrands reads the multi-select brand filter: repeated ?brand= and/or comma-separated ?brands=.
 func requestedSellInBrands(q map[string][]string) []string {
 	var out []string
@@ -322,18 +334,27 @@ func (h *AnalyticsHandler) HandleTargets(w http.ResponseWriter, r *http.Request)
 						return
 					}
 				}
+				var conflictErr error
 				upsertSellOutTargetsBatch(r.Context(), h.bqRepo, tenantID, func(ctx context.Context) int {
 					n := 0
 					for _, item := range list {
 						if item.TargetType == "" {
 							item.TargetType = targetType
 						}
-						if _, err := h.bqRepo.UpsertTarget(ctx, tenantID, item); err == nil {
-							n++
+						if _, err := h.bqRepo.UpsertTarget(ctx, tenantID, item); err != nil {
+							if errors.Is(err, bigquery.ErrTargetYearExists) && conflictErr == nil {
+								conflictErr = err
+							}
+							continue
 						}
+						n++
 					}
 					return n
 				})
+				if conflictErr != nil {
+					writeTargetYearConflict(w)
+					return
+				}
 			}
 		} else {
 			var single domain.TargetRecord
@@ -348,7 +369,10 @@ func (h *AnalyticsHandler) HandleTargets(w http.ResponseWriter, r *http.Request)
 				if single.TargetType != "" {
 					targetType = single.TargetType
 				}
-				_, _ = h.bqRepo.UpsertTarget(r.Context(), tenantID, single)
+				if _, err := h.bqRepo.UpsertTarget(r.Context(), tenantID, single); errors.Is(err, bigquery.ErrTargetYearExists) {
+					writeTargetYearConflict(w)
+					return
+				}
 			}
 		}
 

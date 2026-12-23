@@ -168,8 +168,9 @@ func TestDerivedSellInValueFollowsCurrentCostPrice(t *testing.T) {
 
 func TestDerivedSellInLazyBackfillIsIdempotent(t *testing.T) {
 	c := newDerivedFixture(t)
-	so1 := dsiSellOutTarget(t, c, 2026, 3, 1000, 14000)
-	so2 := dsiSellOutTarget(t, c, 2026, 4, 500, 7000)
+	so1 := domain.TargetRecord{ID: "so-lazy-1", TenantID: dsiTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 3, TargetUnits: 1000, TargetRevenueEGP: 14000}
+	so2 := domain.TargetRecord{ID: "so-lazy-2", TenantID: dsiTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 4, TargetUnits: 500, TargetRevenueEGP: 7000}
+	c.targets[dsiTenant] = []domain.TargetRecord{so1, so2}
 	stripDerived(c, dsiTenant)
 
 	var calls atomic.Int32
@@ -268,7 +269,7 @@ func TestDeferredSellOutWritesMaterializeInOneBatch(t *testing.T) {
 	ctx := WithDeferredSellInMaterialization(context.Background())
 	var ids []string
 	for m := 1; m <= 3; m++ {
-		tr, err := c.UpsertTarget(ctx, dsiTenant, domain.TargetRecord{TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: m, TargetUnits: 100})
+		tr, err := c.UpsertTarget(ctx, dsiTenant, domain.TargetRecord{TargetType: "sell_out", RetailerChain: "fathalla", Year: 2024 + m, Month: m, TargetUnits: 100})
 		if err != nil {
 			t.Fatal(err)
 		}

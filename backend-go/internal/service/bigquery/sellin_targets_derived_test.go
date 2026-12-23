@@ -327,9 +327,15 @@ func TestDerivedSellInBrandFilter(t *testing.T) {
 
 func TestDerivedSellInAnnualAndMonthlyAreNotDoubleCounted(t *testing.T) {
 	c := newDerivedFixture(t)
-	dsiSellOutTarget(t, c, 2026, 0, 1200, 16800)
-	dsiSellOutTarget(t, c, 2026, 3, 100, 1400)
-	dsiSellOutTarget(t, c, 2026, 4, 100, 1400)
+	// Seed legacy overlapping annual + monthly Sell-Out targets directly in storage to verify read-time deduplication.
+	c.targets[dsiTenant] = []domain.TargetRecord{
+		{ID: "so-2026-0", TenantID: dsiTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 0, TargetUnits: 1200, TargetRevenueEGP: 16800},
+		{ID: "so-2026-3", TenantID: dsiTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 3, TargetUnits: 100, TargetRevenueEGP: 1400},
+		{ID: "so-2026-4", TenantID: dsiTenant, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 4, TargetUnits: 100, TargetRevenueEGP: 1400},
+	}
+	if err := c.MaterializeDerivedSellInTargets(context.Background(), dsiTenant); err != nil {
+		t.Fatal(err)
+	}
 
 	s := derivedSummary(t, c)
 	if len(s.Items) != 3 {
@@ -452,14 +458,24 @@ func TestDerivedSellInWithoutHistoryKeepsFullQuantityUnallocated(t *testing.T) {
 
 func TestTargetsSummaryWarnsOnOverlappingYearlyTargets(t *testing.T) {
 	c := newDerivedFixture(t)
-	dsiSellOutTarget(t, c, 2026, 0, 1000, 14000)
-	if _, err := c.UpsertTarget(context.Background(), dsiTenant, domain.TargetRecord{
-		TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, BranchName: "فتح الله - الرحاب",
-		Origin: "market_share", TargetUnits: 500, TargetRevenueEGP: 9000,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	dsiSellOutTarget(t, c, 2026, 3, 100, 1000)
+	// Legacy stored overlapping targets (e.g. pre-TDS-9 GCS file) still surface OverlapWarnings on read,
+	// while UpsertTarget rejects creating any new duplicate for the same chain and year.
+	first := dsiSellOutTarget(t, c, 2026, 0, 1000, 14000)
+	c.mu.Lock()
+	c.targets[dsiTenant] = append(c.targets[dsiTenant],
+		domain.TargetRecord{
+			ID: "legacy-share-2026", TenantID: dsiTenant, TargetType: "sell_out",
+			RetailerChain: "fathalla", Year: 2026, BranchName: "فتح الله - الرحاب",
+			Origin: "market_share", TargetUnits: 500, TargetRevenueEGP: 9000,
+		},
+		domain.TargetRecord{
+			ID: "legacy-month-2026", TenantID: dsiTenant, TargetType: "sell_out",
+			RetailerChain: "fathalla", Year: 2026, Month: 3,
+			TargetUnits: 100, TargetRevenueEGP: 1000,
+		},
+	)
+	c.mu.Unlock()
+	_ = first
 
 	so, err := c.GetTargetsSummary(context.Background(), dsiTenant, "sell_out", "fathalla", 2026)
 	if err != nil {
