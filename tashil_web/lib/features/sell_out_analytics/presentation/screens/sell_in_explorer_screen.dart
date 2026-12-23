@@ -43,6 +43,7 @@ import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
 import '../../../customer_registry/presentation/pending_customers_screen.dart';
 import 'package:tashil_web/core/design/tokens.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
 import 'package:tashil_web/core/design/components/tashil_data_table.dart';
@@ -101,6 +102,17 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
       ...?_stockDashboard?.inventoryAndPoItems.map((i) => i.governorate),
     }..removeWhere((n) => n.trim().isEmpty);
     return displayNamesWithoutSharedPrefix(names);
+  }
+
+  /// True when the active period includes months before 1 August 2026 (the
+  /// earliest available Product Master price list) or the backend reports
+  /// pre-price-list rows (TDS-17).
+  bool get _includesPreAugust2026 {
+    if (_data.hasBeforePriceListNet) return true;
+    if (_selectedYear == 0) return true;
+    if (_selectedYear < 2026) return true;
+    if (_selectedYear == 2026 && _selectedMonth < 8) return true;
+    return false;
   }
 
   String _displayLocation(String raw) => _locationDisplay[raw] ?? raw;
@@ -1933,6 +1945,20 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
           ChainDefaultTermsNote(
             chains: [for (final t in _data.chainTerms) if (!t.saved) t.chain],
             singleChainView: _data.chainTerms.length == 1,
+          ),
+        ],
+        if (!_isLoading && _includesPreAugust2026) ...[
+          TashilGap.md,
+          const Tooltip(
+            message:
+                'Expected price and execution gap for periods before 1 August 2026 are calculated using the 1 August 2026 price list (historical price lists are unavailable), so the gap shown for those periods is not a real execution difference.',
+            child: TashilBanner(
+              key: ValueKey('sellin_pre_aug_2026_note'),
+              tone: TashilStatusTone.info,
+              title: 'ملاحظة أسعار ما قبل أغسطس 2026',
+              message:
+                  'السعر المتوقع وفروق التنفيذ لفترات ما قبل 1 أغسطس 2026 محسوبان بقائمة أسعار 1 أغسطس 2026 لعدم توفر قوائم أسعار تاريخية، لذا فإن الفرق الظاهر لا يمثل فرق تنفيذ فعلي.',
+            ),
           ),
         ],
 
