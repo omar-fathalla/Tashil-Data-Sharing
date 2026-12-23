@@ -142,7 +142,7 @@ func LoadChainExtraDiscounts(path string) (map[string]float64, error) {
 		Profiles []domain.ChainDiscountProfile `json:"profiles"`
 	}
 	var profiles []domain.ChainDiscountProfile
-	if err := json.Unmarshal(raw, &wrapper); err == nil && len(wrapper.Profiles) > 0 {
+	if err := json.Unmarshal(raw, &wrapper); err == nil && wrapper.Profiles != nil {
 		profiles = wrapper.Profiles
 	} else {
 		var list []domain.ChainDiscountProfile
@@ -264,13 +264,13 @@ func BuildReenrichPlan(cfg ReenrichConfig) (ReenrichPlan, error) {
 
 	rollbackSQL := []ReenrichStatement{
 		{
-			Name:   "rollback_delete_scoped_rows",
-			SQL:    "DELETE FROM " + cfg.TableRef + " WHERE " + scopeWhere,
+			Name: "rollback_transaction",
+			SQL: "BEGIN TRANSACTION;\n" +
+				"DELETE FROM " + cfg.TableRef + " WHERE " + scopeWhere + ";\n" +
+				"-- Note: backup must be restored before any table schema changes.\n" +
+				"INSERT INTO " + cfg.TableRef + " SELECT * FROM " + cfg.BackupTableRef + ";\n" +
+				"COMMIT TRANSACTION;",
 			Params: scopeParams,
-		},
-		{
-			Name: "rollback_restore_from_backup",
-			SQL:  "INSERT INTO " + cfg.TableRef + " SELECT * FROM " + cfg.BackupTableRef,
 		},
 	}
 
@@ -434,4 +434,55 @@ func ApplyReenrichInMemory(rows []ReenrichRow, cfg ReenrichConfig) ReenrichResul
 	}
 	res.After = summarizeScopedRows(rows, cfg)
 	return res
+}
+
+// VerifyBeforeAfter enforces AFTER invariants and compares aggregated (year, chain)
+// signed net totals against refTotals when provided. Returns a non-nil error on any mismatch.
+func VerifyBeforeAfter(before, after []GroupSummary, refTotals map[string]float64) error {
+	var beforeTotal, afterTotal int64
+	type key struct {
+		year  int64
+		chain string
+	}
+	beforeSigned := make(map[key]float64)
+	afterSigned := make(map[key]float64)
+
+	for _, g := range before {
+		beforeTotal += g.RowCount
+		beforeSigned[key{g.Year, g.Chain}] += g.SignedNetValueEGP
+	}
+	for _, g := range after {
+		afterTotal += g.RowCount
+		afterSigned[key{g.Year, g.Chain}] += g.SignedNetValueEGP
+		if g.PositiveReturnRows != 0 {
+			return fmt.Errorf("after invariant failed (%s %s %d): positive_return_rows=%d (want 0)",
+				g.SourceFile, g.Chain, g.Year, g.PositiveReturnRows)
+		}
+		if g.MissingSourceKind != 0 {
+			return fmt.Errorf("after invariant failed (%s %s %d): missing_source_kind=%d (want 0)",
+				g.SourceFile, g.Chain, g.Year, g.MissingSourceKind)
+		}
+	}
+	if beforeTotal != afterTotal {
+		return fmt.Errorf("row count changed: before=%d after=%d", beforeTotal, afterTotal)
+	}
+	for k, bVal := range beforeSigned {
+		aVal := afterSigned[k]
+		if math.Abs(aVal-bVal) > 0.05 {
+			return fmt.Errorf("signed net changed for %d|%s: before=%.2f after=%.2f", k.year, k.chain, bVal, aVal)
+		}
+	}
+	for refKey, want := range refTotals {
+		var y int64
+		var ch string
+		if _, err := fmt.Sscanf(refKey, "%d|%s", &y, &ch); err != nil {
+			continue
+		}
+		if got, ok := afterSigned[key{y, ch}]; ok {
+			if diff := math.Abs(got - want); diff > 0.05 {
+				return fmt.Errorf("sheet total mismatch for %s: got=%.2f sheet=%.2f diff=%.2f", refKey, got, want, diff)
+			}
+		}
+	}
+	return nil
 }

@@ -180,7 +180,36 @@ func TestBuildReenrichPlanAndLoadProfiles(t *testing.T) {
 	if len(plan.Updates) != 3 {
 		t.Fatalf("expected 3 updates (fathalla extra, 2025 returns, source_kind), got %d", len(plan.Updates))
 	}
-	if len(plan.RollbackSQL) != 2 || !strings.Contains(plan.RollbackSQL[1].SQL, "INSERT INTO `p.d.sell_in_records` SELECT * FROM `p.d.sell_in_records_backup_tds7`") {
+	if len(plan.RollbackSQL) != 1 || !strings.Contains(plan.RollbackSQL[0].SQL, "BEGIN TRANSACTION;") || !strings.Contains(plan.RollbackSQL[0].SQL, "INSERT INTO `p.d.sell_in_records` SELECT * FROM `p.d.sell_in_records_backup_tds7`") {
 		t.Fatalf("unexpected rollback SQL: %+v", plan.RollbackSQL)
+	}
+
+	// Empty {"profiles": []} must parse without error.
+	emptyProf := filepath.Join(dir, "empty_profiles.json")
+	if err := os.WriteFile(emptyProf, []byte(`{"profiles":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if emptyMap, err := LoadChainExtraDiscounts(emptyProf); err != nil || len(emptyMap) != 0 {
+		t.Fatalf("expected empty map with nil err for {\"profiles\":[]}, got %+v err=%v", emptyMap, err)
+	}
+
+	// VerifyBeforeAfter passes on valid apply and fails on mismatch.
+	rows := sampleRows()
+	res := ApplyReenrichInMemory(rows, ReenrichConfig{
+		TenantID:           "tenant-adeco",
+		SourceFiles:        []string{"in25.xlsx", "in26.xlsx"},
+		ChainExtraDiscount: discounts,
+		Apply:              true,
+	})
+	if err := VerifyBeforeAfter(res.Before, res.After, map[string]float64{"2025|fathalla": 9000.00, "2026|fathalla": 6000.00}); err != nil {
+		t.Fatalf("VerifyBeforeAfter unexpected error: %v", err)
+	}
+	if err := VerifyBeforeAfter(res.Before, res.After, ReferenceSheetTotals); err == nil {
+		t.Fatal("expected VerifyBeforeAfter to fail when signed net differs from ReferenceSheetTotals")
+	}
+	badAfter := append([]GroupSummary(nil), res.After...)
+	badAfter[0].PositiveReturnRows = 1
+	if err := VerifyBeforeAfter(res.Before, badAfter, nil); err == nil {
+		t.Fatal("expected VerifyBeforeAfter to fail when positive_return_rows > 0")
 	}
 }
