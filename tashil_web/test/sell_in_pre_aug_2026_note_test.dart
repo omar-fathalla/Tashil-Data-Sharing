@@ -8,9 +8,13 @@ import 'package:tashil_web/features/sell_out_analytics/data/sell_in_explorer_rep
 import 'package:tashil_web/features/sell_out_analytics/presentation/screens/sell_in_explorer_screen.dart';
 
 class _PreAugApi extends ApiClient {
-  _PreAugApi({this.beforeListNet = 0}) : super(tenantId: 'tenant-adeco');
+  _PreAugApi({
+    this.beforeListNet = 0,
+    this.effectiveFrom = '',
+  }) : super(tenantId: 'tenant-adeco');
 
   final double beforeListNet;
+  final String effectiveFrom;
 
   @override
   Future<SellInExplorerResponse> getSellInRecords({
@@ -34,6 +38,7 @@ class _PreAugApi extends ApiClient {
         totalExpectedEgp: 0,
         priceListPartial: beforeListNet != 0,
         totalBeforePriceListNetEgp: beforeListNet,
+        priceListEffectiveFrom: effectiveFrom,
       );
 }
 
@@ -58,16 +63,14 @@ Future<void> _pumpSellIn(WidgetTester tester, ApiClient api) async {
 }
 
 void main() {
-  testWidgets('shows pre-Aug-2026 note for 2026 all months and hides for Aug 2026+',
+  testWidgets('shows fallback pre-Aug-2026 note when hasBeforePriceListNet is false and hides for Aug 2026+',
       (tester) async {
     await _pumpSellIn(tester, _PreAugApi());
 
-    // Default year=2026, month=0 (all months, includes Jan-Jul 2026) -> note visible.
+    // Default year=2026, month=0 (all months, includes Jan-Jul 2026) -> fallback note visible.
     expect(find.byKey(const ValueKey('sellin_pre_aug_2026_note')), findsOneWidget);
-    expect(find.textContaining('1 أغسطس 2026'), findsOneWidget);
-    expect(find.byTooltip(
-      'Expected price and execution gap for periods before 1 August 2026 are calculated using the 1 August 2026 price list (historical price lists are unavailable), so the gap shown for those periods is not a real execution difference.',
-    ), findsOneWidget);
+    expect(find.textContaining('قائمة أسعار 1 أغسطس 2026'), findsOneWidget);
+    expect(find.textContaining('تُستبعد من حساب الفاتورة المتوقعة'), findsNothing);
 
     // Select August (month 8) -> note is hidden.
     await tester.tap(find.text('أغسطس').first);
@@ -80,12 +83,27 @@ void main() {
     expect(find.byKey(const ValueKey('sellin_pre_aug_2026_note')), findsOneWidget);
   });
 
-  testWidgets('shows pre-Aug-2026 note when hasBeforePriceListNet is true even on Aug 2026+',
+  testWidgets('shows TDS-20-consistent note using priceListEffectiveFrom when hasBeforePriceListNet is true',
       (tester) async {
-    await _pumpSellIn(tester, _PreAugApi(beforeListNet: 12345.0));
+    await _pumpSellIn(
+      tester,
+      _PreAugApi(beforeListNet: 12345.0, effectiveFrom: '2026-09-01'),
+    );
 
     await tester.tap(find.text('أغسطس').first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('sellin_pre_aug_2026_note')), findsOneWidget);
+    final banner = find.byKey(const ValueKey('sellin_pre_aug_2026_note'));
+    expect(banner, findsOneWidget);
+    expect(
+      find.descendant(of: banner, matching: find.textContaining('سبتمبر 2026')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: banner,
+        matching: find.textContaining('تُستبعد من حساب الفاتورة المتوقعة'),
+      ),
+      findsOneWidget,
+    );
   });
 }

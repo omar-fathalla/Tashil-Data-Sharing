@@ -20,6 +20,7 @@ import '../../../../core/network/backend_http.dart';
 import '../../domain/archive_delete_copy.dart';
 import '../../../../core/testing/test_semantics.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/cost_coverage.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/utils/app_date_format.dart';
 import '../../../../core/utils/shared_display_prefix.dart';
@@ -113,6 +114,12 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
     if (_selectedYear < 2026) return true;
     if (_selectedYear == 2026 && _selectedMonth < 8) return true;
     return false;
+  }
+
+  /// Human-readable active price list label, falling back to 1 August 2026.
+  String get _effectivePriceListLabel {
+    final label = priceListFromLabel(_data.priceListEffectiveFrom);
+    return label.isNotEmpty ? label : 'قائمة أسعار 1 أغسطس 2026';
   }
 
   String _displayLocation(String raw) => _locationDisplay[raw] ?? raw;
@@ -1949,16 +1956,15 @@ class _SellInExplorerScreenState extends State<SellInExplorerScreen> with DataRe
         ],
         if (!_isLoading && _includesPreAugust2026) ...[
           TashilGap.md,
-          const Tooltip(
-            message:
-                'Expected price and execution gap for periods before 1 August 2026 are calculated using the 1 August 2026 price list (historical price lists are unavailable), so the gap shown for those periods is not a real execution difference.',
-            child: TashilBanner(
-              key: ValueKey('sellin_pre_aug_2026_note'),
-              tone: TashilStatusTone.info,
-              title: 'ملاحظة أسعار ما قبل أغسطس 2026',
-              message:
-                  'السعر المتوقع وفروق التنفيذ لفترات ما قبل 1 أغسطس 2026 محسوبان بقائمة أسعار 1 أغسطس 2026 لعدم توفر قوائم أسعار تاريخية، لذا فإن الفرق الظاهر لا يمثل فرق تنفيذ فعلي.',
-            ),
+          TashilBanner(
+            key: const ValueKey('sellin_pre_aug_2026_note'),
+            tone: TashilStatusTone.info,
+            title: _data.hasBeforePriceListNet
+                ? 'ملاحظة أسعار ما قبل القائمة السارية'
+                : 'ملاحظة أسعار ما قبل أغسطس 2026',
+            message: _data.hasBeforePriceListNet
+                ? 'قوائم الأسعار التاريخية قبل $_effectivePriceListLabel غير متوفرة، لذا تُعرض الشهور السابقة بشكل منفصل تحت «قبل قائمة الأسعار» وتُستبعد من حساب الفاتورة المتوقعة وفروق التنفيذ.'
+                : 'السعر المتوقع وفروق التنفيذ لفترات ما قبل 1 أغسطس 2026 محسوبان باستخدام $_effectivePriceListLabel لعدم توفر قوائم أسعار تاريخية، لذا فإن الفرق الظاهر لا يمثل فرق تنفيذ فعلي.',
           ),
         ],
 
