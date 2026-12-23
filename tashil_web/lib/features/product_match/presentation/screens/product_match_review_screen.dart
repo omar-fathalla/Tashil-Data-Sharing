@@ -8,6 +8,7 @@ import '../../../../core/widgets/m3_feedback.dart';
 import '../../data/product_match_repository.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_button_group.dart';
+import 'package:tashil_web/core/design/components/tashil_dialogs.dart';
 import 'package:tashil_web/core/design/components/tashil_text_field.dart';
 
 /// "مراجعة مطابقة الأصناف": uncertain / unmatched Sell-In items vs Product Master.
@@ -128,12 +129,13 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
     final ids = _selected.where((id) => _items.any((e) => e.id == id && e.bulkApproveEligible)).toList();
     if (ids.isEmpty) return;
     final reasonCtl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('bulk_approve_product_match_dialog'),
-        icon: const Icon(AppIcons.verified),
-        title: const Text('اعتماد جماعي'),
+        icon: AppIcons.verified,
+        iconColor: Theme.of(ctx).colorScheme.primary,
+        title: 'اعتماد جماعي',
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Column(
@@ -190,15 +192,16 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
     String chosenCode = item.matchedItemCode;
     String chosenBarcode = item.suggestedBarcode;
     final reasonCtl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
-            return AlertDialog(
+            return TashilDialog(
               key: const Key('approve_product_match_dialog'),
-              icon: const Icon(AppIcons.verified),
-              title: const Text('اعتماد مطابقة الصنف'),
+              icon: AppIcons.verified,
+              iconColor: Theme.of(ctx).colorScheme.primary,
+              title: 'اعتماد مطابقة الصنف',
               content: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: SingleChildScrollView(
@@ -263,11 +266,11 @@ class _ProductMatchReviewScreenState extends State<ProductMatchReviewScreen> {
 
   Future<void> _reject(ProductMatchReviewItem item) async {
     final reasonCtl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showTashilDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TashilDialog(
         key: const Key('reject_product_match_dialog'),
-        title: const Text('رفض المطابقة'),
+        title: 'رفض المطابقة',
         content: TashilTextField(
           key: const Key('reject_match_reason'),
           controller: reasonCtl,
