@@ -42,14 +42,14 @@ func (h *AnalyticsHandler) HandleShareTargetBaseline(w http.ResponseWriter, r *h
 }
 
 type shareTargetPreviewRequest struct {
-	RetailerChain   string             `json:"retailer_chain"`
-	Year            int                `json:"year"`
-	MarketGrowthPct float64            `json:"market_growth_pct"`
-	MonthsWithData  int                `json:"months_with_data"`
-	Annualize       *bool              `json:"annualize"`
-	BranchKeys      []string           `json:"branch_keys"`
-	Categories      []shareCatDesired  `json:"categories"`
-	DeltaPts        *float64           `json:"delta_pts"` // optional uniform +N points
+	RetailerChain   string            `json:"retailer_chain"`
+	Year            int               `json:"year"`
+	MarketGrowthPct float64           `json:"market_growth_pct"`
+	MonthsWithData  int               `json:"months_with_data"`
+	Annualize       *bool             `json:"annualize"`
+	BranchKeys      []string          `json:"branch_keys"`
+	Categories      []shareCatDesired `json:"categories"`
+	DeltaPts        *float64          `json:"delta_pts"` // optional uniform +N points
 }
 
 type shareCatDesired struct {
@@ -58,9 +58,9 @@ type shareCatDesired struct {
 }
 
 type shareTargetPreviewResponse struct {
-	Plan      sharetarget.PlanSummary          `json:"plan"`
-	Cascades  []sharetarget.CategoryCascade    `json:"cascades"`
-	CanSave   bool                             `json:"can_save"`
+	Plan     sharetarget.PlanSummary       `json:"plan"`
+	Cascades []sharetarget.CategoryCascade `json:"cascades"`
+	CanSave  bool                          `json:"can_save"`
 }
 
 // HandleShareTargetPreview serves POST /api/v1/sellout/share-target/preview
@@ -199,6 +199,10 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 	if year <= 0 {
 		year = 2026
 	}
+	if h.bqRepo.HasTargetForYear(r.Context(), tenantID, "sell_out", chain, year) {
+		writeTargetYearConflict(w)
+		return
+	}
 	baseline, err := h.bqRepo.GetShareTargetBaseline(r.Context(), tenantID, chain, year)
 	if err != nil {
 		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
@@ -260,11 +264,6 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 			TargetRevenueEGP: c.TargetRevenueEGP,
 			UpliftRevenueEGP: c.UpliftRevenueEGP,
 		})
-	}
-
-	if existing, err := h.bqRepo.GetTargetsSummary(r.Context(), tenantID, "sell_out", chain, year); err == nil && existing != nil && len(existing.Items) > 0 {
-		writeTargetYearConflict(w)
-		return
 	}
 
 	notes := strings.TrimSpace(req.Notes)

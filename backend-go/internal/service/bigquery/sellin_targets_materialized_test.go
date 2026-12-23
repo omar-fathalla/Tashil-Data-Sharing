@@ -110,7 +110,12 @@ func TestSellOutCreateMaterializesDerivedSellInQuantities(t *testing.T) {
 func TestSellOutEditReplacesAndDeleteRemovesDerivedSellIn(t *testing.T) {
 	c := newDerivedFixture(t)
 	so := dsiSellOutTarget(t, c, 2026, 3, 1000, 14000)
-	edited := dsiSellOutTarget(t, c, 2026, 3, 400, 5600)
+	edited, err := c.UpsertTarget(context.Background(), dsiTenant, domain.TargetRecord{
+		ID: so.ID, TargetType: "sell_out", RetailerChain: "fathalla", Year: 2026, Month: 3, TargetUnits: 400, TargetRevenueEGP: 5600,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if edited.ID != so.ID {
 		t.Fatalf("same scope updates the same Sell-Out target: %s vs %s", edited.ID, so.ID)
 	}

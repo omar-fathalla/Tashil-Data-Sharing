@@ -13,6 +13,7 @@ import (
 )
 
 func TestTargetsSingleTargetPerYearRule(t *testing.T) {
+	t.Setenv("TASHIL_TARGETS_DIR", t.TempDir())
 	h, bq := setupTestAnalyticsHandler()
 	ctx := context.Background()
 
@@ -54,10 +55,34 @@ func TestTargetsSingleTargetPerYearRule(t *testing.T) {
 		t.Fatalf("unexpected conflict payload: %+v", errBody)
 	}
 
-	// 3. Batch POST containing a duplicate (fathalla, 2026) with a different month/ID returns 409 Conflict.
-	batchDup := postTarget(`{"targets":[{"retailer_chain":"fathalla","year":2026,"month":5,"target_revenue_egp":500}]}`)
+	// 2b. Second target for (fathalla, 2026) with NO id and matching default scope
+	// (month=0, all branches, all categories — what the UI add form sends) must ALSO return 409
+	// and leave the original 200,000,000 target unchanged.
+	dupDefault := postTarget(`{"retailer_chain":"fathalla","year":2026,"target_revenue_egp":235098977.57}`)
+	if dupDefault.Code != http.StatusConflict {
+		t.Fatalf("duplicate default-scope (fathalla, 2026) without id: want 409, got %d %s", dupDefault.Code, dupDefault.Body.String())
+	}
+	if sumCheck, err := bq.GetTargetsSummary(ctx, dsiHandlerTenant, "sell_out", "fathalla", 2026); err != nil || len(sumCheck.Items) != 1 || sumCheck.Items[0].TargetRevenueEGP != 200000000 {
+		t.Fatalf("original 200M target must remain untouched, got %+v err=%v", sumCheck, err)
+	}
+
+	// 3. Batch POST containing a non-conflicting item (spinneys, 2026) AND a duplicate (fathalla, 2026)
+	// returns 409 Conflict with ZERO partial writes.
+	batchDup := postTarget(`{"targets":[{"retailer_chain":"spinneys","year":2026,"target_revenue_egp":1000},{"retailer_chain":"fathalla","year":2026,"target_revenue_egp":500}]}`)
 	if batchDup.Code != http.StatusConflict {
 		t.Fatalf("batch duplicate: want 409, got %d %s", batchDup.Code, batchDup.Body.String())
+	}
+	if bq.HasTargetForYear(ctx, dsiHandlerTenant, "sell_out", "spinneys", 2026) {
+		t.Fatalf("batch POST must not partially write spinneys 2026 before rejecting duplicate fathalla 2026")
+	}
+
+	// 3b. Intra-batch duplicate (two spinneys 2026 items in one batch) returns 409 with ZERO writes.
+	intraDup := postTarget(`{"targets":[{"retailer_chain":"spinneys","year":2026,"target_revenue_egp":1000},{"retailer_chain":"spinneys","year":2026,"month":2,"target_revenue_egp":2000}]}`)
+	if intraDup.Code != http.StatusConflict {
+		t.Fatalf("intra-batch duplicate: want 409, got %d %s", intraDup.Code, intraDup.Body.String())
+	}
+	if bq.HasTargetForYear(ctx, dsiHandlerTenant, "sell_out", "spinneys", 2026) {
+		t.Fatalf("intra-batch duplicate must not partially write spinneys 2026")
 	}
 
 	// 4. Share-target creation for (fathalla, 2026) also returns 409 Conflict when one already exists.

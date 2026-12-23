@@ -118,10 +118,11 @@ void main() {
           throwsA(isA<TargetYearConflictException>()
               .having((e) => e.message, 'message', serverMsg)),
         );
-      }, () => MockClient((_) async => http.Response(
-            jsonEncode({'error': serverMsg, 'code': 'target_year_exists'}),
+      }, () => MockClient((_) async => http.Response.bytes(
+            utf8.encode(
+                jsonEncode({'error': serverMsg, 'code': 'target_year_exists'})),
             409,
-            headers: {'content-type': 'application/json; charset=utf-8'},
+            headers: {'content-type': 'application/json'},
           )));
     });
 
@@ -143,10 +144,11 @@ void main() {
           throwsA(isA<TargetYearConflictException>()
               .having((e) => e.message, 'message', serverMsg)),
         );
-      }, () => MockClient((_) async => http.Response(
-            jsonEncode({'error': serverMsg, 'code': 'target_year_exists'}),
+      }, () => MockClient((_) async => http.Response.bytes(
+            utf8.encode(
+                jsonEncode({'error': serverMsg, 'code': 'target_year_exists'})),
             409,
-            headers: {'content-type': 'application/json; charset=utf-8'},
+            headers: {'content-type': 'application/json'},
           )));
     });
   });

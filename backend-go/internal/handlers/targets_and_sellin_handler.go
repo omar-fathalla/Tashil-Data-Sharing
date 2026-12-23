@@ -189,7 +189,7 @@ func writeSellInTargetsDerived(w http.ResponseWriter) {
 const targetYearConflictMsg = "يوجد مستهدف مسجّل بالفعل لهذه السنة. احذف المستهدف الحالي أولاً قبل إنشاء مستهدف جديد."
 
 func writeTargetYearConflict(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"error":    targetYearConflictMsg,
@@ -333,6 +333,10 @@ func (h *AnalyticsHandler) HandleTargets(w http.ResponseWriter, r *http.Request)
 						writeSellInTargetsDerived(w)
 						return
 					}
+				}
+				if err := h.bqRepo.ValidateTargetsBatch(r.Context(), tenantID, targetType, list); errors.Is(err, bigquery.ErrTargetYearExists) {
+					writeTargetYearConflict(w)
+					return
 				}
 				var conflictErr error
 				upsertSellOutTargetsBatch(r.Context(), h.bqRepo, tenantID, func(ctx context.Context) int {

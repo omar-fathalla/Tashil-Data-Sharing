@@ -2,8 +2,8 @@ package bigquery
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -277,6 +277,7 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 	if strings.EqualFold(strings.TrimSpace(target.TargetType), "sell_in") || IsDerivedSellInTargetID(target.ID) {
 		return nil, ErrSellInTargetsDerived
 	}
+	isCreate := strings.TrimSpace(target.ID) == ""
 	normTenant := normalizeTenantKey(tenantID)
 	c.mu.RLock()
 	target = c.normalizeSellOutTargetLocked(normTenant, target)
@@ -296,7 +297,7 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 
 	existing := c.targets[normTenant]
 	editIdx := -1
-	if target.ID != "" {
+	if !isCreate {
 		for i := range existing {
 			if existing[i].ID == target.ID {
 				editIdx = i
@@ -337,6 +338,100 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 
 	res := target
 	return &res, nil
+}
+
+// HasTargetForYear reports whether tenantID already has a target matching
+// (targetType, retailerChain, year) using exact case-insensitive chain equality
+// (same rule as UpsertTarget).
+func (c *Client) HasTargetForYear(_ context.Context, tenantID, targetType, chain string, year int) bool {
+	normTenant := normalizeTenantKey(tenantID)
+	tType := strings.TrimSpace(targetType)
+	if tType == "" {
+		tType = "sell_out"
+	}
+	ch := strings.ToLower(strings.TrimSpace(chain))
+	if ch == "" {
+		ch = "all"
+	}
+	if year <= 0 {
+		year = 2026
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, ex := range c.targets[normTenant] {
+		if strings.EqualFold(ex.TargetType, tType) &&
+			strings.EqualFold(ex.RetailerChain, ch) &&
+			ex.Year == year {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateTargetsBatch pre-validates a batch of targets against both existing
+// stored targets and intra-batch duplicates so a conflicting batch fails with
+// ErrTargetYearExists before any partial writes occur.
+func (c *Client) ValidateTargetsBatch(_ context.Context, tenantID, defaultTargetType string, list []domain.TargetRecord) error {
+	normTenant := normalizeTenantKey(tenantID)
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	existing := c.targets[normTenant]
+	type yearKey struct {
+		tType string
+		chain string
+		year  int
+	}
+	seen := make(map[yearKey]string, len(list))
+
+	for _, item := range list {
+		if strings.EqualFold(strings.TrimSpace(item.TargetType), "sell_in") || IsDerivedSellInTargetID(item.ID) {
+			return ErrSellInTargetsDerived
+		}
+		if item.TargetType == "" {
+			item.TargetType = defaultTargetType
+		}
+		isCreate := strings.TrimSpace(item.ID) == ""
+		norm := c.normalizeSellOutTargetLocked(normTenant, item)
+
+		editIdx := -1
+		if !isCreate {
+			for i := range existing {
+				if existing[i].ID == norm.ID {
+					editIdx = i
+					break
+				}
+			}
+		}
+		for i := range existing {
+			if i == editIdx {
+				continue
+			}
+			if strings.EqualFold(existing[i].TargetType, norm.TargetType) &&
+				strings.EqualFold(existing[i].RetailerChain, norm.RetailerChain) &&
+				existing[i].Year == norm.Year {
+				return ErrTargetYearExists
+			}
+		}
+
+		k := yearKey{
+			tType: strings.ToLower(norm.TargetType),
+			chain: strings.ToLower(norm.RetailerChain),
+			year:  norm.Year,
+		}
+		if prevID, ok := seen[k]; ok {
+			if isCreate || prevID != norm.ID {
+				return ErrTargetYearExists
+			}
+		} else {
+			if isCreate {
+				seen[k] = ""
+			} else {
+				seen[k] = norm.ID
+			}
+		}
+	}
+	return nil
 }
 
 // normalizeSellOutTargetLocked fills the defaults of a Sell-Out target (chain, period, scope labels,

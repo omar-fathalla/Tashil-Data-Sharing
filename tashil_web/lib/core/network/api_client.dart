@@ -6630,7 +6630,7 @@ class ApiClient {
   }
 
   static String _extractBackendError(http.Response resp, String defaultMessage) {
-    final raw = resp.body.trim();
+    final raw = utf8.decode(resp.bodyBytes, allowMalformed: true).trim();
     if (raw.isEmpty) return defaultMessage;
     try {
       final decoded = jsonDecode(raw);
