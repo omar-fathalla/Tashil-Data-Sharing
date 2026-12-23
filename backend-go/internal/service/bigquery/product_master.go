@@ -1308,7 +1308,11 @@ func (c *Client) enrichSellOutFactLocked(r *domain.SellOutFact) {
 	}
 	domain.ApplySellOutCost(r, unitCost, c.productMasterEffectiveFromLocked(normTenant))
 	if r.RecommendedPrice > 0 && r.UnitPrice > 0 {
-		r.PriceDeltaPct = math.Round(((r.UnitPrice-r.RecommendedPrice)/r.RecommendedPrice)*1000) / 10
+		rrpExcl := domain.RecommendedPriceExclVAT(r.RecommendedPrice, 0)
+		if att.Applied && att.Item.UnitPriceExclVAT > 0 {
+			rrpExcl = att.Item.UnitPriceExclVAT
+		}
+		r.PriceDeltaPct = domain.CalculatePriceDeltaPct(r.UnitPrice, rrpExcl)
 	}
 }
 
@@ -1348,8 +1352,12 @@ func (c *Client) enrichPricingItemLocked(item *domain.PricingComplianceItem) {
 		item.ItemType = pm.ItemType
 		if pm.UnitPriceInclVAT > 0 {
 			item.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
-			if item.ActualPrice > 0 {
-				item.PriceDeltaPct = domain.CalculatePriceDeltaPct(item.ActualPrice, item.RecommendedPrice)
+			rrpExcl := pm.UnitPriceExclVAT
+			if rrpExcl <= 0 {
+				rrpExcl = domain.RecommendedPriceExclVAT(item.RecommendedPrice, pm.VATRate)
+			}
+			if item.ActualPrice > 0 && rrpExcl > 0 {
+				item.PriceDeltaPct = domain.CalculatePriceDeltaPct(item.ActualPrice, rrpExcl)
 				item.ViolationType = domain.ClassifyPriceViolation(item.PriceDeltaPct)
 			}
 		}

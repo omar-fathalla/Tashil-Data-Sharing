@@ -488,10 +488,10 @@ func (c *Client) seedInitialData() {
 			Category:         "صلصة ومعلبات",
 			RetailerChain:    "fathalla",
 			StoreName:        "فتح الله جملة ماركت - سموحة",
-			ActualPrice:      33.0,
+			ActualPrice:      28.0,
 			RecommendedPrice: 38.0,
-			PriceDeltaPct:    domain.CalculatePriceDeltaPct(33.0, 38.0),
-			ViolationType:    domain.ClassifyPriceViolation(domain.CalculatePriceDeltaPct(33.0, 38.0)),
+			PriceDeltaPct:    domain.CalculatePriceDeltaPctExVAT(28.0, 38.0, 0),
+			ViolationType:    domain.ClassifyPriceViolation(domain.CalculatePriceDeltaPctExVAT(28.0, 38.0, 0)),
 			IsPromoActive:    true,
 			PromoUpliftPct:   41.2,
 		},
@@ -3184,6 +3184,17 @@ func (c *Client) GetPricingCompliance(ctx context.Context, tenantID string, filt
 		}
 		if item.ItemCode == "" || item.FactoryUnitCost == 0 {
 			c.enrichPricingItemLocked(&item)
+		}
+		if item.RecommendedPrice > 0 && item.ActualPrice > 0 {
+			normTenant := normalizeTenantKey(itemTenant)
+			rrpExcl := domain.RecommendedPriceExclVAT(item.RecommendedPrice, 0)
+			if item.ItemCode != "" {
+				if pm, ok := c.productMasterByCode[normTenant][strings.ToUpper(strings.TrimSpace(item.ItemCode))]; ok && pm.UnitPriceExclVAT > 0 {
+					rrpExcl = pm.UnitPriceExclVAT
+				}
+			}
+			item.PriceDeltaPct = domain.CalculatePriceDeltaPct(item.ActualPrice, rrpExcl)
+			item.ViolationType = domain.ClassifyPriceViolation(item.PriceDeltaPct)
 		}
 		if filter.RetailerChain != "" && filter.RetailerChain != "all" && filter.RetailerChain != "الكل" {
 			if !strings.EqualFold(item.RetailerChain, filter.RetailerChain) {

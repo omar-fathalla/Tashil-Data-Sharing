@@ -356,6 +356,22 @@ func DetermineStoreTier(revenue float64) string {
 	return "Tier C"
 }
 
+// DefaultEgyptVATRate is the standard 14% VAT rate used when converting an
+// incl-VAT RRP to an ex-VAT basis if no SKU-specific VAT rate is present.
+const DefaultEgyptVATRate = 0.14
+
+// RecommendedPriceExclVAT converts an incl-VAT RRP to an ex-VAT basis using
+// vatRate (defaulting to 14% when vatRate <= 0).
+func RecommendedPriceExclVAT(rrpInclVAT, vatRate float64) float64 {
+	if rrpInclVAT <= 0 {
+		return 0
+	}
+	if vatRate <= 0 {
+		vatRate = DefaultEgyptVATRate
+	}
+	return math.Round((rrpInclVAT/(1.0+vatRate))*1000) / 1000
+}
+
 // CalculatePriceDeltaPct calculates the percentage deviation from recommended retail price (RRP).
 func CalculatePriceDeltaPct(actualPrice, recommendedPrice float64) float64 {
 	if recommendedPrice <= 0 {
@@ -363,6 +379,12 @@ func CalculatePriceDeltaPct(actualPrice, recommendedPrice float64) float64 {
 	}
 	delta := ((actualPrice - recommendedPrice) / recommendedPrice) * 100.0
 	return math.Round(delta*10) / 10
+}
+
+// CalculatePriceDeltaPctExVAT calculates the percentage deviation of an ex-VAT
+// actual shelf price from an incl-VAT RRP converted to ex-VAT (TDS-22).
+func CalculatePriceDeltaPctExVAT(actualPriceExclVAT, rrpInclVAT, vatRate float64) float64 {
+	return CalculatePriceDeltaPct(actualPriceExclVAT, RecommendedPriceExclVAT(rrpInclVAT, vatRate))
 }
 
 // ClassifyPriceViolation determines if the actual price complies with RRP within tolerance (±2.0%).

@@ -37,6 +37,8 @@ void main() {
 
       // Check Summary KPI Cards
       expect(find.textContaining('معدل الالتزام السعري'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pricing_ex_vat_note')), findsOneWidget);
+      expect(find.textContaining('ex-VAT'), findsWidgets);
       expect(find.textContaining('إجمالي المخالفات السعرية'), findsOneWidget);
       expect(find.textContaining('متوسط الأثر الترويجي'), findsOneWidget);
 

@@ -191,7 +191,7 @@ func TestPricingComplianceHandlerAndFilters(t *testing.T) {
 	hasActivePromo := false
 
 	for _, item := range allItems {
-		expectedDelta := domain.CalculatePriceDeltaPct(item.ActualPrice, item.RecommendedPrice)
+		expectedDelta := domain.CalculatePriceDeltaPctExVAT(item.ActualPrice, item.RecommendedPrice, 0)
 		if item.PriceDeltaPct != expectedDelta {
 			t.Errorf("item %s: expected delta %f, got %f", item.SKUName, expectedDelta, item.PriceDeltaPct)
 		}
@@ -443,7 +443,7 @@ func TestPricingCompliancePaginationAndCategoryNormalization(t *testing.T) {
 			Category:         rawCategories[i%len(rawCategories)],
 			RetailerChain:    "fathalla",
 			StoreName:        "فتح الله سموحة",
-			RecommendedPrice: 100.0,
+			RecommendedPrice: 114.0,
 			ActualPrice:      actual,
 			PriceDeltaPct:    delta,
 			ViolationType:    violationType,

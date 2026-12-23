@@ -726,8 +726,12 @@ func (p *Processor) ProcessUploadWithDryRun(ctx context.Context, tenantID, filen
 				if pm.UnitPriceInclVAT > 0 {
 					fact.RecommendedPrice = math.Round(pm.UnitPriceInclVAT*1000) / 1000
 					cleanRec.RecommendedPrice = fact.RecommendedPrice
-					if fact.UnitPrice > 0 {
-						fact.PriceDeltaPct = math.Round((((fact.UnitPrice-fact.RecommendedPrice)/fact.RecommendedPrice)*100)*100) / 100
+					rrpExcl := pm.UnitPriceExclVAT
+					if rrpExcl <= 0 {
+						rrpExcl = domain.RecommendedPriceExclVAT(fact.RecommendedPrice, pm.VATRate)
+					}
+					if fact.UnitPrice > 0 && rrpExcl > 0 {
+						fact.PriceDeltaPct = math.Round((((fact.UnitPrice-rrpExcl)/rrpExcl)*100)*100) / 100
 					}
 				}
 			}

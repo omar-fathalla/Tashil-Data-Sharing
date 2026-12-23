@@ -21,6 +21,7 @@ import '../../../../core/widgets/table_scroll_container.dart';
 import '../../../product_master/presentation/screens/product_master_screen.dart';
 import '../../../../core/data/data_refresh_mixin.dart';
 import '../../../../core/data/available_years.dart';
+import 'package:tashil_web/core/design/components/tashil_banner.dart';
 import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/features/sell_out_analytics/presentation/widgets/chain_default_terms_note.dart';
@@ -315,6 +316,16 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
               ),
 
               TashilGap.xl,
+
+              const TashilBanner(
+                key: ValueKey('pricing_ex_vat_note'),
+                tone: TashilStatusTone.info,
+                title: 'أساس المقارنة السعرية: بدون ضريبة (ex-VAT)',
+                message:
+                    'يُحسب الفارق السعري (Price Delta) ونسبة الالتزام السعري على أساس بدون ضريبة للطرفين: سعر الرف الفعلي بدون ضريبة مقابل السعر الموصى به (RRP) بعد استبعاد 14% ضريبة القيمة المضافة. — Price Delta and compliance rate are calculated on an ex-VAT basis (actual shelf price ex-VAT vs. RRP excluding 14% VAT).',
+              ),
+
+              TashilGap.lg,
 
               // Summary KPI cards — shared M3SummaryCard (Sell-Out geometry).
               // Missing data: «—» + Arabic note (never fake 100.0% / +0.0%).
