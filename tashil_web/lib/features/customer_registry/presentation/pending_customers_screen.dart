@@ -232,7 +232,6 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
                     autofocus: true,
                     hintText: 'دور باسم العميل',
                     onChanged: (v) => query.value = v,
-                    onCleared: () => query.value = '',
                   ),
                   const SizedBox(height: TashilSpacing.lg),
                   Expanded(child: listChild),
@@ -325,7 +324,6 @@ class _PendingCustomersScreenState extends State<PendingCustomersScreen> {
                     key: const Key('registry_live_search'),
                     hintText: 'دور باسم العميل',
                     onChanged: (v) => setState(() => _query = v),
-                    onCleared: () => setState(() => _query = ''),
                   ),
                 ),
               if (_loading)

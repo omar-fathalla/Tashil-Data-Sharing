@@ -3,6 +3,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/m3_button.dart';
 import 'package:tashil_web/core/design/tokens.dart';
 import 'package:tashil_web/core/design/components/tashil_card.dart';
+import 'package:tashil_web/core/design/components/tashil_status_tag.dart';
 
 /// TenantSecurityGuard enforces strict Zero Cross-Tenant Leakage.
 /// If an authenticated user from 'adeco' attempts to access 'unilever' data,
@@ -36,7 +37,8 @@ class TenantSecurityGuard extends StatelessWidget {
     }
 
     final userTenant = user.tenantId.toLowerCase().replaceAll('tenant-', '');
-    final portalTenant = activePortalSlug.toLowerCase().replaceAll('tenant-', '');
+    final portalTenant =
+        activePortalSlug.toLowerCase().replaceAll('tenant-', '');
 
     // Strict RLS Check
     if (userTenant != portalTenant) {
@@ -53,51 +55,56 @@ class TenantSecurityGuard extends StatelessWidget {
               child: TashilCard.outlined(
                 padding: const EdgeInsets.all(TashilSpacing.xxl),
                 child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(TashilSpacing.lg),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.gpp_bad_rounded,
-                          size: 48.0,
-                          color: colorScheme.error,
-                        ),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(TashilSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        shape: BoxShape.circle,
                       ),
-                      TashilGap.xl,
-                      Text(
-                        'حاجز أمني صارم (RLS Breach Detected)',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colorScheme.error,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        textAlign: TextAlign.center,
+                      child: Icon(
+                        Icons.gpp_bad_rounded,
+                        size: 48.0,
+                        color: colorScheme.error,
                       ),
-                      TashilGap.lg,
-                      Text(
-                        'أنت مسجل حالياً كمسؤول بشركة ($userTenant) ولا تملك صلاحية الوصول إلى بوابة شركة ($portalTenant).',
-                        style: theme.textTheme.bodyMedium,
-                        textAlign: TextAlign.center,
+                    ),
+                    TashilGap.lg,
+                    const TashilStatusTag(
+                      label: 'حاجز أمني (RLS)',
+                      tone: TashilStatusTone.error,
+                    ),
+                    TashilGap.xl,
+                    Text(
+                      'حاجز أمني صارم (RLS Breach Detected)',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colorScheme.error,
+                        fontWeight: FontWeight.bold,
                       ),
-                      TashilGap.lg,
-                      Text(
-                        'لحماية خصوصية شركاء التجزئة وسرية بيانات المبيعات، يتم حظر هذا الطلب فوراً وفق معايير الأمان المعتمدة.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
+                      textAlign: TextAlign.center,
+                    ),
+                    TashilGap.lg,
+                    Text(
+                      'أنت مسجل حالياً كمسؤول بشركة ($userTenant) ولا تملك صلاحية الوصول إلى بوابة شركة ($portalTenant).',
+                      style: theme.textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    TashilGap.lg,
+                    Text(
+                      'لحماية خصوصية شركاء التجزئة وسرية بيانات المبيعات، يتم حظر هذا الطلب فوراً وفق معايير الأمان المعتمدة.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
-                      TashilGap.xxl,
-                      M3Button.primary(
-                        label: 'العودة إلى بوابة شركتك ($userTenant)',
-                        icon: Icons.security_rounded,
-                        onPressed: () => onRedirectToAuthorizedPortal(userTenant),
-                      ),
-                    ],
-                  ),
+                      textAlign: TextAlign.center,
+                    ),
+                    TashilGap.xxl,
+                    M3Button.primary(
+                      label: 'العودة إلى بوابة شركتك ($userTenant)',
+                      icon: Icons.security_rounded,
+                      onPressed: () => onRedirectToAuthorizedPortal(userTenant),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

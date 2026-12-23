@@ -566,11 +566,6 @@ class _PricingComplianceScreenState extends State<PricingComplianceScreen>
                             _loadPricingCompliance();
                           }
                         },
-                        onCleared: () {
-                          _searchController.clear();
-                          setState(() => _currentPage = 0);
-                          _loadPricingCompliance();
-                        },
                       ),
                       const SizedBox(height: TashilSpacing.lg),
 

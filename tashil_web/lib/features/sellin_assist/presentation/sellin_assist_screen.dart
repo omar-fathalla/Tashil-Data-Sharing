@@ -99,7 +99,9 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
           ],
         ),
         actions: [
-          OutlinedButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+          OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء')),
           FilledButton(
             key: const Key('sellin_assist_suggest_confirm'),
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -121,7 +123,8 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
     try {
       final sugs = await _ds.suggestChains(customers: names);
       if (!mounted) return;
-      M3Feedback.showSuccess(context, 'اتعمل ${sugs.length} اقتراح — راجعهم واعتمد أو ارفض');
+      M3Feedback.showSuccess(
+          context, 'اتعمل ${sugs.length} اقتراح — راجعهم واعتمد أو ارفض');
       setState(() => _status = 'pending');
       await _load();
     } catch (e) {
@@ -283,57 +286,58 @@ class _SellInAssistScreenState extends State<SellInAssistScreen> {
       key: Key('sellin_assist_${s.id}'),
       padding: const EdgeInsets.all(TashilSpacing.lg),
       child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(s.isLayout ? AppIcons.tableChart : AppIcons.link),
-                const SizedBox(width: TashilSpacing.sm),
-                Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-                Chip(label: Text(_statusLabels[s.status] ?? s.status)),
-              ],
-            ),
-            if (s.reasonAr.isNotEmpty)
-              Text(s.reasonAr, style: theme.textTheme.bodyMedium),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(s.isLayout ? AppIcons.tableChart : AppIcons.link),
+              const SizedBox(width: TashilSpacing.sm),
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              Chip(label: Text(_statusLabels[s.status] ?? s.status)),
+            ],
+          ),
+          if (s.reasonAr.isNotEmpty)
+            Text(s.reasonAr, style: theme.textTheme.bodyMedium),
+          Text(
+            'المصدر: ${s.mappingSource}'
+            '${s.modelUsed.isEmpty ? '' : ' • ${s.modelUsed}'}'
+            '${s.confidence > 0 ? ' • ثقة ${(s.confidence * 100).toStringAsFixed(0)}%' : ''}'
+            '${s.layout.isEmpty ? '' : ' • شكل ${s.layout}'}',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (s.envFragment.isNotEmpty)
+            Text('مقطع البيئة: ${s.envFragment}',
+                style: theme.textTheme.bodySmall),
+          if (s.sampleCustomers.isNotEmpty)
             Text(
-              'المصدر: ${s.mappingSource}'
-              '${s.modelUsed.isEmpty ? '' : ' • ${s.modelUsed}'}'
-              '${s.confidence > 0 ? ' • ثقة ${(s.confidence * 100).toStringAsFixed(0)}%' : ''}'
-              '${s.layout.isEmpty ? '' : ' • شكل ${s.layout}'}',
+              'أمثلة: ${s.sampleCustomers.take(3).join('، ')}',
               style: theme.textTheme.bodySmall,
             ),
-            if (s.envFragment.isNotEmpty)
-              Text('مقطع البيئة: ${s.envFragment}', style: theme.textTheme.bodySmall),
-            if (s.sampleCustomers.isNotEmpty)
-              Text(
-                'أمثلة: ${s.sampleCustomers.take(3).join('، ')}',
-                style: theme.textTheme.bodySmall,
-              ),
-            const SizedBox(height: TashilSpacing.sm),
-            if (s.status == 'pending')
-              Wrap(
-                spacing: TashilSpacing.sm,
-                children: [
-                  FilledButton(
-                    key: Key('sellin_assist_approve_${s.id}'),
-                    onPressed: busy ? null : () => _decide('approve', s),
-                    child: busy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('اعتماد'),
-                  ),
-                  OutlinedButton(
-                    key: Key('sellin_assist_reject_${s.id}'),
-                    onPressed: busy ? null : () => _decide('reject', s),
-                    child: const Text('رفض'),
-                  ),
-                ],
-              ),
-          ],
-        ),
+          const SizedBox(height: TashilSpacing.sm),
+          if (s.status == 'pending')
+            Wrap(
+              spacing: TashilSpacing.sm,
+              children: [
+                FilledButton(
+                  key: Key('sellin_assist_approve_${s.id}'),
+                  onPressed: busy ? null : () => _decide('approve', s),
+                  child: busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('اعتماد'),
+                ),
+                OutlinedButton(
+                  key: Key('sellin_assist_reject_${s.id}'),
+                  onPressed: busy ? null : () => _decide('reject', s),
+                  child: const Text('رفض'),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
