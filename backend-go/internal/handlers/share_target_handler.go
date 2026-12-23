@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tashil/data-sharing/backend/internal/domain"
 	"github.com/tashil/data-sharing/backend/internal/middleware"
+	"github.com/tashil/data-sharing/backend/internal/service/bigquery"
 	"github.com/tashil/data-sharing/backend/internal/service/sharetarget"
 )
 
@@ -40,14 +42,14 @@ func (h *AnalyticsHandler) HandleShareTargetBaseline(w http.ResponseWriter, r *h
 }
 
 type shareTargetPreviewRequest struct {
-	RetailerChain   string             `json:"retailer_chain"`
-	Year            int                `json:"year"`
-	MarketGrowthPct float64            `json:"market_growth_pct"`
-	MonthsWithData  int                `json:"months_with_data"`
-	Annualize       *bool              `json:"annualize"`
-	BranchKeys      []string           `json:"branch_keys"`
-	Categories      []shareCatDesired  `json:"categories"`
-	DeltaPts        *float64           `json:"delta_pts"` // optional uniform +N points
+	RetailerChain   string            `json:"retailer_chain"`
+	Year            int               `json:"year"`
+	MarketGrowthPct float64           `json:"market_growth_pct"`
+	MonthsWithData  int               `json:"months_with_data"`
+	Annualize       *bool             `json:"annualize"`
+	BranchKeys      []string          `json:"branch_keys"`
+	Categories      []shareCatDesired `json:"categories"`
+	DeltaPts        *float64          `json:"delta_pts"` // optional uniform +N points
 }
 
 type shareCatDesired struct {
@@ -56,9 +58,9 @@ type shareCatDesired struct {
 }
 
 type shareTargetPreviewResponse struct {
-	Plan      sharetarget.PlanSummary          `json:"plan"`
-	Cascades  []sharetarget.CategoryCascade    `json:"cascades"`
-	CanSave   bool                             `json:"can_save"`
+	Plan     sharetarget.PlanSummary       `json:"plan"`
+	Cascades []sharetarget.CategoryCascade `json:"cascades"`
+	CanSave  bool                          `json:"can_save"`
 }
 
 // HandleShareTargetPreview serves POST /api/v1/sellout/share-target/preview
@@ -197,6 +199,10 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 	if year <= 0 {
 		year = 2026
 	}
+	if h.bqRepo.HasTargetForYear(r.Context(), tenantID, "sell_out", chain, year) {
+		writeTargetYearConflict(w)
+		return
+	}
 	baseline, err := h.bqRepo.GetShareTargetBaseline(r.Context(), tenantID, chain, year)
 	if err != nil {
 		http.Error(w, `{"error":"`+jsonEscape(err.Error())+`"}`, http.StatusBadRequest)
@@ -279,6 +285,10 @@ func (h *AnalyticsHandler) HandleShareTargetSave(w http.ResponseWriter, r *http.
 		ShareMeta:        meta,
 	})
 	if err != nil {
+		if errors.Is(err, bigquery.ErrTargetYearExists) {
+			writeTargetYearConflict(w)
+			return
+		}
 		http.Error(w, `{"error":"failed to save target"}`, http.StatusInternalServerError)
 		return
 	}

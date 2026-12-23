@@ -107,6 +107,8 @@ type Repository interface {
 	GetTargetsSummary(ctx context.Context, tenantID, targetType, chain string, year int) (*domain.TargetsSummaryResponse, error)
 	GetDerivedSellInTargetsSummary(ctx context.Context, tenantID string, opts DerivedSellInOptions) (*domain.TargetsSummaryResponse, error)
 	UpsertTarget(ctx context.Context, tenantID string, target domain.TargetRecord) (*domain.TargetRecord, error)
+	HasTargetForYear(ctx context.Context, tenantID, targetType, chain string, year int) bool
+	ValidateTargetsBatch(ctx context.Context, tenantID, defaultTargetType string, list []domain.TargetRecord) error
 	DeleteTarget(ctx context.Context, tenantID, targetID string) error
 	GetTarget(ctx context.Context, tenantID, targetID string) (*domain.TargetRecord, bool)
 	GetShareTargetBaseline(ctx context.Context, tenantID, chain string, year int) (*domain.ShareTargetBaselineResponse, error)

@@ -3,6 +3,7 @@ package bigquery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -266,12 +267,17 @@ func (c *Client) inferChainUnitPriceAndTonsLocked(normTenant, targetType, chain 
 	return avgPrice, 0.001
 }
 
+// ErrTargetYearExists is returned when creating (or re-targeting) a Sell-Out target for a
+// (tenant, retailer_chain, year) that already has a different target (TDS-9).
+var ErrTargetYearExists = errors.New("a target already exists for this chain and year")
+
 // UpsertTarget creates or updates a Sell-Out target for a tenant and persists it to disk together with its
 // derived (materialized) Sell-In target. Sell-In targets cannot be written directly.
 func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domain.TargetRecord) (*domain.TargetRecord, error) {
 	if strings.EqualFold(strings.TrimSpace(target.TargetType), "sell_in") || IsDerivedSellInTargetID(target.ID) {
 		return nil, ErrSellInTargetsDerived
 	}
+	isCreate := strings.TrimSpace(target.ID) == ""
 	normTenant := normalizeTenantKey(tenantID)
 	c.mu.RLock()
 	target = c.normalizeSellOutTargetLocked(normTenant, target)
@@ -288,25 +294,36 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.bumpSourceVersion()
 
 	existing := c.targets[normTenant]
-	updated := false
-	for i := range existing {
-		if existing[i].ID == target.ID ||
-			(existing[i].TargetType == target.TargetType &&
-				strings.EqualFold(existing[i].RetailerChain, target.RetailerChain) &&
-				existing[i].Year == target.Year &&
-				existing[i].Month == target.Month &&
-				strings.EqualFold(existing[i].BranchName, target.BranchName) &&
-				strings.EqualFold(existing[i].Category, target.Category)) {
-			target.ID = existing[i].ID
-			existing[i] = target
-			updated = true
-			break
+	editIdx := -1
+	if !isCreate {
+		for i := range existing {
+			if existing[i].ID == target.ID {
+				editIdx = i
+				break
+			}
 		}
 	}
-	if !updated {
+
+	// Single-target-per-year rule (TDS-9): prevent more than one Sell-Out target
+	// for the same (tenant, target_type, retailer_chain, year) unless editing
+	// that exact target ID.
+	for i := range existing {
+		if i == editIdx {
+			continue
+		}
+		if strings.EqualFold(existing[i].TargetType, target.TargetType) &&
+			strings.EqualFold(existing[i].RetailerChain, target.RetailerChain) &&
+			existing[i].Year == target.Year {
+			return nil, ErrTargetYearExists
+		}
+	}
+
+	c.bumpSourceVersion()
+	if editIdx >= 0 {
+		existing[editIdx] = target
+	} else {
 		existing = append(existing, target)
 	}
 	c.targets[normTenant] = existing
@@ -321,6 +338,100 @@ func (c *Client) UpsertTarget(ctx context.Context, tenantID string, target domai
 
 	res := target
 	return &res, nil
+}
+
+// HasTargetForYear reports whether tenantID already has a target matching
+// (targetType, retailerChain, year) using exact case-insensitive chain equality
+// (same rule as UpsertTarget).
+func (c *Client) HasTargetForYear(_ context.Context, tenantID, targetType, chain string, year int) bool {
+	normTenant := normalizeTenantKey(tenantID)
+	tType := strings.TrimSpace(targetType)
+	if tType == "" {
+		tType = "sell_out"
+	}
+	ch := strings.ToLower(strings.TrimSpace(chain))
+	if ch == "" {
+		ch = "all"
+	}
+	if year <= 0 {
+		year = 2026
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, ex := range c.targets[normTenant] {
+		if strings.EqualFold(ex.TargetType, tType) &&
+			strings.EqualFold(ex.RetailerChain, ch) &&
+			ex.Year == year {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateTargetsBatch pre-validates a batch of targets against both existing
+// stored targets and intra-batch duplicates so a conflicting batch fails with
+// ErrTargetYearExists before any partial writes occur.
+func (c *Client) ValidateTargetsBatch(_ context.Context, tenantID, defaultTargetType string, list []domain.TargetRecord) error {
+	normTenant := normalizeTenantKey(tenantID)
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	existing := c.targets[normTenant]
+	type yearKey struct {
+		tType string
+		chain string
+		year  int
+	}
+	seen := make(map[yearKey]string, len(list))
+
+	for _, item := range list {
+		if strings.EqualFold(strings.TrimSpace(item.TargetType), "sell_in") || IsDerivedSellInTargetID(item.ID) {
+			return ErrSellInTargetsDerived
+		}
+		if item.TargetType == "" {
+			item.TargetType = defaultTargetType
+		}
+		isCreate := strings.TrimSpace(item.ID) == ""
+		norm := c.normalizeSellOutTargetLocked(normTenant, item)
+
+		editIdx := -1
+		if !isCreate {
+			for i := range existing {
+				if existing[i].ID == norm.ID {
+					editIdx = i
+					break
+				}
+			}
+		}
+		for i := range existing {
+			if i == editIdx {
+				continue
+			}
+			if strings.EqualFold(existing[i].TargetType, norm.TargetType) &&
+				strings.EqualFold(existing[i].RetailerChain, norm.RetailerChain) &&
+				existing[i].Year == norm.Year {
+				return ErrTargetYearExists
+			}
+		}
+
+		k := yearKey{
+			tType: strings.ToLower(norm.TargetType),
+			chain: strings.ToLower(norm.RetailerChain),
+			year:  norm.Year,
+		}
+		if prevID, ok := seen[k]; ok {
+			if isCreate || prevID != norm.ID {
+				return ErrTargetYearExists
+			}
+		} else {
+			if isCreate {
+				seen[k] = ""
+			} else {
+				seen[k] = norm.ID
+			}
+		}
+	}
+	return nil
 }
 
 // normalizeSellOutTargetLocked fills the defaults of a Sell-Out target (chain, period, scope labels,

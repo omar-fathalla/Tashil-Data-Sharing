@@ -586,13 +586,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(
         of: find.byKey(const ValueKey('target_dialog_year_dropdown')),
-        matching: find.text('${_baseYear + 1}'),
+        matching: find.text('${_baseYear + 2}'),
       ));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'المستهدف (ج.م) *'), '180000000');
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(api.savedYear, _baseYear + 1);
+      expect(api.savedYear, _baseYear + 2);
       expect(api.savedRevenue, 180000000);
     });
   });

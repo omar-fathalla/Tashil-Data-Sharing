@@ -6630,7 +6630,7 @@ class ApiClient {
   }
 
   static String _extractBackendError(http.Response resp, String defaultMessage) {
-    final raw = resp.body.trim();
+    final raw = utf8.decode(resp.bodyBytes, allowMalformed: true).trim();
     if (raw.isEmpty) return defaultMessage;
     try {
       final decoded = jsonDecode(raw);
@@ -8170,6 +8170,11 @@ class ApiClient {
     if (response.statusCode == 200) {
       return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     }
+    if (response.statusCode == 409) {
+      throw TargetYearConflictException(
+        _extractBackendError(response, TargetYearConflictException.defaultMessage),
+      );
+    }
     throw Exception('تعذر حفظ مستهدف الحصة (HTTP ${response.statusCode})');
   }
 
@@ -8206,6 +8211,11 @@ class ApiClient {
     if (response.statusCode == 200) {
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       return TargetsSummaryModel.fromJson(data);
+    }
+    if (response.statusCode == 409) {
+      throw TargetYearConflictException(
+        _extractBackendError(response, TargetYearConflictException.defaultMessage),
+      );
     }
     throw Exception('تعذر حفظ المستهدف (HTTP ${response.statusCode})');
   }

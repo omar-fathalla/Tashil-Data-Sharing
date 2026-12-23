@@ -3,6 +3,7 @@ import 'package:tashil_web/core/theme/m3_status_colors.dart';
 import 'package:tashil_web/core/utils/currency_formatter.dart';
 import 'package:tashil_web/core/widgets/m3_feedback.dart';
 import 'package:tashil_web/core/network/api_client.dart';
+import 'package:tashil_web/core/network/password_reset.dart';
 
 import '../../domain/share_target_plan.dart';
 import 'package:tashil_web/core/design/components/tashil_banner.dart';
@@ -212,7 +213,12 @@ class _ShareTargetWizardDialogState extends State<ShareTargetWizardDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      M3Feedback.showError(context, 'تعذّر حفظ المستهدف. حاول مرة أخرى.');
+      M3Feedback.showError(
+        context,
+        e is TargetYearConflictException
+            ? e.message
+            : 'تعذّر حفظ المستهدف. حاول مرة أخرى.',
+      );
     }
   }
 
