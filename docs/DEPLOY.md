@@ -5,8 +5,14 @@ Pushing to `main` runs `.github/workflows/deploy.yml`:
 1. `go vet` + `go test ./...` (backend-go) and `flutter analyze` + `flutter test` (tashil_web).
 2. Backend: `gcloud run deploy tashil-backend --source backend-go` (europe-west1) from the clean
    checkout. Deploy pins `--cpu=2 --memory=4Gi` and `--min-instances=1 --max-instances=1`
-   until shared storage lands (#37); other settings (CPU always on, startup boost, gen2,
-   archive volume, env vars and secrets incl. `BIGQUERY_SINK_ENABLED=true`) are kept. The
+   until shared storage lands (#37), plus `--cpu-throttling` (request-based billing: CPU is
+   allocated and billed only while a request is in flight, instead of CPU always on). The
+   instance stays warm (`min-instances=1`, no cold start). To keep background async uploads
+   and commits running under request-based billing, `GET /api/v1/jobs/{id}` long-polls for up
+   to 15s while the job is still `running` (below the web client's 20s per-poll timeout), so a
+   request stays in flight and the CPU stays allocated while the job works. Other settings
+   (startup boost, gen2, archive volume, env vars and secrets incl.
+   `BIGQUERY_SINK_ENABLED=true`) are kept. The
    commit SHA is written to `backend-go/data/build_commit.txt`, so `/api/v1/version` reports it.
    **Skip rule:** on `push` to `main`, Cloud Run deploy is skipped only when `backend-go/` and
    `.github/workflows/deploy.yml` are unchanged versus the **live** `/api/v1/version` `git_commit`
