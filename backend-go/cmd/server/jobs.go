@@ -24,6 +24,17 @@ const asyncJobHeader = "X-Tashil-Async"
 
 const maxAsyncBody = 200 << 20
 
+// jobLongPollWait caps how long GET /api/v1/jobs/{id} holds a poll while the job is
+// still running. It stays below the web client's 20s per-poll timeout
+// (tashil_web backend_http.dart). Holding the poll keeps a request in flight, so with
+// Cloud Run request-based billing (CPU throttled outside requests) the CPU stays
+// allocated while the background upload/commit runs. A var so tests can shorten it.
+var jobLongPollWait = 15 * time.Second
+
+// jobLongPollDiskInterval is how often a poll re-reads a running job that this
+// instance did not start (loaded from the shared mount, e.g. during a revision overlap).
+const jobLongPollDiskInterval = 250 * time.Millisecond
+
 var asyncJobPaths = map[string]bool{
 	"/api/v1/ingest/upload":            true,
 	"/api/v1/ingest/commit":            true,
@@ -51,12 +62,18 @@ type asyncJobs struct {
 	// returns the same 202 instead of starting a duplicate write.
 	commitMu      sync.Mutex
 	commitByBatch map[string]string
+
+	// doneCh holds, per job started by this instance, a channel closed once the job
+	// goroutine has exited and its terminal record is saved. Entries are removed on exit.
+	doneMu sync.Mutex
+	doneCh map[string]chan struct{}
 }
 
 func newAsyncJobs(archiveDir string) *asyncJobs {
 	j := &asyncJobs{
 		jobs:          map[string]*jobRecord{},
 		commitByBatch: map[string]string{},
+		doneCh:        map[string]chan struct{}{},
 	}
 	if archiveDir != "" {
 		j.dir = filepath.Join(archiveDir, "_jobs")
@@ -183,6 +200,9 @@ func (j *asyncJobs) wrap(next http.Handler) http.Handler {
 				writeJobJSON(w, http.StatusNotFound, map[string]string{"message": "job not found"})
 				return
 			}
+			if rec.Status == "running" {
+				rec = j.waitForJob(r.Context(), id, rec)
+			}
 			writeJobJSON(w, http.StatusOK, rec)
 			return
 		}
@@ -222,17 +242,95 @@ func (j *asyncJobs) wrap(next http.Handler) http.Handler {
 			j.commitByBatch[batchKey] = rec.ID
 			j.commitMu.Unlock()
 		}
+		done := j.trackDone(rec.ID)
 		j.save(rec)
 
 		bg := r.Clone(context.WithoutCancel(r.Context()))
 		bg.Body = io.NopCloser(bytes.NewReader(body))
 		bg.ContentLength = int64(len(body))
 		bg.Header.Del(asyncJobHeader)
-		go j.run(next, bg, rec, batchKey)
+		go func() {
+			defer j.finishDone(rec.ID, done)
+			j.run(next, bg, rec, batchKey)
+		}()
 
 		log.Printf("[jobs] %s started for %s (%d bytes)", rec.ID, rec.Path, len(body))
 		writeJobJSON(w, http.StatusAccepted, map[string]string{"job_id": rec.ID, "status": "running"})
 	})
+}
+
+// trackDone registers the completion channel for a job this instance is about to run.
+// Call it before the running record is saved so a poll can never miss it.
+func (j *asyncJobs) trackDone(id string) chan struct{} {
+	ch := make(chan struct{})
+	j.doneMu.Lock()
+	if j.doneCh == nil {
+		j.doneCh = map[string]chan struct{}{}
+	}
+	j.doneCh[id] = ch
+	j.doneMu.Unlock()
+	return ch
+}
+
+// finishDone forgets the job's completion channel and closes it. It runs after
+// j.run returned (normally or via its recovered panic), so the terminal record is
+// already saved. The map lookup guards against a double close.
+func (j *asyncJobs) finishDone(id string, ch chan struct{}) {
+	j.doneMu.Lock()
+	tracked := j.doneCh[id] == ch
+	if tracked {
+		delete(j.doneCh, id)
+	}
+	j.doneMu.Unlock()
+	if tracked {
+		close(ch)
+	}
+}
+
+func (j *asyncJobs) doneSignal(id string) <-chan struct{} {
+	j.doneMu.Lock()
+	defer j.doneMu.Unlock()
+	return j.doneCh[id] // nil when this instance does not run the job
+}
+
+// waitForJob long-polls a running job without holding any lock. It returns the latest
+// record once the job is terminal, jobLongPollWait elapsed, or the client went away.
+func (j *asyncJobs) waitForJob(ctx context.Context, id string, rec *jobRecord) *jobRecord {
+	wait := jobLongPollWait
+	if wait <= 0 {
+		return rec
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	if done := j.doneSignal(id); done != nil {
+		select {
+		case <-done:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+	} else {
+		// Running on disk but not owned here: re-read the shared mount periodically.
+		tick := time.NewTicker(jobLongPollDiskInterval)
+		defer tick.Stop()
+	loop:
+		for {
+			select {
+			case <-tick.C:
+				if latest := j.load(id); latest == nil || latest.Status != "running" {
+					break loop
+				}
+			case <-timer.C:
+				break loop
+			case <-ctx.Done():
+				break loop
+			}
+		}
+	}
+	if latest := j.load(id); latest != nil {
+		return latest
+	}
+	return rec
 }
 
 func (j *asyncJobs) clearCommitBatch(batchKey, jobID string) {

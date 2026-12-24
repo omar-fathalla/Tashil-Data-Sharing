@@ -248,13 +248,17 @@ jobs:
         run: |
           # Pin to 1 instance until shared storage lands (#37); relax min/max after that.
           # Pin cpu/memory to match live revision (owner-set 2 CPU / 4Gi) so future deploys keep it.
+          # --cpu-throttling = request-based billing: CPU is only allocated (and billed) while a
+          # request is in flight. GET /api/v1/jobs/{id} long-polls up to 15s while an async
+          # upload/commit runs, so background jobs keep CPU. Cuts ~$113/mo to ~$34/mo.
           gcloud run deploy "$SERVICE" --source . \
             --region "$REGION" --project "$PROJECT_ID" --quiet \
             --update-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest,ANTHROPIC_API_KEY=ANTHROPIC_API_KEY:latest \
             --cpu=2 \
             --memory=4Gi \
             --min-instances=1 \
-            --max-instances=1
+            --max-instances=1 \
+            --cpu-throttling
 
       - name: Smoke check
         if: steps.backend_paths.outputs.deploy == 'true'
